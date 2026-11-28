@@ -401,6 +401,8 @@
     private bool lastPushedIsFrequencySpectrumVisible;
     private bool lastPushedIsLightMode;
     private bool lastPushedSecondaryIsLightMode;
+    private double lastPushedPrimaryVerticalFitScale = double.NaN;
+    private double lastPushedSecondaryVerticalFitScale = double.NaN;
 
     // The imported score and the live grand staff both draw two stacked rows; they share the row layout and its CSS.
     private bool HasSecondaryRow => Scene.Kind == PianoCanvasSceneKind.GrandStaff && SecondaryScene is not null;
@@ -438,6 +440,11 @@
         ? $"Grand staff for imported score, {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
         : $"Live grand staff, second row, focused on keyboard octave {SelectedOctave}";
 
+    private double GetGrandStaffVerticalFitScale(IPianoCanvasScene scene) =>
+        scene is not GrandStaffScene grandStaffScene
+            ? 1
+            : grandStaffScene.VerticalFitScale;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // A parent can queue another render while this component is still completing its
@@ -454,6 +461,13 @@
                 AnalysisLayout,
                 scoreCursorElement);
             await module.InvokeVoidAsync("initializeScoreCanvas", secondaryCanvas, secondaryScoreCursorElement);
+        }
+
+        double primaryVerticalFitScale = GetGrandStaffVerticalFitScale(Scene);
+        if (primaryVerticalFitScale != lastPushedPrimaryVerticalFitScale)
+        {
+            await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", canvas, primaryVerticalFitScale);
+            lastPushedPrimaryVerticalFitScale = primaryVerticalFitScale;
         }
 
         // Update the JS-side cursor state before render() so its draw() call already reflects
@@ -538,6 +552,12 @@
 
         if (!HasSecondaryRow)
         {
+            if (lastPushedSecondaryVerticalFitScale != 1)
+            {
+                await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", secondaryCanvas, 1);
+                lastPushedSecondaryVerticalFitScale = 1;
+            }
+
             if (lastPushedSecondaryScoreCursor is not null)
             {
                 await module!.InvokeVoidAsync("stopScoreCursor", secondaryCanvas);
@@ -553,6 +573,13 @@
             lastPushedSecondaryScene = null;
             lastPushedSecondaryScoreOverlay = null;
             return;
+        }
+
+        double secondaryVerticalFitScale = GetGrandStaffVerticalFitScale(SecondaryScene!);
+        if (secondaryVerticalFitScale != lastPushedSecondaryVerticalFitScale)
+        {
+            await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", secondaryCanvas, secondaryVerticalFitScale);
+            lastPushedSecondaryVerticalFitScale = secondaryVerticalFitScale;
         }
 
         if (SecondaryScoreCursor != lastPushedSecondaryScoreCursor)

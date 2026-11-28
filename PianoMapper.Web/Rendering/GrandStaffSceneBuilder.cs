@@ -1280,6 +1280,7 @@ internal static class GrandStaffSceneBuilder
             Slurs = staticParts.Slurs,
             ArpeggioMarks = staticParts.ArpeggioMarks,
             Ties = staticParts.Ties,
+            VerticalFitScale = staticParts.VerticalFit.Scale,
         };
     }
 
@@ -1291,6 +1292,7 @@ internal static class GrandStaffSceneBuilder
             Slurs = staticParts.Slurs,
             ArpeggioMarks = staticParts.ArpeggioMarks,
             Ties = staticParts.Ties,
+            VerticalFitScale = staticParts.VerticalFit.Scale,
         };
 
     /// <summary>
@@ -2818,6 +2820,7 @@ internal static class GrandStaffSceneBuilder
                 ArpeggioMarks = scene.ArpeggioMarks
                     .Select(mark => mark with { Y0 = MapY(mark.Y0), Y1 = MapY(mark.Y1) })
                     .ToArray(),
+                VerticalFitScale = scene.VerticalFitScale * yScale,
             })
             .ToArray();
     }

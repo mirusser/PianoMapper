@@ -15,6 +15,7 @@ import {
     mapScoreNotationBeatToX,
     octaveShiftLineKind,
     render,
+    setGrandStaffVerticalFitScale,
     startLiveGrandStaffCursor,
     startScoreCursor,
     stopLiveGrandStaffCursor,
@@ -39,6 +40,26 @@ test("score notation cursor keeps consecutive eighth-note onsets evenly spaced",
 
     assert.ok(onsets[0] > mapAbsoluteBeatToScoreX(6, 3, 0));
     assert.ok(Math.abs((onsets[1] - onsets[0]) - (onsets[2] - onsets[1])) < 1e-9);
+});
+
+test("vertical fit expands a live canvas without reducing its drawable staff space", () => {
+    const canvas = {
+        style: {
+            height: "240px",
+            removeProperty(property) {
+                this[property] = "";
+            },
+        },
+        getBoundingClientRect() {
+            return { height: 240 };
+        },
+    };
+
+    setGrandStaffVerticalFitScale(canvas, 0.5);
+
+    assert.equal(canvas.style.height, "444px");
+    setGrandStaffVerticalFitScale(canvas, 1);
+    assert.equal(canvas.style.height, "");
 });
 
 class FakeCanvasContext {
@@ -83,6 +104,7 @@ class FakeCanvasContext {
     fillText(...args) {
         this.fillTextCalls.push({ args, font: this.font, fillStyle: this.fillStyle });
     }
+    strokeText() { }
     measureText(text) {
         this.measureTextCalls++;
         return this.metricsByText[text] ?? {
@@ -230,6 +252,12 @@ class FakeCanvas {
     height = 0;
     clientWidth = 640;
     clientHeight = 240;
+    style = {
+        height: "",
+        removeProperty(property) {
+            this[property] = "";
+        },
+    };
     context = new FakeCanvasContext();
 
     getBoundingClientRect() {
@@ -1250,7 +1278,8 @@ test("grand staff sizes signature glyphs to their requested heights", () => {
     assert.equal(scoreContext.fillTextCalls[0].args[0], "♯");
     assert.ok(Math.abs(Number.parseFloat(scoreContext.fillTextCalls[0].font) - 20.4) < 1e-9);
     assert.equal(scoreContext.fillTextCalls[1].args[0], "4");
-    assert.ok(Math.abs(Number.parseFloat(scoreContext.fillTextCalls[1].font) - 20.4) < 1e-9);
+    const timeSignatureFontSize = Number.parseFloat(/([\d.]+)px/.exec(scoreContext.fillTextCalls[1].font)?.[1]);
+    assert.ok(Math.abs(timeSignatureFontSize - 20.4) < 1e-9);
 });
 
 test("grand staff draws octave-shift lines dashed and resets the dash pattern", () => {

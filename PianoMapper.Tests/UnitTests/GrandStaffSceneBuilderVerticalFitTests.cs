@@ -248,6 +248,7 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         double scale = StaffSpaceOf(scene) / StaffSpaceOf(plainScene);
         Assert.True(scale < 1, $"The system should be shrunk, but its staff space scale is {scale}.");
+        Assert.Equal(scale, scene.VerticalFitScale, precision: 9);
         Assert.Equal(GapBetweenStaves(plainScene) * scale, GapBetweenStaves(scene), precision: 9);
         double[] bassLineYs = StaffLineYsOf(scene, Staff.Bass);
         double[] plainBassLineYs = StaffLineYsOf(plainScene, Staff.Bass);

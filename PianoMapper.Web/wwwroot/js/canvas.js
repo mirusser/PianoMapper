@@ -54,6 +54,7 @@ const scoreCursorX0 = -0.56;
 const scoreCursorX1 = 0.96;
 const defaultScoreCursorVisibleMeasureCount = 5;
 const scoreNoteEdgeClearance = 0.02;
+const canvasPadding = 18;
 const defaultStaffSpace = 11;
 const noteHeadWidthInStaffSpaces = 1.2;
 const noteHeadHeightInStaffSpaces = 0.8;
@@ -246,8 +247,12 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         isWaveformVisible: false,
         isFrequencySpectrumVisible: false,
         isLightMode: false,
+        verticalFitScale: 1,
     };
-    state.resizeObserver = new ResizeObserver(() => draw(state));
+    state.resizeObserver = new ResizeObserver(() => {
+        applyGrandStaffVerticalFitScale(canvas, state.verticalFitScale);
+        draw(state);
+    });
     state.resizeObserver.observe(canvas);
     if (waveformCanvas) {
         state.resizeObserver.observe(waveformCanvas);
@@ -279,6 +284,28 @@ export function render(canvas, scene, isWaveformVisible, isFrequencySpectrumVisi
     }
     state.scoreLayerDirty = true;
     draw(state);
+}
+
+// The scene is fitted into [-1, 1] so no notation can be clipped. For the live grand staff, make the canvas taller
+// by the reciprocal amount so that the fit gains room instead of making ledger-note staff spaces smaller on screen.
+export function setGrandStaffVerticalFitScale(canvas, verticalFitScale) {
+    const state = canvases.get(canvas);
+    if (state) {
+        state.verticalFitScale = verticalFitScale;
+    }
+
+    applyGrandStaffVerticalFitScale(canvas, verticalFitScale);
+}
+
+function applyGrandStaffVerticalFitScale(canvas, verticalFitScale) {
+    canvas.style.removeProperty("height");
+    if (!Number.isFinite(verticalFitScale) || verticalFitScale <= 0 || verticalFitScale >= 1) {
+        return;
+    }
+
+    const baselineHeight = canvas.getBoundingClientRect().height;
+    const drawableHeight = Math.max(0, baselineHeight - (canvasPadding * 2));
+    canvas.style.height = `${(drawableHeight / verticalFitScale) + (canvasPadding * 2)}px`;
 }
 
 export function updateScoreOverlay(canvas, overlay) {
@@ -2130,16 +2157,13 @@ function isScoreEdgeX(x) {
 }
 
 function mapX(value, width) {
-    const padding = 18;
-    return padding + ((value + 1) / 2) * Math.max(0, width - (padding * 2));
+    return canvasPadding + ((value + 1) / 2) * Math.max(0, width - (canvasPadding * 2));
 }
 
 function mapY(value, height) {
-    const padding = 18;
-    return height - padding - ((value + 1) / 2) * Math.max(0, height - (padding * 2));
+    return height - canvasPadding - ((value + 1) / 2) * Math.max(0, height - (canvasPadding * 2));
 }
 
 function mapHeight(value, height) {
-    const padding = 18;
-    return (value / 2) * Math.max(0, height - (padding * 2));
+    return (value / 2) * Math.max(0, height - (canvasPadding * 2));
 }

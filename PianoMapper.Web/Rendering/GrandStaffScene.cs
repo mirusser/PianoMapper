@@ -17,4 +17,10 @@ public sealed record GrandStaffScene(
     public IReadOnlyList<GrandStaffSlur> Slurs { get; init; } = [];
 
     public IReadOnlyList<GrandStaffArpeggioMark> ArpeggioMarks { get; init; } = [];
+
+    /// <summary>
+    /// The uniform vertical fit applied to this scene. The live canvas uses this to add enough height to retain the
+    /// normal on-screen staff-space size when ledger notes require a fitted scene.
+    /// </summary>
+    public double VerticalFitScale { get; init; } = 1;
 }

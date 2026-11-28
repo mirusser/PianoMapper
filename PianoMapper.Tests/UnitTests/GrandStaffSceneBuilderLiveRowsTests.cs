@@ -181,11 +181,32 @@ public sealed partial class GrandStaffSceneBuilderTests
     [InlineData(6)]
     [InlineData(7)]
     [InlineData(8)]
-    public void BuildLivePair_SelectedOctaveTooTallForTheScoreScale_StillShrinksTheStavesToFit(int selectedOctave)
+    public void BuildLivePair_SelectedOctaveTooTallForTheScoreScale_RecordsTheCanvasExpansionFactor(
+        int selectedOctave)
     {
-        var (upper, _) = BuildLiveRowsFor(selectedOctave, LiveRowsContent.Empty);
+        var (upper, lower) = BuildLiveRowsFor(selectedOctave, LiveRowsContent.Empty);
 
         Assert.True(GetStaffSpace(upper) < GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble) - StaffSpaceTolerance);
+        Assert.True(upper.VerticalFitScale < 1);
+        Assert.Equal(upper.VerticalFitScale, lower.VerticalFitScale, StaffSpaceTolerance);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public void BuildLivePair_LedgerNoteOutsideTheSelectedOctave_RecordsTheCanvasExpansionFactor(int ledgerOctave)
+    {
+        PerformedNote ledgerNote = LiveRowsNote(NoteLetter.C, startBeat: 1, endBeat: 2, octave: ledgerOctave);
+
+        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
+            [ledgerNote],
+            LiveRowsTime(1.5),
+            LiveRowsSignature,
+            LiveRowsTempo,
+            selectedOctave: 4);
+
+        Assert.True(upper.VerticalFitScale < 1);
+        Assert.Equal(upper.VerticalFitScale, lower.VerticalFitScale, StaffSpaceTolerance);
     }
 
     [Theory]
