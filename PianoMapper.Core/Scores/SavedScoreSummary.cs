@@ -5,4 +5,7 @@ public sealed record SavedScoreSummary(
     string Title,
     int MeasureCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    public bool HasSource { get; init; }
+}

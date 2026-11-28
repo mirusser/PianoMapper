@@ -1,4 +1,5 @@
 @inject ScoreFileImporter Importer
+@inject SavedScoreClient SavedScores
 
 <div class="score-file-picker">
     <label for="score-file">MusicXML or score image (maximum 10 MiB)</label>
@@ -7,6 +8,17 @@
                OnChange="SelectFileAsync"
                disabled="@isLoadingScore"
                accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png" />
+    @if (aiImport.IsAvailable)
+    {
+        <label class="control-checkbox">
+            <input type="checkbox" @bind="aiImport.IsRequested" disabled="@isLoadingScore" aria-describedby="ai-score-note" />
+            Improve image imports with AI (experimental)
+        </label>
+        <p class="control-note" id="ai-score-note">
+            For JPEG and PNG images, this sends the image and recognized score to an external provider and may incur a cost.
+            Review the result against the image; structural checks cannot guarantee musical accuracy.
+        </p>
+    }
     @if (isLoadingScore)
     {
         <ScoreLoadingIndicator />
@@ -15,6 +27,30 @@
 @if (!string.IsNullOrEmpty(status))
 {
     <p role="status">@status</p>
+}
+@if (manualFixes.Count > 0)
+{
+    <p class="control-note" id="ai-manual-fixes-label">
+        Changes the AI review found but could not make. Make them by hand; they are the AI's own descriptions and were not checked:
+    </p>
+    <ul class="control-note" aria-labelledby="ai-manual-fixes-label">
+        @foreach (string fix in manualFixes)
+        {
+            <li>@fix</li>
+        }
+    </ul>
+}
+@if (aiImport.OriginalScoreId is not null)
+{
+    <button class="button-quiet" type="button" @onclick="OpenOriginalAsync" disabled="@isLoadingScore">
+        Open original of last AI import
+    </button>
+}
+@if (aiImport.CanRetry)
+{
+    <button class="button-quiet" type="button" @onclick="RetryAiImportAsync" disabled="@isLoadingScore">
+        Retry AI import
+    </button>
 }
 @if (failedImage is not null)
 {
@@ -39,10 +75,12 @@
 </details>
 
 @code {
-    internal const long MaximumFileSizeBytes = 10L * 1024 * 1024;
+    internal const long MaximumFileSizeBytes = ScoreImageApi.MaximumImageBytes;
 
+    private AiScoreImportFlow aiImport = null!;
     private int inputGeneration;
     private string? status;
+    private IReadOnlyList<string> manualFixes = [];
     private byte[]? failedImage;
     private string? failedImageName;
     private bool isLoadingScore;
@@ -52,7 +90,15 @@
     public EventCallback<Score> ScoreLoaded { get; set; }
 
     [Parameter]
+    public EventCallback<ScoreImportSelection> AiScoreLoaded { get; set; }
+
+    [Parameter]
     public bool HasLoadedScore { get; set; }
+
+    protected override void OnInitialized() => aiImport = new AiScoreImportFlow(Importer, SavedScores);
+
+    // The AI option appears only when the server can review: never in the standalone PWA or with AI review unset.
+    protected override Task OnInitializedAsync() => aiImport.LoadAvailabilityAsync();
 
     protected override void OnParametersSet()
     {
@@ -60,7 +106,9 @@
         {
             inputGeneration++;
             status = null;
+            manualFixes = [];
             failedImage = null;
+            aiImport.Reset();
         }
 
         wasLoaded = HasLoadedScore;
@@ -72,12 +120,16 @@
         if (file.Size > MaximumFileSizeBytes)
         {
             status = $"Could not load score: {file.Name} exceeds the 10 MiB limit.";
+            manualFixes = [];
             return;
         }
 
         isLoadingScore = true;
         status = null;
+        manualFixes = [];
         failedImage = null;
+        bool isAiImport = aiImport.Handles(file.Name);
+        aiImport.Reset();
         byte[]? imageBytes = null;
         try
         {
@@ -90,13 +142,25 @@
             }
 
             buffer.Position = 0;
-
-            var result = await Importer.ReadAsync(buffer, file.Name);
-            await ScoreLoaded.InvokeAsync(result.Score);
-            status = ScoreImportStatus.Describe(result);
+            if (isAiImport && imageBytes is not null)
+            {
+                status = "Converting the image, then reviewing the recognized score with AI. This may take a while.";
+                var outcome = await aiImport.ImportAsync(imageBytes, file.Name);
+                await ShowAsync(outcome);
+                if (outcome.HasFailed)
+                {
+                    failedImage = imageBytes;
+                    failedImageName = file.Name;
+                }
+            }
+            else
+            {
+                var result = await Importer.ReadAsync(buffer, file.Name);
+                await ScoreLoaded.InvokeAsync(result.Score);
+                status = ScoreImportStatus.Describe(result);
+            }
         }
-        catch (Exception exception) when (
-            exception is IOException or InvalidDataException or NotSupportedException or ArgumentException or HttpRequestException)
+        catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
             status = $"Could not load score: {exception.Message}";
             if (imageBytes is not null)
@@ -104,6 +168,53 @@
                 failedImage = imageBytes;
                 failedImageName = file.Name;
             }
+        }
+        finally
+        {
+            isLoadingScore = false;
+        }
+    }
+
+    private async Task RetryAiImportAsync()
+    {
+        isLoadingScore = true;
+        status = "Converting the image, then reviewing the recognized score with AI. This may take a while.";
+        try
+        {
+            await ShowAsync(await aiImport.RetryAsync());
+            if (!aiImport.CanRetry)
+            {
+                failedImage = null;
+            }
+        }
+        finally
+        {
+            isLoadingScore = false;
+        }
+    }
+
+    private async Task ShowAsync(AiScoreImportOutcome outcome)
+    {
+        if (outcome.Selection is not null)
+        {
+            await AiScoreLoaded.InvokeAsync(outcome.Selection);
+        }
+
+        status = outcome.Status;
+        manualFixes = outcome.ManualFixes;
+    }
+
+    private async Task OpenOriginalAsync()
+    {
+        isLoadingScore = true;
+        try
+        {
+            await AiScoreLoaded.InvokeAsync(await aiImport.OpenOriginalAsync());
+            status = "Opened the original recognized score.";
+        }
+        catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
+        {
+            status = "Could not open the saved original score. It may have been deleted or the library may be unavailable.";
         }
         finally
         {
@@ -124,6 +235,7 @@
         failedImage = null;
         isLoadingScore = true;
         status = "Running the alternate recognizer. This can take several minutes.";
+        manualFixes = [];
         try
         {
             using var source = new MemoryStream(image, writable: false);
@@ -131,8 +243,7 @@
             await ScoreLoaded.InvokeAsync(result.Score);
             status = ScoreImportStatus.Describe(result);
         }
-        catch (Exception exception) when (
-            exception is IOException or InvalidDataException or NotSupportedException or ArgumentException or HttpRequestException)
+        catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
             status = $"Could not load score with the alternate recognizer: {exception.Message}";
         }

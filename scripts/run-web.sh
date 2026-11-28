@@ -80,6 +80,27 @@ cleanup_installer() {
     fi
 }
 
+# Optional AI image review settings (AiScoreReview__* variables, including the OpenRouter key) kept outside the
+# repository. Without the file, startup is unchanged. A variable already set in the environment, for example
+# `AiScoreReview__Enabled=false make`, wins over the file. Only the file name is printed, never a value.
+load_ai_review_settings() {
+    local settings_file="${XDG_CONFIG_HOME:-${HOME}/.config}/pianomapper-ai.env"
+    if [[ ! -f "${settings_file}" ]]; then
+        return
+    fi
+
+    # `export -p` prints `declare -x NAME="value"`, which would declare locals inside this function, so restore them
+    # with `export` instead.
+    local preset_variables
+    preset_variables="$(export -p | sed -n 's/^declare -x \(AiScoreReview__\)/export \1/p')"
+    echo "Loading AI review settings from ${settings_file}"
+    set -a
+    # shellcheck source=/dev/null
+    . "${settings_file}"
+    set +a
+    eval "${preset_variables}"
+}
+
 run_aot_release=false
 if [[ "${1:-}" == "--aot" ]]; then
     run_aot_release=true
@@ -87,6 +108,8 @@ if [[ "${1:-}" == "--aot" ]]; then
 fi
 
 cd "${repo_root}"
+
+load_ai_review_settings
 
 if [[ -z "${ConnectionStrings__PianoMapper:-}" ]]; then
     start_postgres

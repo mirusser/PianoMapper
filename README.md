@@ -26,7 +26,7 @@ PianoMapper is a .NET 10 application with three clients: an OpenTK desktop app, 
 
 - Import `.mxl`, `.musicxml`, and `.xml` files for piano scores, including chords, ties, rests, tuplets, beams, octave shifts, fingering, and a focused subset of articulations and ornaments.
 - Import `.jpg`, `.jpeg`, and `.png` sheet music through the hosted Audiveris recognition path, then correct fingerings directly on the grand staff. When Audiveris cannot read an image, you can opt in to a slower, less precise second attempt with the optional [alternate recognizer](#alternate-image-recognition-optional).
-- Save, update, load, and delete imported scores in the hosted browser app’s PostgreSQL-backed library. Source files are not retained after conversion.
+- Save, update, load, and delete imported scores in the hosted browser app’s PostgreSQL-backed library. Scores saved by the optional [AI image review](#ai-image-review-optional-experimental) keep their normalized `.mxl` source for download; other imports keep only the score.
 
 ### Keep the browser experience local and resilient
 
@@ -89,6 +89,8 @@ MusicXML import is designed for one two-staff part or two single-staff piano par
 
 On the hosted path, JPEG and PNG input is converted by Audiveris into the same PianoMapper score format. Image recognition is approximate: check imported pitches, rhythm, and fingerings before relying on playback or grading. Enable **Edit fingering** under Notation to adjust individual notes, or choose **Regenerate all fingerings** for deterministic, ergonomically optimized suggestions that retain the score’s right- and left-hand assignments.
 
+The hosted app can optionally review an image import with an OpenRouter vision model. When the server has AI review configured, select **Improve image imports with AI** before choosing an image; the choice resets after that image, and the option is hidden when the server has no AI review and in the standalone PWA. This sends the original image and normalized MusicXML to the external provider and can incur charges. When the review changes the score and storage succeeds, the library contains the original and a separate ` - AI-improved` score, each with its own downloadable `.mxl`; the improved version opens first, and the picker can reopen the original. When the review also found changes it cannot make, the improved version keeps only the changes it could make, the picker says the score is still incomplete, and it lists the remaining changes for you to make by hand; these are the model's own descriptions, not checked edits. A review that proposes no changes saves only the original and says so, and so does one that found only changes it cannot make, with the same list. If review fails, the original is saved alone when possible; if storage is unavailable, the original remains usable in the current session, the app reports that saving could not be confirmed, and **Retry AI import** repeats the request under the same import id, so it never saves a second pair. Structural checks do not establish musical accuracy: compare the result with the image before practising.
+
 The **Fingering reach profile** (under Notation) stores independent comfortable and maximum 1–5 spans for each hand in browser-local settings, in white-key centre spacings. C4–D5 is eight spacings and is shown as an upper-reach reference, not as a measured comfort value; until you change them, both hands use the generic default of 6.5 comfortable and 9 maximum (a tenth, C4–E5). Other finger pairs keep generic limits of 5 comfortable and 7 (an octave) maximum, and never exceed your 1–5 span. Spans saved in an earlier version are kept as saved. A maximum is a hard limit for keys held together, including notes sustained from earlier, and a comfortable span only adds cost when exceeded. Released-hand leaps remain possible. If no fingering satisfies the profile, regeneration reports the measure and note and leaves the score unchanged; a key attacked again while it is still held is treated as re-struck by the finger already on it. The same profile is used for imported scores, new note-reading exercises, and **Retry missed notes**.
 
 In fingering-edit mode, **Lock fingering** keeps a corrected number for the currently loaded score (the note list marks locked notes), and **Regenerate preserving locked fingerings** optimizes only the other notes. **Regenerate all fingerings** replaces every number and clears the locks, and loading another score drops them. Regeneration also offers up to two other coherent alternatives under **Fingering alternatives**; choosing one swaps its numbers in, and nothing is saved until you save the score. The generator does not redistribute hands, roll chords, assume pedal use, or perform silent finger substitutions.
@@ -135,6 +137,48 @@ ConnectionStrings__PianoMapper='Host=db.example;Database=pianomapper;Username=pi
 ```
 
 `Omr__TimeoutSeconds` controls image-recognition timeout and defaults to 180 seconds.
+
+### AI image review (optional, experimental)
+
+AI review is off by default. To enable it on the hosted server, set `AiScoreReview__Enabled=true`, `AiScoreReview__ApiKey` to an OpenRouter API key, and `AiScoreReview__Model` to an explicitly chosen model that accepts images and supports strict JSON-schema responses. Supply the key through environment variables or your deployment's secret mechanism; do not put it in the client or source control. No model is selected by default. Enabled without a key or model, the server still starts and reports AI review as unavailable, so the picker hides the option. `GET api/score-images/capabilities` answers `{"isAiReviewAvailable": true|false}` and never includes the key or model. Direct MusicXML imports, the standalone PWA, and the alternate oemer recognizer do not use AI review.
+
+For local use, create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) with a credit limit and keep the settings in `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`), outside the repository and readable only by you (`chmod 600`). `make`, `make run-release` and `scripts/run-web.sh` load that file on every start when it exists, print only its path, and start exactly as before when it does not. A variable already set in your environment wins over the file, so `AiScoreReview__Enabled=false make` turns review off for one run. The file is sourced by Bash; this example uses the first model candidate from the research:
+
+```bash
+# ~/.config/pianomapper-ai.env
+export AiScoreReview__ApiKey='sk-or-...'
+export AiScoreReview__Model='openai/gpt-6.1-sol'
+export AiScoreReview__Enabled=true
+```
+
+To try it without a file, enter the key without echoing it or placing it in shell history:
+
+```bash
+read -r -s -p 'OpenRouter API key: ' AiScoreReview__ApiKey
+printf '\n'
+export AiScoreReview__ApiKey AiScoreReview__Model='openai/gpt-6.1-sol' AiScoreReview__Enabled=true
+make
+```
+
+After stopping the app, `unset AiScoreReview__ApiKey` removes the key from that shell's environment.
+
+`AiScoreReview__Endpoint` defaults to `https://openrouter.ai/api/v1/chat/completions` and must be HTTPS without credentials, a query or a fragment. `AiScoreReview__TimeoutSeconds` defaults to 120 seconds and accepts 1–3600 for the complete model request, retry wait included; Audiveris runs first and has its own timeout. `AiScoreReview__MaximumImageBytes`, `AiScoreReview__MaximumXmlBytes`, and `AiScoreReview__MaximumResponseBytes` default to 10 MiB, 1 MiB, and 128 KiB and may only be lowered. Inputs over the limits are rejected rather than truncated. These settings are checked only when AI review is enabled; an invalid value then stops startup with a message naming the setting, for example `AiScoreReview:TimeoutSeconds must be between 1 and 3600.`
+
+A review is retried at most once, and only after HTTP 429, 502 or 503, which mean the provider refused or failed the request before the model answered. It waits for the provider's `Retry-After` (seconds or a date), or one second without it, and does not retry when that wait exceeds 30 seconds or would not fit in the remaining timeout. HTTP 504 is not retried, because the model may already have run and been billed. Each review writes one log line with its outcome, attempts, latency, model, provider, input and output tokens and reported cost; failures add the failure kind and the provider's HTTP status, rejected corrections log the rejection reason, and storage failures log the database error. The key, image, MusicXML and model output are never logged.
+
+Cost and latency depend on the selected model, score, provider and retry; check provider pricing before enabling the feature. [Model research and a proposed first candidate](docs/ai-score-import-models.md) do not establish accuracy on this workflow; two live runs on the fixtures, before and after contract version 2, are summarised there.
+
+The correction contract (version 2) supports changes to existing pitches without changing their alteration, selected rhythm values, adding, removing or changing single fingerings, removing a false tuplet, inserting or deleting a note or rest, turning a rest into a note or a note into a rest, removing a spurious slur, staccato, staccatissimo, tenuto, accent or strong accent, and regrouping notes that recognition split over several voices (for example a bass line spread over four voices at wrong onsets) back into one voice in order, keeping the notes and their fingerings. The model lists every other needed change separately; the operations it could express are still applied, and the rest is shown to you as changes to make by hand. One stale, conflicting, out-of-range or otherwise invalid operation rejects the whole review, as do malformed, incomplete or uncertain responses and corrections that fail timing or MusicXML validation. Ties, slurs, beams, chords and grace notes are protected: an operation that would break them is refused. Timing is checked only in measures with a rhythm change, a removed tuplet, a regroup, an insertion or a deletion, so pitch, fingering and rest/note corrections work on any score the importer reads. The detailed limits are in [the correction contract](docs/ai-score-import-contract.md). The image is not saved in the library: conversion uses temporary processing files, and the browser may retain it in memory for a retry. The image and score are sent to OpenRouter and its selected model provider; consult their data-handling policies. The normalized original and improved `.mxl` files remain with their individual library records. Deleting either score removes its own file and leaves the other score intact. Import identifiers and request hashes remain to prevent a retry from recreating deleted versions. Later library score edits change the saved score, not its retained source `.mxl`.
+
+The live fixture evaluation is separate from ordinary tests and can incur charges. Set a credit limit on the OpenRouter key, export `AiScoreReview__ApiKey` and `AiScoreReview__Model` (for example with `set -a; . ~/.config/pianomapper-ai.env; set +a`), then run:
+
+```bash
+PIANOMAPPER_LIVE_AI_EVALUATION=1 \
+PIANOMAPPER_AI_EVALUATION_OUTPUT=/tmp/pianomapper-ai-evaluation \
+dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'FullyQualifiedName~LiveAiScoreReviewEvaluationTests' --logger 'console;verbosity=detailed'
+```
+
+`PIANOMAPPER_AI_EVALUATION_OUTPUT` must be an absolute path. The per-case summary lines appear only with `verbosity=detailed`. Each run submits six fixture cases; `PIANOMAPPER_AI_EVALUATION_RUNS` sets repetitions from 1 to 5 and defaults to 1. The test uses its own fixed settings: a 120-second timeout per case and the default image, XML and response limits, whatever `AiScoreReview__TimeoutSeconds` and the limit variables say; `AiScoreReview__Endpoint` is honoured. Each case may retry once as described above. The output directory gets a unique run folder with each validated response, each corrected `.mxl`, the provider's raw answer for a failed or rejected case (`*.raw-response.json`), and `results.json` with status (`no_changes`, `improved`, `partially_improved`, `unsupported_only` or the failure), operation count, the changes left to the learner, latency, provider-reported model, tokens and cost, and error counts. Errors are counted automatically against the reference MusicXML, per event and field (existence, rest or note, pitch, rhythm, fingering), matching events at one onset by pitch first: corrected, introduced, untouched, and changed but still wrong. A missing or extra event counts once; a field it hid that an insertion or swap then gets wrong counts as changed but still wrong, never introduced. `manual-review.md` lists those counts, the changes left to the learner and every differing field per case, and leaves the coverage and justification check to you: compare the files with the images before drawing a quality conclusion. Refused or failed calls may still incur costs that are absent from the report; check OpenRouter activity.
 
 ### Alternate image recognition (optional)
 
@@ -185,9 +229,17 @@ Finished note-reading sessions are kept in two places. The browser's local stora
 | `POST /api/progress/sessions` | Stores a JSON array of sessions and answers `204`. Sending a session again changes nothing. One entry the server cannot read (malformed, or a schema version it does not know) rejects the whole request with `400`. |
 | `DELETE /api/progress/sessions` | Deletes every stored session and answers `204`. The **Clear history** button calls it. |
 
-Every database route, saved scores included, answers `503` problem details while PostgreSQL is unreachable and recovers once it is back, without a restart; invalid input (such as a blank score title) is `400`. The host starts even when PostgreSQL is down, and failures are logged without the connection string. A missing `ConnectionStrings__PianoMapper` still stops startup.
+Database routes, saved scores included, answer `503` problem details while PostgreSQL is unreachable and recover once it is back, without a restart; invalid input (such as a blank score title) is `400`. AI image import instead returns the converted original for in-memory use when saving fails (see [AI image import routes](#ai-image-import-routes)). The host starts even when PostgreSQL is down, and failures are logged without the connection string. A missing `ConnectionStrings__PianoMapper` still stops startup.
 
 The Progress panel reports the state. With the server unreachable it says progress is **not synced** and keeps saving to the browser, and the next sync uploads what was missed. With no server at all (the standalone PWA) it behaves as before and shows no error. If the browser blocks local storage, history is held in memory and on the server only.
+
+### AI image import routes
+
+| Route | Behavior |
+| --- | --- |
+| `GET api/score-images/capabilities` | `{"isAiReviewAvailable": bool}`: true when AI review is enabled with a key and a model. No secrets. |
+| `POST api/score-images/convert-with-ai` | Body: the JPEG or PNG (at most 10 MiB). Headers: `Content-Type` matching the file extension (`image/png`, `image/jpeg`), `X-PianoMapper-Source-Name` (the file name, at most 255 characters) and `X-PianoMapper-Import-Id` (a non-empty GUID chosen by the client; repeat it to retry). Answers `200` with `status` (1 Improved, 2 NoChanges, 3 Unavailable, 4 ImprovementFailed, 5 ValidationFailed, 6 PersistenceFailed, 7 PreviouslyDeleted, 8 TimedOut, 9 PartiallyImproved), `original` and `improved` (base64 `.mxl`, or null), `originalId`, `improvedId`, `summary` and `manualFixes` (the changes the review found but could not make, for the learner: present for PartiallyImproved, possible for ImprovementFailed, otherwise empty). A retry with the same id and image returns what the first request saved without converting or reviewing again. Errors, as plain text: `400` invalid name, type, id or empty body; `409` id already used for another image; `413` over 10 MiB; `422` the image could not be converted; `499` the client cancelled (nothing is saved); `503` image recognition unavailable; `504` image recognition timed out. AI review failures are not HTTP errors: they return `200` with the original and a failure status. |
+| `GET /api/scores/{id}/source` | The saved score's normalized source `.mxl` as `application/vnd.recordare.musicxml`, named after its title, or `404` when the score has none (scores saved before AI import, or by other imports) or no longer exists. Part of the database routes above. |
 
 ## 🧭 Project map
 
@@ -216,6 +268,7 @@ The browser’s manual coverage and current evidence live in [the browser test m
 - MusicXML import is intentionally focused: more than two aggregate staves, grace notes, tempo or time-signature changes, stem values `none`/`double`, and unsupported musical semantics fail with a readable error. Accepted presentation-only constructs that have no representation are reported as warnings.
 - Tuplets play at the correct duration for any imported ratio, but only a beamed 3:2 triplet currently receives a rendered numeral. Imported-score rests affect spacing and timing but are not yet drawn; imported tied notes remain separate noteheads without a drawn tie curve.
 - OMR output depends on scan quality and Audiveris. Review every recognized score, especially rhythm and fingering, before using it for practice.
+- AI image review is experimental and opt-in. It can change existing pitches (keeping their alteration), plain rhythm values and single fingerings, remove false tuplets, insert or delete notes and rests, swap rests and notes, remove spurious slurs and articulations, and regroup notes split over several voices into one; it cannot add or remove measures, add marks, or remove marks other than slurs and those articulations, and it fails closed on anything it cannot preserve. Changes it cannot make are listed for you to make by hand. Its result is checked for structure, not musical accuracy, and the release quality threshold is not yet decided. It sends the image and score to OpenRouter and the selected model provider, at a cost.
 - The alternate recognizer reads one grand-staff part and ignores octave-shift lines, dynamics, and pedal marks, and sometimes splits or misreads rests and rhythms. Treat its result as a draft to check against your image.
 - Timed exercises use the audio clock and do not yet compensate for output latency. Hardware with a large latency can make an on-beat player appear slightly late.
 - Web MIDI depends on browser support, permission, and secure context. Sustain-pedal control changes are not interpreted; duration checking ends when a key sends note-off.

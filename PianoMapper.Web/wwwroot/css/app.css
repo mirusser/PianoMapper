@@ -1268,6 +1268,23 @@ input[type="file"]::file-selector-button:hover {
     border-radius: 0.45rem;
 }
 
+.saved-score-download {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.2rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid #51436c;
+    border-radius: 0.45rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.saved-score-download:focus-visible {
+    outline: 2px solid #ded1eb;
+    outline-offset: 2px;
+}
+
 .saved-score-pagination {
     display: flex;
     gap: 0.5rem;

@@ -1,8 +1,11 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using PianoMapper.Music;
 using PianoMapper.Scores;
+using PianoMapper.Server.Persistence;
 using PianoMapper.Web.Scores;
 
 namespace PianoMapper.Tests.IntegrationTests;
@@ -85,5 +88,54 @@ public sealed class SavedScoreEndpointsTests(PostgresFixture postgres) : IAsyncL
         using HttpResponseMessage response = await client.GetAsync(SavedScoreApiRoutes.List(0, 10, null));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSource_SavedPair_ReturnsExactFilesAndOldScoresReturnNotFound()
+    {
+        byte[] original = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "ai-score-import", "clean-audiveris.mxl"));
+        byte[] improved = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "ai-score-import", "dense-audiveris.mxl"));
+        var repository = factory.Services.GetRequiredService<ScoreArtifactRepository>();
+        var pair = await repository.CreateImportPairAsync(Guid.NewGuid(), SHA256.HashData([1]), SavedScoreSamples.Create("Example"),
+            original, SavedScoreSamples.Create("Example - AI-improved"), improved, "Summary", [], CancellationToken.None);
+        var old = await new SavedScoreClient(client).CreateAsync(SavedScoreSamples.Create("Old"));
+
+        using var first = await client.GetAsync(SavedScoreApiRoutes.Source(pair.OriginalId));
+        using var second = await client.GetAsync(SavedScoreApiRoutes.Source(pair.ImprovedId!.Value));
+        using var missing = await client.GetAsync(SavedScoreApiRoutes.Source(old.Id));
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(ScoreImageApi.CompressedMusicXmlMediaType, first.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("Example.mxl", first.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal("Example - AI-improved.mxl", second.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal(original, await first.Content.ReadAsByteArrayAsync());
+        Assert.Equal(improved, await second.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSource_LongOrUnsafeTitle_ProducesSafeDistinctDownloadNames()
+    {
+        string title = new string('x', 210) + "/bad\nname";
+        byte[] file = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "ai-score-import", "clean-audiveris.mxl"));
+        var repository = factory.Services.GetRequiredService<ScoreArtifactRepository>();
+        var pair = await repository.CreateImportPairAsync(Guid.NewGuid(), SHA256.HashData([1]), SavedScoreSamples.Create(title),
+            file, SavedScoreSamples.Create(title + " - AI-improved"), file, "Summary", [], CancellationToken.None);
+
+        using var original = await client.GetAsync(SavedScoreApiRoutes.Source(pair.OriginalId));
+        using var improved = await client.GetAsync(SavedScoreApiRoutes.Source(pair.ImprovedId!.Value));
+        string originalName = original.Content.Headers.ContentDisposition!.FileNameStar!;
+        string improvedName = improved.Content.Headers.ContentDisposition!.FileNameStar!;
+
+        Assert.True(originalName.Length <= 204);
+        Assert.True(improvedName.Length <= 204);
+        Assert.DoesNotContain('/', originalName);
+        Assert.DoesNotContain('\n', originalName);
+        Assert.EndsWith(" - AI-improved.mxl", improvedName, StringComparison.Ordinal);
+        Assert.NotEqual(originalName, improvedName);
     }
 }

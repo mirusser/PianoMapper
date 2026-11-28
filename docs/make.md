@@ -22,15 +22,16 @@
 ## What `make` does
 
 1. Checks that Docker is running (skipped when `ConnectionStrings__PianoMapper` is set).
-2. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
-3. Finds Audiveris, or installs the repo-local copy, and exports `Omr__AudiverisExecutable`.
-4. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
+2. Loads the optional AI review settings from `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`) when that file exists, printing only its path. Without the file nothing changes. See [AI review settings](#ai-review-settings).
+3. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
+4. Finds Audiveris, or installs the repo-local copy, and exports `Omr__AudiverisExecutable`.
+5. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
 
 Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
 ## What `make run-release` adds
 
-`make run-release` does steps 1 to 3 above, then runs `scripts/publish-aot.sh --run`:
+`make run-release` does steps 1 to 4 above, then runs `scripts/publish-aot.sh --run`:
 
 1. On first use, downloads a pinned .NET SDK 10.0.112 (about 230 MiB, checksum-verified) and the `wasm-tools` workload (about 250 MiB) into `.tools/`. About 1.7 GiB on disk. It exists because AOT needs the workload, and a root-owned system SDK cannot install it without `sudo`. Your `dotnet` on `PATH` is never touched.
 2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net10.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes; an unchanged relaunch takes seconds.
@@ -49,6 +50,27 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognition](../README.md#alternate-image-recognition-optional). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
 | `ASPNETCORE_URLS` | Address of the published server. Only `make run-release` reads it. | `http://localhost:5080` |
+| `AiScoreReview__Enabled` | Turns the optional AI image review on. | `false` |
+| `AiScoreReview__ApiKey` | OpenRouter API key. Keep it in the settings file below, never in the repository. Without it AI review is reported unavailable. | unset |
+| `AiScoreReview__Model` | OpenRouter model id, for example `openai/gpt-6.1-sol`. Without it AI review is reported unavailable. | unset |
+| `AiScoreReview__Endpoint` | Chat-completions URL; HTTPS without credentials, query or fragment. | `https://openrouter.ai/api/v1/chat/completions` |
+| `AiScoreReview__TimeoutSeconds` | Time for one review, retry included, 1–3600. | `120` |
+| `AiScoreReview__MaximumImageBytes`, `AiScoreReview__MaximumXmlBytes`, `AiScoreReview__MaximumResponseBytes` | Review input and answer limits; may only be lowered. | 10 MiB, 1 MiB, 128 KiB |
+| `XDG_CONFIG_HOME` | Where the AI review settings file is looked up. | `~/.config` |
+
+The `AiScoreReview__*` values are checked only when AI review is enabled; an invalid one then stops startup with a message that names it.
+
+## AI review settings
+
+`make`, `make run-release` and `./scripts/run-web.sh` source `~/.config/pianomapper-ai.env` with Bash on every start when it exists, so the key does not have to be typed each time. Keep the file outside the repository and readable only by you (`chmod 600 ~/.config/pianomapper-ai.env`). For example:
+
+```bash
+export AiScoreReview__ApiKey='sk-or-...'
+export AiScoreReview__Model='openai/gpt-6.1-sol'
+export AiScoreReview__Enabled=true
+```
+
+A variable that is already set when `make` starts wins over the file, so `AiScoreReview__Enabled=false make` runs one session without AI review. Remove or rename the file to stop loading it. Running `./scripts/publish-aot.sh --run` directly does not load it. See [AI image review](../README.md#ai-image-review-optional-experimental) for what the feature sends, costs and stores.
 
 Arguments are not forwarded by `make`. To pass extra arguments to the app, call the script directly: `./scripts/run-web.sh <args>` forwards them to `dotnet run`, and `./scripts/publish-aot.sh --run <args>` forwards them to the published server.
 

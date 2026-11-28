@@ -6,6 +6,8 @@ public static class SavedScoreApiRoutes
 
     public static string ById(Guid id) => $"{Collection}/{id}";
 
+    public static string Source(Guid id) => $"{ById(id)}/source";
+
     public static string List(int page, int pageSize, string? title)
     {
         string route = $"{Collection}?page={page}&pageSize={pageSize}";

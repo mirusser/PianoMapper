@@ -8,10 +8,11 @@ namespace PianoMapper.Server.Persistence;
 internal sealed class SavedScoreRepository(PostgresDatabase database)
 {
     private const string ListScoresSql = """
-        SELECT id, title, measure_count, created_at, updated_at
-        FROM scores
-        WHERE @title IS NULL OR title ILIKE '%' || @title || '%'
-        ORDER BY updated_at DESC, id
+        SELECT s.id, s.title, s.measure_count, s.created_at, s.updated_at,
+               EXISTS (SELECT 1 FROM score_artifacts a WHERE a.score_id = s.id)
+        FROM scores s
+        WHERE @title IS NULL OR s.title ILIKE '%' || @title || '%'
+        ORDER BY s.updated_at DESC, s.id
         LIMIT @pageSize
         OFFSET @offset;
         """;
@@ -72,7 +73,10 @@ internal sealed class SavedScoreRepository(PostgresDatabase database)
                 reader.GetString(1),
                 reader.GetInt32(2),
                 reader.GetFieldValue<DateTimeOffset>(3),
-                reader.GetFieldValue<DateTimeOffset>(4)));
+                reader.GetFieldValue<DateTimeOffset>(4))
+            {
+                HasSource = reader.GetBoolean(5),
+            });
         }
 
         await using var countCommand = dataSource.CreateCommand(CountScoresSql);
@@ -148,6 +152,24 @@ internal sealed class SavedScoreRepository(PostgresDatabase database)
         command.Parameters.AddWithValue("id", id);
         int deletedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return deletedRows == 1;
+    }
+
+    /// <summary>
+    /// Inserts a score inside the caller's transaction, for a write that must succeed or fail together with it (the
+    /// AI import's pair of versions and their files).
+    /// </summary>
+    internal static async Task CreateInTransactionAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid id,
+        Score score,
+        CancellationToken cancellationToken)
+    {
+        ValidateScore(score);
+
+        await using var command = new NpgsqlCommand(CreateScoreSql, connection, transaction);
+        AddScoreParameters(command, id, score);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static void AddScoreParameters(NpgsqlCommand command, Guid id, Score score)

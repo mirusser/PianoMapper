@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
+using PianoMapper.Music;
 using PianoMapper.Scores;
 using PianoMapper.Web.Importing;
 
@@ -89,6 +91,175 @@ public sealed class ScoreFileImporterTests
             () => importer.ReadAsync(source, "score.png"));
 
         Assert.Equal("Audiveris is not installed.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(ScoreImageAiStatus.Improved, true)]
+    [InlineData(ScoreImageAiStatus.PartiallyImproved, true)]
+    [InlineData(ScoreImageAiStatus.NoChanges, false)]
+    [InlineData(ScoreImageAiStatus.ImprovementFailed, false)]
+    [InlineData(ScoreImageAiStatus.ValidationFailed, false)]
+    [InlineData(ScoreImageAiStatus.TimedOut, false)]
+    [InlineData(ScoreImageAiStatus.Unavailable, false)]
+    [InlineData(ScoreImageAiStatus.PersistenceFailed, false)]
+    public async Task ReadWithAiAsync_ResultState_LoadsOnlyReturnedVersions(ScoreImageAiStatus status, bool hasImproved)
+    {
+        Guid originalId = Guid.NewGuid();
+        Guid improvedId = Guid.NewGuid();
+        string[] fixes = status == ScoreImageAiStatus.PartiallyImproved ? ["Part P1, measure 3: Remove the slur."] : [];
+        var payload = new ScoreImageAiResult(status, CreateCompressedScore("C"), hasImproved ? CreateCompressedScore("D") : null,
+            status == ScoreImageAiStatus.PersistenceFailed ? null : originalId, hasImproved ? improvedId : null, "Review summary",
+            fixes);
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(payload),
+        });
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        await using var image = new MemoryStream([1, 2, 3]);
+        Guid importId = Guid.NewGuid();
+
+        var result = await importer.ReadWithAiAsync(image, "photo.png", importId);
+
+        Assert.Equal(status, result.Status);
+        Assert.Equal("photo", result.Original?.Score.Title);
+        Assert.Equal(NoteLetter.C, Assert.Single(result.Original!.Score.Measures[0].Notes).Pitch.Letter);
+        Assert.Equal(hasImproved ? "photo - AI-improved" : null, result.Improved?.Score.Title);
+        Assert.Equal(hasImproved ? NoteLetter.D : null, result.Improved?.Score.Measures[0].Notes.Single().Pitch.Letter);
+        Assert.Equal(payload.OriginalId, result.OriginalId);
+        Assert.Equal(payload.ImprovedId, result.ImprovedId);
+        Assert.Equal(fixes, result.ManualFixes);
+        Assert.Equal("https://localhost/api/score-images/convert-with-ai", handler.Request?.RequestUri?.ToString());
+        Assert.Equal(importId.ToString(), handler.Request?.Headers.GetValues(ScoreImageApi.ImportIdHeader).Single());
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ReadWithAiAsync_PreviouslyDeleted_LoadsWhicheverVersionRemains(bool hasOriginal, bool hasImproved)
+    {
+        var payload = new ScoreImageAiResult(ScoreImageAiStatus.PreviouslyDeleted,
+            hasOriginal ? CreateCompressedScore("C") : null, hasImproved ? CreateCompressedScore("D") : null,
+            hasOriginal ? Guid.NewGuid() : null, hasImproved ? Guid.NewGuid() : null, "A previously saved score version was deleted.",
+            []);
+        var importer = CreateAiImporter(payload);
+        await using var image = new MemoryStream([1]);
+
+        var result = await importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid());
+
+        Assert.Equal(ScoreImageAiStatus.PreviouslyDeleted, result.Status);
+        Assert.Equal(hasOriginal, result.Original is not null);
+        Assert.Equal(hasImproved, result.Improved is not null);
+    }
+
+    [Theory]
+    [InlineData(ScoreImageAiStatus.Improved, true, false, true, false)]
+    [InlineData(ScoreImageAiStatus.Improved, true, true, true, false)]
+    [InlineData(ScoreImageAiStatus.PartiallyImproved, true, false, true, false)]
+    [InlineData(ScoreImageAiStatus.NoChanges, true, true, true, true)]
+    [InlineData(ScoreImageAiStatus.ImprovementFailed, true, false, false, false)]
+    [InlineData(ScoreImageAiStatus.ValidationFailed, false, false, true, false)]
+    [InlineData(ScoreImageAiStatus.PersistenceFailed, true, false, true, false)]
+    [InlineData(ScoreImageAiStatus.PreviouslyDeleted, true, true, true, true)]
+    [InlineData(ScoreImageAiStatus.PreviouslyDeleted, true, false, false, false)]
+    [InlineData((ScoreImageAiStatus)99, true, false, true, false)]
+    public async Task ReadWithAiAsync_InconsistentResponse_RejectsIt(
+        ScoreImageAiStatus status, bool hasOriginal, bool hasImproved, bool hasOriginalId, bool hasImprovedId)
+    {
+        var payload = new ScoreImageAiResult(status,
+            hasOriginal ? CreateCompressedScore("C") : null, hasImproved ? CreateCompressedScore("D") : null,
+            hasOriginalId ? Guid.NewGuid() : null, hasImprovedId ? Guid.NewGuid() : null, "Summary",
+            status == ScoreImageAiStatus.PartiallyImproved ? ["Fix by hand."] : []);
+        var importer = CreateAiImporter(payload);
+        await using var image = new MemoryStream([1]);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+    }
+
+    [Theory]
+    [InlineData(" ", false)]
+    [InlineData("Summary", true)]
+    public async Task ReadWithAiAsync_BlankSummaryOrSharedIds_RejectsIt(string summary, bool sharesIds)
+    {
+        Guid id = Guid.NewGuid();
+        var payload = new ScoreImageAiResult(ScoreImageAiStatus.Improved, CreateCompressedScore("C"), CreateCompressedScore("D"),
+            id, sharesIds ? id : Guid.NewGuid(), summary, []);
+        var importer = CreateAiImporter(payload);
+        await using var image = new MemoryStream([1]);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+    }
+
+    [Theory]
+    [InlineData(ScoreImageAiStatus.PartiallyImproved, "one", true)]
+    [InlineData(ScoreImageAiStatus.ImprovementFailed, "one", true)]
+    [InlineData(ScoreImageAiStatus.ImprovementFailed, "none", true)]
+    [InlineData(ScoreImageAiStatus.PartiallyImproved, "none", false)]
+    [InlineData(ScoreImageAiStatus.PartiallyImproved, "blank", false)]
+    [InlineData(ScoreImageAiStatus.PartiallyImproved, "null", false)]
+    [InlineData(ScoreImageAiStatus.Improved, "one", false)]
+    [InlineData(ScoreImageAiStatus.NoChanges, "one", false)]
+    [InlineData(ScoreImageAiStatus.ValidationFailed, "one", false)]
+    [InlineData(ScoreImageAiStatus.PersistenceFailed, "one", false)]
+    public async Task ReadWithAiAsync_ManualFixes_AreAcceptedOnlyWhereTheStatusAllowsThem(
+        ScoreImageAiStatus status, string fixes, bool isConsistent)
+    {
+        bool hasImproved = status is ScoreImageAiStatus.Improved or ScoreImageAiStatus.PartiallyImproved;
+        var payload = new ScoreImageAiResult(status, CreateCompressedScore("C"), hasImproved ? CreateCompressedScore("D") : null,
+            status == ScoreImageAiStatus.PersistenceFailed ? null : Guid.NewGuid(), hasImproved ? Guid.NewGuid() : null, "Summary",
+            fixes switch { "one" => ["Part P1, measure 1: Remove the triplet."], "blank" => [" "], "null" => null!, _ => [] });
+        var importer = CreateAiImporter(payload);
+        await using var image = new MemoryStream([1]);
+
+        if (isConsistent)
+        {
+            Assert.Equal(payload.ManualFixes, (await importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid())).ManualFixes);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+        }
+    }
+
+    [Fact]
+    public async Task ReadWithAiAsync_ServerRefuses_ReportsTheStatus()
+    {
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Conflict));
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        await using var image = new MemoryStream([1]);
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+
+        Assert.Contains("409", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{\"isAiReviewAvailable\":true}", HttpStatusCode.OK, true)]
+    [InlineData("{\"isAiReviewAvailable\":false}", HttpStatusCode.OK, false)]
+    [InlineData("", HttpStatusCode.NotFound, false)]
+    [InlineData("<!DOCTYPE html><html></html>", HttpStatusCode.OK, false)]
+    public async Task IsAiReviewAvailableAsync_ServerAnswer_ReportsOnlyAConfirmedReview(string body, HttpStatusCode status, bool expected)
+    {
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(body, Encoding.UTF8, body.StartsWith('<') ? "text/html" : "application/json"),
+        });
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+
+        Assert.Equal(expected, await importer.IsAiReviewAvailableAsync());
+        Assert.Equal("https://localhost/api/score-images/capabilities", handler.Request?.RequestUri?.ToString());
+    }
+
+    [Fact]
+    public async Task IsAiReviewAvailableAsync_NoServer_ReportsUnavailable()
+    {
+        var importer = new ScoreFileImporter(new HttpClient(new RecordingHttpMessageHandler(_ =>
+            throw new HttpRequestException("No server.")))
+        {
+            BaseAddress = new Uri("https://localhost/"),
+        });
+
+        Assert.False(await importer.IsAiReviewAvailableAsync());
     }
 
     [Fact]
@@ -209,14 +380,14 @@ public sealed class ScoreFileImporterTests
         Assert.Equal(expected, ScoreFileImporter.IsImageFile(sourceName));
     }
 
-    private static string CreateScoreXml() => """
+    private static string CreateScoreXml(string step = "C") => $"""
         <score-partwise>
           <part-list><score-part id="P1"><part-name /></score-part></part-list>
           <part id="P1">
             <measure number="1">
               <attributes><divisions>1</divisions></attributes>
               <note>
-                <pitch><step>C</step><octave>4</octave></pitch>
+                <pitch><step>{step}</step><octave>4</octave></pitch>
                 <duration>1</duration><type>quarter</type>
               </note>
             </measure>
@@ -224,7 +395,16 @@ public sealed class ScoreFileImporterTests
         </score-partwise>
         """;
 
-    private static byte[] CreateCompressedScore()
+    private static ScoreFileImporter CreateAiImporter(ScoreImageAiResult payload) =>
+        new(new HttpClient(new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(payload),
+        }))
+        {
+            BaseAddress = new Uri("https://localhost/"),
+        });
+
+    private static byte[] CreateCompressedScore(string step = "C")
     {
         const string containerXml = """
             <container>
@@ -237,7 +417,7 @@ public sealed class ScoreFileImporterTests
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
             WriteEntry(archive, "META-INF/container.xml", containerXml);
-            WriteEntry(archive, "score.xml", CreateScoreXml());
+            WriteEntry(archive, "score.xml", CreateScoreXml(step));
         }
 
         return stream.ToArray();

@@ -9,6 +9,7 @@ internal static class SavedScoreEndpoints
     {
         endpoints.MapGet(SavedScoreApiRoutes.Collection, ListAsync);
         endpoints.MapGet($"{SavedScoreApiRoutes.Collection}/{{id:guid}}", FindAsync);
+        endpoints.MapGet($"{SavedScoreApiRoutes.Collection}/{{id:guid}}/source", FindSourceAsync);
         endpoints.MapPost(SavedScoreApiRoutes.Collection, CreateAsync);
         endpoints.MapPut($"{SavedScoreApiRoutes.Collection}/{{id:guid}}", UpdateAsync);
         endpoints.MapDelete($"{SavedScoreApiRoutes.Collection}/{{id:guid}}", DeleteAsync);
@@ -38,6 +39,44 @@ internal static class SavedScoreEndpoints
     {
         var savedScore = await repository.FindAsync(id, cancellationToken).ConfigureAwait(false);
         return savedScore is null ? Results.NotFound() : Results.Ok(savedScore);
+    }
+
+    private static async Task<IResult> FindSourceAsync(
+        Guid id,
+        ScoreArtifactRepository repository,
+        CancellationToken cancellationToken)
+    {
+        SavedScoreArtifact? artifact = await repository.FindAsync(id, cancellationToken).ConfigureAwait(false);
+        return artifact is null
+            ? Results.NotFound()
+            : Results.File(artifact.Content, ScoreImageApi.CompressedMusicXmlMediaType, DownloadName(artifact.Title));
+    }
+
+    private static string DownloadName(string title)
+    {
+        const int maximumLength = 200;
+        const string suffix = ScoreImageApi.ImprovedTitleSuffix;
+        string name = new(title.Select(character => char.IsControl(character) || "<>:\"/\\|?*".Contains(character)
+            ? '_'
+            : character).ToArray());
+        name = name.Trim(' ', '.');
+        if (name.Length == 0)
+        {
+            name = "score";
+        }
+
+        if (name.Length > maximumLength)
+        {
+            bool hasSuffix = name.EndsWith(suffix, StringComparison.Ordinal);
+            int prefixLength = hasSuffix ? maximumLength - suffix.Length : maximumLength;
+            if (char.IsHighSurrogate(name[prefixLength - 1]))
+            {
+                prefixLength--;
+            }
+            name = name[..prefixLength] + (hasSuffix ? suffix : string.Empty);
+        }
+
+        return name + ".mxl";
     }
 
     private static async Task<IResult> CreateAsync(

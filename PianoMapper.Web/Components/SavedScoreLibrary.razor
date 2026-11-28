@@ -60,6 +60,14 @@
                                 </span>
                             </button>
                             <div class="saved-score-actions">
+                                @if (savedScore.HasSource)
+                                {
+                                    <a class="button-quiet saved-score-download"
+                                       href="@SavedScoreApiRoutes.Source(savedScore.Id)"
+                                       download
+                                       aria-label="Download source MusicXML for @savedScore.Title"
+                                       title="Download the MusicXML saved at import">Download .mxl</a>
+                                }
                                 <button class="button-danger"
                                         type="button"
                                         @onclick="() => DeleteAsync(savedScore)"
@@ -125,7 +133,7 @@
 
     protected override Task OnInitializedAsync() => LoadPageAsync();
 
-    private Task RefreshAsync() => LoadPageAsync();
+    internal Task RefreshAsync() => LoadPageAsync();
 
     private async Task SearchAsync()
     {

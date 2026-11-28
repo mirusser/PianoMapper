@@ -30,5 +30,39 @@ internal static class SchemaSteps
             CREATE INDEX IF NOT EXISTS progress_sessions_learner_completed_idx
                 ON progress_sessions (learner_id, completed_at DESC);
             """),
+        new SchemaStep(3, "score_artifacts", """
+            CREATE TABLE IF NOT EXISTS score_artifacts (
+                score_id uuid PRIMARY KEY REFERENCES scores(id) ON DELETE CASCADE,
+                content bytea NOT NULL
+                    CONSTRAINT score_artifacts_content_size_ck CHECK (octet_length(content) BETWEEN 1 AND 10485760)
+            );
+
+            -- Keep the import identity after either score is deleted, so retrying an
+            -- old request never silently recreates a deleted version. The status names
+            -- are ScoreImageAiStatus members; only an Improved or PartiallyImproved import
+            -- has a second version. Manual fixes are the changes a review could not make:
+            -- a partial improvement has some, a failed one may, other outcomes none.
+            CREATE TABLE IF NOT EXISTS score_imports (
+                import_id uuid PRIMARY KEY,
+                original_score_id uuid NOT NULL,
+                improved_score_id uuid,
+                request_hash bytea NOT NULL CONSTRAINT score_imports_request_hash_ck CHECK (octet_length(request_hash) = 32),
+                status text NOT NULL CONSTRAINT score_imports_status_ck CHECK (status IN (
+                    'Improved', 'PartiallyImproved', 'NoChanges', 'Unavailable', 'ImprovementFailed', 'ValidationFailed',
+                    'TimedOut')),
+                summary text NOT NULL CONSTRAINT score_imports_summary_ck CHECK (char_length(summary) <= 512),
+                manual_fixes text[] NOT NULL DEFAULT '{}' CONSTRAINT score_imports_manual_fixes_ck
+                    CHECK (cardinality(manual_fixes) <= 32 AND array_position(manual_fixes, NULL) IS NULL),
+                created_at timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT score_imports_distinct_versions_ck
+                    CHECK (improved_score_id IS NULL OR original_score_id <> improved_score_id),
+                CONSTRAINT score_imports_improved_version_ck
+                    CHECK ((status IN ('Improved', 'PartiallyImproved')) = (improved_score_id IS NOT NULL)),
+                CONSTRAINT score_imports_manual_fixes_status_ck CHECK (CASE status
+                    WHEN 'PartiallyImproved' THEN cardinality(manual_fixes) > 0
+                    WHEN 'ImprovementFailed' THEN true
+                    ELSE cardinality(manual_fixes) = 0 END)
+            );
+            """),
     ];
 }

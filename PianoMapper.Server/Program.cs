@@ -3,11 +3,8 @@ using PianoMapper.Server.Assets;
 using PianoMapper.Server.Omr;
 using PianoMapper.Server.Persistence;
 
-const long maximumImageSizeBytes = 10L * 1024 * 1024;
-const string sourceNameHeader = "X-PianoMapper-Source-Name";
-
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = maximumImageSizeBytes);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = ScoreImageApi.MaximumImageBytes);
 string databaseConnectionString = builder.Configuration.GetConnectionString(PostgresDatabase.ConnectionStringName) ??
     throw new InvalidOperationException(
         $"ConnectionStrings:{PostgresDatabase.ConnectionStringName} must be configured.");
@@ -32,15 +29,24 @@ builder.Services.AddSingleton(new AudiverisOptions(
 builder.Services.AddSingleton(new OemerOptions(
     oemerExecutable,
     TimeSpan.FromSeconds(oemerTimeoutSeconds)));
+// Optional and off by default; validated only when enabled. See OpenRouterScoreReviewConfiguration.
+builder.Services.AddSingleton(OpenRouterScoreReviewConfiguration.Read(builder.Configuration));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpClient<OpenRouterScoreReviewClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IAudiverisProcessRunner, AudiverisProcessRunner>();
 builder.Services.AddSingleton<IImageScoreConverter, AudiverisImageScoreConverter>();
 builder.Services.AddSingleton<AudiverisMusicXmlNormalizer>();
+builder.Services.AddSingleton<MusicXmlCorrectionPatcher>();
+builder.Services.AddTransient<AiScoreImageImportService>();
 builder.Services.AddSingleton<OemerImageScoreConverter>();
 builder.Services.AddSingleton<OemerMusicXmlPostProcessor>();
 builder.Services.AddSingleton(services => new PostgresDatabase(
     databaseConnectionString,
     services.GetRequiredService<ILogger<PostgresDatabase>>()));
 builder.Services.AddSingleton<SavedScoreRepository>();
+builder.Services.AddSingleton<ScoreArtifactRepository>();
 builder.Services.AddSingleton<ProgressSessionRepository>();
 builder.Services.Configure<StaticFileOptions>(options =>
     options.OnPrepareResponse = context => StaticAssetCachePolicy.Apply(context.Context));
@@ -49,6 +55,7 @@ var app = builder.Build();
 
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
+app.MapAiScoreImageEndpoints();
 
 app.MapPost("/api/score-images/convert", async (
     HttpRequest request,
@@ -56,12 +63,12 @@ app.MapPost("/api/score-images/convert", async (
     AudiverisMusicXmlNormalizer normalizer,
     CancellationToken cancellationToken) =>
 {
-    if (request.ContentLength is > maximumImageSizeBytes)
+    if (request.ContentLength is > ScoreImageApi.MaximumImageBytes)
     {
         return Results.Text("The score image exceeds the 10 MiB limit.", statusCode: StatusCodes.Status413PayloadTooLarge);
     }
 
-    string? sourceName = request.Headers[sourceNameHeader].FirstOrDefault();
+    string? sourceName = request.Headers[ScoreImageApi.SourceNameHeader].FirstOrDefault();
     if (string.IsNullOrWhiteSpace(sourceName))
     {
         return Results.Text("The score image file name is missing.", statusCode: StatusCodes.Status400BadRequest);
@@ -74,7 +81,7 @@ app.MapPost("/api/score-images/convert", async (
         string downloadName = $"{Path.GetFileNameWithoutExtension(sourceName)}.mxl";
         return Results.File(
             musicXml,
-            "application/vnd.recordare.musicxml",
+            ScoreImageApi.CompressedMusicXmlMediaType,
             downloadName);
     }
     catch (AudiverisUnavailableException exception)
@@ -104,12 +111,12 @@ app.MapPost(ScoreImageApi.AlternateConversionRoute, async (
     OemerMusicXmlPostProcessor postProcessor,
     CancellationToken cancellationToken) =>
 {
-    if (request.ContentLength is > maximumImageSizeBytes)
+    if (request.ContentLength is > ScoreImageApi.MaximumImageBytes)
     {
         return Results.Text("The score image exceeds the 10 MiB limit.", statusCode: StatusCodes.Status413PayloadTooLarge);
     }
 
-    string? sourceName = request.Headers[sourceNameHeader].FirstOrDefault();
+    string? sourceName = request.Headers[ScoreImageApi.SourceNameHeader].FirstOrDefault();
     if (string.IsNullOrWhiteSpace(sourceName))
     {
         return Results.Text("The score image file name is missing.", statusCode: StatusCodes.Status400BadRequest);
@@ -127,7 +134,7 @@ app.MapPost(ScoreImageApi.AlternateConversionRoute, async (
         string downloadName = $"{Path.GetFileNameWithoutExtension(sourceName)}.mxl";
         return Results.File(
             recognized.CompressedMusicXml,
-            "application/vnd.recordare.musicxml",
+            ScoreImageApi.CompressedMusicXmlMediaType,
             downloadName);
     }
     catch (OemerUnavailableException exception)

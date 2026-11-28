@@ -42,8 +42,10 @@
                 </summary>
                 <div class="score-library-column">
                     <ScoreFilePicker ScoreLoaded="HandleImportedScoreLoadedAsync"
+                                     AiScoreLoaded="HandleAiScoreLoadedAsync"
                                      HasLoadedScore="@(loadedScore is not null)" />
-                    <SavedScoreLibrary CurrentScore="@loadedScore"
+                    <SavedScoreLibrary @ref="savedScoreLibrary"
+                                       CurrentScore="@loadedScore"
                                        CurrentSavedScoreId="@loadedSavedScoreId"
                                        ScoreLoaded="HandleSavedScoreLoadedAsync"
                                        ScoreSaved="HandleSavedScoreSaved"
@@ -708,6 +710,7 @@
     private IReadOnlySet<int> nextKeyboardMidiNumbers = new HashSet<int>();
     private IReadOnlyList<PerformedNote> scheduledKeyboardNotes = [];
     private Score? importedScore;
+    private SavedScoreLibrary? savedScoreLibrary;
     private Score? loadedScore;
     private Score? selectedScore;
     private Guid? loadedSavedScoreId;
@@ -1490,6 +1493,16 @@
     {
         loadedSavedScoreId = null;
         await HandleScoreLoadedAsync(score);
+    }
+
+    private async Task HandleAiScoreLoadedAsync(ScoreImportSelection selection)
+    {
+        await HandleScoreLoadedAsync(selection.Score);
+        loadedSavedScoreId = selection.SavedScoreId;
+        if (savedScoreLibrary is not null)
+        {
+            await savedScoreLibrary.RefreshAsync();
+        }
     }
 
     private async Task HandleSavedScoreLoadedAsync(SavedScoreDetails savedScore)
