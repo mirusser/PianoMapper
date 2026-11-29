@@ -1392,6 +1392,39 @@ test("grand staff offsets a secondary beam from its primary", () => {
     assert.ok(Math.abs((secondary.y - primary.y) - 6.6) < 0.000001);
 });
 
+// The stub canvas has no staff lines, so its staff space is the 11 px default.
+const hookStaffSpace = 11;
+const renderBeamSegment = (beam, width) => renderGrandStaffScene({
+    kind: 0,
+    lines: [],
+    glyphs: [],
+    notes: [],
+    beams: [{ y0: 0.2, y1: 0.3, count: 1, stemDirection: 0, level: 1, ...beam }],
+    shouldClipNotesAtClefs: false,
+}, width).lineSegments[0];
+
+for (const width of [640, 1810]) {
+    test(`a partial beam is one staff space long with room to spare on a ${width} px canvas`, () => {
+        for (const direction of [1, -1]) {
+            const hook = renderBeamSegment({ x0: 0, x1: 0.2 * direction, isHook: true }, width);
+            const whole = renderBeamSegment({ x0: 0, x1: 0.2 * direction, isHook: false }, width);
+
+            assert.ok(Math.abs((hook.x1 - hook.x) - (hookStaffSpace * direction)) < 1e-6);
+            assert.ok(Math.abs(
+                ((hook.y1 - hook.y) / (hook.x1 - hook.x)) - ((whole.y1 - whole.y) / (whole.x1 - whole.x))) < 1e-6,
+            "it keeps the slope of the beam it belongs to");
+        }
+    });
+}
+
+test("a partial beam without room for one staff space ends where its room ends", () => {
+    const hook = renderBeamSegment({ x0: 0, x1: 0.01, isHook: true }, 640);
+    const room = renderBeamSegment({ x0: 0, x1: 0.01, isHook: false }, 640);
+
+    assert.ok(room.x1 - room.x < hookStaffSpace);
+    assert.deepEqual([hook.x1, hook.y1], [room.x1, room.y1]);
+});
+
 for (const [mode, isLightMode, noteColor] of [["dark", false, "#60a5fa"], ["light", true, "#111827"]]) {
     test(`grand staff draws beams and hooks in a gray distinct from the ${mode} mode note color`, () => {
         const context = renderGrandStaffScene({

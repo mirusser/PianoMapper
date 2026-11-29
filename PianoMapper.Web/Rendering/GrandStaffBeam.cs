@@ -2,6 +2,10 @@ using PianoMapper.Rendering;
 
 namespace PianoMapper.Web.Rendering;
 
+/// <summary>
+/// One beam, from stem to stem. A hook (the partial beam of one note, see <see cref="IsHook"/>) starts at its note's stem
+/// and ends where its room does: canvas.js draws it a fixed length in staff spaces, but never beyond (X1, Y1).
+/// </summary>
 public sealed record GrandStaffBeam(
     double X0,
     double Y0,
@@ -9,4 +13,5 @@ public sealed record GrandStaffBeam(
     double Y1,
     int Count,
     StemDirection StemDirection,
-    int Level = 0);
+    int Level = 0,
+    bool IsHook = false);

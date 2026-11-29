@@ -69,6 +69,8 @@ const flagControlHeightInStaffSpaces = 0.5;
 const flagHeightInStaffSpaces = 1.15;
 const flagSpacingInStaffSpaces = 0.45;
 const dotClearanceFromStemInStaffSpaces = 0.3;
+// A partial beam (hook) is as long as in the engraved reference score, unless the scene leaves it less room than that.
+const beamHookLengthInStaffSpaces = 1;
 // Review marks (the halo): a ring around the heads of one prompt on one staff. The ring stays outside the head by
 // this much (never less than the pixel floor, so it still clears the head on a very short canvas).
 const reviewMarkHaloPaddingInStaffSpaces = 0.4;
@@ -2012,9 +2014,14 @@ function drawBeam(context, beam, width, height, staffSpace, palette = darkGrandS
         (stemGoesUp ? 1 : -1);
     const beamSpacingDirection = stemGoesUp ? 1 : -1;
     const x0 = mapX(beam.x0, width) + stemXOffset;
-    const x1 = mapX(beam.x1, width) + stemXOffset;
+    const roomEndX = mapX(beam.x1, width) + stemXOffset;
     const y0 = mapY(beam.y0, height);
-    const y1 = mapY(beam.y1, height);
+    const roomEndY = mapY(beam.y1, height);
+    const drawnFraction = beam.isHook
+        ? Math.min(1, staffSpace * beamHookLengthInStaffSpaces / Math.abs(roomEndX - x0))
+        : 1;
+    const x1 = x0 + ((roomEndX - x0) * drawnFraction);
+    const y1 = y0 + ((roomEndY - y0) * drawnFraction);
     context.strokeStyle = palette.beam;
     context.lineWidth = Math.max(3, staffSpace * 0.45);
     context.lineCap = "butt";

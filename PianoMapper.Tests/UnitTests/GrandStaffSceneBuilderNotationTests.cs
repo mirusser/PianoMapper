@@ -299,6 +299,209 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(0, scene.Notes.Single(note => note.Label == "C4").FlagCount);
     }
 
+    // The last beat of measures 3 and 5 of "I Hope You Die": the notes' stems, and not the space a fixed length needs,
+    // bound the partial beams, so the eighth in the middle keeps only its own beam.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(GrandStaffLayout.DefaultVisibleMeasureCount)]
+    [InlineData(12)]
+    public void BuildScore_SixteenthEighthSixteenth_KeepsBothHooksOnTheirSixteenthsHalfOfTheGap(int visibleMeasureCount)
+    {
+        ScoreNote[] notes =
+        [
+            BeamedNote(NoteLetter.C, 5, 16, 3, new(1, ScoreBeamKind.Begin), new(2, ScoreBeamKind.ForwardHook)),
+            BeamedNote(NoteLetter.D, 5, 8, 3.25, new ScoreBeam(1, ScoreBeamKind.Continue)),
+            BeamedNote(NoteLetter.E, 5, 16, 3.75, new(1, ScoreBeamKind.End), new(2, ScoreBeamKind.BackwardHook)),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes(notes),
+            firstVisibleMeasure: 0,
+            visibleMeasureCount: visibleMeasureCount);
+
+        double[] noteXs = scene.Notes.Select(note => note.X).Order().ToArray();
+        GrandStaffBeam[] hooks = scene.Beams.Where(beam => beam.IsHook).OrderBy(beam => beam.X0).ToArray();
+        Assert.Equal(2, hooks.Length);
+        Assert.Equal(noteXs[0], hooks[0].X0, precision: 6);
+        Assert.Equal((noteXs[0] + noteXs[1]) / 2, hooks[0].X1, precision: 6);
+        Assert.Equal(noteXs[2], hooks[1].X0, precision: 6);
+        Assert.Equal((noteXs[1] + noteXs[2]) / 2, hooks[1].X1, precision: 6);
+    }
+
+    [Fact]
+    public void BuildScore_SixteenthBeforeDottedEighth_HookDoesNotPassTheLastNote()
+    {
+        ScoreNote[] notes =
+        [
+            BeamedNote(NoteLetter.G, 4, 16, 3, new(1, ScoreBeamKind.Begin), new(2, ScoreBeamKind.ForwardHook)),
+            BeamedNote(NoteLetter.A, 4, 8, 3.25, new ScoreBeam(1, ScoreBeamKind.End)),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffBeam hook = Assert.Single(scene.Beams, beam => beam.IsHook);
+        Assert.InRange(hook.X1, hook.X0, scene.Notes.Max(note => note.X));
+    }
+
+    [Fact]
+    public void BuildScore_SecondaryBeamBetweenTwoNotes_IsNotAHook()
+    {
+        ScoreNote[] notes =
+        [
+            BeamedNote(NoteLetter.C, 5, 16, 3, new(1, ScoreBeamKind.Begin), new(2, ScoreBeamKind.Begin)),
+            BeamedNote(NoteLetter.D, 5, 16, 3.25, new(1, ScoreBeamKind.Continue), new(2, ScoreBeamKind.End)),
+            BeamedNote(NoteLetter.E, 5, 8, 3.5, new ScoreBeam(1, ScoreBeamKind.End)),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.Equal(2, scene.Beams.Count);
+        Assert.All(scene.Beams, beam => Assert.False(beam.IsHook));
+    }
+
+    [Fact]
+    public void BuildScore_HookUnderAnotherStaffsBeam_FollowsItsOwnBeam()
+    {
+        ScoreNote[] notes =
+        [
+            BeamedNote(NoteLetter.F, 4, 8, 0, new ScoreBeam(1, ScoreBeamKind.Begin)),
+            BeamedNote(NoteLetter.F, 4, 8, 0.5, new ScoreBeam(1, ScoreBeamKind.End)),
+            BeamedNote(NoteLetter.A, 2, 8, 0, new ScoreBeam(1, ScoreBeamKind.Begin)) with { Staff = Staff.Bass },
+            BeamedNote(NoteLetter.C, 3, 16, 0.5, new(1, ScoreBeamKind.End), new(2, ScoreBeamKind.BackwardHook)) with
+            {
+                Staff = Staff.Bass,
+            },
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffBeam hook = Assert.Single(scene.Beams, beam => beam.IsHook);
+        GrandStaffBeam ownBeam = scene.Beams.Where(beam => beam.Level == 0).MinBy(beam => beam.Y0)!;
+        Assert.Equal(
+            (ownBeam.Y1 - ownBeam.Y0) / (ownBeam.X1 - ownBeam.X0),
+            (hook.Y1 - hook.Y0) / (hook.X1 - hook.X0),
+            precision: 5);
+    }
+
+    // Measure 16 of "I Hope You Die". Audiveris writes the beams on every note of a chord, MusicXML asks for them on its
+    // first note only, and either way the chord is one stem under one beam.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildScore_BeamedChords_DrawOneBeamAndNoFlags(bool beamsOnEveryNote)
+    {
+        ScoreNote[] notes =
+        [
+            .. BeamedChord([(NoteLetter.E, 4), (NoteLetter.G, 4)], 8, 0, beamsOnEveryNote, new ScoreBeam(1, ScoreBeamKind.Begin)),
+            .. BeamedChord(
+                [(NoteLetter.E, 4), (NoteLetter.G, 4)],
+                16,
+                0.75,
+                beamsOnEveryNote,
+                new(1, ScoreBeamKind.End),
+                new(2, ScoreBeamKind.BackwardHook)),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.All(scene.Notes, note => Assert.Equal(0, note.FlagCount));
+        GrandStaffBeam beam = Assert.Single(scene.Beams, beam => !beam.IsHook);
+        Assert.Equal(scene.Notes.Min(note => note.X), beam.X0, precision: 6);
+        Assert.Equal(scene.Notes.Max(note => note.X), beam.X1, precision: 6);
+        Assert.Equal(beam.Y0, beam.Y1, precision: 6);
+        GrandStaffBeam hook = Assert.Single(scene.Beams, beam => beam.IsHook);
+        Assert.Equal(scene.Notes.Max(note => note.X), hook.X0, precision: 6);
+        Assert.InRange(hook.X1, scene.Notes.Min(note => note.X), hook.X0);
+    }
+
+    // The chord's note nearest the beam has the full stem; the others reach it along the same stem.
+    [Theory]
+    [InlineData(ScoreStemDirection.Up, "G4", true)]
+    [InlineData(ScoreStemDirection.Up, "G4", false)]
+    [InlineData(ScoreStemDirection.Down, "C4", true)]
+    [InlineData(ScoreStemDirection.Down, "C4", false)]
+    public void BuildScore_BeamedChord_MeasuresItsStemFromTheNoteNearestTheBeam(
+        ScoreStemDirection stemDirection,
+        string nearestNote,
+        bool beamsOnEveryNote)
+    {
+        ScoreNote[] notes =
+        [
+            .. BeamedChord(
+                [(NoteLetter.E, 4), (NoteLetter.C, 4), (NoteLetter.G, 4)],
+                16,
+                0,
+                beamsOnEveryNote,
+                new(1, ScoreBeamKind.Begin),
+                new(2, ScoreBeamKind.Begin)),
+            BeamedNote(NoteLetter.F, 4, 16, 0.25, new(1, ScoreBeamKind.End), new(2, ScoreBeamKind.End)),
+        ];
+        notes = notes.Select(note => note with { StemDirection = stemDirection }).ToArray();
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        int sign = stemDirection == ScoreStemDirection.Up ? 1 : -1;
+        double stemEndY = scene.Notes.Single(note => note.Label == nearestNote).Y + (sign * GrandStaffLayout.StemLength);
+        GrandStaffNote[] chord = scene.Notes.Where(note => note.Label != "F4").ToArray();
+        Assert.Equal(3, chord.Length);
+        Assert.All(chord, note => Assert.Equal(stemEndY, note.StemEndY!.Value, precision: 6));
+        Assert.All(scene.Notes, note => Assert.Equal(0, note.FlagCount));
+        Assert.Equal([0, 1], scene.Beams.Select(beam => beam.Level).Order());
+        Assert.All(scene.Beams, beam => Assert.Equal(stemEndY, beam.Y0, precision: 6));
+    }
+
+    // Scores saved before beam levels were stored have only the primary BeamState.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildScore_BeamedChordsWithOnlyABeamState_DrawOneBeamAndNoFlags(bool beamsOnEveryNote)
+    {
+        ScoreNote[] notes =
+        [
+            .. BeamedChord([(NoteLetter.E, 4), (NoteLetter.G, 4)], 8, 0, beamsOnEveryNote, new ScoreBeam(1, ScoreBeamKind.Begin)),
+            .. BeamedChord([(NoteLetter.E, 4), (NoteLetter.G, 4)], 8, 0.5, beamsOnEveryNote, new ScoreBeam(1, ScoreBeamKind.End)),
+        ];
+        notes = notes.Select(note => note with { Beams = [] }).ToArray();
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffBeam beam = Assert.Single(scene.Beams);
+        Assert.Equal(beam.Y0, beam.Y1, precision: 6);
+        Assert.All(scene.Notes, note => Assert.Equal(0, note.FlagCount));
+    }
+
+    private static ScoreNote[] BeamedChord(
+        IReadOnlyList<(NoteLetter Letter, int Octave)> pitches,
+        int denominator,
+        double beatOffset,
+        bool beamsOnEveryNote,
+        params ScoreBeam[] beams) =>
+        pitches
+            .Select((pitch, index) =>
+                BeamedNote(pitch.Letter, pitch.Octave, denominator, beatOffset, index == 0 || beamsOnEveryNote ? beams : []) with
+                {
+                    IsChordContinuation = index > 0,
+                })
+            .ToArray();
+
+    private static ScoreNote BeamedNote(
+        NoteLetter letter,
+        int octave,
+        int denominator,
+        double beatOffset,
+        params ScoreBeam[] beams) =>
+        new(new Pitch(letter, 0, octave), new NoteValue(denominator), 0, beatOffset, Staff.Treble,
+            BeamState: beams.FirstOrDefault()?.Kind switch
+            {
+                ScoreBeamKind.Begin => BeamState.Begin,
+                ScoreBeamKind.Continue => BeamState.Continue,
+                ScoreBeamKind.End => BeamState.End,
+                _ => BeamState.None,
+            })
+        {
+            Beams = beams,
+        };
+
     [Fact]
     public void BuildScore_ImportedStemEndY_UsesTheMusicXmlStemEndpoint()
     {
