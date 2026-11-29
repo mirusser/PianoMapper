@@ -116,8 +116,13 @@
         ? 1
         : Math.Max(1, (int)Math.Ceiling((double)savedScores.TotalCount / SavedScorePage.DefaultPageSize));
 
+    /// <summary>The loaded score as it is shown, which can be in another meter than <see cref="ImportedScore"/>.</summary>
     [Parameter]
     public Score? CurrentScore { get; set; }
+
+    /// <summary>The loaded score in the meter it was imported or saved in, with the edits made since.</summary>
+    [Parameter]
+    public Score? ImportedScore { get; set; }
 
     [Parameter]
     public Guid? CurrentSavedScoreId { get; set; }
@@ -172,7 +177,10 @@
         }
     }
 
-    private async Task SaveAsync()
+    private static string FormatMeter(TimeSignature meter) =>
+        $"{meter.Numerator.ToString(CultureInfo.InvariantCulture)}/{meter.BeatNoteValue.Denominator.ToString(CultureInfo.InvariantCulture)}";
+
+    internal async Task SaveAsync()
     {
         if (CurrentScore is null)
         {
@@ -182,14 +190,21 @@
         isBusy = true;
         try
         {
+            Score score = ImportedScore is null
+                ? CurrentScore
+                : ScoreTiming.GetScoreToSave(ImportedScore, CurrentScore);
+            TimeSignature shownMeter = CurrentScore.TimeSignature;
             SavedScoreDetails savedScore = CurrentSavedScoreId is Guid id
-                ? await Client.UpdateAsync(id, CurrentScore)
-                : await Client.CreateAsync(CurrentScore);
+                ? await Client.UpdateAsync(id, score)
+                : await Client.CreateAsync(score);
             await ScoreSaved.InvokeAsync(savedScore);
             await LoadPageAsync();
             if (status is null)
             {
-                status = $"Saved {savedScore.Score.Title}.";
+                status = score.TimeSignature == shownMeter
+                    ? $"Saved {savedScore.Score.Title}."
+                    : $"Saved {savedScore.Score.Title} in {FormatMeter(score.TimeSignature)}, " +
+                        $"because its repeats do not fit {FormatMeter(shownMeter)}.";
             }
         }
         catch (Exception exception) when (

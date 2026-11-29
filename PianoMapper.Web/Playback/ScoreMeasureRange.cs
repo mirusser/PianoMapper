@@ -4,6 +4,23 @@ namespace PianoMapper.Web.Playback;
 
 internal static class ScoreMeasureRange
 {
+    /// <summary>
+    /// The selection to keep when the piece gets another number of measures (another meter): the whole piece if it was the
+    /// whole piece, otherwise the same measures as far as they still exist.
+    /// </summary>
+    internal static (int First, int Last) Fit(
+        int firstMeasureIndex,
+        int lastMeasureIndex,
+        int previousMeasureCount,
+        int measureCount)
+    {
+        int lastIndex = Math.Max(0, measureCount - 1);
+        bool isWholePiece = firstMeasureIndex == 0 && lastMeasureIndex == previousMeasureCount - 1;
+        return isWholePiece
+            ? (0, lastIndex)
+            : (Math.Min(firstMeasureIndex, lastIndex), Math.Min(lastMeasureIndex, lastIndex));
+    }
+
     internal static Score Create(Score score, int firstMeasureIndex, int lastMeasureIndex)
     {
         ArgumentNullException.ThrowIfNull(score);

@@ -46,6 +46,26 @@ public sealed class ScoreMeasureRangeTests
             ScoreMeasureRange.Create(score, firstMeasureIndex, lastMeasureIndex));
     }
 
+    // Another meter gives the piece another number of measures, and the selection has to be one of them.
+    [Theory]
+    [InlineData(0, 67, 68, 46, 0, 45)] // the whole piece stays the whole piece: fewer measures
+    [InlineData(0, 67, 68, 136, 0, 135)] // and more
+    [InlineData(0, 45, 46, 68, 0, 67)] // and back
+    [InlineData(0, 0, 1, 2, 0, 1)]
+    [InlineData(10, 13, 68, 46, 10, 13)] // a range that still exists is kept
+    [InlineData(10, 13, 68, 136, 10, 13)]
+    [InlineData(0, 66, 68, 136, 0, 66)] // nearly the whole piece is not the whole piece
+    [InlineData(1, 67, 68, 136, 1, 67)]
+    [InlineData(40, 67, 68, 46, 40, 45)] // one that runs past the end is cut there
+    [InlineData(0, 60, 68, 46, 0, 45)]
+    [InlineData(60, 67, 68, 46, 45, 45)] // one that lies past the end becomes the last measure
+    [InlineData(10, 13, 68, 68, 10, 13)] // a tempo change keeps everything
+    [InlineData(0, 67, 68, 68, 0, 67)]
+    [InlineData(0, 67, 68, 0, 0, 0)]
+    public void Fit_ChangedMeasureCount_KeepsAValidSelection(
+        int first, int last, int previousCount, int count, int expectedFirst, int expectedLast) =>
+        Assert.Equal((expectedFirst, expectedLast), ScoreMeasureRange.Fit(first, last, previousCount, count));
+
     [Fact]
     public void Create_RangeStartingAfterAKeyChange_OpensInTheKeyThatWasInEffect()
     {

@@ -127,6 +127,237 @@ public sealed class ScoreTimingTests
         Assert.Null(result.Measures[1].RightBarline);
     }
 
+    private static Score BarlineScore(params (ScoreBarline? Left, ScoreBarline? Right)[] barlines) =>
+        new(
+            "Barlines",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [
+                .. barlines.Select((barline, index) => new ScoreMeasure(
+                    [new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(1), index, 0, Staff.Treble)],
+                    [],
+                    LeftBarline: barline.Left,
+                    RightBarline: barline.Right)),
+            ]);
+
+    private static bool HasRepeatOrEnding(ScoreBarline? barline) => barline is { Repeat: not null } or { Ending: not null };
+
+    [Fact]
+    public void Apply_RepeatLandsInsideAMeasure_DropsEveryRepeatAndEnding()
+    {
+        // Four 4/4 measures are 16 beats: in 3/4 the section's start (beat 12) is a barline, but its first ending (beat 4
+        // to 8) and the end of the piece (beat 16) are not.
+        var score = BarlineScore(
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null),
+            (new ScoreBarline(Ending: new ScoreEnding("1", ScoreEndingType.Start)),
+                new ScoreBarline(
+                    Repeat: ScoreRepeatDirection.Backward, RepeatTimes: 3, Ending: new ScoreEnding("1", ScoreEndingType.Stop))),
+            (new ScoreBarline(Ending: new ScoreEnding("2", ScoreEndingType.Start)), null),
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward),
+                new ScoreBarline(Ending: new ScoreEnding("2", ScoreEndingType.Discontinue))));
+
+        Score result = ScoreTiming.Apply(score, new TimeSignature(3, new NoteValue(4)), new Tempo(120));
+
+        Assert.All(result.Measures, measure =>
+        {
+            Assert.Null(measure.LeftBarline);
+            Assert.Null(measure.RightBarline);
+        });
+    }
+
+    public static TheoryData<ScoreBarline?, ScoreBarline?> MarksThatLandInsideAMeasure() => new()
+    {
+        { new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null },
+        { null, new ScoreBarline(Repeat: ScoreRepeatDirection.Backward) },
+        { new ScoreBarline(Ending: new ScoreEnding("1", ScoreEndingType.Start)), null },
+        { null, new ScoreBarline(Ending: new ScoreEnding("1", ScoreEndingType.Stop)) },
+    };
+
+    [Theory]
+    [MemberData(nameof(MarksThatLandInsideAMeasure))]
+    public void Apply_OneMarkLandsInsideAMeasure_DropsTheOnesOnBarlinesToo(ScoreBarline? left, ScoreBarline? right)
+    {
+        // In 3/4 the piece's first beat and beat 12 are barlines; beats 4 and 8 of the second measure are not.
+        var score = BarlineScore(
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null),
+            (left, right),
+            (null, new ScoreBarline(Repeat: ScoreRepeatDirection.Backward)));
+
+        Score result = ScoreTiming.Apply(score, new TimeSignature(3, new NoteValue(4)), new Tempo(120));
+
+        Assert.DoesNotContain(
+            result.Measures,
+            measure => HasRepeatOrEnding(measure.LeftBarline) || HasRepeatOrEnding(measure.RightBarline));
+    }
+
+    [Fact]
+    public void Apply_EveryRepeatLandsOnABarline_KeepsRepeatsEndingsAndTimes()
+    {
+        var firstEnding = new ScoreBarline(
+            ScoreBarlineStyle.Final,
+            ScoreRepeatDirection.Backward,
+            RepeatTimes: 3,
+            new ScoreEnding("1, 2", ScoreEndingType.Stop));
+        // Three 4/4 measures are 12 beats, four measures of 3/4.
+        var score = BarlineScore(
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null),
+            (null, null),
+            (null, firstEnding));
+
+        Score result = ScoreTiming.Apply(score, new TimeSignature(3, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal(4, result.Measures.Count);
+        Assert.Equal(new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), result.Measures[0].LeftBarline);
+        Assert.Equal(firstEnding, result.Measures[3].RightBarline);
+        Assert.All(result.Measures.Take(3), measure => Assert.Null(measure.RightBarline));
+        Assert.All(result.Measures.Skip(1), measure => Assert.Null(measure.LeftBarline));
+    }
+
+    [Fact]
+    public void Apply_RepeatLandsInsideAMeasure_StillMovesEverythingElseOnItsBarline()
+    {
+        var left = new ScoreBarline(
+            Repeat: ScoreRepeatDirection.Forward, Fermata: ScoreFermata.Upright, Mark: ScoreBarlineMark.Segno, MarkCount: 2);
+        var right = new ScoreBarline(
+            ScoreBarlineStyle.Double, ScoreRepeatDirection.Backward, RepeatTimes: 4, Mark: ScoreBarlineMark.Coda);
+        var score = BarlineScore((null, null), (left, right), (null, null));
+        score = score with
+        {
+            Measures =
+            [
+                score.Measures[0],
+                score.Measures[1] with
+                {
+                    KeyFifths = 2,
+                    Directions = [new ScoreDirection(ScoreDirectionKind.Dynamics, 3, Staff.Treble, "p", IsBelow: true)],
+                },
+                score.Measures[2],
+            ],
+        };
+
+        Score result = ScoreTiming.Apply(score, new TimeSignature(3, new NoteValue(4)), new Tempo(120));
+
+        // Source beats 4 to 8 start in the second 3/4 measure and end in the third; the mark on beat 7 is in the third.
+        Assert.Equal(
+            new ScoreBarline(Fermata: ScoreFermata.Upright, Mark: ScoreBarlineMark.Segno, MarkCount: 2),
+            result.Measures[1].LeftBarline);
+        Assert.Equal(
+            new ScoreBarline(ScoreBarlineStyle.Double, Mark: ScoreBarlineMark.Coda),
+            result.Measures[2].RightBarline);
+        Assert.Equal(2, result.Measures[1].KeyFifths);
+        Assert.Equal("p", Assert.Single(result.Measures[2].Directions!).Text);
+    }
+
+    [Fact]
+    public void Apply_AnotherMeasuresBarlineLandsInTheSameMeasure_KeepsTheRepeatOnIt()
+    {
+        // Two 4/4 measures make one of 8/4: both left barlines land in it, and the second one's segno must not wipe out the
+        // repeat of the first; the same for the right ones.
+        var score = BarlineScore(
+            (new ScoreBarline(
+                Repeat: ScoreRepeatDirection.Forward, RepeatTimes: 3, Ending: new ScoreEnding("1", ScoreEndingType.Start)),
+                new ScoreBarline(Mark: ScoreBarlineMark.Coda)),
+            (new ScoreBarline(Mark: ScoreBarlineMark.Segno), new ScoreBarline(Repeat: ScoreRepeatDirection.Backward)));
+
+        Score result = ScoreTiming.Apply(score, new TimeSignature(8, new NoteValue(4)), new Tempo(120));
+
+        ScoreMeasure measure = Assert.Single(result.Measures);
+        Assert.Equal(
+            new ScoreBarline(
+                Repeat: ScoreRepeatDirection.Forward,
+                RepeatTimes: 3,
+                Ending: new ScoreEnding("1", ScoreEndingType.Start),
+                Mark: ScoreBarlineMark.Segno),
+            measure.LeftBarline);
+        Assert.Equal(new ScoreBarline(Repeat: ScoreRepeatDirection.Backward), measure.RightBarline);
+    }
+
+    [Fact]
+    public void Apply_DroppedRepeatLandsWhereAnotherBarlinesMarkIs_LeavesThatMark()
+    {
+        var score = BarlineScore(
+            (new ScoreBarline(Mark: ScoreBarlineMark.Segno), null),
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null));
+
+        Score result = ScoreTiming.Apply(score, new TimeSignature(8, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal(new ScoreBarline(Mark: ScoreBarlineMark.Segno), Assert.Single(result.Measures).LeftBarline);
+    }
+
+    [Fact]
+    public void Apply_TempoOnly_KeepsRepeatsAndEndings()
+    {
+        var score = BarlineScore(
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null),
+            (null, new ScoreBarline(Repeat: ScoreRepeatDirection.Backward)));
+
+        Score result = ScoreTiming.Apply(score, score.TimeSignature, new Tempo(90));
+
+        Assert.Same(score.Measures, result.Measures);
+    }
+
+    // What is saved keeps the repeats and endings that the meter on screen has no place for.
+    [Theory]
+    [InlineData(3, 4, 90, 90)]
+    [InlineData(6, 8, 90, 45)] // 90 eighths a minute sound like 45 quarters
+    [InlineData(3, 2, 60, 120)]
+    public void GetScoreToSave_RepeatsDoNotFitTheShownMeter_KeepsTheSourceMeterAndTheSoundingTempo(
+        int numerator, int denominator, double shownTempo, double expectedTempo)
+    {
+        Score source = BarlineScore(
+            (null, null),
+            (new ScoreBarline(Repeat: ScoreRepeatDirection.Forward), null),
+            (null, new ScoreBarline(Repeat: ScoreRepeatDirection.Backward)),
+            (null, null));
+        Score shown = ScoreTiming.Apply(source, new TimeSignature(numerator, new NoteValue(denominator)), new Tempo(shownTempo));
+
+        Score saved = ScoreTiming.GetScoreToSave(source, shown);
+
+        Assert.Equal(source.TimeSignature, saved.TimeSignature);
+        Assert.Same(source.Measures, saved.Measures);
+        Assert.Equal(expectedTempo, saved.Tempo.BeatsPerMinute, precision: 9);
+        Assert.Equal(
+            MusicalTime.ToDuration(new NoteValue(4), shown.TimeSignature, shown.Tempo),
+            MusicalTime.ToDuration(new NoteValue(4), saved.TimeSignature, saved.Tempo));
+    }
+
+    [Theory]
+    [MemberData(nameof(MarksThatLandInsideAMeasure))]
+    public void GetScoreToSave_OneMarkDoesNotFitTheShownMeter_KeepsTheSourceMeter(ScoreBarline? left, ScoreBarline? right)
+    {
+        Score source = BarlineScore((null, null), (left, right), (null, null));
+        Score shown = ScoreTiming.Apply(source, new TimeSignature(3, new NoteValue(4)), new Tempo(120));
+
+        Assert.Same(source.Measures, ScoreTiming.GetScoreToSave(source, shown).Measures);
+    }
+
+    [Theory]
+    [MemberData(nameof(MarksThatLandInsideAMeasure))]
+    public void GetScoreToSave_OneMarkFitsTheShownMeter_IsTheShownScore(ScoreBarline? left, ScoreBarline? right)
+    {
+        Score source = BarlineScore((null, null), (left, right), (null, null));
+        Score shown = ScoreTiming.Apply(source, new TimeSignature(2, new NoteValue(4)), new Tempo(120));
+
+        Assert.Same(shown, ScoreTiming.GetScoreToSave(source, shown));
+    }
+
+    // Everything else is saved as it is shown, meter and tempo included.
+    [Theory]
+    [InlineData(true, 2)] // every repeat still falls on a barline
+    [InlineData(true, 4)]
+    [InlineData(false, 3)] // nothing to lose
+    public void GetScoreToSave_NothingIsLost_IsTheShownScore(bool hasRepeats, int numerator)
+    {
+        ScoreRepeatDirection? Repeat(ScoreRepeatDirection direction) => hasRepeats ? direction : null;
+        Score source = BarlineScore(
+            (new ScoreBarline(ScoreBarlineStyle.Double, Repeat(ScoreRepeatDirection.Forward)), null),
+            (null, new ScoreBarline(ScoreBarlineStyle.Double, Repeat(ScoreRepeatDirection.Backward))));
+        Score shown = ScoreTiming.Apply(source, new TimeSignature(numerator, new NoteValue(4)), new Tempo(90));
+
+        Assert.Same(shown, ScoreTiming.GetScoreToSave(source, shown));
+    }
+
     [Fact]
     public void Apply_ChangedBeatCount_MovesDirectionsToTheirMusicalPosition()
     {

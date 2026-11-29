@@ -3,6 +3,7 @@ namespace PianoMapper.Music;
 public static class ScoreTiming
 {
     private const double BeatComparisonTolerance = 1e-9;
+    private static readonly ScoreBarline plainBarline = new();
 
     public static Score Apply(Score source, TimeSignature timeSignature, Tempo tempo)
     {
@@ -56,6 +57,30 @@ public static class ScoreTiming
         };
     }
 
+    /// <summary>
+    /// What to save of a <paramref name="source"/> that is <paramref name="shown"/> in another meter: the shown score, unless
+    /// that meter has no place for the source's repeats and endings (see <see cref="Apply"/>). Saving it would lose them for
+    /// good, so then it is the source in its own meter, at the tempo that sounds like the shown one.
+    /// </summary>
+    public static Score GetScoreToSave(Score source, Score shown)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(shown);
+        if (!HasRepeatsOrEndings(source) || HasRepeatsOrEndings(shown))
+        {
+            return shown;
+        }
+
+        double sourceBeatsPerShownBeat = MusicalTime.GetBeats(shown.TimeSignature.BeatNoteValue, source.TimeSignature);
+        return Apply(
+            source,
+            source.TimeSignature,
+            new Tempo(shown.Tempo.BeatsPerMinute * sourceBeatsPerShownBeat));
+    }
+
+    private static bool HasRepeatsOrEndings(Score score) =>
+        score.Measures.Any(measure => HasRepeatOrEnding(measure.LeftBarline) || HasRepeatOrEnding(measure.RightBarline));
+
     private sealed class MeasureMarks
     {
         internal int? KeyFifths { get; set; }
@@ -69,6 +94,8 @@ public static class ScoreTiming
 
     // Key changes, barline signs and directions belong to where they sit in the source; under the new bar lines
     // they go to the measure that holds that musical position, which is the same measure when the meter is unchanged.
+    // Repeats and endings mean something only on a barline, and only together: unless all of them still fall on one,
+    // none is kept.
     private static MeasureMarks[] MapMeasureMarks(
         Score source,
         TimeSignature targetTimeSignature,
@@ -76,6 +103,7 @@ public static class ScoreTiming
         int targetMeasureCount)
     {
         MeasureMarks[] marks = Enumerable.Range(0, targetMeasureCount).Select(_ => new MeasureMarks()).ToArray();
+        bool keepsRepeats = DoRepeatsFallOnBarlines(source, targetTimeSignature, targetBeatsPerSourceBeat);
         for (int sourceIndex = 0; sourceIndex < source.Measures.Count; sourceIndex++)
         {
             ScoreMeasure measure = source.Measures[sourceIndex];
@@ -95,12 +123,12 @@ public static class ScoreTiming
 
             if (measure.LeftBarline is { } leftBarline)
             {
-                marks[startMeasure].LeftBarline = leftBarline;
+                marks[startMeasure].LeftBarline = MapBarline(leftBarline, marks[startMeasure].LeftBarline, keepsRepeats);
             }
 
             if (measure.RightBarline is { } rightBarline)
             {
-                marks[endMeasure].RightBarline = rightBarline;
+                marks[endMeasure].RightBarline = MapBarline(rightBarline, marks[endMeasure].RightBarline, keepsRepeats);
             }
 
             foreach (ScoreDirection direction in measure.Directions ?? [])
@@ -115,6 +143,49 @@ public static class ScoreTiming
         }
 
         return marks;
+    }
+
+    private static bool DoRepeatsFallOnBarlines(
+        Score source,
+        TimeSignature targetTimeSignature,
+        double targetBeatsPerSourceBeat)
+    {
+        bool IsOnBarline(int sourceMeasure) =>
+            MapPosition(
+                ScoreDerivation.GetMeasureStartBeats(source, sourceMeasure),
+                targetTimeSignature,
+                targetBeatsPerSourceBeat).BeatOffset == 0;
+
+        return source.Measures
+            .Select((measure, index) =>
+                (!HasRepeatOrEnding(measure.LeftBarline) || IsOnBarline(index)) &&
+                (!HasRepeatOrEnding(measure.RightBarline) || IsOnBarline(index + 1)))
+            .All(isOnBarline => isOnBarline);
+    }
+
+    private static bool HasRepeatOrEnding(ScoreBarline? barline) =>
+        barline is { Repeat: not null } or { Ending: not null };
+
+    /// <summary>
+    /// What a source barline leaves on the target measure it lands in, where <paramref name="existing"/> is what an earlier
+    /// source measure left there.
+    /// </summary>
+    private static ScoreBarline? MapBarline(ScoreBarline barline, ScoreBarline? existing, bool keepsRepeats)
+    {
+        if (!HasRepeatOrEnding(barline))
+        {
+            return existing is not null && HasRepeatOrEnding(existing)
+                ? barline with { Repeat = existing.Repeat, RepeatTimes = existing.RepeatTimes, Ending = existing.Ending }
+                : barline;
+        }
+
+        if (keepsRepeats)
+        {
+            return barline;
+        }
+
+        ScoreBarline remaining = barline with { Repeat = null, RepeatTimes = plainBarline.RepeatTimes, Ending = null };
+        return remaining == plainBarline ? existing : remaining;
     }
 
     private static ScoreNote MapNote(

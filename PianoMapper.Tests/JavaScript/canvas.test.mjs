@@ -15,6 +15,9 @@ import {
     mapScoreNotationBeatToX,
     octaveShiftLineKind,
     render,
+    repeatBackwardLineKind,
+    repeatBothLineKind,
+    repeatForwardLineKind,
     setGrandStaffVerticalFitScale,
     startLiveGrandStaffCursor,
     startScoreCursor,
@@ -76,6 +79,7 @@ class FakeCanvasContext {
     fillTextCalls = [];
     lineSegments = [];
     measureTextCalls = 0;
+    measuredTexts = [];
     clipCalls = 0;
     operations = [];
     rectCalls = [];
@@ -102,11 +106,14 @@ class FakeCanvasContext {
         this.lineDashCalls.push([...pattern]);
     }
     fillText(...args) {
-        this.fillTextCalls.push({ args, font: this.font, fillStyle: this.fillStyle });
+        this.fillTextCalls.push({
+            args, font: this.font, fillStyle: this.fillStyle, textAlign: this.textAlign, textBaseline: this.textBaseline,
+        });
     }
     strokeText() { }
     measureText(text) {
         this.measureTextCalls++;
+        this.measuredTexts.push({ text, textBaseline: this.textBaseline });
         return this.metricsByText[text] ?? {
             actualBoundingBoxAscent: 80,
             actualBoundingBoxDescent: 20,
@@ -1103,6 +1110,355 @@ test("final barline draws with a heavier stroke", () => {
     assert.equal(context.lineSegments[0].lineWidth, 3);
 });
 
+// A repeat sign on the 928 x 240 score canvas, where a staff space is 7.5276 px and one scene-X unit is 446 px. The scene's
+// staff lines are the app's own: five per staff, one staff space (0.0738 scene units) apart.
+const signStaffSpace = 0.0738 * 102;
+const signBassBottomY = -0.6;
+const signTrebleBottomY = 0.479;
+const signPixelX = x => 18 + ((x + 1) * 446);
+const signPixelY = y => 240 - 18 - ((y + 1) * 102);
+
+function repeatSignScene(kind, x, { scale = 1, offset = 0, notes = [], glyphs = [] } = {}) {
+    const fit = y => (scale * y) + offset;
+    const staffLines = [signBassBottomY, signTrebleBottomY].flatMap(bottomY =>
+        [0, 1, 2, 3, 4].map(index => fit(bottomY + (index * 0.0738))));
+    return {
+        kind: 0,
+        lines: [
+            ...staffLines.map(y => ({ x0: -0.92, y0: y, x1: 0.96, y1: y, kind: 0 })),
+            { x0: x, y0: staffLines[0], x1: x, y1: staffLines[9], kind },
+        ],
+        glyphs,
+        notes,
+        beams: [],
+        shouldClipNotesAtClefs: false,
+    };
+}
+
+// The vertical lines and the dots of the one repeat sign in a rendered scene, from left to right.
+function drawnRepeatSign(context) {
+    const lines = context.lineSegments
+        .filter(segment => segment.x === segment.x1)
+        .map(segment => ({
+            left: segment.x - (segment.lineWidth / 2),
+            right: segment.x + (segment.lineWidth / 2),
+            width: segment.lineWidth,
+            top: Math.min(segment.y, segment.y1),
+            bottom: Math.max(segment.y, segment.y1),
+            color: segment.strokeStyle,
+        }))
+        .sort((first, second) => first.left - second.left);
+    const dots = context.arcCalls
+        .map(([x, y, radius]) => ({ x, y, radius, left: x - radius, right: x + radius }))
+        .sort((first, second) => first.x - second.x || first.y - second.y);
+    const ink = [...lines, ...dots];
+    return {
+        lines,
+        dots,
+        left: Math.min(...ink.map(item => item.left)),
+        right: Math.max(...ink.map(item => item.right)),
+    };
+}
+
+const assertClose = (actual, expected, message) =>
+    assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: expected ${expected}, got ${actual}`);
+
+test("a forward repeat sign draws a heavy line, a thin line and two dots on each staff, centred on its boundary", () => {
+    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, 0.1), 928));
+
+    assert.equal(sign.lines.length, 2);
+    const [heavy, thin] = sign.lines;
+    assertClose(heavy.width, 0.6 * signStaffSpace, "heavy line");
+    assertClose(thin.left - heavy.right, 0.45 * signStaffSpace, "gap between the lines");
+    // 0.13 staff space would be 0.98 px; the thin line is never thinner than a plain barline.
+    assertClose(thin.width, 1.5, "thin line");
+    for (const line of sign.lines) {
+        assertClose(line.top, signPixelY(signTrebleBottomY + (4 * 0.0738)), "a line starts at the top treble line");
+        assertClose(line.bottom, signPixelY(signBassBottomY), "a line ends at the bottom bass line");
+        assert.equal(line.color, "#64748b");
+    }
+
+    assert.equal(sign.dots.length, 4);
+    for (const dot of sign.dots) {
+        assertClose(dot.x - thin.right, 0.57 * signStaffSpace, "thin line to dot centre");
+        // 0.2 staff space would be 1.5 px; a dot is never smaller than a dotted note's.
+        assertClose(dot.radius, 2, "dot radius");
+    }
+
+    // The two spaces next to the middle line of each staff, treble first (its rows are higher on the canvas).
+    const rows = sign.dots.map(dot => dot.y);
+    [signTrebleBottomY + (2.5 * 0.0738), signTrebleBottomY + (1.5 * 0.0738), signBassBottomY + (2.5 * 0.0738), signBassBottomY + (1.5 * 0.0738)]
+        .forEach((y, index) => assertClose(rows[index], signPixelY(y), `dot row ${index}`));
+    assertClose((sign.left + sign.right) / 2, signPixelX(0.1), "the sign's centre");
+});
+
+test("a repeat sign's lines and dots keep their proportions on a taller canvas", () => {
+    // 304 px: 134 px per scene unit, so a staff space is 9.8892 px.
+    const staffSpace = 0.0738 * 134;
+    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, 0.1), 1810, 304));
+    const [heavy, thin] = sign.lines;
+
+    assertClose(heavy.width, 0.6 * staffSpace, "heavy line");
+    assertClose(thin.left - heavy.right, 0.45 * staffSpace, "gap between the lines");
+    assertClose(sign.dots[0].x - thin.right, 0.57 * staffSpace, "thin line to dot centre");
+    assertClose(sign.dots[0].radius, 2, "dot radius");
+});
+
+test("a repeat sign's thin line and dots grow with the staff once they are thick enough to see", () => {
+    // 500 px: 232 px per scene unit, so a staff space is 17.12 px.
+    const staffSpace = 0.0738 * 232;
+    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, 0.1), 1810, 500));
+
+    assertClose(sign.lines[1].width, 0.13 * staffSpace, "thin line");
+    assertClose(sign.dots[0].radius, 0.2 * staffSpace, "dot radius");
+});
+
+test("a backward repeat sign mirrors a forward one", () => {
+    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatBackwardLineKind, 0.1), 928));
+
+    const [thin, heavy] = sign.lines;
+    assertClose(heavy.width, 0.6 * signStaffSpace, "heavy line");
+    assertClose(heavy.left - thin.right, 0.45 * signStaffSpace, "gap between the lines");
+    assert.equal(sign.dots.length, 4);
+    sign.dots.forEach(dot => assertClose(thin.left - dot.x, 0.57 * signStaffSpace, "dot centre to thin line"));
+    assertClose((sign.left + sign.right) / 2, signPixelX(0.1), "the sign's centre");
+});
+
+test("a sign that ends one section and starts the next has dots and a thin line on both sides of one heavy line", () => {
+    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatBothLineKind, 0.1), 928));
+
+    assert.equal(sign.lines.length, 3);
+    const [firstThin, heavy, secondThin] = sign.lines;
+    assertClose(heavy.width, 0.6 * signStaffSpace, "heavy line");
+    assertClose((heavy.left + heavy.right) / 2, signPixelX(0.1), "heavy line's centre");
+    assertClose(heavy.left - firstThin.right, 0.45 * signStaffSpace, "left gap");
+    assertClose(secondThin.left - heavy.right, 0.45 * signStaffSpace, "right gap");
+    assert.equal(sign.dots.length, 8);
+    sign.dots.slice(0, 4).forEach(dot => assertClose(firstThin.left - dot.x, 0.57 * signStaffSpace, "left dots"));
+    sign.dots.slice(4).forEach(dot => assertClose(dot.x - secondThin.right, 0.57 * signStaffSpace, "right dots"));
+});
+
+test("a repeat sign that opens a row starts at the opening barline, clear of the time signature before it", () => {
+    // GrandStaffSceneBuilder draws a row's opening barline 0.02 left of where its notes start (scene X -0.56).
+    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, -0.58), 928));
+
+    assertClose(sign.left, signPixelX(-0.58), "the sign's left edge");
+});
+
+test("a repeat sign at the staff's end stays inside it", () => {
+    for (const kind of [repeatBackwardLineKind, repeatBothLineKind]) {
+        const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(kind, 0.96), 928));
+
+        assertClose(sign.right, signPixelX(0.96), "the sign's right edge");
+    }
+});
+
+test("a repeat sign follows a window that is moved and shrunk to fit", () => {
+    const scale = 0.8;
+    const offset = -0.1;
+    const sign = drawnRepeatSign(renderGrandStaffScene(
+        repeatSignScene(repeatForwardLineKind, 0.1, { scale, offset }), 928));
+
+    assertClose(sign.lines[0].width, 0.6 * signStaffSpace * scale, "heavy line");
+    assertClose(sign.lines[0].bottom, signPixelY((scale * signBassBottomY) + offset), "lower end");
+    assertClose(sign.dots[0].y, signPixelY((scale * (signTrebleBottomY + (2.5 * 0.0738))) + offset), "top dot row");
+});
+
+for (const [mode, isLightMode, barline, dot] of [["dark", false, "#64748b", "#f8fafc"], ["light", true, "#111827", "#111827"]]) {
+    test(`${mode} mode draws a repeat sign's lines like barlines and its dots like the other dots of the score`, () => {
+        const context = renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, 0.1), 928, 240, undefined, isLightMode);
+
+        assert.deepEqual(drawnRepeatSign(context).lines.map(line => line.color), [barline, barline]);
+        assert.deepEqual(context.fillCalls.slice(-4).map(call => call.fillStyle), [dot, dot, dot, dot]);
+    });
+}
+
+for (const [side, noteOffset] of [["right", 0.04], ["left", -0.04]]) {
+    test(`a fingering ${side} of a repeat sign clears the sign's whole width`, () => {
+        // The note is 17.8 px from the boundary and its label 30 px wide, so the label would reach into the sign.
+        const x = 0.1;
+        const scene = repeatSignScene(repeatBothLineKind, x, {
+            notes: [{ x: x + noteOffset, y: 0.5, isActive: false, isFilled: true, fingering: "R135", fingeringY: 0.1 }],
+        });
+        const context = renderGrandStaffScene(scene, 928);
+        const sign = drawnRepeatSign(context);
+        const label = context.fillTextCalls.find(call => call.args[0] === "R135").args[1];
+
+        if (side === "right") {
+            assertClose((label - 15) - sign.right, 2, "air between the sign and the label");
+        } else {
+            assertClose(sign.left - (label + 15), 2, "air between the label and the sign");
+        }
+    });
+}
+
+test("a review ring stays off a repeat sign's whole width", () => {
+    // The head's left edge is 1.5 px right of the dots: a ring at its usual distance would cross them.
+    const x = 0.1;
+    const signHalfWidth = ((0.6 + 0.45 + 0.57) * signStaffSpace + 1.5 + 2) / 2;
+    const noteX = x + ((signHalfWidth + 1.5 + (0.6 * signStaffSpace)) / 446);
+    const context = renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, x, {
+        notes: [{ x: noteX, y: 0.6, isActive: false, isFilled: true, reviewMark: reviewMarkTiming, reviewMarkGroup: 0 }],
+    }), 928);
+
+    const ring = ringsOf(context)[0];
+    const distance = (signPixelX(noteX) - (0.6 * signStaffSpace)) - (ring.x - (ring.lineWidth / 2));
+    const usualDistance = (0.4 * signStaffSpace) + (ring.lineWidth / 2);
+    assert.ok(distance < usualDistance - 0.5, `the ring takes ${distance} px, as if the sign were not there`);
+});
+
+// The brackets over first and second endings, on the same canvas and staves as the repeat signs above.
+const bracketY = signTrebleBottomY + ((4 + 4.2) * 0.0738);
+const bracketLinePixelY = signPixelY(bracketY);
+const endingBracket = overrides => ({
+    x0: -0.2, x1: 0.1, y: bracketY, label: "1.", hasLeftHook: true, hasRightHook: true, ...overrides,
+});
+
+function renderEndingBrackets(endingBrackets, { kind = barlineKind, signX = 0.1, isLightMode = false, width = 928, scale = 1, offset = 0 } = {}) {
+    return renderGrandStaffScene(
+        { ...repeatSignScene(kind, signX, { scale, offset }), endingBrackets }, width, 240, undefined, isLightMode);
+}
+
+// A bracket is the only thing here above the staves: its horizontal line and its hooks, from left to right.
+function drawnEndingBracket(context) {
+    const segments = context.lineSegments.filter(segment => segment.y < signPixelY(signTrebleBottomY + (4 * 0.0738)) - 1);
+    return {
+        lines: segments.filter(segment => segment.y === segment.y1),
+        hooks: segments.filter(segment => segment.x === segment.x1).sort((first, second) => first.x - second.x),
+        labels: context.fillTextCalls.filter(call => /^\d/.test(call.args[0])),
+    };
+}
+
+test("an ending bracket draws its line, both hooks and its label under the line", () => {
+    const { lines, hooks, labels } = drawnEndingBracket(renderEndingBrackets([endingBracket()]));
+
+    assert.equal(lines.length, 1);
+    assertClose(lines[0].x, signPixelX(-0.2), "left end");
+    assertClose(lines[0].x1, signPixelX(0.1), "right end");
+    assertClose(lines[0].y, bracketLinePixelY, "height");
+    assert.equal(hooks.length, 2);
+    hooks.forEach((hook, index) => {
+        assertClose(hook.x, signPixelX([-0.2, 0.1][index]), "hook");
+        assertClose(Math.min(hook.y, hook.y1), bracketLinePixelY - (lines[0].lineWidth / 2), "a hook starts at the line's top edge");
+        assertClose(Math.max(hook.y, hook.y1), bracketLinePixelY + (1.8 * signStaffSpace), "a hook's length");
+    });
+    assert.equal(labels.length, 1);
+    const [text, x, y] = labels[0].args;
+    assert.equal(text, "1.");
+    assert.deepEqual([labels[0].textAlign, labels[0].textBaseline], ["left", "alphabetic"]);
+    assertClose(x, signPixelX(-0.2) + (0.55 * signStaffSpace), "label's left edge");
+    // Digits 1.3 staff spaces tall (this fake font's are 0.8 of its size) that start 0.4 staff space under the line.
+    assertClose(y, bracketLinePixelY + (1.7 * signStaffSpace), "label's baseline");
+    assertClose(Number.parseFloat(/([\d.]+)px/.exec(labels[0].font)[1]), 100 * 1.3 * signStaffSpace / 80, "label's font size");
+    assert.match(labels[0].font, /serif/);
+});
+
+test("an ending label's digits are measured from their own baseline, whatever text was drawn before", () => {
+    // An octave-shift numeral has no height of its own and is drawn around its middle.
+    const scene = repeatSignScene(barlineKind, 0.1, { glyphs: [{ text: "8", x: 0, y: 0.8, kind: 9 }] });
+    const context = renderGrandStaffScene({ ...scene, endingBrackets: [endingBracket()] }, 928);
+
+    assert.deepEqual(
+        context.measuredTexts.filter(({ text }) => text === "1").map(({ textBaseline }) => textBaseline), ["alphabetic"]);
+});
+
+test("a bracket that stops open has no right hook, and a row's continuation has no left hook and no label", () => {
+    const open = drawnEndingBracket(renderEndingBrackets([endingBracket({ label: "2.", hasRightHook: false })]));
+    assert.deepEqual(open.hooks.map(hook => hook.x), [signPixelX(-0.2)]);
+    assert.deepEqual(open.labels.map(label => label.args[0]), ["2."]);
+
+    const continuedContext = renderEndingBrackets([endingBracket({ label: "", hasLeftHook: false })]);
+    const continued = drawnEndingBracket(continuedContext);
+    assert.deepEqual(continued.hooks.map(hook => hook.x), [signPixelX(0.1)]);
+    assert.equal(continuedContext.fillTextCalls.length, 0);
+    assertClose(continued.lines[0].x, signPixelX(-0.2), "a continuation starts at the opening barline");
+});
+
+for (const [name, kind] of [["backward", repeatBackwardLineKind], ["two-sided", repeatBothLineKind]]) {
+    test(`brackets that meet at a ${name} sign end at its thin line and start at its right edge`, () => {
+        const context = renderEndingBrackets(
+            [endingBracket(), endingBracket({ x0: 0.1, x1: 0.4, label: "2.", hasRightHook: false })], { kind });
+        const bracket = drawnEndingBracket(context);
+        const sign = drawnRepeatSign({
+            lineSegments: context.lineSegments.filter(segment => segment.y1 > signPixelY(0) || segment.y > signPixelY(0)),
+            arcCalls: context.arcCalls,
+        });
+
+        const thin = sign.lines[0];
+        assertClose(bracket.lines[0].x1, (thin.left + thin.right) / 2, "the first bracket's end");
+        assertClose(bracket.hooks[1].x, (thin.left + thin.right) / 2, "the first bracket's right hook");
+        assertClose(bracket.lines[1].x, sign.right, "the second bracket's start");
+        assertClose(bracket.hooks[2].x, sign.right, "the second bracket's left hook");
+        assertClose(bracket.labels[1].args[1], sign.right + (0.55 * signStaffSpace), "the second label");
+        assert.ok(bracket.hooks[2].x - bracket.hooks[1].x > 0.9 * signStaffSpace, "the two hooks stay apart");
+    });
+}
+
+test("a bracket at a forward sign stays left of it when it ends there, and starts at its left edge", () => {
+    const context = renderEndingBrackets(
+        [
+            endingBracket({ label: "2.", hasRightHook: false }),
+            endingBracket({ x0: 0.1, x1: 0.4, label: "3." }),
+        ],
+        { kind: repeatForwardLineKind });
+    const bracket = drawnEndingBracket(context);
+    const signLeft = signPixelX(0.1) - ((((0.6 + 0.45 + 0.57) * signStaffSpace) + 1.5 + 2) / 2);
+
+    assertClose(bracket.lines[0].x1, signLeft, "the end");
+    assertClose(bracket.lines[1].x, signLeft, "the start");
+});
+
+test("a bracket label wider than its bracket is drawn smaller, so it stays inside", () => {
+    // 0.03 scene units are 13.4 px: "1., 2., 3." at the fake font's half an em per character is wider than that.
+    const bracket = endingBracket({ x1: -0.17, label: "1., 2., 3." });
+    const { labels, hooks } = drawnEndingBracket(renderEndingBrackets([bracket], { signX: 0.5 }));
+    const size = Number.parseFloat(/([\d.]+)px/.exec(labels[0].font)[1]);
+
+    // Never smaller than half its size: there it would stop being readable.
+    assertClose(size, 0.5 * 100 * 1.3 * signStaffSpace / 80, "the smallest size");
+    const wide = endingBracket({ x1: -0.1, label: "1., 2., 3." });
+    const fitted = drawnEndingBracket(renderEndingBrackets([wide], { signX: 0.5 }));
+    const fittedSize = Number.parseFloat(/([\d.]+)px/.exec(fitted.labels[0].font)[1]);
+    const right = fitted.labels[0].args[1] + (fittedSize * 10 * 0.5);
+    assert.ok(right <= fitted.hooks[1].x, `the label ends ${right - fitted.hooks[1].x} px past its bracket`);
+    assert.equal(hooks.length, 2);
+});
+
+test("an ending bracket's hooks and label shrink with a window that is shrunk to fit", () => {
+    const scale = 0.8;
+    const { hooks, labels } = drawnEndingBracket(renderEndingBrackets([endingBracket()], { scale, offset: -0.1 }));
+
+    assertClose(Math.max(hooks[0].y, hooks[0].y1), bracketLinePixelY + (1.8 * signStaffSpace * scale), "hook");
+    assertClose(Number.parseFloat(/([\d.]+)px/.exec(labels[0].font)[1]), 100 * 1.3 * signStaffSpace * scale / 80, "label");
+});
+
+for (const [mode, isLightMode, line, label] of [["dark", false, "#cbd5e1", "#f8fafc"], ["light", true, "#111827", "#111827"]]) {
+    test(`${mode} mode draws ending brackets and their labels in colors that stand out from its background`, () => {
+        const { lines, hooks, labels } = drawnEndingBracket(renderEndingBrackets([endingBracket()], { isLightMode }));
+
+        assert.deepEqual([...lines, ...hooks].map(segment => segment.strokeStyle), [line, line, line]);
+        assert.deepEqual(labels.map(call => call.fillStyle), [label]);
+    });
+}
+
+test("a fingering stays centred over its note in a scene with an ending bracket", () => {
+    const scene = repeatSignScene(barlineKind, 0.1, {
+        notes: [{ x: 0, y: 0.5, isActive: false, isFilled: true, fingering: "R3", fingeringY: 0.8 }],
+    });
+    const context = renderGrandStaffScene({ ...scene, endingBrackets: [endingBracket()] }, 928);
+
+    assert.equal(context.fillTextCalls.find(call => call.args[0] === "R3").textAlign, "center");
+});
+
+test("grand staff scenes without ending brackets keep their previous canvas operations", () => {
+    const scene = repeatSignScene(barlineKind, 0.1);
+    const without = renderGrandStaffScene(scene, 928);
+    const empty = renderGrandStaffScene({ ...scene, endingBrackets: [] }, 928);
+
+    assert.deepEqual(empty.operations, without.operations);
+    assert.equal(empty.measureTextCalls, without.measureTextCalls);
+});
+
 test("grand staff drawing caches its static layer until the scene or size changes", () => {
     withCanvasMocks(({ createdCanvases, resizeCallbacks }) => {
         const canvas = new FakeCanvas();
@@ -1961,6 +2317,16 @@ test("grand staff moves a fingering that a barline would cross clear of it", () 
     const barlinePixelX = fingeringPixelX(barlineX);
     // Left edge of the label (centre - half of 30 px) sits the 2 px gap right of the line.
     assert.ok(Math.abs((draw.x - 15) - (barlinePixelX + 2)) < 1e-6, `label centred at ${draw.x}, line at ${barlinePixelX}`);
+});
+
+test("grand staff moves a fingering that the final barline would cross clear of it", () => {
+    const barlineX = 0.2;
+    const context = renderGrandStaffScene(fingeringScene(
+        [{ x: barlineX - 0.02, fingering: "R135" }],
+        [{ x0: barlineX, y0: 0.5, x1: barlineX, y1: -0.5, kind: finalBarlineKind }]));
+
+    const [draw] = fingeringDraws(context);
+    assert.ok(Math.abs((draw.x + 15) - (fingeringPixelX(barlineX) - 2)) < 1e-6, `label centred at ${draw.x}`);
 });
 
 test("grand staff moves a fingering that a barline to its right would cross to the left", () => {

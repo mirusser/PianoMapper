@@ -65,6 +65,42 @@ public sealed class GrandStaffSceneCacheTests
     }
 
     [Fact]
+    public void CreateScoreCursorMeasureLayouts_MeasuresBesideRepeatSigns_AlignWithTheirNotes()
+    {
+        ScoreNote[] Sixteenths(int measureIndex) =>
+        [
+            .. Enumerable.Range(0, 16).Select(index => new ScoreNote(
+                new Pitch(NoteLetter.B, 0, 4), new NoteValue(16), measureIndex, index / 4.0, Staff.Treble)),
+        ];
+        var score = new Score(
+            "cursor layout",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [
+                new ScoreMeasure(Sixteenths(0), [], LeftBarline: new ScoreBarline(Repeat: ScoreRepeatDirection.Forward)),
+                new ScoreMeasure(Sixteenths(1), [], RightBarline: new ScoreBarline(Repeat: ScoreRepeatDirection.Backward)),
+                new ScoreMeasure(Sixteenths(2), []),
+            ]);
+        var renderState = new GrandStaffSceneCache().BuildScoreRenderState(score, firstVisibleMeasure: 0);
+
+        IReadOnlyList<ScoreCursorMeasureLayout> layouts = GrandStaffSceneBuilder.CreateScoreCursorMeasureLayouts(
+            renderState.StaticParts,
+            firstVisibleMeasure: 0,
+            visibleMeasureCount: 5);
+
+        foreach (GrandStaffNote note in renderState.Scene.Notes)
+        {
+            int measureIndex = note.Address!.Value.MeasureIndex;
+            ScoreCursorMeasureLayout layout = layouts[measureIndex];
+            int onsetIndex = Array.IndexOf(layout.SpacingAnchorBeats.ToArray(), note.ScoreOnsetBeats - (measureIndex * 4));
+            double cursorX = layout.NoteAreaStartX +
+                (layout.SpacingAnchorFractions[onsetIndex] * (layout.NoteAreaEndX - layout.NoteAreaStartX));
+            Assert.Equal(note.X, cursorX, precision: 6);
+        }
+    }
+
+    [Fact]
     public void BuildScore_CursorBeatsChange_MovesCursorLineWithoutChangingItsCount()
     {
         var cache = new GrandStaffSceneCache();

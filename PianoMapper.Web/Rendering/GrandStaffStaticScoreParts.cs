@@ -18,6 +18,7 @@ internal readonly record struct GrandStaffStaticScoreParts(
     IReadOnlyList<GrandStaffSlur> Slurs,
     IReadOnlyList<GrandStaffArpeggioMark> ArpeggioMarks,
     IReadOnlyList<GrandStaffTie> Ties,
+    IReadOnlyList<GrandStaffEndingBracket> EndingBrackets,
     ScoreTimingIndex Timing,
     IReadOnlyDictionary<int, ScoreNotationMeasureLayout> NotationMeasureLayouts,
     GrandStaffVerticalFit VerticalFit);

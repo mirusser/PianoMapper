@@ -32,6 +32,9 @@ public sealed class GrandStaffSceneContractTests
         Assert.Equal(6, (int)GrandStaffLineKind.OctaveShift);
         Assert.Equal(7, (int)GrandStaffLineKind.Brace);
         Assert.Equal(8, (int)GrandStaffLineKind.FinalBarline);
+        Assert.Equal(9, (int)GrandStaffLineKind.RepeatForward);
+        Assert.Equal(10, (int)GrandStaffLineKind.RepeatBackward);
+        Assert.Equal(11, (int)GrandStaffLineKind.RepeatBoth);
     }
 
     [Fact]

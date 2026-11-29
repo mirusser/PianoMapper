@@ -46,6 +46,7 @@
                                      HasLoadedScore="@(loadedScore is not null)" />
                     <SavedScoreLibrary @ref="savedScoreLibrary"
                                        CurrentScore="@loadedScore"
+                                       ImportedScore="@importedScore"
                                        CurrentSavedScoreId="@loadedSavedScoreId"
                                        ScoreLoaded="HandleSavedScoreLoadedAsync"
                                        ScoreSaved="HandleSavedScoreSaved"
@@ -2489,10 +2490,25 @@
         displayTempo = tempo;
         if (importedScore is not null)
         {
+            int previousMeasureCount = loadedScore?.Measures.Count ?? 0;
             loadedScore = ScoreTiming.Apply(importedScore, timeSignature, tempo);
+            (selectedFirstMeasure, selectedLastMeasure) = ScoreMeasureRange.Fit(
+                selectedFirstMeasure,
+                selectedLastMeasure,
+                previousMeasureCount,
+                loadedScore.Measures.Count);
             selectedScore = loadedScore.Measures.Count == 0
                 ? loadedScore
                 : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure);
+            // The page on screen may be past the end of the re-barred piece.
+            if (scoreWindowPair is { } pair && NotationScore is { Measures.Count: > 0 } notationScore)
+            {
+                scoreWindowPair = ScoreGrandStaffWindowPair.FromPageIndex(
+                    notationScore.Measures.Count,
+                    pair.ActivePageIndex,
+                    visibleMeasureCount);
+            }
+
             ResetNoteReadingSession();
         }
 

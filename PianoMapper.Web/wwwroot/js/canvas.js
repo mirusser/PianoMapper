@@ -19,6 +19,9 @@ export const glissandoLineKind = 5; // GrandStaffLineKind.Glissando
 export const octaveShiftLineKind = 6; // GrandStaffLineKind.OctaveShift
 export const braceLineKind = 7; // GrandStaffLineKind.Brace
 export const finalBarlineKind = 8; // GrandStaffLineKind.FinalBarline
+export const repeatForwardLineKind = 9; // GrandStaffLineKind.RepeatForward
+export const repeatBackwardLineKind = 10; // GrandStaffLineKind.RepeatBackward
+export const repeatBothLineKind = 11; // GrandStaffLineKind.RepeatBoth
 export const clefGlyphKind = 0; // PianoMapper.Web.Rendering.GrandStaffGlyphKind.Clef
 export const accidentalGlyphKind = 1; // GrandStaffGlyphKind.Accidental
 export const keySignatureGlyphKind = 2; // GrandStaffGlyphKind.KeySignature
@@ -142,6 +145,22 @@ const octaveShiftDashLengthInStaffSpaces = 0.7;
 const octaveShiftDashGapInStaffSpaces = 0.45;
 const staffLineWidth = 1.5;
 const finalBarlineWidth = staffLineWidth * 2;
+// A repeat sign, measured on the engraved reference score: a heavy line through both staves, a thin line beside it (never
+// thinner than a plain barline is drawn) on each side that repeats, and that side's dots next to each staff's middle line.
+const repeatHeavyLineInStaffSpaces = 0.6;
+const repeatLineGapInStaffSpaces = 0.45;
+const repeatThinLineInStaffSpaces = 0.13;
+const repeatThinLineMinimumPixels = 1.5;
+const repeatThinLineToDotInStaffSpaces = 0.57;
+const staffLineCount = 5;
+// The bracket over a first or second ending, measured on the same score: the scene places its line, the hooks hang down
+// from it, and the label's digits stand between them, this far right of the left hook and under the line.
+const endingBracketLineWidth = 1.5;
+const endingBracketHookInStaffSpaces = 1.8;
+const endingLabelInsetInStaffSpaces = 0.55;
+const endingLabelGapInStaffSpaces = 0.4;
+const endingLabelHeightInStaffSpaces = 1.3;
+const endingLabelMinimumFitScale = 0.5;
 const grandStaffBraceGapPixels = 5;
 const spectrumReleaseClearMilliseconds = 120;
 const scoreNoteHitRadiusPixels = 12;
@@ -158,6 +177,8 @@ const darkGrandStaffPalette = {
     beatLine: "#334155",
     clefGlyph: "#e2e8f0",
     cursor: "#fb7185",
+    endingBracket: "#cbd5e1",
+    endingLabel: "#f8fafc",
     fingering: "#f8fafc",
     glissando: "#f472b6",
     glyph: "#f8fafc",
@@ -183,6 +204,8 @@ const lightGrandStaffPalette = {
     beatLine: "#9ca3af",
     clefGlyph: "#111827",
     cursor: "#dc2626",
+    endingBracket: "#111827",
+    endingLabel: "#111827",
     fingering: "#111827",
     glissando: "#111827",
     glyph: "#111827",
@@ -619,6 +642,11 @@ function drawGrandStaff(context, state, width, height) {
             continue;
         }
 
+        if (isRepeatSign(line)) {
+            drawRepeatSign(context, line, scene, width, height, staffSpace, palette);
+            continue;
+        }
+
         drawLine(context, line, width, height, staffSpace, palette);
     }
 
@@ -663,6 +691,10 @@ function drawGrandStaff(context, state, width, height) {
 
     for (const arpeggioMark of scene.arpeggioMarks ?? []) {
         drawArpeggioMark(context, arpeggioMark, width, height, staffSpace, palette);
+    }
+
+    for (const bracket of scene.endingBrackets ?? []) {
+        drawEndingBracket(context, bracket, scene, width, height, staffSpace, palette);
     }
 
     // Beams go over the stems and under every notehead: a middle note of a slanted group is not guaranteed to clear
@@ -722,7 +754,7 @@ function drawReviewMarks(context, scene, width, height, staffSpace, palette) {
         ...getReviewMarkInkBox(note, accidentals, width, height, staffSpace),
         hasHalo: palette.reviewMarkStyles.has(note.reviewMark),
     }));
-    const fixedObstacles = getReviewMarkFixedObstacles(scene, width, height);
+    const fixedObstacles = getReviewMarkFixedObstacles(scene, width, height, staffSpace);
     for (const group of groups.values()) {
         const members = new Set(group.indexes);
         drawReviewMarkHalo(
@@ -739,12 +771,12 @@ function drawReviewMarks(context, scene, width, height, staffSpace, palette) {
 
 // Notation a ring must stay off that is not another note: barlines (a first or last note sits only a few pixels from one)
 // and rests, whose glyph is a narrow shape centered on its beat.
-function getReviewMarkFixedObstacles(scene, width, height) {
+function getReviewMarkFixedObstacles(scene, width, height, staffSpace) {
     const obstacles = [];
     for (const line of scene.lines) {
-        if (line.kind === barlineKind) {
-            const x = mapX(line.x0, width);
-            obstacles.push({ left: x - 0.75, right: x + 0.75, top: Number.NEGATIVE_INFINITY, bottom: Number.POSITIVE_INFINITY, hasHalo: false });
+        if (isBarline(line)) {
+            const { left, right } = getBarlineSpan(line, scene, width, staffSpace);
+            obstacles.push({ left: left - 0.75, right: right + 0.75, top: Number.NEGATIVE_INFINITY, bottom: Number.POSITIVE_INFINITY, hasHalo: false });
         }
     }
 
@@ -1614,16 +1646,17 @@ function getTextFitScales(context, notes, width, { text, rowY, font, sharesRow }
 /**
  * How far, in pixels, each fingering moves sideways so a barline does not cross it. The lane above the bass staff lies in
  * the gap that the barlines join the staves across, and a chord's merged label ("R135") is wider than the room between a
- * measure's first note and its barline. A label whose text reaches a barline that spans its height moves to the side its
- * note is on, just far enough to leave fingeringBarlineGapPixels clear. The lane above the treble staff is never crossed:
+ * measure's first note and its barline. A label whose text reaches a barline, or any part of a repeat sign, that spans its
+ * height moves to the side its note is on, just far enough to leave fingeringBarlineGapPixels clear. The lane above the treble staff is never crossed:
  * barlines end at the staves' outer lines.
  */
 function getFingeringBarlineOffsets(context, scene, fingeringScales, width, height) {
     const offsets = new Map();
+    const staffSpace = getStaffSpace(scene, height);
     const barlines = (scene.lines ?? [])
-        .filter(line => (line.kind === barlineKind || line.kind === finalBarlineKind) && line.x0 === line.x1)
+        .filter(line => isBarline(line) && line.x0 === line.x1)
         .map(line => ({
-            x: mapX(line.x0, width),
+            ...getBarlineSpan(line, scene, width, staffSpace),
             top: Math.min(mapY(line.y0, height), mapY(line.y1, height)),
             bottom: Math.max(mapY(line.y0, height), mapY(line.y1, height)),
         }));
@@ -1644,12 +1677,13 @@ function getFingeringBarlineOffsets(context, scene, fingeringScales, width, heig
         const x = mapX(note.x, width);
         const y = mapY(note.fingeringY, height);
         for (const barline of barlines) {
-            const distance = x - barline.x;
-            if (Math.abs(distance) >= clearance || y + halfHeight < barline.top || y - halfHeight > barline.bottom) {
+            const isClear = x - clearance >= barline.right || x + clearance <= barline.left;
+            if (isClear || y + halfHeight < barline.top || y - halfHeight > barline.bottom) {
                 continue;
             }
 
-            offsets.set(note, (distance >= 0 ? clearance : -clearance) - distance);
+            const isRightOfBarline = x >= (barline.left + barline.right) / 2;
+            offsets.set(note, (isRightOfBarline ? barline.right + clearance : barline.left - clearance) - x);
             break;
         }
     }
@@ -1770,6 +1804,146 @@ function drawLine(context, line, width, height, staffSpace, palette = darkGrandS
     if (line.kind === octaveShiftLineKind) {
         context.setLineDash([]);
     }
+}
+
+function isRepeatSign(line) {
+    return line.kind === repeatForwardLineKind || line.kind === repeatBackwardLineKind || line.kind === repeatBothLineKind;
+}
+
+function isBarline(line) {
+    return line.kind === barlineKind || line.kind === finalBarlineKind || isRepeatSign(line);
+}
+
+// Where a barline starts and ends: one X for a plain or final one, the outer edges of a repeat sign.
+function getBarlineSpan(line, scene, width, staffSpace) {
+    if (isRepeatSign(line)) {
+        return getRepeatSignShape(line, scene, width, staffSpace);
+    }
+
+    const x = mapX(line.x0, width);
+    return { left: x, right: x };
+}
+
+/**
+ * The X of everything in a repeat sign, in pixels. It is centred on its boundary, except that the one that opens a row
+ * starts at the opening barline, so it stays off the time signature, and that none reaches past the end of the staff.
+ */
+function getRepeatSignShape(line, scene, width, staffSpace) {
+    const heavyWidth = staffSpace * repeatHeavyLineInStaffSpaces;
+    const thinWidth = Math.max(staffSpace * repeatThinLineInStaffSpaces, repeatThinLineMinimumPixels);
+    const gap = staffSpace * repeatLineGapInStaffSpaces;
+    const thinToDot = staffSpace * repeatThinLineToDotInStaffSpaces;
+    const dotRadius = Math.max(staffSpace * dotRadiusInStaffSpaces, dotMinimumRadiusPixels);
+    const sideWidth = gap + thinWidth + thinToDot + dotRadius;
+    const hasLeftSide = line.kind !== repeatForwardLineKind;
+    const hasRightSide = line.kind !== repeatBackwardLineKind;
+    const signWidth = (hasLeftSide ? sideWidth : 0) + heavyWidth + (hasRightSide ? sideWidth : 0);
+    const x = mapX(line.x0, width);
+    const staffRight = mapX(Math.max(...scene.lines.filter(item => item.kind === staffLineKind).map(item => item.x1)), width);
+    const left = Math.min(line.x0 < scoreCursorX0 ? x : x - (signWidth / 2), staffRight - signWidth);
+    const right = left + signWidth;
+    const heavyLeft = left + (hasLeftSide ? sideWidth : 0);
+    const heavyRight = heavyLeft + heavyWidth;
+    return {
+        left,
+        right,
+        heavyX: (heavyLeft + heavyRight) / 2,
+        heavyWidth,
+        thinXs: [
+            ...(hasLeftSide ? [heavyLeft - gap - (thinWidth / 2)] : []),
+            ...(hasRightSide ? [heavyRight + gap + (thinWidth / 2)] : []),
+        ],
+        thinWidth,
+        dotXs: [...(hasLeftSide ? [left + dotRadius] : []), ...(hasRightSide ? [right - dotRadius] : [])],
+        dotRadius,
+    };
+}
+
+function drawRepeatSign(context, line, scene, width, height, staffSpace, palette) {
+    const sign = getRepeatSignShape(line, scene, width, staffSpace);
+    const drawVerticalLine = (x, lineWidth) => {
+        context.lineWidth = lineWidth;
+        context.beginPath();
+        context.moveTo(x, mapY(line.y0, height));
+        context.lineTo(x, mapY(line.y1, height));
+        context.stroke();
+    };
+    context.strokeStyle = palette.barline;
+    drawVerticalLine(sign.heavyX, sign.heavyWidth);
+    for (const x of sign.thinXs) {
+        drawVerticalLine(x, sign.thinWidth);
+    }
+
+    // The dots stand in the two spaces next to each staff's middle line, wherever the window's fit has put the staves.
+    const staffLineYs = scene.lines
+        .filter(item => item.kind === staffLineKind)
+        .map(item => mapY(item.y0, height));
+    context.fillStyle = palette.glyph;
+    for (let first = 0; first < staffLineYs.length; first += staffLineCount) {
+        for (const space of [first + 1, first + 2]) {
+            const y = (staffLineYs[space] + staffLineYs[space + 1]) / 2;
+            for (const x of sign.dotXs) {
+                context.beginPath();
+                context.arc(x, y, sign.dotRadius, 0, Math.PI * 2);
+                context.fill();
+            }
+        }
+    }
+}
+
+/**
+ * One row's part of an ending's bracket. At a repeat sign its ends stand in, so that two brackets that meet there stay
+ * apart: one that ends at the sign's repeat stops at its thin line, and the next one starts at its right edge. A sign that
+ * only opens a section belongs to what follows it, and both stop at its left edge.
+ */
+function drawEndingBracket(context, bracket, scene, width, height, staffSpace, palette) {
+    const getSignAt = x => {
+        const line = scene.lines.find(item => isRepeatSign(item) && item.x0 === x);
+        return line && { kind: line.kind, ...getRepeatSignShape(line, scene, width, staffSpace) };
+    };
+    const startSign = getSignAt(bracket.x0);
+    const endSign = getSignAt(bracket.x1);
+    const x0 = !startSign
+        ? mapX(bracket.x0, width)
+        : startSign.kind === repeatForwardLineKind ? startSign.left : startSign.right;
+    const x1 = !endSign
+        ? mapX(bracket.x1, width)
+        : endSign.kind === repeatForwardLineKind ? endSign.left : endSign.thinXs[0];
+    const y = mapY(bracket.y, height);
+    context.strokeStyle = palette.endingBracket;
+    context.lineWidth = endingBracketLineWidth;
+    context.beginPath();
+    context.moveTo(x0, y);
+    context.lineTo(x1, y);
+    for (const hookX of [...(bracket.hasLeftHook ? [x0] : []), ...(bracket.hasRightHook ? [x1] : [])]) {
+        context.moveTo(hookX, y - (endingBracketLineWidth / 2));
+        context.lineTo(hookX, y + (staffSpace * endingBracketHookInStaffSpaces));
+    }
+    context.stroke();
+
+    if (!bracket.label) {
+        return;
+    }
+
+    const getFont = fontSize => `${fontSize}px 'Noto Serif', Georgia, 'DejaVu Serif', serif`;
+    const measurementFontSize = 100;
+    context.font = getFont(measurementFontSize);
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+    const digitHeight = context.measureText("1").actualBoundingBoxAscent;
+    const labelX = x0 + (staffSpace * endingLabelInsetInStaffSpaces);
+    const fontSize = measurementFontSize * staffSpace * endingLabelHeightInStaffSpaces / digitHeight;
+    // A label with several numbers gives way in a narrow measure: it never reaches past its bracket.
+    const labelWidth = context.measureText(bracket.label).width * fontSize / measurementFontSize;
+    const room = x1 - endingBracketLineWidth - labelX;
+    context.font = getFont(fontSize * Math.max(endingLabelMinimumFitScale, Math.min(1, room / labelWidth)));
+    context.fillStyle = palette.endingLabel;
+    context.fillText(
+        bracket.label,
+        labelX,
+        y + (staffSpace * (endingLabelGapInStaffSpaces + endingLabelHeightInStaffSpaces)));
+    // A fingering does not set its own alignment: all other text of the staff is centred.
+    context.textAlign = "center";
 }
 
 function drawGrandStaffBrace(context, line, width, height, palette = darkGrandStaffPalette) {

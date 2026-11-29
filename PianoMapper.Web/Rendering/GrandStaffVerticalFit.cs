@@ -186,6 +186,12 @@ internal sealed class GrandStaffVerticalFit
             AddInk(arpeggioMark.Y0, arpeggioMark.Y1, strokeReach);
         }
 
+        // Only its line: the hooks and the label hang down from it.
+        foreach (var bracket in parts.EndingBrackets)
+        {
+            AddInk(bracket.Y, bracket.Y, strokeReach);
+        }
+
         foreach (var tie in parts.Ties)
         {
             AddArc(tie.Y0, tie.Y1, tie.CurveDirection, GrandStaffTiePlacement.GetReachInStaffSpaces(tie) * staffSpace);
@@ -218,6 +224,7 @@ internal sealed class GrandStaffVerticalFit
         Slurs = [.. parts.Slurs.Select(slur => slur with { Y0 = Map(slur.Y0), Y1 = Map(slur.Y1) })],
         ArpeggioMarks = [.. parts.ArpeggioMarks.Select(mark => mark with { Y0 = Map(mark.Y0), Y1 = Map(mark.Y1) })],
         Ties = [.. parts.Ties.Select(tie => tie with { Y0 = Map(tie.Y0), Y1 = Map(tie.Y1) })],
+        EndingBrackets = [.. parts.EndingBrackets.Select(bracket => bracket with { Y = Map(bracket.Y) })],
         VerticalFit = this,
     };
 }

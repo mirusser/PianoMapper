@@ -22,6 +22,9 @@ import {
     octaveShiftLineKind,
     octaveShiftNumeralGlyphKind,
     pianoRollSceneKind,
+    repeatBackwardLineKind,
+    repeatBothLineKind,
+    repeatForwardLineKind,
     restGlyphKind,
     reviewMarkClean,
     reviewMarkMissed,
@@ -47,6 +50,9 @@ test("line kind constants match GrandStaffLineKind ordinals", () => {
     assert.equal(octaveShiftLineKind, 6);
     assert.equal(braceLineKind, 7);
     assert.equal(finalBarlineKind, 8);
+    assert.equal(repeatForwardLineKind, 9);
+    assert.equal(repeatBackwardLineKind, 10);
+    assert.equal(repeatBothLineKind, 11);
 });
 
 test("clef glyph kind constant matches GrandStaffGlyphKind.Clef ordinal", () => {
