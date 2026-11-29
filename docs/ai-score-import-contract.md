@@ -125,9 +125,11 @@ response.
   explicit accidental. Rests, unpitched notes, tied notes, and notes with a
   glissando or slide are refused, since their meaning would become inconsistent
   with the replacement.
-* `rhythm`: replace an existing note or rest's rhythm. Beamed, tied, slurred,
-  tuplet and grace notes and whole-measure rests are refused. All members of a
-  chord must agree. A set of operations may adjust multiple events.
+* `rhythm`: replace an existing note or rest's rhythm. A beamed event may change
+  dots or duration only when its note type stays unchanged and its beams remain
+  intact. Tied, slurred, tuplet and grace notes and whole-measure rests are
+  refused. All members of a chord must agree; change each chord member when its
+  duration changes. A set of operations may adjust multiple events.
 * `fingering`: replace, add or delete a single fingering in `technical` on an
   existing pitched note; null to a number adds, and a number to null deletes.
   Existing positioning attributes are preserved when changing a fingering.
@@ -206,20 +208,37 @@ response.
   moved notes take the target's staff and voice. A segment of the measure that
   starts at a `backup` and is left with only `backup` and `forward` elements is
   removed. Refused: an event that is a chord member, a grace note or a
-  whole-measure rest, or listed twice; an event or chord member that is beamed,
-  tied or a tuplet member or carries a slur, glissando or slide when the
+  whole-measure rest, or listed twice; a partial beam group or a group whose
+  members change order or are no longer adjacent, a change to a beamed note's
+  type, or an event or chord member that is tied or a tuplet member or carries a slur, glissando or slide when the
   regroup applies (a slur the same review removes is gone by then); an event of
   the target's voice that is neither listed nor deleted by the same review; a
   moved note whose `staff` or `voice` element is present when the target's is
   not, or the reverse; emptying the measure's first segment; an insertion
   anchored to a regrouped event. Like other operations, the old values
   describe the baseline.
+* `openingTempo`: add a missing printed quarter-note metronome mark and playback
+  tempo at the opening. Target note 0 of measure 0, use `old: null` and an
+  integer `new` from 1 to 400. Refused if the score has any metronome or sound
+  tempo indication, or the opening cannot be placed at zero beats. This does not
+  add or change later tempos.
+* `openingPedal`: add a missing pedal-start direction at the opening. Target
+  note 0 of measure 0, use `old: null` and `new` equal to staff 1 or 2. Refused
+  if another opening pedal mark exists, the requested staff is absent, or the
+  opening cannot be placed at zero beats.
+* `ending`: change an existing single-number ending bracket. Target note 0 of
+  its starting measure; `old` is `{ "number": 1, "endMeasureIndex": 15 }`
+  and `new` is the new integer number from 1 to 99. The uniquely matched start
+  and stop/discontinue must carry the old number, and both are updated. A
+  missing, ambiguous, out-of-order or stale endpoint is refused.
 
 ### Combining operations
 
 Operations are applied in this order, whatever their order in the list:
 removed marks, then rhythms and removed tuplets, then swaps, pitches and
 fingerings of existing events, then regroups, then insertions, then deletions.
+After timing validation, opening tempo, opening pedal and ending-label changes
+are applied; they do not alter note timing.
 Each operation's preconditions are checked when it is applied, so an insertion
 beside a tuplet that the same review removes is not inside a tuplet any more,
 and a slurred note whose slur the same review removes can take a rhythm,

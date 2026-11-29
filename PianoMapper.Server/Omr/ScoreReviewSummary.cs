@@ -79,6 +79,9 @@ internal static class ScoreReviewSummary
             ScoreCorrectionKinds.Delete => $"{Place(target, string.Empty)}: deleted {FormatEvent(oldValue)}.",
             ScoreCorrectionKinds.Swap => $"{Place(target, string.Empty)}: {FormatPitchOrRest(oldValue)} → {FormatPitchOrRest(newValue)}.",
             ScoreCorrectionKinds.RemoveMark => $"{Place(target, string.Empty)}: removed {FormatMark(oldValue)}.",
+            ScoreCorrectionKinds.OpeningTempo => $"{Place(target, string.Empty)}: added quarter-note tempo {newValue.GetInt32()}.",
+            ScoreCorrectionKinds.OpeningPedal => $"{Place(target, string.Empty)}: added an opening pedal mark on staff {newValue.GetInt32()}.",
+            ScoreCorrectionKinds.Ending => $"{Place(target, string.Empty)}: changed ending {oldValue.GetProperty("number").GetInt32()} to {newValue.GetInt32()}.",
             ScoreCorrectionKinds.Regroup => $"{Place(target, string.Empty)}: regrouped " +
                 string.Join(", ", oldValue.EnumerateArray().Zip(newValue.EnumerateArray(),
                     (item, rhythm) => FormatPitchOrRest(item.GetProperty("pitch")) + " " + FormatRhythm(rhythm))) + " into one voice.",

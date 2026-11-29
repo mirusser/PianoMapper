@@ -64,6 +64,7 @@ internal sealed partial class MusicXmlCorrectionPatcher
             plan.TakeTimingSnapshots();
             Execute(plan);
             ValidateTimelines(parts, plan.TimingEdits);
+            ExecuteDirectionsAndEndings(plan);
             SetTitle(scoreRoot, title + ScoreImageApi.ImprovedTitleSuffix);
             return SaveReadable(archive);
         }
@@ -120,6 +121,11 @@ internal sealed partial class MusicXmlCorrectionPatcher
                 break;
             case ScoreCorrectionKinds.Regroup:
                 correction.Members = ResolveRegroup(measure, operation.GetProperty("old"), plan);
+                break;
+            case ScoreCorrectionKinds.OpeningTempo:
+            case ScoreCorrectionKinds.OpeningPedal:
+            case ScoreCorrectionKinds.Ending:
+                // Measure-level operations are anchored to its first baseline note, but do not alter note timing.
                 break;
             case ScoreCorrectionKinds.Delete:
                 foreach (var aspect in Enum.GetValues<NoteAspect>())
@@ -341,7 +347,9 @@ internal sealed partial class MusicXmlCorrectionPatcher
 
     private static void ApplyRhythm(XElement note, JsonElement oldValue, JsonElement newValue)
     {
-        if (note.Elements().Any(element => element.Name.LocalName is "time-modification" or "tie" or "beam" or "grace") ||
+        if (note.Elements().Any(element => element.Name.LocalName is "time-modification" or "tie" or "grace") ||
+            (Children(note, "beam").Length > 0 &&
+                oldValue.GetProperty("type").GetString() != newValue.GetProperty("type").GetString()) ||
             note.Descendants().Any(element => element.Name.LocalName is "tied" or "tuplet" or "slur") ||
             IsMeasureRest(note))
         {
@@ -562,6 +570,8 @@ internal sealed partial class MusicXmlCorrectionPatcher
         internal JsonElement New { get; } = newValue;
 
         internal XElement Note { get; } = note;
+
+        internal XElement Measure { get; } = note.Parent!;
 
         /// <summary>For a removed tuplet: every note of the group, in XML order; for a regroup: its events, in their new order.</summary>
         internal IReadOnlyList<XElement> Members { get; set; } = [];

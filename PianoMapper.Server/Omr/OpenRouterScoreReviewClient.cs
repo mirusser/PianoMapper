@@ -41,8 +41,9 @@ internal sealed class OpenRouterScoreReviewClient(
         pitch: step, integer alter and octave; keeps the alteration; not for rests, tied notes, or notes with a printed
         accidental, glissando or slide.
         rhythm: duration in divisions, type ({string.Join(", ", ScoreReviewResponseValidator.RhythmTypes)}) and
-        0-{ScoreReviewResponseValidator.MaximumDots} dots, which must describe the duration; not for beamed, tied,
-        slurred, tuplet or grace notes or whole-measure rests.
+        0-{ScoreReviewResponseValidator.MaximumDots} dots, which must describe the duration; not for tied, slurred,
+        tuplet or grace notes or whole-measure rests. A beamed note may change rhythm only when its type stays the same;
+        preserve its beams. If a chord's duration changes, give the same rhythm change for every chord member.
         fingering: {ScoreReviewResponseValidator.MinimumFinger}-{ScoreReviewResponseValidator.MaximumFinger} or null, on
         a pitched note with at most one fingering and no substitution or alternate fingering.
         removeTuplet: target the note carrying the tuplet start; old and new give the rhythm of every note through the
@@ -64,10 +65,21 @@ internal sealed class OpenRouterScoreReviewClient(
         pitch (null for a rest) and current rhythm, the first being the target; new gives each event's correct rhythm in
         the same order. Chord members move with their chord and take its rhythm; the events take the target's staff and
         voice. Every other event of the target's voice must be listed or deleted. Not for chord members, grace notes,
-        whole-measure rests or beamed, tied, tuplet or slurred events (remove a wrong slur with removeMark first). Use
+        whole-measure rests or tied, tuplet or slurred events (remove a wrong slur with removeMark first). Beamed events
+        may be regrouped only when each beam group is complete, its notes stay adjacent and in order, and every beamed
+        note keeps its type. Use
         regroup, not delete and insert, for notes in the wrong voice or at the wrong onset. The backups and forwards that
         only placed the moved events are removed with them, so a regroup needs no care for them, and it combines with
         removeTuplet and rhythm changes in other voices of the same measure.
+        openingTempo: add a missing opening quarter-note metronome mark and playback tempo. Target the first note of the
+        first measure, old is null and new is the integer quarter notes per minute (1-400). Use only if no tempo mark or
+        sound tempo appears anywhere in the score. Do not use for a tempo change.
+        openingPedal: add a missing pedal-start mark at the beginning. Target the first note of the first measure, old is
+        null and new is the staff number (1 or 2). Use only if no pedal mark already appears before the first note.
+        ending: change the single numeric label of an existing ending bracket. Target the first note of the measure where
+        the bracket starts; old has number and endMeasureIndex (the zero-based measure containing its matching stop or
+        discontinue), and new is the new integer number (1-99). The start and matching end are changed together. Do not
+        use for lists of numbers, missing or ambiguous bracket endpoints.
         Only one operation may change each part of a note (pitch, rhythm, fingering, rest or note), and a deleted note
         takes no other operation; a regrouped event takes no rhythm change and no insertion beside it.
         In a measure where you change a rhythm, remove a tuplet, regroup, insert or delete an event (except a chord
@@ -99,7 +111,8 @@ internal sealed class OpenRouterScoreReviewClient(
              {"$ref":"#/$defs/pitchOperation"},{"$ref":"#/$defs/rhythmOperation"},{"$ref":"#/$defs/fingeringOperation"},
              {"$ref":"#/$defs/removeTupletOperation"},{"$ref":"#/$defs/insertOperation"},{"$ref":"#/$defs/deleteOperation"},
              {"$ref":"#/$defs/swapToRestOperation"},{"$ref":"#/$defs/swapToNoteOperation"},
-             {"$ref":"#/$defs/removeMarkOperation"},{"$ref":"#/$defs/regroupOperation"}]}},
+             {"$ref":"#/$defs/removeMarkOperation"},{"$ref":"#/$defs/regroupOperation"},
+             {"$ref":"#/$defs/openingTempoOperation"},{"$ref":"#/$defs/openingPedalOperation"},{"$ref":"#/$defs/endingOperation"}]}},
            "unsupportedChanges":{"type":"array","maxItems":32,"items":{
              "type":"object","additionalProperties":false,"required":["target","description"],
              "properties":{"target":{"$ref":"#/$defs/area"},"description":{"type":"string","minLength":1,"maxLength":256}}}}},
@@ -107,6 +120,12 @@ internal sealed class OpenRouterScoreReviewClient(
            "target":{"type":"object","additionalProperties":false,"required":["partId","measureIndex","noteIndex"],
              "properties":{"partId":{"type":"string","minLength":1,"maxLength":256},
                "measureIndex":{"type":"integer","minimum":0},"noteIndex":{"type":"integer","minimum":0}}},
+           "firstNoteTarget":{"type":"object","additionalProperties":false,"required":["partId","measureIndex","noteIndex"],
+             "properties":{"partId":{"type":"string","minLength":1,"maxLength":256},
+               "measureIndex":{"type":"integer","minimum":0},"noteIndex":{"type":"integer","enum":[0]}}},
+           "openingTarget":{"type":"object","additionalProperties":false,"required":["partId","measureIndex","noteIndex"],
+             "properties":{"partId":{"type":"string","minLength":1,"maxLength":256},
+               "measureIndex":{"type":"integer","enum":[0]},"noteIndex":{"type":"integer","enum":[0]}}},
            "area":{"type":"object","additionalProperties":false,"required":["partId","measureIndex","noteIndex"],
              "properties":{"partId":{"type":"string","minLength":1,"maxLength":256},
                "measureIndex":{"type":"integer","minimum":0},
@@ -183,6 +202,17 @@ internal sealed class OpenRouterScoreReviewClient(
                "dots":{"type":"integer","minimum":0,"maximum":3}}},
            "regroupEvents":{"type":"array","minItems":2,"maxItems":32,"items":{"$ref":"#/$defs/regroupEvent"}},
            "regroupRhythms":{"type":"array","minItems":2,"maxItems":32,"items":{"$ref":"#/$defs/rhythm"}},
+           "openingTempoOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
+             "properties":{"kind":{"type":"string","enum":["openingTempo"]},"target":{"$ref":"#/$defs/openingTarget"},
+               "old":{"type":"null"},"new":{"type":"integer","minimum":1,"maximum":400},"explanation":{"$ref":"#/$defs/explanation"}}},
+           "openingPedalOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
+             "properties":{"kind":{"type":"string","enum":["openingPedal"]},"target":{"$ref":"#/$defs/openingTarget"},
+               "old":{"type":"null"},"new":{"type":"integer","minimum":1,"maximum":2},"explanation":{"$ref":"#/$defs/explanation"}}},
+           "endingOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
+             "properties":{"kind":{"type":"string","enum":["ending"]},"target":{"$ref":"#/$defs/firstNoteTarget"},
+               "old":{"type":"object","additionalProperties":false,"required":["number","endMeasureIndex"],
+                 "properties":{"number":{"type":"integer","minimum":1,"maximum":99},"endMeasureIndex":{"type":"integer","minimum":0}}},
+               "new":{"type":"integer","minimum":1,"maximum":99},"explanation":{"$ref":"#/$defs/explanation"}}},
            "regroupOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
              "properties":{"kind":{"type":"string","enum":["regroup"]},"target":{"$ref":"#/$defs/target"},
                "old":{"$ref":"#/$defs/regroupEvents"},"new":{"$ref":"#/$defs/regroupRhythms"},

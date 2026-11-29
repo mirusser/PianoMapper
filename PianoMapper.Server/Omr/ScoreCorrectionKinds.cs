@@ -12,6 +12,9 @@ internal static class ScoreCorrectionKinds
     internal const string Swap = "swap";
     internal const string RemoveMark = "removeMark";
     internal const string Regroup = "regroup";
+    internal const string OpeningTempo = "openingTempo";
+    internal const string OpeningPedal = "openingPedal";
+    internal const string Ending = "ending";
 
     internal const string Before = "before";
     internal const string After = "after";
@@ -20,7 +23,7 @@ internal static class ScoreCorrectionKinds
     internal const string Slur = "slur";
 
     internal static IReadOnlyList<string> All { get; } =
-        [Pitch, Rhythm, Fingering, RemoveTuplet, Insert, Delete, Swap, RemoveMark, Regroup];
+        [Pitch, Rhythm, Fingering, RemoveTuplet, Insert, Delete, Swap, RemoveMark, Regroup, OpeningTempo, OpeningPedal, Ending];
 
     internal static IReadOnlyList<string> Positions { get; } = [Before, After];
 

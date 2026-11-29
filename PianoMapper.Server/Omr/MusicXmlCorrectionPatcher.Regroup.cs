@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Xml.Linq;
 
@@ -57,7 +58,7 @@ internal sealed partial class MusicXmlCorrectionPatcher
         XElement target = events[0];
         XElement measure = target.Parent!;
         var groups = events.Select(head => WithChordMembers(head).ToArray()).ToArray();
-        CheckRegroupable(measure, target, groups, deleted);
+        CheckRegroupable(measure, target, groups, rhythms, deleted);
 
         var emptiedRuns = events.Skip(1).Select(RunStart).ToHashSet();
         bool leavesFirstRun = emptiedRuns.Contains(null) && RunStart(target) is not null;
@@ -101,15 +102,18 @@ internal sealed partial class MusicXmlCorrectionPatcher
         }
     }
 
-    /// <summary>Refuses what a regroup cannot carry: beams, ties, tuplets, slurs, grace notes, and unlisted voice events.</summary>
-    private static void CheckRegroupable(XElement measure, XElement target, XElement[][] groups, IReadOnlySet<XElement> deleted)
+    /// <summary>Refuses what a regroup cannot carry: partial beams, ties, tuplets, slurs, grace notes, and unlisted voice events.</summary>
+    private static void CheckRegroupable(
+        XElement measure, XElement target, XElement[][] groups, JsonElement rhythms, IReadOnlySet<XElement> deleted)
     {
         var moved = groups.SelectMany(group => group).ToArray();
-        if (moved.Any(note => note.Elements().Any(element => element.Name.LocalName is "beam" or "tie" or "time-modification") ||
+        if (moved.Any(note => note.Elements().Any(element => element.Name.LocalName is "tie" or "time-modification") ||
             note.Descendants().Any(element => element.Name.LocalName is "tied" or "tuplet" or "slur" or "glissando" or "slide")))
         {
-            throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A regrouped event is beamed, tied, slurred or a tuplet member.");
+            throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A regrouped event is tied, slurred or a tuplet member.");
         }
+
+        CheckRegroupedBeams(measure, groups, rhythms);
 
         var voices = groups.Select(group => GetVoice(group[0])).ToHashSet();
         var listed = groups.Select(group => group[0]).ToHashSet();
@@ -131,6 +135,123 @@ internal sealed partial class MusicXmlCorrectionPatcher
                 throw Reject(ScoreCorrectionRejection.ProtectedRegroup, $"The regrouped notes' {name} elements differ from the target's.");
             }
         }
+    }
+
+    /// <summary>Only move whole beam groups, in their original order, without changing their beam levels.</summary>
+    private static void CheckRegroupedBeams(XElement measure, XElement[][] groups, JsonElement rhythms)
+    {
+        if (!groups.SelectMany(group => group).Any(note => Children(note, "beam").Length != 0))
+        {
+            return;
+        }
+
+        var positions = groups.Select((group, index) => (Head: group[0], Index: index))
+            .ToDictionary(item => item.Head, item => item.Index);
+        var allHeads = Children(measure, "note").Where(note => !IsChordMember(note) && !IsGrace(note)).ToArray();
+        JsonElement[] newRhythms = rhythms.EnumerateArray().ToArray();
+        for (int index = 0; index < groups.Length; index++)
+        {
+            XElement head = groups[index][0];
+            var marks = BeamMarks(groups[index]);
+            if (marks.Count == 0)
+            {
+                continue;
+            }
+
+            string oldType = Single(head, "type").Value;
+            int beamLevels = oldType switch
+            {
+                "eighth" => 1,
+                "16th" => 2,
+                "32nd" => 3,
+                "64th" => 4,
+                _ => 0,
+            };
+            if (newRhythms[index].GetProperty("type").GetString() != oldType ||
+                marks.Count != beamLevels || Enumerable.Range(1, beamLevels).Any(level => !marks.ContainsKey(level)))
+            {
+                throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A regroup cannot change a beamed note's type or beam levels.");
+            }
+
+            var voiceHeads = allHeads.Where(candidate => GetVoice(candidate) == GetVoice(head)).ToArray();
+            int originalIndex = Array.IndexOf(voiceHeads, head);
+            foreach (var (level, kind) in marks)
+            {
+                if (kind is "forward hook" or "backward hook")
+                {
+                    if (level == 1 || (kind == "forward hook" && marks[1] == "end") ||
+                        (kind == "backward hook" && marks[1] == "begin"))
+                    {
+                        throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A beam hook points outside its group.");
+                    }
+
+                    continue;
+                }
+
+                int start = originalIndex;
+                while (start > 0 && BeamKind(voiceHeads[start], level) is "continue" or "end")
+                {
+                    start--;
+                }
+
+                if (BeamKind(voiceHeads[start], level) != "begin")
+                {
+                    throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A beam group has no beginning.");
+                }
+
+                int end = start + 1;
+                while (end < voiceHeads.Length && BeamKind(voiceHeads[end], level) == "continue")
+                {
+                    end++;
+                }
+
+                if (end >= voiceHeads.Length || BeamKind(voiceHeads[end], level) != "end" || originalIndex > end)
+                {
+                    throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A beam group has no end.");
+                }
+
+                if (!positions.TryGetValue(voiceHeads[start], out int outputStart) ||
+                    Enumerable.Range(start, end - start + 1).Any(position =>
+                        !positions.TryGetValue(voiceHeads[position], out int output) || output != outputStart + position - start))
+                {
+                    throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A regroup must keep every beam group together and in order.");
+                }
+            }
+        }
+    }
+
+    private static string? BeamKind(XElement head, int level) =>
+        BeamMarks(WithChordMembers(head)).GetValueOrDefault(level);
+
+    private static Dictionary<int, string> BeamMarks(IEnumerable<XElement> notes)
+    {
+        var marks = new Dictionary<int, string>();
+        foreach (XElement note in notes)
+        {
+            var noteLevels = new HashSet<int>();
+            foreach (XElement beam in Children(note, "beam"))
+            {
+                string? number = beam.Attribute("number")?.Value;
+                int level = 1;
+                if ((number is not null &&
+                        (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out level) || level is < 1 or > 8)) ||
+                    !noteLevels.Add(level))
+                {
+                    throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "A beam level is invalid or duplicated.");
+                }
+
+                string kind = beam.Value.Trim();
+                if (kind is not ("begin" or "continue" or "end" or "forward hook" or "backward hook") ||
+                    (marks.TryGetValue(level, out string? existing) && existing != kind))
+                {
+                    throw Reject(ScoreCorrectionRejection.ProtectedRegroup, "Chord members have incompatible beams.");
+                }
+
+                marks[level] = kind;
+            }
+        }
+
+        return marks;
     }
 
     /// <summary>Gives a moved note the target's staff and voice.</summary>

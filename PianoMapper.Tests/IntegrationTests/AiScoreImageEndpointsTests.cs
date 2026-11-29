@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -179,6 +180,24 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
             content[1].GetProperty("image_url").GetProperty("url").GetString());
         var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
         Assert.Equal(new[] { "example", "example - AI-improved" }, page!.Scores.Select(score => score.Title).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ConvertWithAi_OpeningDirections_SavesAndSummarizesCorrectedScore()
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), new FakeModel("opening-directions"));
+        using var client = host.CreateClient();
+
+        ScoreImageAiResult result = await ImportAsync(client, Guid.NewGuid());
+
+        Assert.Equal(ScoreImageAiStatus.Improved, result.Status);
+        Assert.Contains("added quarter-note tempo 80", result.Summary, StringComparison.Ordinal);
+        Assert.Contains("added an opening pedal mark", result.Summary, StringComparison.Ordinal);
+        XElement score = MusicXmlArchive.Open(result.Improved!).Score.Root!;
+        Assert.Equal("80", score.Descendants("sound").Single().Attribute("tempo")!.Value);
+        Assert.Equal("start", score.Descendants("pedal").Single().Attribute("type")!.Value);
+        Assert.Empty(MusicXmlArchive.Open(result.Original!).Score.Descendants("pedal"));
     }
 
     [Theory]
@@ -754,6 +773,13 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
                      "operations":[],"unsupportedChanges":[],"summary":"No differences found."}
                     """,
                 "malformed" => "not json at all",
+                "opening-directions" => """
+                    {"version":2,"coverage":"complete","uncertain":false,
+                     "operations":[
+                       {"kind":"openingTempo","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":80,"explanation":"Tempo"},
+                       {"kind":"openingPedal","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":1,"explanation":"Pedal"}],
+                     "unsupportedChanges":[],"summary":"Added opening directions."}
+                    """,
                 "partial" or "partial-stale" => """
                     {"version":2,"coverage":"complete","uncertain":false,
                      "operations":[

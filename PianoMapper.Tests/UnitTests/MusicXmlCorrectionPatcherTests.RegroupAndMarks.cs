@@ -214,6 +214,111 @@ public sealed partial class MusicXmlCorrectionPatcherTests
         Assert.Equal([0d, 2d, 2d], ReadScore(result).Measures[0].Notes.Select(note => note.BeatOffset));
     }
 
+    [Fact]
+    public void Apply_RegroupCompleteBeamGroups_PreservesBeamsAndMakesOneContinuousVoice()
+    {
+        byte[] baseline = BeamedRegroupScore();
+        string review = Review(Regroup(0,
+            (0, "C", 4, 1, "eighth"), (1, "D", 4, 1, "eighth"),
+            (2, "E", 4, 1, "eighth"), (3, "F", 4, 1, "eighth"),
+            (4, "G", 4, 1, "eighth"), (5, "A", 4, 1, "eighth"),
+            (6, "B", 4, 1, "eighth"), (7, "C", 5, 1, "eighth")));
+
+        byte[] result = new MusicXmlCorrectionPatcher().Apply(baseline, "Example", review);
+        XElement measure = MusicXmlArchive.Open(result).Score.Descendants("measure").First();
+        var notes = measure.Elements("note").ToArray();
+
+        Assert.Empty(measure.Elements("backup"));
+        Assert.Empty(measure.Elements("forward"));
+        Assert.All(notes, note => Assert.Equal("1", note.Element("voice")?.Value));
+        Assert.Equal(["begin", "continue", "continue", "end", "begin", "continue", "continue", "end"],
+            notes.Select(note => note.Element("beam")?.Value));
+        Assert.Equal([0d, .5, 1, 1.5, 2, 2.5, 3, 3.5], ReadScore(result).Measures[0].Notes.Select(note => note.BeatOffset));
+    }
+
+    [Fact]
+    public void Apply_RegroupPartOfBeamGroup_RejectsTheReview()
+    {
+        string review = Review(Regroup(0,
+            (0, "C", 4, 1, "eighth"), (1, "D", 4, 1, "eighth"),
+            (2, "E", 4, 1, "eighth"), (3, "F", 4, 1, "eighth"),
+            (4, "G", 4, 1, "eighth"), (5, "A", 4, 1, "eighth"),
+            (6, "B", 4, 1, "eighth")));
+
+        AssertRejected(BeamedRegroupScore(), review, ScoreCorrectionRejection.ProtectedRegroup);
+    }
+
+    [Fact]
+    public void Apply_RegroupReordersNotesWithinBeamGroup_RejectsTheReview()
+    {
+        string review = Review(Regroup(0,
+            (0, "C", 4, 1, "eighth"), (2, "E", 4, 1, "eighth"),
+            (1, "D", 4, 1, "eighth"), (3, "F", 4, 1, "eighth"),
+            (4, "G", 4, 1, "eighth"), (5, "A", 4, 1, "eighth"),
+            (6, "B", 4, 1, "eighth"), (7, "C", 5, 1, "eighth")));
+
+        AssertRejected(BeamedRegroupScore(), review, ScoreCorrectionRejection.ProtectedRegroup);
+    }
+
+    [Fact]
+    public void Apply_RegroupChangesBeamedNoteType_RejectsTheReview()
+    {
+        string operation = Regroup(0,
+            (0, "C", 4, 1, "eighth"), (1, "D", 4, 1, "eighth"),
+            (2, "E", 4, 1, "eighth"), (3, "F", 4, 1, "eighth"),
+            (4, "G", 4, 1, "eighth"), (5, "A", 4, 1, "eighth"),
+            (6, "B", 4, 1, "eighth"), (7, "C", 5, 1, "eighth"));
+        operation = operation.Replace("\"new\":[{\"duration\":1,\"type\":\"eighth\"",
+            "\"new\":[{\"duration\":1,\"type\":\"quarter\"", StringComparison.Ordinal);
+
+        AssertRejected(BeamedRegroupScore(), Review(operation), ScoreCorrectionRejection.ProtectedRegroup);
+    }
+
+    [Fact]
+    public void Apply_RegroupTwoLevelBeams_PreservesBothLevels()
+    {
+        string[] pitches = ["C", "D", "E", "F", "G", "A", "B", "C"];
+        string[] beams = ["begin", "continue", "continue", "end", "begin", "continue", "continue", "end"];
+        string[] notes = Enumerable.Range(0, pitches.Length).Select(index => $$"""
+            <note><pitch><step>{{pitches[index]}}</step><octave>{{(index == 7 ? 5 : 4)}}</octave></pitch>
+            <duration>1</duration><voice>{{(index < 4 ? 1 : 2)}}</voice><type>16th</type>
+            <beam number="1">{{beams[index]}}</beam><beam number="2">{{beams[index]}}</beam></note>
+            """).ToArray();
+        byte[] baseline = Score($$"""
+            <measure number="1"><attributes><divisions>4</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+            {{string.Join(string.Empty, notes.Take(4))}}
+            <backup><duration>4</duration></backup><forward><duration>3</duration><voice>2</voice></forward>
+            {{string.Join(string.Empty, notes.Skip(4))}}
+            </measure>
+            """);
+        string review = Review(Regroup(0,
+            (0, "C", 4, 1, "16th"), (1, "D", 4, 1, "16th"),
+            (2, "E", 4, 1, "16th"), (3, "F", 4, 1, "16th"),
+            (4, "G", 4, 1, "16th"), (5, "A", 4, 1, "16th"),
+            (6, "B", 4, 1, "16th"), (7, "C", 5, 1, "16th")));
+
+        byte[] result = new MusicXmlCorrectionPatcher().Apply(baseline, "Example", review);
+        XElement[] resultNotes = FirstMeasureNotes(result);
+
+        Assert.Equal(beams, resultNotes.Select(note => note.Elements("beam").First().Value));
+        Assert.Equal(beams, resultNotes.Select(note => note.Elements("beam").Last().Value));
+        Assert.Equal([0d, .25, .5, .75, 1, 1.25, 1.5, 1.75], ReadScore(result).Measures[0].Notes.Select(note => note.BeatOffset));
+    }
+
+    private static byte[] BeamedRegroupScore() => Score($"""
+        <measure number="1">{FourFour}
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><beam number="1">begin</beam></note>
+        <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><beam number="1">continue</beam></note>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><beam number="1">continue</beam></note>
+        <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><beam number="1">end</beam></note>
+        <backup><duration>4</duration></backup><forward><duration>3</duration><voice>2</voice></forward>
+        <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><beam number="1">begin</beam></note>
+        <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><beam number="1">continue</beam></note>
+        <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><beam number="1">continue</beam></note>
+        <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><beam number="1">end</beam></note>
+        </measure>
+        """);
+
     public static TheoryData<string, string> InvalidRegroups => new()
     {
         // Note 2 is a chord member of note 1.

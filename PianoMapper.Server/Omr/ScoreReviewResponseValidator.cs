@@ -74,6 +74,7 @@ internal static class ScoreReviewResponseValidator
             string? kind = operation.GetProperty("kind").GetString();
             if (kind is null || !ScoreCorrectionKinds.All.Contains(kind, StringComparer.Ordinal) ||
                 !IsTarget(operation.GetProperty("target"), isNoteOptional: false, out var target) ||
+                (kind is ScoreCorrectionKinds.OpeningTempo or ScoreCorrectionKinds.OpeningPedal && target.Measure != 0) ||
                 !AreValues(kind, target.Note, operation.GetProperty("old"), operation.GetProperty("new")) ||
                 (kind != ScoreCorrectionKinds.Insert &&
                     !targets.Add((target.PartId, target.Measure, target.Note, DuplicateKind(kind, operation.GetProperty("old"))))))
@@ -136,6 +137,14 @@ internal static class ScoreReviewResponseValidator
             (oldValue.ValueKind == JsonValueKind.Null && IsPitch(newValue)),
         ScoreCorrectionKinds.RemoveMark => IsRemovedMark(oldValue) && newValue.ValueKind == JsonValueKind.Null,
         ScoreCorrectionKinds.Regroup => IsRegroup(targetNote, oldValue, newValue),
+        ScoreCorrectionKinds.OpeningTempo => targetNote == 0 && oldValue.ValueKind == JsonValueKind.Null &&
+            TryInteger(newValue, 1, 400, out _),
+        ScoreCorrectionKinds.OpeningPedal => targetNote == 0 && oldValue.ValueKind == JsonValueKind.Null &&
+            TryInteger(newValue, 1, 2, out _),
+        ScoreCorrectionKinds.Ending => targetNote == 0 && HasFields(oldValue, "number", "endMeasureIndex") &&
+            TryInteger(oldValue.GetProperty("number"), 1, 99, out _) &&
+            TryInteger(oldValue.GetProperty("endMeasureIndex"), 0, int.MaxValue, out _) &&
+            TryInteger(newValue, 1, 99, out _),
         _ => false,
     };
 

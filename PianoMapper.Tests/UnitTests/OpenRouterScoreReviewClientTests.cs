@@ -30,7 +30,7 @@ public sealed class OpenRouterScoreReviewClientTests
         ScoreReviewResult result = await client.ReviewAsync(image, "image/png", "<score-partwise />", CancellationToken.None);
 
         Assert.Equal(NoChanges, result.Content);
-        Assert.Equal("3360F6A27DBF2D82151B529973FF3B0477E6047F73AE89E64E58713E71CE0DB0",
+        Assert.Equal("AF86EC71198FED8DC20C0CEB9026EC75E7FAE5101E5A729F08144F7455FA9DBE",
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handler.Body!))));
         Assert.Equal("Bearer", handler.Authorization?.Scheme);
         Assert.Equal("secret", handler.Authorization?.Parameter);
@@ -160,6 +160,9 @@ public sealed class OpenRouterScoreReviewClientTests
         Answer("""{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":{"mark":"strong-accent","end":null},"new":null,"explanation":"Accent"}"""),
         Answer("""{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":{"mark":"staccato","end":null},"new":null,"explanation":"Staccato"},{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":{"mark":"accent","end":null},"new":null,"explanation":"Accent"}"""),
         Answer("""{"kind":"regroup","target":{"partId":"P1","measureIndex":0,"noteIndex":8},"old":[{"noteIndex":8,"pitch":{"step":"C","alter":0,"octave":3},"duration":6,"type":"quarter","dots":0},{"noteIndex":9,"pitch":null,"duration":6,"type":"quarter","dots":0}],"new":[{"duration":6,"type":"quarter","dots":0},{"duration":6,"type":"quarter","dots":0}],"explanation":"Voice"}"""),
+        Answer("""{"kind":"openingTempo","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":80,"explanation":"Tempo"}"""),
+        Answer("""{"kind":"openingPedal","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":2,"explanation":"Pedal"}"""),
+        Answer("""{"kind":"ending","target":{"partId":"P1","measureIndex":14,"noteIndex":0},"old":{"number":1,"endMeasureIndex":15},"new":2,"explanation":"Ending"}"""),
     };
 
     public static TheoryData<string> AnswersBreakingTheSchema => new()
@@ -181,6 +184,9 @@ public sealed class OpenRouterScoreReviewClientTests
         Answer("""{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":3},"old":{"mark":"accent","end":null},"new":{"mark":"accent","end":null},"explanation":"New value"}"""),
         Answer("""{"kind":"regroup","target":{"partId":"P1","measureIndex":0,"noteIndex":8},"old":[{"noteIndex":8,"pitch":null,"duration":6,"type":"quarter","dots":0}],"new":[{"duration":6,"type":"quarter","dots":0}],"explanation":"One event"}"""),
         Answer("""{"kind":"regroup","target":{"partId":"P1","measureIndex":0,"noteIndex":8},"old":[{"pitch":null,"duration":6,"type":"quarter","dots":0},{"noteIndex":9,"pitch":null,"duration":6,"type":"quarter","dots":0}],"new":[{"duration":6,"type":"quarter","dots":0},{"duration":6,"type":"quarter","dots":0}],"explanation":"No index"}"""),
+        Answer("""{"kind":"openingTempo","target":{"partId":"P1","measureIndex":1,"noteIndex":0},"old":null,"new":80,"explanation":"Not opening"}"""),
+        Answer("""{"kind":"openingPedal","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":3,"explanation":"Unknown staff"}"""),
+        Answer("""{"kind":"ending","target":{"partId":"P1","measureIndex":14,"noteIndex":1},"old":{"number":1,"endMeasureIndex":15},"new":2,"explanation":"Not first note"}"""),
     };
 
     [Theory]

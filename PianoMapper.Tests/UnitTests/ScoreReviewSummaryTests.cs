@@ -40,6 +40,12 @@ public sealed class ScoreReviewSummaryTests
         "Part P1, measure 3, event 6: removed a strong-accent.")]
     [InlineData("""{"kind":"regroup","target":{"partId":"P1","measureIndex":0,"noteIndex":8},"old":[{"noteIndex":8,"pitch":{"step":"C","alter":0,"octave":3},"duration":6,"type":"quarter","dots":0},{"noteIndex":9,"pitch":null,"duration":6,"type":"quarter","dots":0}],"new":[{"duration":6,"type":"quarter","dots":0},{"duration":3,"type":"eighth","dots":0}],"explanation":"Voice"}""",
         "Part P1, measure 1, event 9: regrouped C3 quarter (duration 6), rest eighth (duration 3) into one voice.")]
+    [InlineData("""{"kind":"openingTempo","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":80,"explanation":"Tempo"}""",
+        "Part P1, measure 1, event 1: added quarter-note tempo 80.")]
+    [InlineData("""{"kind":"openingPedal","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":2,"explanation":"Pedal"}""",
+        "Part P1, measure 1, event 1: added an opening pedal mark on staff 2.")]
+    [InlineData("""{"kind":"ending","target":{"partId":"P1","measureIndex":14,"noteIndex":0},"old":{"number":1,"endMeasureIndex":15},"new":2,"explanation":"Ending"}""",
+        "Part P1, measure 15, event 1: changed ending 1 to 2.")]
     public void Create_NewOperationKind_DescribesTheChange(string operation, string expected)
     {
         using var document = JsonDocument.Parse($"[{operation}]");

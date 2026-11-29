@@ -463,6 +463,34 @@ public sealed partial class MusicXmlCorrectionPatcherTests
         AssertRejected(WholeNote("", notations), review, ScoreCorrectionRejection.ProtectedFingering);
     }
 
+    [Fact]
+    public void Apply_BeamedChordMissingDots_UpdatesBothNotesAndPreservesBeams()
+    {
+        byte[] baseline = Score("""
+            <measure number="1">
+              <attributes><divisions>4</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+              <note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type><beam number="1">begin</beam></note>
+              <note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note>
+              <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>16th</type><beam number="1">end</beam></note>
+              <note><rest/><duration>4</duration><type>quarter</type></note>
+            </measure>
+            """);
+        string review = Review("""
+            {"kind":"rhythm","target":{"partId":"P1","measureIndex":0,"noteIndex":0},
+             "old":{"duration":2,"type":"eighth","dots":0},"new":{"duration":3,"type":"eighth","dots":1},"explanation":"Dot"},
+            {"kind":"rhythm","target":{"partId":"P1","measureIndex":0,"noteIndex":1},
+             "old":{"duration":2,"type":"eighth","dots":0},"new":{"duration":3,"type":"eighth","dots":1},"explanation":"Dot"}
+            """);
+
+        byte[] result = new MusicXmlCorrectionPatcher().Apply(baseline, "Example", review);
+
+        XElement[] notes = FirstMeasureNotes(result);
+        Assert.All(notes.Take(2), note => Assert.NotNull(note.Element("dot")));
+        Assert.Equal(["begin", "end"], notes.SelectMany(note => note.Elements("beam")).Select(beam => beam.Value));
+        Score score = ReadScore(result);
+        Assert.Equal(0.75, score.Measures[0].Notes[2].BeatOffset);
+    }
+
     [Theory]
     [InlineData("<beam number=\"1\">begin</beam>", "")]
     [InlineData("<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>", "")]
