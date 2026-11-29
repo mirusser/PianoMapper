@@ -9,6 +9,103 @@ public sealed class GraderTests
     private static readonly Tempo Tempo = new(60);
     private static readonly TimeSpan Anchor = TimeSpan.FromSeconds(10);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Grade_EmptyPerformanceAtTimeLimit_ReportsMissed(bool atMaximum)
+    {
+        TimeSpan anchor = atMaximum ? TimeSpan.MaxValue : TimeSpan.MinValue;
+        ScoreEvent[] expected = [new ScoreEvent(C4, 0, 1, Staff.Treble, [])];
+
+        GradingResult result = Grader.Grade(expected, Tempo, [], anchor, anchor);
+
+        Assert.Equal(Verdict.Missed, Assert.Single(result.Events).Verdict);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Grade_EquidistantUnsortedPerformances_PrefersFirstInput(bool ignorePitch)
+    {
+        ScoreEvent[] expected = [new ScoreEvent(C4, 0, 1, Staff.Treble, [])];
+        PerformedNote later = PerformedNote.Completed(C4, Anchor + TimeSpan.FromMilliseconds(100), Anchor + TimeSpan.FromMilliseconds(1100));
+        PerformedNote earlier = PerformedNote.Completed(C4, Anchor - TimeSpan.FromMilliseconds(100), Anchor + TimeSpan.FromMilliseconds(900));
+        GradingResult result = Grader.Grade(expected, Tempo, [later, earlier], Anchor, Anchor + TimeSpan.FromSeconds(2),
+            new GradingOptions { IgnorePitch = ignorePitch });
+
+        Assert.Same(later, result.Events[0].Performed);
+        Assert.Equal(Verdict.Late, result.Events[0].Verdict);
+        Assert.Equal(Verdict.Extra, result.Events[1].Verdict);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Grade_UnsortedPerformances_MatchesNearestEligibleNotesInInputOrder(bool ignorePitch)
+    {
+        var random = new Random(4351);
+        Pitch[] pitches = [C4, new Pitch(NoteLetter.D, 0, 4), new Pitch(NoteLetter.E, 0, 4)];
+        int[] offsets = [-201, -200, -100, 0, 100, 200, 201];
+        TimeSpan tolerance = TimeSpan.FromMilliseconds(200);
+
+        for (int sample = 0; sample < 50; sample++)
+        {
+            ScoreEvent[] expected = Enumerable.Range(0, 12)
+                .Select(_ => new ScoreEvent(pitches[random.Next(pitches.Length)], random.Next(6), 1, Staff.Treble, []))
+                .ToArray();
+            PerformedNote[] performed = Enumerable.Range(0, 24)
+                .Select(_ =>
+                {
+                    TimeSpan start = Anchor + TimeSpan.FromSeconds(random.Next(6)) +
+                        TimeSpan.FromMilliseconds(offsets[random.Next(offsets.Length)]);
+                    return PerformedNote.Completed(pitches[random.Next(pitches.Length)], start, start + TimeSpan.FromSeconds(1));
+                })
+                .ToArray();
+            var used = new bool[performed.Length];
+            var expectedMatches = new PerformedNote?[expected.Length];
+
+            void Match(bool requirePitch)
+            {
+                for (int index = 0; index < expected.Length; index++)
+                {
+                    if (expectedMatches[index] is not null)
+                    {
+                        continue;
+                    }
+
+                    TimeSpan onset = Anchor + TimeSpan.FromSeconds(expected[index].OnsetBeats);
+                    int nearest = Enumerable.Range(0, performed.Length)
+                        .Where(candidate => !used[candidate] &&
+                            (!requirePitch || performed[candidate].Pitch.MidiNumber == expected[index].Pitch.MidiNumber) &&
+                            (performed[candidate].StartTime - onset).Duration() <= tolerance)
+                        .OrderBy(candidate => (performed[candidate].StartTime - onset).Duration())
+                        .FirstOrDefault(-1);
+                    if (nearest >= 0)
+                    {
+                        used[nearest] = true;
+                        expectedMatches[index] = performed[nearest];
+                    }
+                }
+            }
+
+            Match(requirePitch: !ignorePitch);
+            if (!ignorePitch)
+            {
+                Match(requirePitch: false);
+            }
+
+            GradingResult result = Grader.Grade(expected, Tempo, performed, Anchor, Anchor + TimeSpan.FromSeconds(10),
+                new GradingOptions { IgnorePitch = ignorePitch, OnsetTolerance = tolerance });
+            for (int index = 0; index < expected.Length; index++)
+            {
+                Assert.Same(expectedMatches[index], result.Events[index].Performed);
+            }
+
+            Assert.Equal(performed.Where((_, index) => !used[index]),
+                result.Events.Skip(expected.Length).Select(graded => graded.Performed));
+        }
+    }
+
     [Fact]
     public void Grade_ExactPitchOnsetAndDuration_ReturnsCorrect()
     {

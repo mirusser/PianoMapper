@@ -8,6 +8,48 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class BrowserPracticeCoordinatorTests
 {
     [Fact]
+    public async Task UpdateAsync_RepeatedMeasures_GradesEachPassAndHintsTheJump()
+    {
+        Score written = RepeatTestScores.Parse("|:m m:| m");
+        ScorePerformance performance = ScorePerformance.Create(written, written, 0, 2);
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var timeline = new NoteTimeline();
+        var coordinator = new BrowserPracticeCoordinator(audio, timeline);
+        await coordinator.StartAsync(performance.Played);
+
+        for (int beat = 0; beat < 20; beat++)
+        {
+            TimeSpan start = coordinator.PracticeAnchor + TimeSpan.FromSeconds(beat * 0.5);
+            audio.CurrentTime = start;
+            await coordinator.UpdateAsync();
+            if (beat == 8)
+            {
+                Assert.Equal(RepeatTestScores.GetPitch(0), Assert.Single(coordinator.GetNextPitches()));
+            }
+
+            if (beat == 0)
+            {
+                continue;
+            }
+
+            Pitch pitch = performance.Played.Measures[beat / 4].Notes[beat % 4].Pitch;
+            PerformedNote performed = timeline.Start(pitch, start);
+            timeline.Complete(performed, start + TimeSpan.FromSeconds(0.5));
+            audio.CurrentTime = performed.ReleaseTime!.Value;
+            await coordinator.UpdateAsync();
+        }
+
+        audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromSeconds(12);
+        await coordinator.UpdateAsync();
+        Assert.Equal(PracticeSessionState.Finished, coordinator.State);
+        Assert.Equal(19, coordinator.Result?.Summary.Counts[Verdict.Correct]);
+        Assert.Equal(1, coordinator.Result?.Summary.Counts[Verdict.Missed]);
+        IReadOnlyDictionary<ScoreNote, Verdict> shown = PerformanceMarkMapper.MapVerdicts(
+            performance, coordinator.GetVisibleVerdicts(), playedBeats: null);
+        Assert.Equal(Verdict.Missed, shown[written.Measures[0].Notes[0]]);
+    }
+
+    [Fact]
     public async Task StartAsync_Score_DoesNotScheduleItsOwnCountInClicks()
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));

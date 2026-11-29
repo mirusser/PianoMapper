@@ -1,5 +1,6 @@
 using PianoMapper.Music;
 using PianoMapper.Rendering;
+using PianoMapper.Web.Pages;
 using PianoMapper.Web.Rendering;
 
 namespace PianoMapper.Tests.UnitTests;
@@ -86,6 +87,48 @@ public sealed class ScoreGrandStaffWindowPairTests
         Assert.Equal(expectedUpperFirstMeasure, state.UpperFirstMeasure);
         Assert.Equal(expectedLowerFirstMeasure, state.LowerFirstMeasure);
         Assert.Equal((ScoreGrandStaffWindowPair.PhysicalRow)expectedActiveRow, state.ActiveRow);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void FromPageIndex_OtherRow_IsNextExceptOnTheLastPage(int activePageIndex, bool expected) =>
+        Assert.Equal(expected, ScoreGrandStaffWindowPair.FromPageIndex(measureCount: 20, activePageIndex).IsOtherRowNext);
+
+    [Fact]
+    public void StateEquals_AnyMemberDiffers_IsFalse()
+    {
+        var state = new ScoreGrandStaffWindowPair.State(
+            1, 10, 5, ScoreGrandStaffWindowPair.PhysicalRow.Lower, IsOtherRowNext: true);
+
+        Assert.Equal(state, state with { });
+        Assert.Equal(state.GetHashCode(), (state with { }).GetHashCode());
+        Assert.NotEqual(state, state with { ActivePageIndex = 2 });
+        Assert.NotEqual(state, state with { UpperFirstMeasure = 15 });
+        Assert.NotEqual(state, state with { LowerFirstMeasure = 15 });
+        Assert.NotEqual(state, state with { LowerFirstMeasure = null });
+        Assert.NotEqual(state, state with { ActiveRow = ScoreGrandStaffWindowPair.PhysicalRow.Upper });
+        Assert.NotEqual(state, state with { IsOtherRowNext = false });
+    }
+
+    [Fact]
+    public void FromPageIndex_OnePageScore_HasNoNextRow() =>
+        Assert.False(ScoreGrandStaffWindowPair.FromPageIndex(measureCount: 5, activePageIndex: 0).IsOtherRowNext);
+
+    // The label under each row, for every page of a score paged by hand: what it was before pages could follow repeats.
+    [Theory]
+    [InlineData(0, "Current", "Look ahead")]
+    [InlineData(1, "Look ahead", "Current")]
+    [InlineData(2, "Current", "Look ahead")]
+    [InlineData(3, "Previous", "Current")]
+    public void GetScoreRowStatus_PagesInOrder_ComparesTheirMeasures(int activePageIndex, string upper, string lower)
+    {
+        ScoreGrandStaffWindowPair.State state =
+            ScoreGrandStaffWindowPair.FromPageIndex(measureCount: 20, activePageIndex, visibleMeasureCount: 5);
+
+        Assert.Equal(upper, Piano.GetScoreRowStatus(state, state.UpperFirstMeasure, visibleMeasureCount: 5));
+        Assert.Equal(lower, Piano.GetScoreRowStatus(state, state.LowerFirstMeasure!.Value, visibleMeasureCount: 5));
     }
 
     [Theory]

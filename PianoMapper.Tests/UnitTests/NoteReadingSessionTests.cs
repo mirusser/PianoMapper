@@ -7,6 +7,39 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class NoteReadingSessionTests
 {
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
+    public void Check_RepeatedScore_FollowsEndingsAndMapsCurrentPass(NoteReadingMode mode)
+    {
+        Score written = RepeatTestScores.Parse("|:m m [1 m:|] [2 m] m");
+        ScorePerformance performance = ScorePerformance.Create(written, written, 0, 4);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(performance.Played, mode, TimeSpan.FromMilliseconds(60));
+
+        for (int beat = 0; beat < 28; beat++)
+        {
+            int writtenMeasure = performance.WrittenMeasures[beat / 4];
+            Assert.Equal(writtenMeasure * 4 + beat % 4, performance.ToWrittenBeats(session.CurrentOnsetBeats!.Value));
+            Assert.Same(written.Measures[writtenMeasure].Notes[beat % 4],
+                Assert.Single(PerformanceMarkMapper.MapNotes(performance, session.ExpectedNotes)));
+            if (beat == 12)
+            {
+                Assert.DoesNotContain(written.Measures[0].Notes[0],
+                    PerformanceMarkMapper.MapVerdicts(performance, session.Verdicts, session.CurrentOnsetBeats).Keys);
+            }
+
+            Pitch pitch = performance.Played.Measures[beat / 4].Notes[beat % 4].Pitch;
+            TimeSpan start = TimeSpan.FromSeconds(beat * 0.5);
+            Assert.True(session.Check(pitch, start).IsCorrect);
+            session.Release(pitch, start + TimeSpan.FromSeconds(0.5));
+        }
+
+        Assert.True(session.IsComplete);
+        Assert.Equal(28, session.CompletedPromptCount);
+    }
+
     [Fact]
     public void Check_CorrectPitch_MarksNoteCorrectAndAdvancesExpectedNote()
     {

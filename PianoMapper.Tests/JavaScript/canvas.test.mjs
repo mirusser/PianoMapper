@@ -626,6 +626,160 @@ test("score cursor follows cached notation spacing anchors", async () => {
     }
 });
 
+// A performance with repeats (ScorePerformance): measures 1-2, 1-2, then 3 and on, four beats each. Beat 8 of what is played
+// is beat 0 of the notation again, and beat 16 goes on at beat 8.
+const repeatedCursor = {
+    anchorSeconds: 0,
+    beatsPerMinute: 60,
+    beatsPerMeasure: 4,
+    firstVisibleMeasure: 0,
+    completionSeconds: 40,
+    cursorY0: -0.5,
+    cursorY1: 0.5,
+    visibleMeasureCount: 5,
+    segments: [
+        { playedStartBeat: 0, writtenStartBeat: 0 },
+        { playedStartBeat: 8, writtenStartBeat: 0 },
+    ],
+};
+
+async function drawScoreCursorXs(cursor, times) {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    try {
+        return times.map(time => {
+            harness.audioContext.currentTime = time;
+            canvas.context.lineSegments.length = 0;
+            startScoreCursor(canvas, cursor);
+            return canvas.context.lineSegments.at(-1)?.x;
+        });
+    } finally {
+        await harness.dispose();
+    }
+}
+
+test("score cursor goes back with a repeat on the same page and carries on from there", async () => {
+    const { segments, ...linearCursor } = repeatedCursor;
+    const played = await drawScoreCursorXs(repeatedCursor, [0, 5.5, 7.75, 8, 9.25, 15.75, 16, 20.5]);
+    const written = await drawScoreCursorXs(linearCursor, [0, 5.5, 7.75, 0, 1.25, 7.75, 8, 12.5]);
+
+    assert.deepEqual(played, written);
+    assert.ok(segments.length > 0 && played.every(Number.isFinite));
+});
+
+test("score cursor jumps over a skipped ending", async () => {
+    const { segments, ...linearCursor } = repeatedCursor;
+    const played = await drawScoreCursorXs({
+        ...repeatedCursor,
+        segments: [
+            { playedStartBeat: 0, writtenStartBeat: 0 },
+            { playedStartBeat: 8, writtenStartBeat: 0 },
+            { playedStartBeat: 12, writtenStartBeat: 8 },
+        ],
+    }, [11.5, 12, 13]);
+
+    assert.deepEqual(played, await drawScoreCursorXs(linearCursor, [3.5, 8, 9]));
+    assert.ok(segments.length > 0);
+});
+
+test("score cursor of a score without repeats ignores an empty list of segments", async () => {
+    const { segments, ...linearCursor } = repeatedCursor;
+    const times = [-0.5, 0, 3, 8, 19.9, 20];
+
+    assert.deepEqual(
+        await drawScoreCursorXs({ ...linearCursor, segments: [] }, times),
+        await drawScoreCursorXs(linearCursor, times));
+    assert.ok(segments.length > 0);
+});
+
+test("score cursor waits at the first beat before playback starts and is gone after it completes", async () => {
+    const [before, first, atCompletion, after] = await drawScoreCursorXs(
+        { ...repeatedCursor, completionSeconds: 20 },
+        [-0.5, 0, 20, 20.01]);
+
+    assert.equal(before, first);
+    assert.ok(Number.isFinite(atCompletion));
+    assert.equal(after, undefined);
+});
+
+test("score cursor leaves the notation when the performance ends before it does", async () => {
+    const xs = await drawScoreCursorXs({
+        ...repeatedCursor,
+        segments: [
+            { playedStartBeat: 0, writtenStartBeat: 0 },
+            { playedStartBeat: 20, writtenStartBeat: 0 },
+            { playedStartBeat: 28, writtenStartBeat: 20 },
+        ],
+    }, [27.9, 28]);
+
+    assert.ok(Number.isFinite(xs[0]));
+    assert.equal(xs[1], undefined);
+});
+
+test("a jump back to the other row moves the cursor there and only there", async () => {
+    // Measures 1-10 on two rows, then measures 1-5 again.
+    const harness = await createScoreCursorHarness(39.9);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const cursor = {
+        ...repeatedCursor,
+        completionSeconds: 60,
+        segments: [
+            { playedStartBeat: 0, writtenStartBeat: 0 },
+            { playedStartBeat: 40, writtenStartBeat: 0 },
+        ],
+    };
+    const drawn = () => [upperCanvas, lowerCanvas].map(canvas => canvas.context.lineSegments.length);
+
+    try {
+        startScoreCursor(upperCanvas, { ...cursor, firstVisibleMeasure: 0 });
+        startScoreCursor(lowerCanvas, { ...cursor, firstVisibleMeasure: 5 });
+        assert.deepEqual(drawn(), [0, 1]);
+
+        harness.audioContext.currentTime = 40;
+        for (const canvas of [upperCanvas, lowerCanvas]) {
+            canvas.context.lineSegments.length = 0;
+        }
+        startScoreCursor(upperCanvas, { ...cursor, firstVisibleMeasure: 0 });
+        startScoreCursor(lowerCanvas, { ...cursor, firstVisibleMeasure: 5 });
+
+        assert.deepEqual(drawn(), [1, 0]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a paused score cursor stands at its beat of the pass it paused in", async () => {
+    const { segments, ...linearCursor } = repeatedCursor;
+
+    assert.deepEqual(
+        await drawScoreCursorXs({ ...repeatedCursor, pausedBeats: 9.5 }, [100]),
+        await drawScoreCursorXs(linearCursor, [1.5]));
+    assert.ok(segments.length > 0);
+});
+
+test("the playback highlight follows a repeat back to the notes it plays again", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursorOverlay = { style: {} };
+    const canvas = harness.createCanvas(cursorOverlay);
+    const highlightedAt = time => {
+        harness.audioContext.currentTime = time;
+        canvas.context.ellipseCalls.length = 0;
+        startScoreCursor(canvas, repeatedCursor);
+        return canvas.context.ellipseCalls.length;
+    };
+
+    try {
+        render(canvas, createEditableScoreScene([
+            { x: 0, y: 0, scoreOnsetBeats: 1, scoreEndBeats: 2, isActive: false, isFilled: true },
+        ]), false, false);
+
+        assert.deepEqual([1, 2, 8.5, 9, 9.9, 10, 17].map(highlightedAt), [1, 0, 0, 1, 1, 0, 0]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("score cursor animates without analysis panels and stops at completion or removal", async () => {
     const harness = await createScoreCursorHarness(1);
     const canvas = harness.createCanvas();

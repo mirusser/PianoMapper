@@ -14,12 +14,16 @@ public static class ScoreDerivation
     /// </summary>
     public static IReadOnlyList<ScoreEvent> Flatten(Score score) => FlattenedScores.GetValue(score, DeriveEvents);
 
+    // Every note's onset is worked out once, from the running sum of the measure lengths: looking a measure's start up again
+    // for each comparison made this quadratic.
     private static IReadOnlyList<ScoreEvent> DeriveEvents(Score score)
     {
-        var notes = score.Measures
+        double[] measureStartBeats = GetMeasureStartBeats(score);
+        (ScoreNote Note, double OnsetBeats)[] notes = score.Measures
             .SelectMany(measure => measure.Notes)
-            .OrderBy(note => GetOnsetBeats(score, note))
-            .ThenBy(note => note.Pitch.MidiNumber)
+            .Select(note => (Note: note, OnsetBeats: GetOnsetBeats(measureStartBeats, note)))
+            .OrderBy(item => item.OnsetBeats)
+            .ThenBy(item => item.Note.Pitch.MidiNumber)
             .ToArray();
         var consumed = new bool[notes.Length];
         var events = new List<ScoreEvent>(notes.Length);
@@ -31,22 +35,21 @@ public static class ScoreDerivation
                 continue;
             }
 
-            var note = notes[index];
-            double onsetBeats = GetOnsetBeats(score, note);
+            (ScoreNote note, double onsetBeats) = notes[index];
             double durationBeats = MusicalTime.GetBeats(note.NoteValue, score.TimeSignature);
             var tiedNote = note;
             var sourceNotes = new List<ScoreNote> { note };
 
             while (tiedNote.TiesToNext)
             {
-                int continuationIndex = FindTieContinuation(notes, consumed, score, tiedNote, onsetBeats + durationBeats);
+                int continuationIndex = FindTieContinuation(notes, consumed, tiedNote, onsetBeats + durationBeats);
                 if (continuationIndex < 0)
                 {
                     break;
                 }
 
                 consumed[continuationIndex] = true;
-                tiedNote = notes[continuationIndex];
+                tiedNote = notes[continuationIndex].Note;
                 sourceNotes.Add(tiedNote);
                 durationBeats += MusicalTime.GetBeats(tiedNote.NoteValue, score.TimeSignature);
             }
@@ -55,6 +58,26 @@ public static class ScoreDerivation
         }
 
         return events;
+    }
+
+    /// <summary>The elapsed score beats before each measure, and at the end of the last one.</summary>
+    internal static double[] GetMeasureStartBeats(Score score)
+    {
+        var startBeats = new double[score.Measures.Count + 1];
+        for (int index = 0; index < score.Measures.Count; index++)
+        {
+            startBeats[index + 1] = startBeats[index] +
+                (score.Measures[index].LengthInBeats ?? score.TimeSignature.Numerator);
+        }
+
+        return startBeats;
+    }
+
+    private static double GetOnsetBeats(double[] measureStartBeats, ScoreNote note)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(note.MeasureIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(note.MeasureIndex, measureStartBeats.Length);
+        return measureStartBeats[note.MeasureIndex] + note.BeatOffset;
     }
 
     /// <summary>
@@ -100,19 +123,18 @@ public static class ScoreDerivation
     }
 
     private static int FindTieContinuation(
-        IReadOnlyList<ScoreNote> notes,
-        IReadOnlyList<bool> consumed,
-        Score score,
+        (ScoreNote Note, double OnsetBeats)[] notes,
+        bool[] consumed,
         ScoreNote tiedNote,
         double expectedOnset)
     {
-        for (int index = 0; index < notes.Count; index++)
+        for (int index = 0; index < notes.Length; index++)
         {
-            var candidate = notes[index];
+            (ScoreNote candidate, double onsetBeats) = notes[index];
             if (!consumed[index] &&
                 candidate.Pitch == tiedNote.Pitch &&
                 candidate.Staff == tiedNote.Staff &&
-                Math.Abs(GetOnsetBeats(score, candidate) - expectedOnset) <= BeatComparisonTolerance)
+                Math.Abs(onsetBeats - expectedOnset) <= BeatComparisonTolerance)
             {
                 return index;
             }

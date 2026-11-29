@@ -103,7 +103,7 @@ All of these are accepted and dropped before the scene is built, so nothing can 
 
 - `<direction-type>` content: `words` (tempo and expression text), `dynamics`, `wedge` (hairpins), `pedal`, `metronome`, `rehearsal`, `segno`/`coda`. Only `octave-shift` is used.
 - `<lyric>`, `<dynamics>` inside `<notations>`, and `<print>` layout hints.
-- Repeat barlines: accepted (probe B01) but not drawn, and playback is linear (`README.md:145`). **Update 2026-11-29:** repeat signs and volta (`<ending>`) brackets are imported and drawn (`GrandStaffBarlineSigns.cs`, `ScoreEndingBracket.cs`); playback is still linear. The other barline styles, barline fermatas, segno and coda signs are stored but not drawn.
+- Repeat barlines: accepted (probe B01) but not drawn, and playback is linear (`README.md:145`). **Update 2026-11-29:** repeat signs and volta (`<ending>`) brackets are imported and drawn (`GrandStaffBarlineSigns.cs`, `ScoreEndingBracket.cs`); browser playback, practice and note checking can follow them (`ScorePerformance.cs`). The other barline styles, barline fermatas, segno and coda signs are stored but not drawn; jump instructions are not followed.
 - In imported scores: **rests and ties** (`Piano.razor:2848-2851`, `README.md:153`). Voice numbers are not stored either; voices are inferred from `<chord/>` and onset (`docs/plans/chord-voice-identity-and-spacing.md`).
 
 ### 4. Renderer approximations (drawn, but not as engraved)
@@ -147,7 +147,7 @@ These are mostly feature-demo files, not repertoire. The point is that one unkno
 **Structural: a non-fatal import-warnings channel.** Instead of choosing between "drop silently" and "reject the file", the reader could return a list such as "ignored: dynamics ×12, words ×3, clef change ×1". That would make the existing policy consistent and let presentation-only elements stop being fatal.
 
 **Larger features, in the order a beginner-piano app likely needs them**
-6. Draw rests and ties in imported scores (already tracked in `README.md:153`), then repeat signs and voltas. (**Update 2026-11-29:** repeat signs and voltas are drawn; following them in playback is planned in `docs/plans/repeats-and-volta-endings.md`.)
+6. Draw rests and ties in imported scores (already tracked in `README.md:153`), then repeat signs and voltas. (**Update 2026-11-29:** repeat signs and voltas are drawn and followed in browser playback, practice and note checking; see `docs/plans/repeats-and-volta-endings.md` for remaining verification.)
 7. 32nd notes; a few more ornaments (`turn`, `mordent`); dynamics and pedal marks as text or glyphs.
 8. Time and tempo changes (needs `Score` to stop holding one `TimeSignature`/`Tempo`) and clef changes.
 9. Two-part piano scores (RH and LH as separate parts), chord symbols.

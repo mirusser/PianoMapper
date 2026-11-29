@@ -26,22 +26,32 @@ internal static class ScoreGrandStaffWindowPair
 
         int pageCount = (measureCount + visibleMeasureCount - 1) / visibleMeasureCount;
         int clampedPageIndex = Math.Clamp(activePageIndex, 0, pageCount - 1);
-        bool isUpperActive = clampedPageIndex % 2 == 0;
-        int activeFirstMeasure = clampedPageIndex * visibleMeasureCount;
-
         if (pageCount == 1)
         {
-            return new State(clampedPageIndex, activeFirstMeasure, null, PhysicalRow.Upper);
+            return new State(clampedPageIndex, clampedPageIndex * visibleMeasureCount, null, PhysicalRow.Upper);
         }
 
-        int adjacentPageIndex = clampedPageIndex + 1 < pageCount
-            ? clampedPageIndex + 1
-            : clampedPageIndex - 1;
-        int adjacentFirstMeasure = adjacentPageIndex * visibleMeasureCount;
+        bool isOtherRowNext = clampedPageIndex + 1 < pageCount;
+        return CreatePair(
+            isUpperActive: clampedPageIndex % 2 == 0,
+            clampedPageIndex,
+            isOtherRowNext ? clampedPageIndex + 1 : clampedPageIndex - 1,
+            isOtherRowNext,
+            visibleMeasureCount);
+    }
 
+    internal static State CreatePair(
+        bool isUpperActive,
+        int activePageIndex,
+        int otherPageIndex,
+        bool isOtherRowNext,
+        int visibleMeasureCount)
+    {
+        int activeFirstMeasure = activePageIndex * visibleMeasureCount;
+        int otherFirstMeasure = otherPageIndex * visibleMeasureCount;
         return isUpperActive
-            ? new State(clampedPageIndex, activeFirstMeasure, adjacentFirstMeasure, PhysicalRow.Upper)
-            : new State(clampedPageIndex, adjacentFirstMeasure, activeFirstMeasure, PhysicalRow.Lower);
+            ? new State(activePageIndex, activeFirstMeasure, otherFirstMeasure, PhysicalRow.Upper, isOtherRowNext)
+            : new State(activePageIndex, otherFirstMeasure, activeFirstMeasure, PhysicalRow.Lower, isOtherRowNext);
     }
 
     /// <summary>
@@ -116,9 +126,23 @@ internal static class ScoreGrandStaffWindowPair
         Lower,
     }
 
+    /// <param name="IsOtherRowNext">Whether the row that is not active shows the page played next, or one already played.</param>
     internal readonly record struct State(
         int ActivePageIndex,
         int UpperFirstMeasure,
         int? LowerFirstMeasure,
-        PhysicalRow ActiveRow);
+        PhysicalRow ActiveRow,
+        bool IsOtherRowNext = false)
+    {
+        // Compared on every playback tick: the generated equality boxes each member in the browser's interpreter.
+        public bool Equals(State other) =>
+            ActivePageIndex == other.ActivePageIndex &&
+            UpperFirstMeasure == other.UpperFirstMeasure &&
+            LowerFirstMeasure == other.LowerFirstMeasure &&
+            ActiveRow == other.ActiveRow &&
+            IsOtherRowNext == other.IsOtherRowNext;
+
+        public override int GetHashCode() =>
+            HashCode.Combine(ActivePageIndex, UpperFirstMeasure, LowerFirstMeasure, ActiveRow, IsOtherRowNext);
+    }
 }

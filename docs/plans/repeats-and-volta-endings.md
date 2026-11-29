@@ -3,7 +3,7 @@
 **Date:** 2026-11-29
 **Goal:** Draw the repeat signs and the 1./2. brackets a score already stores (Phase 1), then make playback, practice and note checking follow them (Phase 2).
 
-Status: waiting for review. Nothing is implemented. Phase 1 can ship without Phase 2.
+Status: Phase 1 is committed. Phase 2 is implemented in the working tree; browser, performance and user listening checks remain open below.
 
 ## Request
 
@@ -327,7 +327,7 @@ All tasks are test-first. Sizes: S = 1-2 files, M = 3-5 files, tests included.
 - [x] Playback, practice and note checking behave exactly as before. (Full suites, and identical flattened events and schedule in 20 meter and range combinations; not checked by ear.)
 - [ ] The user has looked at the result, has accepted D10 in pixels, and has confirmed D1-D3, D4 and D8 before Phase 2 starts.
 
-Implementation notes (2026-11-29, Phase 1 implemented, Phase 2 not started):
+Phase 1 implementation notes (2026-11-29):
 
 - Task 3: an interior sign is centred on its boundary, so it reaches into both measures beside it, and both make room. "A measure without a sign" is one with no sign at either of its barlines: those keep every note X at 1-12 measures per page (22 of the 68 measures touch a sign somewhere).
 - Task 3: the room is capped at half of the note area at the start (a third at the end). Where the room an accidental keeps would push the other notes onto one X (m. 41 and 58 at 12 per page), the measure shrinks evenly instead.
@@ -512,6 +512,19 @@ Playback start and tick work were optimized before (the `Flatten` memo, byte-arr
 | Playback tick without a page turn | no scene rebuild and no new allocation per tick besides today's |
 | Practice tick near the end of the piece | not worse than today, see risk 3 |
 | Page turn at a jump | no more than a page turn today |
+
+### Measurements (2026-11-29)
+
+Headless Firefox 161, Release builds of committed Phase 1 and the current working tree, using the corrected 68-measure MusicXML and the synth sound. Each playback figure is five runs; the browser's `performance.now()` resolution was about 1 ms. Load was measured once per build from file selection until the score title appeared and is sensitive to browser warmup.
+
+| Probe | Phase 1 | Current, repeats on | Current, repeats off |
+|---|---:|---:|---:|
+| File selection to first score render | 2,078 ms | 2,013 ms | 1,718 ms (warm) |
+| Play press to audio scheduling task, cold / warm | 32 / 23–24 ms | 35 / 28–31 ms | 36 / 23–27 ms |
+| Creating scheduled notes in the anchor task | 8–10 ms (1,368 events) | 10–13 ms (1,779 events) | 7–8 ms (1,368 events) |
+| Practice tick near the end, synthetic correct performance | 1,186–1,282 ms | 1,974 ms before grading optimization; 72–80 ms warm after | 1,221–1,261 ms before grading optimization |
+
+The synth scheduling task stays inside the 50 ms lead; first audible sound and other sound sources were not measured. Warm playback hand-off with repeats takes about 4–8 ms more than Phase 1, so the startup budget is not fully met. Practice was measured by seeding the coordinator with the expected performed notes and advancing the test audio clock close to the end; this is not a physical MIDI run. With approval, grading now bounds its search to the onset window. The resulting repeated-practice ticks were 72–80 ms once warm, with initial ticks of 154–209 ms. A Release build, all 3,866 .NET tests including integration, and all 227 JavaScript tests passed. Playback tick allocation and page-turn costs remain unmeasured.
 
 ## Risks
 

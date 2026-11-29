@@ -246,6 +246,32 @@ public sealed class BrowserScorePlaybackTests
     }
 
     [Fact]
+    public async Task ResumeAsync_PausedInTheSecondPass_PlaysOnInTheSecondPass()
+    {
+        // Two measures played twice, then a third: 20 quarter notes, one every half second.
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        Score written = RepeatTestScores.Parse("m m:| m");
+        Score played = ScorePerformance.Create(written, written, 0, 2).Played;
+        await playback.StartAsync(played);
+        Assert.Equal(20, audio.ScheduledEvents.Count);
+        // Ten beats in, two measures and two beats: the third beat of measure 1, in its second pass.
+        await playback.PauseAsync(TimeSpan.FromSeconds(15.05));
+        Assert.Equal(10, playback.GetCursorAnchor()!.Value.PausedBeats);
+        audio.PickedAnchor = TimeSpan.FromSeconds(30);
+
+        await playback.ResumeAsync(played);
+
+        Assert.Equal(
+            [.. Enumerable.Repeat(RepeatTestScores.GetPitch(0).Frequency, 2),
+                .. Enumerable.Repeat(RepeatTestScores.GetPitch(1).Frequency, 4),
+                .. Enumerable.Repeat(RepeatTestScores.GetPitch(2).Frequency, 4)],
+            audio.ScheduledEvents.Select(scheduledEvent => scheduledEvent.Frequency));
+        Assert.Equal(11, playback.GetCursorBeats(TimeSpan.FromSeconds(30.5)));
+        Assert.Equal(35, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+    }
+
+    [Fact]
     public async Task StopAsync_Paused_EndsThePlaybackSession()
     {
         var playback = new BrowserScorePlayback(new FakeScoreAudio(TimeSpan.FromSeconds(10)));

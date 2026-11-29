@@ -10,6 +10,19 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class PianoTests
 {
+    [Fact]
+    public void GetNotationPerformance_OnlyMatchesTheWrittenScore()
+    {
+        Score written = RepeatTestScores.Parse("|:m m:| m");
+        ScorePerformance performance = ScorePerformance.Create(written, written, 0, 2);
+        Score exercise = RepeatTestScores.Parse("m m m");
+
+        Assert.Same(performance, Piano.GetNotationPerformance(written, performance));
+        Assert.Null(Piano.GetNotationPerformance(exercise, performance));
+        Assert.Null(Piano.GetNotationPerformance(null, performance));
+        Assert.Null(Piano.GetNotationPerformance(written, null));
+    }
+
     [Theory]
     [InlineData(true, (int)SightReadingExercisePhase.Inactive, (int)NoteReadingMode.PitchAndRhythm, true)]
     [InlineData(true, (int)SightReadingExercisePhase.Active, (int)NoteReadingMode.PitchAndOrder, true)]

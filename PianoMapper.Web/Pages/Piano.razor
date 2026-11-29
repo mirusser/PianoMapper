@@ -114,6 +114,16 @@
                                                disabled="@ScorePlaybackSession.IsActive" />
                                         Play with click
                                     </label>
+                                    @if (hasSelectedRepeats)
+                                    {
+                                        <label class="control-checkbox">
+                                            <input type="checkbox"
+                                                   checked="@playRepeats"
+                                                   disabled="@(!CanChangePlayRepeats)"
+                                                   @onchange="SetPlayRepeatsAsync" />
+                                            Play repeats
+                                        </label>
+                                    }
                                     <button type="button" @onclick="ShowPreviousMeasures" disabled="@(!CanShowPreviousMeasures)">
                                         Previous <kbd>[</kbd>
                                     </button>
@@ -714,6 +724,11 @@
     private SavedScoreLibrary? savedScoreLibrary;
     private Score? loadedScore;
     private Score? selectedScore;
+    // What is played of selectedScore. Only what sounds or is graded uses it: what is drawn, edited, addressed or saved is the
+    // written score (selectedScore, loadedScore, importedScore). Both change only through SetSelectedScore.
+    private ScorePerformance? scorePerformance;
+    private ScorePageVisits? scorePageVisits;
+    private bool hasSelectedRepeats;
     private Guid? loadedSavedScoreId;
     private int selectedFirstMeasure;
     private int selectedLastMeasure;
@@ -741,6 +756,7 @@
     private bool showFingerings = true;
     private bool showNextKeyHints;
     private bool playScoreWithClick;
+    private bool playRepeats = true;
     private double manualMetronomeVolume = 1;
     private MetronomeTimbre manualMetronomeTimbre = MetronomeTimbre.Sine;
     private string manualMetronomeGrouping = "2+3";
@@ -976,6 +992,9 @@
             ScorePlaybackSession.IsActive,
             practiceCoordinator.State != PracticeSessionState.Idle);
 
+    private bool CanChangePlayRepeats =>
+        !ScorePlaybackSession.IsActive && !practiceCoordinator.IsActive && !IsSightReadingExerciseActive;
+
     private bool IsIdleNoteCheckingActive =>
         IsNoteCheckingEnabled &&
         NotationScore is not null &&
@@ -1032,17 +1051,20 @@
 
     private string? GetScoreRowStatus(int? firstMeasure)
     {
-        if (!firstMeasure.HasValue || scoreWindowPair is null)
-        {
-            return null;
-        }
+        return firstMeasure.HasValue && scoreWindowPair is { } pair
+            ? GetScoreRowStatus(pair, firstMeasure.Value, visibleMeasureCount)
+            : null;
+    }
 
-        return firstMeasure.Value == ActiveScoreFirstMeasure
+    internal static string GetScoreRowStatus(
+        ScoreGrandStaffWindowPair.State pair,
+        int firstMeasure,
+        int visibleMeasureCount) =>
+        firstMeasure == pair.ActivePageIndex * visibleMeasureCount
             ? "Current"
-            : firstMeasure.Value > ActiveScoreFirstMeasure
+            : pair.IsOtherRowNext
                 ? "Look ahead"
                 : "Previous";
-    }
 
     private IReadOnlyList<(ScoreNoteAddress Address, ScoreNote Note)> GetVisibleFingeringNotes()
     {
@@ -1471,9 +1493,9 @@
         loadedScore = score;
         selectedFirstMeasure = 0;
         selectedLastMeasure = Math.Max(0, score.Measures.Count - 1);
-        selectedScore = score.Measures.Count == 0
+        SetSelectedScore(score.Measures.Count == 0
             ? score
-            : ScoreMeasureRange.Create(score, selectedFirstMeasure, selectedLastMeasure);
+            : ScoreMeasureRange.Create(score, selectedFirstMeasure, selectedLastMeasure));
         ResetNoteReadingSession();
         displayTimeSignature = score.TimeSignature;
         displayTempo = score.Tempo;
@@ -1532,7 +1554,7 @@
         fingeringSession.Clear();
         importedScore = null;
         loadedScore = null;
-        selectedScore = null;
+        SetSelectedScore(null);
         loadedSavedScoreId = null;
         ResetNoteReadingSession();
         selectedFirstMeasure = 0;
@@ -1590,7 +1612,7 @@
         selectedFirstMeasure = firstMeasure;
         selectedLastMeasure = lastMeasure;
         selectedScoreNoteAddress = null;
-        selectedScore = ScoreMeasureRange.Create(score, firstMeasure, lastMeasure);
+        SetSelectedScore(ScoreMeasureRange.Create(score, firstMeasure, lastMeasure));
         ResetNoteReadingSession();
         ResetScoreWindowPair();
         TimeSpan currentTime = AudioSession.IsInitialized
@@ -1598,6 +1620,50 @@
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
         audioStatus = $"Selected {SelectedMeasureRangeLabel} of {score.Title}.";
+    }
+
+    private void SetSelectedScore(Score? score)
+    {
+        selectedScore = score;
+        RebuildScorePerformance();
+    }
+
+    private void RebuildScorePerformance()
+    {
+        scorePageVisits = null;
+        scorePerformance = null;
+        hasSelectedRepeats = false;
+        if (selectedScore is null || loadedScore is null)
+        {
+            return;
+        }
+
+        ScorePerformance followed = ScorePerformance.Create(
+            loadedScore,
+            selectedScore,
+            selectedFirstMeasure,
+            selectedLastMeasure);
+        hasSelectedRepeats = !followed.IsLinear;
+        scorePerformance = playRepeats ? followed : ScorePerformance.CreateLinear(selectedScore);
+        // Derived now, so that pressing Play does not wait for it.
+        _ = ScoreDerivation.Flatten(scorePerformance.Played);
+    }
+
+    private async Task SetPlayRepeatsAsync(ChangeEventArgs eventArgs)
+    {
+        // A finished practice run still shows the colors of the performance it ran on.
+        await AbortPracticeAsync(updateStatus: false);
+        playRepeats = eventArgs.Value is true;
+        RebuildScorePerformance();
+        ResetNoteReadingSession();
+        ResetScoreWindowPair();
+        TimeSpan currentTime = AudioSession.IsInitialized
+            ? await AudioSession.GetCurrentTimeAsync()
+            : TimeSpan.Zero;
+        RefreshCanvasScene(currentTime);
+        audioStatus = playRepeats
+            ? "Repeats and endings are followed."
+            : "Repeats and endings are skipped: the measures are played straight through.";
     }
 
     private Task StartScorePlaybackAsync() => PlayScoreAsync(isResume: false);
@@ -1631,7 +1697,7 @@
 
     private async Task PlayScoreAsync(bool isResume)
     {
-        if (selectedScore is not { } score || !AudioSession.IsInitialized)
+        if (scorePerformance?.Played is not { } score || !AudioSession.IsInitialized)
         {
             return;
         }
@@ -2133,6 +2199,7 @@
         midiInputState.Clear(currentTime);
         await AudioSession.ClearAsync(currentTime);
         ResetNoteReadingSession();
+        score = GetNotationPerformance(score, scorePerformance)?.Played ?? score;
         await practiceCoordinator.StartAsync(
             score,
             new GradingOptions { OnTimeTolerance = onTimeTolerance });
@@ -2202,6 +2269,7 @@
     private ScoreCursorPlaybackState? BuildScoreCursorState(
         Score score,
         ScoreCursorAnchor anchor,
+        IReadOnlyList<ScorePerformanceSegment> segments,
         int firstVisibleMeasure,
         GrandStaffStaticScoreParts staticParts)
     {
@@ -2232,7 +2300,10 @@
                 staticParts,
                 firstVisibleMeasure,
                 visibleMeasureCount),
-            anchor.PausedBeats);
+            anchor.PausedBeats)
+        {
+            Segments = segments,
+        };
     }
 
     private void UpdateScoreCursorStates()
@@ -2252,14 +2323,25 @@
             return;
         }
 
+        IReadOnlyList<ScorePerformanceSegment> segments =
+            ScorePlaybackSession.IsActive || practiceCoordinator.State == PracticeSessionState.Running
+                ? GetNotationPerformance(score, scorePerformance)?.Segments ?? []
+                : [];
         scoreCursorState = GetUpdatedScoreCursorState(
             scoreCursorState,
             score,
             anchor,
+            segments,
             pair.UpperFirstMeasure,
             upperStaticParts);
         secondaryScoreCursorState = pair.LowerFirstMeasure is { } lowerFirstMeasure && lowerStaticParts is { } staticParts
-            ? GetUpdatedScoreCursorState(secondaryScoreCursorState, score, anchor, lowerFirstMeasure, staticParts)
+            ? GetUpdatedScoreCursorState(
+                secondaryScoreCursorState,
+                score,
+                anchor,
+                segments,
+                lowerFirstMeasure,
+                staticParts)
             : null;
     }
 
@@ -2267,6 +2349,7 @@
         ScoreCursorPlaybackState? current,
         Score score,
         ScoreCursorAnchor anchor,
+        IReadOnlyList<ScorePerformanceSegment> segments,
         int firstVisibleMeasure,
         GrandStaffStaticScoreParts staticParts) =>
         current is not null &&
@@ -2274,10 +2357,11 @@
         current.BeatsPerMinute == anchor.BeatsPerMinute &&
         current.CompletionSeconds == anchor.CompletionSeconds &&
         current.PausedBeats == anchor.PausedBeats &&
+        ReferenceEquals(current.Segments, segments) &&
         current.FirstVisibleMeasure == firstVisibleMeasure &&
         current.VisibleMeasureCount == visibleMeasureCount
             ? current
-            : BuildScoreCursorState(score, anchor, firstVisibleMeasure, staticParts)!;
+            : BuildScoreCursorState(score, anchor, segments, firstVisibleMeasure, staticParts)!;
 
     private ScoreCursorAnchor? GetScoreCursorAnchor(Score score)
     {
@@ -2302,17 +2386,16 @@
         UpdateScoreCursorStates();
     }
 
-    private bool UpdateScoreWindowPairFromCursor(double cursorBeats)
+    private bool UpdateScoreWindowPairFromCursor(double playedBeats, ScorePerformance? performance)
     {
         if (NotationScore is not { Measures.Count: > 0 } score)
         {
             return false;
         }
 
-        var updatedPair = ScoreGrandStaffWindowPair.FromCursorBeats(
-            score,
-            cursorBeats,
-            visibleMeasureCount);
+        ScoreGrandStaffWindowPair.State updatedPair = performance is { IsLinear: false }
+            ? GetScorePageVisits(performance).GetState(playedBeats)
+            : ScoreGrandStaffWindowPair.FromCursorBeats(score, playedBeats, visibleMeasureCount);
         if (updatedPair == scoreWindowPair)
         {
             return false;
@@ -2320,6 +2403,17 @@
 
         scoreWindowPair = updatedPair;
         return true;
+    }
+
+    // Built once per performance and page size, not on every tick.
+    private ScorePageVisits GetScorePageVisits(ScorePerformance performance)
+    {
+        if (scorePageVisits is null || scorePageVisits.VisibleMeasureCount != visibleMeasureCount)
+        {
+            scorePageVisits = new ScorePageVisits(performance, visibleMeasureCount);
+        }
+
+        return scorePageVisits;
     }
 
     private Task OctaveDownAsync() =>
@@ -2497,9 +2591,9 @@
                 selectedLastMeasure,
                 previousMeasureCount,
                 loadedScore.Measures.Count);
-            selectedScore = loadedScore.Measures.Count == 0
+            SetSelectedScore(loadedScore.Measures.Count == 0
                 ? loadedScore
-                : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure);
+                : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure));
             // The page on screen may be past the end of the re-barred piece.
             if (scoreWindowPair is { } pair && NotationScore is { Measures.Count: > 0 } notationScore)
             {
@@ -2822,9 +2916,9 @@
     {
         importedScore = editedScore;
         loadedScore = ScoreTiming.Apply(importedScore, displayTimeSignature, displayTempo);
-        selectedScore = loadedScore.Measures.Count == 0
+        SetSelectedScore(loadedScore.Measures.Count == 0
             ? loadedScore
-            : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure);
+            : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure));
         ResetNoteReadingSession();
         TimeSpan currentTime = AudioSession.IsInitialized
             ? await AudioSession.GetCurrentTimeAsync()
@@ -3258,7 +3352,7 @@
 
         double? cursorBeats = ScorePlaybackSession.GetCursorBeats(currentTime);
         bool scoreWindowChanged = !showPianoRoll && cursorBeats.HasValue
-            && UpdateScoreWindowPairFromCursor(cursorBeats.Value);
+            && UpdateScoreWindowPairFromCursor(cursorBeats.Value, scorePerformance);
 
         bool shouldRender = showPianoRoll || scoreWindowChanged;
         // The score cursor advances in canvas.js from the Web Audio clock. Avoid re-rendering Blazor
@@ -3487,24 +3581,23 @@
 
         liveGrandStaffCursorState = null;
         secondaryLiveGrandStaffCursorState = null;
-        if (cursorBeats.HasValue)
+        bool isIdleNoteCheckingActive = IsIdleNoteCheckingActive;
+        ScorePerformance? notationPerformance = GetNotationPerformance(notationScore, scorePerformance);
+        double? playedCursorBeats = cursorBeats ?? (isIdleNoteCheckingActive
+            ? noteReadingSession.CurrentOnsetBeats
+            : null);
+        if (playedCursorBeats.HasValue)
         {
-            UpdateScoreWindowPairFromCursor(cursorBeats.Value);
+            UpdateScoreWindowPairFromCursor(playedCursorBeats.Value, notationPerformance);
         }
         else if (scoreWindowPair is null)
         {
             ResetScoreWindowPair();
         }
 
-        bool isIdleNoteCheckingActive = IsIdleNoteCheckingActive;
-        double? effectiveCursorBeats = cursorBeats ?? (isIdleNoteCheckingActive
-            ? noteReadingSession.CurrentOnsetBeats
-            : null);
-        if (!cursorBeats.HasValue && effectiveCursorBeats.HasValue)
-        {
-            UpdateScoreWindowPairFromCursor(effectiveCursorBeats.Value);
-        }
-
+        double? effectiveCursorBeats = playedCursorBeats is { } playedCursor
+            ? notationPerformance?.ToWrittenBeats(playedCursor) ?? playedCursor
+            : null;
         // A finished play-along run keeps showing the practice engine's verdicts in review; a pitch-gated run shows
         // the session's.
         bool isPlayAlongReview = sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review &&
@@ -3521,11 +3614,29 @@
         IReadOnlySet<ScoreNote>? expectedNotes = isIdleNoteCheckingActive
             ? noteReadingSession.ExpectedNotes
             : null;
+        if (notationPerformance is not null)
+        {
+            if (effectiveVerdicts is not null)
+            {
+                double? verdictBeats = practiceCoordinator.State == PracticeSessionState.Finished ||
+                    isIdleNoteCheckingActive && noteReadingSession.IsComplete
+                        ? null
+                        : playedCursorBeats ?? notationPerformance.PlayedMeasureStartBeats[^1] - 1e-9;
+                effectiveVerdicts = PerformanceMarkMapper.MapVerdicts(notationPerformance, effectiveVerdicts, verdictBeats);
+            }
+
+            if (expectedNotes is not null)
+            {
+                expectedNotes = PerformanceMarkMapper.MapNotes(notationPerformance, expectedNotes);
+            }
+        }
 
         double? performedNoteBeats = effectiveCursorBeats;
         if (!performedNoteBeats.HasValue && ScorePlaybackSession.IsActive)
         {
-            performedNoteBeats = ScorePlaybackSession.GetCursorBeats(currentTime);
+            performedNoteBeats = ScorePlaybackSession.GetCursorBeats(currentTime) is { } playedBeats
+                ? scorePerformance?.ToWrittenBeats(playedBeats)
+                : null;
         }
 
         // Written rests and ties are shown for imported and generated scores alike.
@@ -3710,12 +3821,16 @@
 
     private void ResetNoteReadingSession()
     {
+        Score? notationScore = NotationScore;
         noteReadingSession.Reset(
-            IsNoteCheckingEnabled ? NotationScore : null,
+            IsNoteCheckingEnabled ? GetNotationPerformance(notationScore, scorePerformance)?.Played ?? notationScore : null,
             ActiveNoteReadingMode,
             onTimeTolerance);
         wrongScoreInputNotes.Clear();
     }
+
+    internal static ScorePerformance? GetNotationPerformance(Score? score, ScorePerformance? performance) =>
+        score is not null && ReferenceEquals(score, performance?.Written) ? performance : null;
 
     private string GetNoteReadingStatus(
         Pitch pitch,

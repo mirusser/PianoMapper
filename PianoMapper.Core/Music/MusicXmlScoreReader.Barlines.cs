@@ -155,7 +155,7 @@ public sealed partial class MusicXmlScoreReader
                 added.Mark ?? existing.Mark,
                 added.Mark is null ? existing.MarkCount : added.MarkCount);
 
-    // <sound> names the targets of jumps and the jumps themselves. Playback here is linear, so the jumps are reported;
+    // <sound> names the targets of jumps and the jumps themselves. These jumps are not followed, so they are reported;
     // a jump to a target the file never defines is a malformed file.
     private static void ReadJumpAttributes(XElement sound, PartState state, MusicXmlImportWarnings warnings)
     {

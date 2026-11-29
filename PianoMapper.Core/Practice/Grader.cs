@@ -13,6 +13,12 @@ public static class Grader
         GradingOptions? options = null)
     {
         options ??= new GradingOptions();
+        int[] performedByTime = Enumerable.Range(0, performedNotes.Count).ToArray();
+        Array.Sort(performedByTime, (left, right) =>
+        {
+            int byTime = performedNotes[left].StartTime.CompareTo(performedNotes[right].StartTime);
+            return byTime != 0 ? byTime : left.CompareTo(right);
+        });
         var matchedPerformed = new bool[performedNotes.Count];
         var matches = new PerformedNote?[expectedEvents.Count];
 
@@ -22,6 +28,7 @@ public static class Grader
                 expectedEvents[expectedIndex],
                 tempo,
                 performedNotes,
+                performedByTime,
                 matchedPerformed,
                 practiceAnchor,
                 options.OnsetTolerance,
@@ -45,6 +52,7 @@ public static class Grader
                 expectedEvents[expectedIndex],
                 tempo,
                 performedNotes,
+                performedByTime,
                 matchedPerformed,
                 practiceAnchor,
                 options.OnsetTolerance,
@@ -90,6 +98,7 @@ public static class Grader
         ScoreEvent expected,
         Tempo tempo,
         IReadOnlyList<PerformedNote> performedNotes,
+        IReadOnlyList<int> performedByTime,
         IReadOnlyList<bool> matchedPerformed,
         TimeSpan practiceAnchor,
         TimeSpan onsetTolerance,
@@ -99,9 +108,40 @@ public static class Grader
         int nearestIndex = -1;
         TimeSpan nearestDistance = TimeSpan.MaxValue;
 
-        for (int index = 0; index < performedNotes.Count; index++)
+        if (onsetTolerance < TimeSpan.Zero)
         {
-            var performed = performedNotes[index];
+            return -1;
+        }
+
+        // Clamp the search window at TimeSpan's limits; the former full scan did not add the tolerance to the anchor.
+        long onsetTicks = expectedOnset.Ticks;
+        long toleranceTicks = onsetTolerance.Ticks;
+        long firstOnsetTicks = onsetTicks < long.MinValue + toleranceTicks ? long.MinValue : onsetTicks - toleranceTicks;
+        long lastOnsetTicks = onsetTicks > long.MaxValue - toleranceTicks ? long.MaxValue : onsetTicks + toleranceTicks;
+        int low = 0;
+        int high = performedByTime.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (performedNotes[performedByTime[middle]].StartTime.Ticks < firstOnsetTicks)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        for (int position = low; position < performedByTime.Count; position++)
+        {
+            int index = performedByTime[position];
+            PerformedNote performed = performedNotes[index];
+            if (performed.StartTime.Ticks > lastOnsetTicks)
+            {
+                break;
+            }
+
             if (matchedPerformed[index] ||
                 requireMatchingPitch && performed.Pitch.MidiNumber != expected.Pitch.MidiNumber)
             {
@@ -109,7 +149,7 @@ public static class Grader
             }
 
             TimeSpan distance = (performed.StartTime - expectedOnset).Duration();
-            if (distance <= onsetTolerance && distance < nearestDistance)
+            if (distance < nearestDistance || distance == nearestDistance && index < nearestIndex)
             {
                 nearestIndex = index;
                 nearestDistance = distance;

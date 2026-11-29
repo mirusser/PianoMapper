@@ -58,7 +58,7 @@
         }
         else
         {
-            <div class="legend @(isLightMode ? "legend-light" : null)" aria-label="Note color legend">
+            <div class="legend @(isLightMode && Scene.Kind == PianoCanvasSceneKind.GrandStaff ? "legend-light" : null)" aria-label="Note color legend">
                 <span><span class="legend-mark legend-mark-active"></span>Pressed by you</span>
                 <span><span class="legend-mark legend-mark-finished"></span>Released</span>
             </div>
@@ -80,7 +80,7 @@
             }
             <div class="score-canvas-layer">
                 <canvas @ref="canvas"
-                        class="piano-canvas @(UsesRowLayout ? "score-row-canvas" : null) @(CanSelectScoreNotes ? "score-note-editable" : null) @(isLightMode ? "piano-canvas-light" : null)"
+                        class="piano-canvas @(UsesRowLayout ? "score-row-canvas" : null) @(CanSelectScoreNotes ? "score-note-editable" : null) @(isLightMode && Scene.Kind == PianoCanvasSceneKind.GrandStaff ? "piano-canvas-light" : null)"
                         role="img"
                         aria-label="@PrimarySceneLabel"
                         @onclick="SelectPrimaryScoreNoteAsync">
@@ -306,7 +306,7 @@
     private bool isWaveformVisible;
     private bool isFrequencySpectrumVisible;
     private bool isKeyboardVisible;
-    private bool isLightMode;
+    private bool isLightMode = true;
 
     [Parameter, EditorRequired]
     public IPianoCanvasScene Scene { get; set; } = new GrandStaffScene([], [], []);

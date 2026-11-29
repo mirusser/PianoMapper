@@ -102,7 +102,7 @@ Modifiers (these are exactly the fields of `NoteValue`):
 
 **Tempo** is beats per minute. Duration in seconds = `beats × 60 / BPM`. MusicXML tempo marks are given per quarter note, so in 6/8 they must be converted to the eighth-note beat.
 
-**Measures** are the units between barlines. **Repeat signs** (the section between them is played again) and the brackets over numbered **endings** (1st and 2nd time) are drawn on the grand staff. Playback does not follow them yet: it plays every measure once, in written order.
+**Measures** are the units between barlines. **Repeat signs** (the section between them is played again) and the brackets over numbered **endings** (1st and 2nd time) are drawn on the grand staff. Browser playback, practice and note checking follow them unless **Play repeats** is turned off. A selected range must contain a repeated section's start and its last backward repeat for that section to repeat. The desktop client plays measures in written order.
 
 ## 5. Playing it
 

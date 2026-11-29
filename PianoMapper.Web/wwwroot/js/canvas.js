@@ -1171,6 +1171,8 @@ function drawPianoRoll(context, scene, width, height) {
     }
 }
 
+// The beat of the notation that is playing. The audio clock gives the beat of what is played, where a repeated measure comes
+// again later: cursor.segments say where each run of it is in the notation (see ScorePerformance in C#).
 function getScorePlaybackBeats(state) {
     const cursor = state.scoreCursor;
     if (!cursor) {
@@ -1179,7 +1181,7 @@ function getScorePlaybackBeats(state) {
 
     // A paused score stands still at its beat while the audio clock keeps going.
     if (typeof cursor.pausedBeats === "number") {
-        return cursor.pausedBeats;
+        return toWrittenBeats(cursor.segments, cursor.pausedBeats);
     }
 
     let currentTime;
@@ -1193,7 +1195,20 @@ function getScorePlaybackBeats(state) {
         return undefined;
     }
 
-    return (currentTime - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute;
+    return toWrittenBeats(cursor.segments, (currentTime - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute);
+}
+
+function toWrittenBeats(segments, playedBeats) {
+    if (!segments?.length) {
+        return playedBeats;
+    }
+
+    let index = 0;
+    while (index + 1 < segments.length && playedBeats >= segments[index + 1].playedStartBeat) {
+        index += 1;
+    }
+
+    return playedBeats - segments[index].playedStartBeat + segments[index].writtenStartBeat;
 }
 
 function getLiveGrandStaffPlaybackBeats(state) {

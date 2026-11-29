@@ -1,3 +1,5 @@
+using PianoMapper.Music;
+
 namespace PianoMapper.Web.Rendering;
 
 /// <summary>
@@ -16,4 +18,11 @@ public sealed record ScoreCursorPlaybackState(
     double CursorY1,
     int VisibleMeasureCount,
     IReadOnlyList<ScoreCursorMeasureLayout> MeasureLayouts,
-    double? PausedBeats = null);
+    double? PausedBeats = null)
+{
+    /// <summary>
+    /// The runs of a performance with repeats (<see cref="ScorePerformance.Segments"/>): the beats the clock gives are played
+    /// beats, and everything else here is in written ones. Empty when both are the same.
+    /// </summary>
+    public IReadOnlyList<ScorePerformanceSegment> Segments { get; init; } = [];
+}
