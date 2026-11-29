@@ -325,7 +325,8 @@ internal sealed class PianoMapperWindow : GameWindow
         nextScoreEventIndex += dueEvents.Count;
         if (nextScoreEventIndex >= scoreSchedule.Count)
         {
-            var playbackEnd = scoreSchedule.Max(item => item.DueTime + item.Duration);
+            var playbackEnd = scoreSchedule.Max(item => item.DueTime +
+                MusicalTime.BeatsToDuration(item.Event.DurationBeats, loadedScore!.Tempo));
             scorePlaybackActive = now < playbackEnd;
         }
     }

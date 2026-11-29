@@ -159,6 +159,23 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.True(accent.Y - accent.Height!.Value / 2 > dot.Y + dot.Height!.Value / 2);
     }
 
+    [Theory]
+    [InlineData(NoteLetter.B, 2)]
+    [InlineData(NoteLetter.C, 3)]
+    public void BuildScore_StaccatoOnBassLineOrSpace_DoesNotSitOnAStaffLine(NoteLetter letter, int octave)
+    {
+        var note = new ScoreNote(new Pitch(letter, 0, octave), new NoteValue(16), 0, 0,
+            Staff.Bass, StemDirection: ScoreStemDirection.Down, Articulation: ScoreArticulation.Staccato);
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes([note]), firstVisibleMeasure: 0);
+        var mark = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Articulation);
+        double minimumClearance = mark.Height!.Value / 2;
+
+        foreach (var line in scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Skip(5))
+        {
+            Assert.True(Math.Abs(mark.Y - line.Y0) > minimumClearance);
+        }
+    }
+
     [Fact]
     public void BuildScore_ArticulationAndOrnamentOnOneNote_DoNotShareAPosition()
     {

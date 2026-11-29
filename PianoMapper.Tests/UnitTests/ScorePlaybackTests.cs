@@ -6,6 +6,74 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class ScorePlaybackTests
 {
     [Fact]
+    public void CreateSchedule_StaccatoChord_ShortensChordWithoutChangingWrittenTimingOrOtherVoice()
+    {
+        var score = new Score("Staccato", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+        [new ScoreMeasure(
+        [
+            new ScoreNote(new Pitch(NoteLetter.C, 0, 2), new NoteValue(4, dots: 1), 0, 0, Staff.Bass,
+                Articulation: ScoreArticulation.Staccato | ScoreArticulation.Accent),
+            new ScoreNote(new Pitch(NoteLetter.C, 0, 3), new NoteValue(4, dots: 1), 0, 0, Staff.Bass,
+                IsChordContinuation: true),
+            new ScoreNote(new Pitch(NoteLetter.E, 0, 4), new NoteValue(4), 0, 0, Staff.Treble),
+            new ScoreNote(new Pitch(NoteLetter.D, 0, 2), new NoteValue(4), 0, 1.5, Staff.Bass),
+        ], [])]);
+
+        var schedule = ScorePlayback.CreateSchedule(score, TimeSpan.Zero);
+
+        Assert.Equal(TimeSpan.FromSeconds(0.375), schedule.Single(item => item.Event.Pitch == new Pitch(NoteLetter.C, 0, 2)).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(0.375), schedule.Single(item => item.Event.Pitch == new Pitch(NoteLetter.C, 0, 3)).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(0.5), schedule.Single(item => item.Event.Pitch == new Pitch(NoteLetter.E, 0, 4)).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(0.75), schedule.Single(item => item.Event.Pitch == new Pitch(NoteLetter.D, 0, 2)).DueTime);
+        Assert.Equal(1.5, schedule[0].Event.DurationBeats);
+    }
+
+    [Fact]
+    public void CreateSchedule_StaccatoOnTie_SustainsThroughTheContinuation()
+    {
+        var pitch = new Pitch(NoteLetter.G, 0, 4);
+        var score = new Score("Tie", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+        [new ScoreMeasure(
+        [
+            new ScoreNote(pitch, new NoteValue(4), 0, 0, Staff.Treble, TiesToNext: true,
+                Articulation: ScoreArticulation.Staccato),
+            new ScoreNote(pitch, new NoteValue(4), 0, 1, Staff.Treble),
+        ], [])]);
+
+        ScheduledScoreEvent note = Assert.Single(ScorePlayback.CreateSchedule(score, TimeSpan.Zero));
+
+        Assert.Equal(TimeSpan.FromSeconds(0.75), note.Duration);
+        Assert.Equal(2, note.Event.DurationBeats);
+    }
+
+    [Fact]
+    public void CreateSchedule_ImportedStaccatoChordAndRepeatedNote_UsesArticulationOnlyForTheMarkedChord()
+    {
+        const string xml = """
+            <score-partwise version="4.0">
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1"><measure number="1">
+                <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+                  <clef><sign>G</sign><line>2</line></clef></attributes>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note>
+                <note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type>
+                  <notations><articulations><staccato/></articulations></notations></note>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note>
+              </measure></part>
+            </score-partwise>
+            """;
+        using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
+        Score score = new MusicXmlScoreReader().Read(input, "staccato.musicxml");
+
+        var schedule = ScorePlayback.CreateSchedule(score, TimeSpan.Zero);
+
+        Assert.Equal(3, schedule.Count);
+        Assert.All(schedule.Take(2), note => Assert.Equal(TimeSpan.FromSeconds(0.125), note.Duration));
+        Assert.Equal(TimeSpan.FromSeconds(0.25), schedule[2].DueTime);
+        Assert.Equal(TimeSpan.FromSeconds(0.25), schedule[2].Duration);
+    }
+
+    [Fact]
     public void GetDueEvents_FakeClockAdvances_ReturnsOnlyNewlyDueEvents()
     {
         var time = new FakeTimeProvider();

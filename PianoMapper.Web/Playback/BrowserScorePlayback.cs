@@ -77,10 +77,11 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
             scheduledEvent.Event.Pitch,
             firstEventTime + audioEvents[index].StartTime,
             firstEventTime + audioEvents[index].StartTime + audioEvents[index].Duration)).ToArray();
-        IsActive = audioEvents.Length > 0;
         completionTime = schedule.Count == 0
             ? scoreStart
-            : scoreStart + schedule.Max(scheduledEvent => scheduledEvent.DueTime + scheduledEvent.Duration);
+            : scoreStart + schedule.Max(scheduledEvent => scheduledEvent.DueTime +
+                MusicalTime.BeatsToDuration(scheduledEvent.Event.DurationBeats, score.Tempo));
+        IsActive = schedule.Count > 0 && firstEventTime < completionTime;
         return scoreStart;
     }
 

@@ -6,6 +6,31 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class BrowserScorePlaybackTests
 {
     [Fact]
+    public async Task ResumeAsync_FinalStaccatoSilence_KeepsCursorRunningWithoutRetriggeringNote()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        var score = new Score("Staccato", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+        [new ScoreMeasure(
+        [new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble,
+            Articulation: ScoreArticulation.Staccato)], [])]);
+
+        await playback.StartAsync(score);
+
+        Assert.Equal(TimeSpan.FromSeconds(0.25), Assert.Single(audio.ScheduledEvents).Duration);
+        Assert.Equal(10.55, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+        await playback.PauseAsync(TimeSpan.FromSeconds(10.4));
+        audio.PickedAnchor = TimeSpan.FromSeconds(20);
+        await playback.ResumeAsync(score);
+
+        Assert.Empty(audio.ScheduledEvents);
+        Assert.True(playback.IsActive);
+        Assert.Equal(20.15, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+        playback.GetCursorBeats(TimeSpan.FromSeconds(20.16));
+        Assert.False(playback.IsActive);
+    }
+
+    [Fact]
     public async Task StartAsync_Score_SchedulesEventsAsOffsetsFromTheAnchorTheAudioEnginePicks()
     {
         var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
