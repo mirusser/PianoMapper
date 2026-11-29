@@ -3536,19 +3536,74 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(2 * GrandStaffLayout.GetRenderedStaffSpace(staff), rest.Height!.Value, precision: 6);
     }
 
-    [Fact]
-    public void BuildScore_HalfAndWholeRests_AreNotDrawnBecauseNoPatternUsesThem()
+    [Theory]
+    [InlineData(1, "𝄻")]
+    [InlineData(2, "𝄼")]
+    [InlineData(4, "𝄽")]
+    [InlineData(8, "𝄾")]
+    [InlineData(16, "𝄿")]
+    [InlineData(32, "𝅀")]
+    [InlineData(64, "𝅁")]
+    public void BuildScore_ImportedRestValues_DrawCorrectRestGlyph(int denominator, string symbol)
     {
         var score = new Score(
             "rest",
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(60),
             0,
-            [new ScoreMeasure([], [new ScoreRest(new NoteValue(2), 0, 0, Staff.Treble), new ScoreRest(new NoteValue(2), 0, 2, Staff.Treble)])]);
+            [new ScoreMeasure([], [new ScoreRest(new NoteValue(denominator), 0, 0, Staff.Treble)])]);
 
         var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawRests: true);
 
-        Assert.DoesNotContain(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
+        Assert.Equal(symbol, Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest).Text);
+    }
+
+    [Fact]
+    public void BuildScore_DottedTupletRest_RendersItsWrittenValueAndDots()
+    {
+        var score = new Score("rest", new TimeSignature(4, new NoteValue(4)), new Tempo(60), 0,
+            [new ScoreMeasure([], [new ScoreRest(new NoteValue(16, dots: 1, tupletActualNotes: 3, tupletNormalNotes: 2), 0, 1, Staff.Bass)])]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawRests: true);
+
+        var rest = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
+        Assert.Equal("𝄿", rest.Text);
+        Assert.Equal(1, rest.Dots);
+    }
+
+    [Fact]
+    public void BuildScore_SixteenthRestBetweenBeamedNotes_LeavesRoomBesideTheNoteheads()
+    {
+        var score = new Score("rest", new TimeSignature(4, new NoteValue(4)), new Tempo(60), 0,
+        [new ScoreMeasure(
+        [
+            new ScoreNote(new Pitch(NoteLetter.E, 0, 4), new NoteValue(8, dots: 1), 0, 0, Staff.Treble, BeamState: BeamState.Begin),
+            new ScoreNote(new Pitch(NoteLetter.E, 0, 4), new NoteValue(16), 0, 0.75, Staff.Treble, BeamState: BeamState.End),
+            new ScoreNote(new Pitch(NoteLetter.E, 0, 4), new NoteValue(8), 0, 1.25, Staff.Treble, BeamState: BeamState.Begin),
+            new ScoreNote(new Pitch(NoteLetter.E, 0, 4), new NoteValue(16), 0, 1.75, Staff.Treble, BeamState: BeamState.End),
+        ], [new ScoreRest(new NoteValue(16), 0, 1, Staff.Treble)])]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawRests: true);
+
+        var rest = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
+        var before = Assert.Single(scene.Notes, note => note.ScoreOnsetBeats == 0.75);
+        var after = Assert.Single(scene.Notes, note => note.ScoreOnsetBeats == 1.25);
+        Assert.True(rest.X - before.X >= 0.02, "The rest overlaps the preceding note's stem or beam.");
+        Assert.True(after.X - rest.X >= 0.02, "The rest overlaps the following note.");
+    }
+
+    [Fact]
+    public void BuildScore_WholeMeasureRestInThreeFour_DrawsAnUndottedWholeRestCenteredInMeasure()
+    {
+        var score = new Score("rest", new TimeSignature(3, new NoteValue(4)), new Tempo(60), 0,
+            [new ScoreMeasure([], [new ScoreRest(new NoteValue(2, dots: 1), 0, 0, Staff.Treble, IsMeasureRest: true)])]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 1, drawRests: true);
+
+        var rest = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
+        Assert.Equal("𝄻", rest.Text);
+        Assert.Equal(0, rest.Dots);
+        Assert.InRange(rest.X, 0.18, 0.22);
     }
 
     private static ScoreNote TiedNote(Pitch pitch, int measureIndex, double beatOffset, bool tiesToNext, NoteValue? value = null) =>
@@ -3599,6 +3654,23 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(scene.Notes[0].X, tie.X0);
         Assert.Equal(scene.Notes[1].X, tie.X1);
         Assert.True(tie.X1 > tie.X0);
+    }
+
+    [Fact]
+    public void BuildScore_ImportedTieAcrossWindows_ShowsBothHalves()
+    {
+        string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "grand-staff-demo.musicxml");
+        Score score = new MusicXmlScoreReader().Read(fixture);
+
+        var first = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 1, drawTies: true);
+        var second = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 1, visibleMeasureCount: 1, drawTies: true);
+
+        var outgoing = Assert.Single(first.Ties);
+        var incoming = Assert.Single(second.Ties);
+        Assert.Equal(first.Notes.Single(note => note.Label == "D4").X, outgoing.X0);
+        Assert.Equal(GrandStaffLayout.ScoreX1, outgoing.X1);
+        Assert.Equal(OpeningBarlineX(second), incoming.X0);
+        Assert.Equal(second.Notes.Single(note => note.Label == "D4").X, incoming.X1);
     }
 
     [Fact]
@@ -3663,7 +3735,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         var withoutTies = GrandStaffSceneBuilder.BuildScore(tied, firstVisibleMeasure: 1, visibleMeasureCount: 1);
         var reference = GrandStaffSceneBuilder.BuildScore(untied, firstVisibleMeasure: 1, visibleMeasureCount: 1, drawTies: true);
 
-        // Imported scores draw no ties, so a tie flag alone must not move anything.
+        // With tie drawing disabled, a tie flag alone must not move anything.
         Assert.Equal(reference.Notes[0].X, withoutTies.Notes[0].X);
     }
 
@@ -3720,7 +3792,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildScore_RestsOutsideTheVisibleWindowOrOfAnUnmappedValue_AreNotDrawn()
+    public void BuildScore_RestsOutsideTheVisibleWindow_AreNotDrawn()
     {
         var score = new Score(
             "rests",
@@ -3728,7 +3800,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             new Tempo(60),
             0,
             [
-                new ScoreMeasure([], [new ScoreRest(new NoteValue(2), 0, 0, Staff.Treble)]),
+                new ScoreMeasure([], []),
                 new ScoreMeasure([], []),
                 new ScoreMeasure([], [new ScoreRest(new NoteValue(4), 2, 0, Staff.Treble)]),
             ]);
@@ -3739,7 +3811,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             drawRests: true,
             visibleMeasureCount: 2);
 
-        // The half rest has no glyph mapping yet, and the quarter rest is in measure 2, outside the 2-measure window.
+        // The quarter rest is in measure 2, outside the 2-measure window.
         Assert.DoesNotContain(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
     }
 

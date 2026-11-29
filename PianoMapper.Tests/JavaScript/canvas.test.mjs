@@ -2092,7 +2092,7 @@ test("grand staff draws clipped full ties and edge stubs behind noteheads", () =
     assert.ok(incomingStub.bezierCurves[0].controlY1 < incomingStub.start.y);
     assert.ok(incomingStub.bezierCurves[0].x1 > incomingStub.start.x);
     assert.ok(incomingStub.bezierCurves[0].x1 < 18 + ((-0.535 + 1) / 2) * 604);
-    assert.equal(fullTie.fillStyle, "#60a5fa");
+    assert.equal(fullTie.fillStyle, "#f8fafc");
     assert.equal(incomingStub.fillStyle, "#22d3ee");
     assert.ok(context.filledPathCalls.every(path => path.clipCalls > 0));
     assert.ok(Math.abs(context.rectCalls[0][0] - (18 + (0.44 / 2) * 604)) < 1e-9);
@@ -2163,7 +2163,29 @@ const scoreViewTieScene = ties => ({
     shouldClipNotesAtClefs: false,
 });
 
-test("grand staff ties stay at least 1.2 px thick on the smallest score canvas", () => {
+test("dotted rests draw their augmentation dots to the right of the rest", () => {
+    const scene = { ...scoreViewTieScene([]), glyphs: [
+        { text: "𝄿", x: 0, y: 0.45, kind: 10, height: 0.22, dots: 2 },
+    ] };
+    const context = renderGrandStaffScene(scene, 916, 240);
+
+    assert.equal(context.arcCalls.length, 2);
+    assert.ok(context.arcCalls[0][0] > 458);
+    assert.ok(context.arcCalls[1][0] > context.arcCalls[0][0]);
+    assert.equal(context.arcCalls[0][1], context.arcCalls[1][1]);
+});
+
+test("light mode draws score ties black while keeping active ties distinguishable", () => {
+    const context = renderGrandStaffScene(scoreViewTieScene([
+        { x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false },
+        { x0: 0.2, y0: 0.45, x1: 0.5, y1: 0.45, curveDirection: 1, isActive: true },
+    ]), 916, 240, undefined, true);
+
+    assert.equal(context.filledPathCalls[0].fillStyle, "#000000");
+    assert.equal(context.filledPathCalls[1].fillStyle, "#0369a1");
+});
+
+test("grand staff ties stay at least 2 px thick on the smallest score canvas", () => {
     const context = renderGrandStaffScene(
         scoreViewTieScene([{ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false }]),
         916,
@@ -2172,14 +2194,12 @@ test("grand staff ties stay at least 1.2 px thick on the smallest score canvas",
     const staffSpace = Math.abs(context.lineSegments[0].y - context.lineSegments[1].y);
     assert.ok(Math.abs(staffSpace - 7.5) < 0.05, `staff space ${staffSpace}`);
     assert.ok(
-        tieThickness(context.filledPathCalls[0]) >= 1.2 - 1e-9,
+        tieThickness(context.filledPathCalls[0]) >= 2 - 1e-9,
         `thickness ${tieThickness(context.filledPathCalls[0])} px`);
 });
 
-test("grand staff ties on the free-play canvas keep their staff-space thickness", () => {
-    // The free-play (live) staff uses the same line spacing on a 460 px canvas at a 1000 px viewport and 544 px at its
-    // largest: 15.6 px and 18.5 px staff spaces, where 0.08 staff space (1.25 px and 1.5 px) already exceeds the minimum.
-    for (const [height, expectedStaffSpace] of [[460, 15.6], [544, 18.7]]) {
+test("grand staff ties keep their minimum thickness and scale on larger canvases", () => {
+    for (const [height, expectedStaffSpace] of [[460, 15.6], [544, 18.7], [900, 31.9]]) {
         const context = renderGrandStaffScene(
             scoreViewTieScene([{ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false }]),
             916,
@@ -2188,7 +2208,7 @@ test("grand staff ties on the free-play canvas keep their staff-space thickness"
         const staffSpace = Math.abs(context.lineSegments[0].y - context.lineSegments[1].y);
         assert.ok(Math.abs(staffSpace - expectedStaffSpace) < 0.2, `staff space ${staffSpace} at ${height}`);
         assert.ok(
-            Math.abs(tieThickness(context.filledPathCalls[0]) - (staffSpace * 0.08)) < 1e-9,
+            Math.abs(tieThickness(context.filledPathCalls[0]) - Math.max(staffSpace * 0.08, 2)) < 1e-9,
             `thickness ${tieThickness(context.filledPathCalls[0])} at ${height} px`);
     }
 });
@@ -2234,14 +2254,14 @@ test("grand staff starts the tie that arrives at a row at the opening barline, w
     assert.ok(arrivingEnd - arrivingStart >= 10, `${arrivingEnd - arrivingStart} px long`);
 });
 
-test("grand staff ties arriving from the left edge are at least 1.2 px thick too", () => {
+test("grand staff ties arriving from the left edge are at least 2 px thick too", () => {
     // The half tie of a note at the start of the next row: from the score's left edge to the first note.
     const context = renderGrandStaffScene(
         scoreViewTieScene([{ x0: -0.56, y0: 0.45, x1: -0.535, y1: 0.45, curveDirection: 0, isActive: false }]),
         916,
         240);
 
-    assert.ok(tieThickness(context.filledPathCalls[0]) >= 1.2 - 1e-9);
+    assert.ok(tieThickness(context.filledPathCalls[0]) >= 2 - 1e-9);
 });
 
 test("grand staff scenes without ties keep their previous canvas operations", () => {

@@ -9,4 +9,5 @@ public sealed record GrandStaffGlyph(
     GrandStaffGlyphKind Kind,
     double? Height = null,
     bool IsActive = false,
-    Verdict? Verdict = null);
+    Verdict? Verdict = null,
+    int Dots = 0);

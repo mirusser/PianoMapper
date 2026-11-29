@@ -3512,10 +3512,9 @@
             performedNoteBeats = ScorePlaybackSession.GetCursorBeats(currentTime);
         }
 
-        // Rests and ties are drawn for generated exercise scores only; imported scores keep their long-standing
-        // rendering until drawing them is checked against real saved scores.
-        bool drawRests = sightReadingExerciseCoordinator.Score is not null;
-        bool drawTies = drawRests;
+        // Written rests and ties are shown for imported and generated scores alike.
+        const bool drawRests = true;
+        const bool drawTies = true;
         // Review marks are the exercise's own, drawn once it has finished (null while it is active or for an imported
         // score), and never mixed into the live verdict colors above.
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = sightReadingExerciseCoordinator.BuildReviewMarks();

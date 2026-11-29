@@ -248,6 +248,7 @@ internal static class GrandStaffSceneBuilder
                         visibleMeasureCount),
                     clampedMeasure,
                     reserveArrivingTieRoom,
+                    drawRests,
                     visibleMeasureCount));
         }
 
@@ -626,8 +627,7 @@ internal static class GrandStaffSceneBuilder
     }
 
     /// <summary>
-    /// The ties of a score's visible notes, for the exercise's generated scores only (the printed view of an imported
-    /// score has never drawn <see cref="ScoreNote.TiesToNext"/>, and that stays a separate decision). A tie joins a
+    /// The ties of a score's visible notes. A tie joins a
     /// note to its continuation (<see cref="ScoreDerivation.FindTieContinuation"/>) on the side opposite the stem. When
     /// the continuation is outside the visible measures, the tie is a half tie running to the right edge; a continuation
     /// whose first note is outside the window gets a half tie from the left edge, which is the way the live view
@@ -714,9 +714,7 @@ internal static class GrandStaffSceneBuilder
     }
 
     /// <summary>
-    /// Draws the visible measures' rests, centered on their staff's middle line at the beat they occupy. Only the
-    /// values with a glyph mapping are drawn; the rest stay as spacing only, exactly as before rests were drawn.
-    /// Opt-in (the exercise's generated scores) so an imported score renders exactly as it always has.
+    /// Draws visible rests at their written beats, except whole-measure rests, which are centered in the measure.
     /// </summary>
     private static void AddRestGlyphs(
         List<GrandStaffGlyph> glyphs,
@@ -730,35 +728,56 @@ internal static class GrandStaffSceneBuilder
             ScoreMeasure measure = score.Measures[measureIndex];
             foreach (ScoreRest rest in measure.Rests)
             {
-                if (GetRestGlyph(rest.NoteValue) is not { } restGlyph)
+                int denominator = rest.IsMeasureRest ? 1 : rest.NoteValue.Denominator;
+                if (GetRestGlyph(denominator) is not { } restGlyph)
                 {
                     continue;
                 }
 
-                double restHeightInStaffSpaces = rest.NoteValue == new NoteValue(8)
-                    ? EighthRestHeightInStaffSpaces
-                    : RestHeightInStaffSpaces;
+                double restHeightInStaffSpaces = denominator switch
+                {
+                    1 or 2 => 0.5,
+                    8 => EighthRestHeightInStaffSpaces,
+                    32 => 3.5,
+                    64 => 4,
+                    _ => RestHeightInStaffSpaces,
+                };
 
-                float x = MapScoreNotationBeatToX(notationMeasureLayouts[measureIndex], rest.BeatOffset);
+                ScoreNotationMeasureLayout layout = notationMeasureLayouts[measureIndex];
+                double x = rest.IsMeasureRest
+                    ? (layout.NoteAreaStartX + layout.NoteAreaEndX) / 2
+                    : MapScoreNotationBeatToX(layout, rest.BeatOffset);
                 IReadOnlyList<float> staffLines = rest.Staff == Staff.Treble
                     ? GrandStaffLayout.TrebleLineYs
                     : GrandStaffLayout.BassLineYs;
+                double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(rest.Staff);
+                double centerY = GrandStaffLayout.SeparateStaffY(staffLines[RestStaffLineIndex], rest.Staff);
+                double verticalOffset = denominator switch { 1 => 0.75, 2 => 0.25, _ => 0 };
                 glyphs.Add(new GrandStaffGlyph(
                     restGlyph,
                     x,
-                    GrandStaffLayout.SeparateStaffY(staffLines[RestStaffLineIndex], rest.Staff),
+                    centerY + (verticalOffset * staffSpace),
                     GrandStaffGlyphKind.Rest,
-                    restHeightInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(rest.Staff)));
+                    restHeightInStaffSpaces * staffSpace,
+                    Dots: rest.IsMeasureRest ? 0 : rest.NoteValue.Dots));
             }
         }
     }
 
     /// <summary>
-    /// The glyph for a rest value, or null where none is mapped (the quarter and eighth rests are drawn; no pattern
-    /// uses a half or whole rest, so those stay spacing only).
+    /// The glyph for the written rest value, independent of dots or tuplet timing.
     /// </summary>
-    private static string? GetRestGlyph(NoteValue noteValue) =>
-        noteValue == new NoteValue(4) ? "𝄽" : noteValue == new NoteValue(8) ? "𝄾" : null;
+    private static string? GetRestGlyph(int denominator) => denominator switch
+    {
+        1 => "𝄻",
+        2 => "𝄼",
+        4 => "𝄽",
+        8 => "𝄾",
+        16 => "𝄿",
+        32 => "𝅀",
+        64 => "𝅁",
+        _ => null,
+    };
 
     /// <summary>
     /// One vertical arpeggio mark per real MusicXML chord (a contiguous
@@ -1444,6 +1463,7 @@ internal static class GrandStaffSceneBuilder
         double keyChangeWidth,
         int firstVisibleMeasure,
         bool reserveArrivingTieRoom,
+        bool drawRests,
         int visibleMeasureCount = GrandStaffLayout.DefaultVisibleMeasureCount)
     {
         double measureStartX = GrandStaffLayout.MapScoreOnsetToX(
@@ -1470,7 +1490,7 @@ internal static class GrandStaffSceneBuilder
         return new ScoreNotationMeasureLayout(
             noteAreaStartX,
             noteAreaEndX,
-            BuildNotationSpacingAnchors(measure, timeSignature, keyFifths, noteAreaWidth));
+            BuildNotationSpacingAnchors(measure, timeSignature, keyFifths, noteAreaWidth, drawRests));
     }
 
     private static float MapScoreNotationBeatToX(ScoreNotationMeasureLayout layout, double beatOffset)
@@ -1527,7 +1547,8 @@ internal static class GrandStaffSceneBuilder
         ScoreMeasure measure,
         TimeSignature timeSignature,
         int keyFifths,
-        double noteAreaWidth)
+        double noteAreaWidth,
+        bool drawRests)
     {
         double[] onsetBeats = measure.Notes
             .Select(note => note.BeatOffset)
@@ -1541,7 +1562,8 @@ internal static class GrandStaffSceneBuilder
         }
 
         bool[] needsExtraWidth = onsetBeats
-            .Select(beat => RequiresExtraNotationWidth(measure, beat, keyFifths))
+            .Select(beat => RequiresExtraNotationWidth(measure, beat, keyFifths) ||
+                (drawRests && measure.Rests.Any(rest => !rest.IsMeasureRest && rest.BeatOffset == beat)))
             .ToArray();
 
         var beats = new List<double>(onsetBeats.Length + 2) { 0 };

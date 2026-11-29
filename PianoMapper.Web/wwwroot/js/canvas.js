@@ -116,9 +116,9 @@ const tieMaximumHeightInStaffSpaces = 0.45;
 const tieHeightToLengthRatio = 0.04;
 const tieCenterThicknessInStaffSpaces = 0.08;
 // 0.08 staff space is only 0.6 px on the smallest score canvas (7.5 px staff space), which reads as a hairline. A tie is
-// never thinner than this at its thickest point, so it stays visible there; taller canvases already exceed it and are
-// unchanged. The taper (zero thickness at both ends) and the endpoint gaps are not touched.
-const tieMinimumCenterThicknessPixels = 1.2;
+// never thinner than this at its thickest point, so it stays visible on either background. The taper (zero thickness at
+// both ends) and the endpoint gaps are not touched.
+const tieMinimumCenterThicknessPixels = 2;
 // A scene's X values are float-derived doubles (-0.56f arrives as -0.5600000023841858), so a position that must be
 // recognised exactly is compared with this tolerance rather than Number.EPSILON.
 const sceneXTolerance = 1e-6;
@@ -161,7 +161,7 @@ const darkGrandStaffPalette = {
     scorePlaybackHighlight: "#a78bfa",
     slur: "#e2e8f0",
     staffLine: "#94a3b8",
-    tie: "#60a5fa",
+    tie: "#f8fafc",
     activeTie: "#22d3ee",
     verdictColors,
 };
@@ -186,7 +186,7 @@ const lightGrandStaffPalette = {
     scorePlaybackHighlight: "#6d28d9",
     slur: "#111827",
     staffLine: "#111827",
-    tie: "#111827",
+    tie: "#000000",
     activeTie: "#0369a1",
     verdictColors: [
         "#15803d", // Correct
@@ -620,7 +620,7 @@ function drawGrandStaff(context, state, width, height) {
             continue;
         }
 
-        const glyphRight = drawGlyph(context, glyph, width, height, palette);
+        const glyphRight = drawGlyph(context, glyph, width, height, palette, staffSpace);
         if (Number.isFinite(glyphRight)) {
             clefRight = Math.max(clefRight ?? glyphRight, glyphRight);
         }
@@ -638,7 +638,7 @@ function drawGrandStaff(context, state, width, height) {
 
     for (const glyph of scene.glyphs) {
         if (glyph.kind !== clefGlyphKind) {
-            drawGlyph(context, glyph, width, height, palette);
+            drawGlyph(context, glyph, width, height, palette, staffSpace);
         }
     }
 
@@ -1800,7 +1800,7 @@ function getGlyphFont(kind, fontSize) {
         : `${fontSize}px 'Noto Music', 'Bravura Text', serif`;
 }
 
-function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalette) {
+function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalette, staffSpace = defaultStaffSpace) {
     if (glyph.kind === accidentalGlyphKind) {
         context.fillStyle = Number.isInteger(glyph.verdict)
             ? palette.verdictColors[glyph.verdict]
@@ -1826,7 +1826,8 @@ function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalett
         // neighbors instead of blowing up; every glyph kind already in use here (clef,
         // accidental, signatures, fermata, tuplet numerals) measures well above this floor, so
         // the clamp is a no-op for them.
-        const minimumMeasuredHeight = measurementFontSize * 0.2;
+        // Whole and half rests are intentionally flat rectangles; retain their measured ink height.
+        const minimumMeasuredHeight = glyph.kind === restGlyphKind ? 1 : measurementFontSize * 0.2;
         const targetHeight = mapHeight(glyph.height, height);
         const fontSize = measurementFontSize * targetHeight / Math.max(measuredHeight, minimumMeasuredHeight);
         context.font = getGlyphFont(glyph.kind, fontSize);
@@ -1835,6 +1836,16 @@ function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalett
         context.textBaseline = "alphabetic";
         const baselineY = y + ((metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
         context.fillText(glyph.text, x, baselineY);
+        if (glyph.kind === restGlyphKind && Number.isInteger(glyph.dots) && glyph.dots > 0) {
+            const dotRadius = Math.max(1.5, staffSpace * 0.12);
+            const firstDotX = x + metrics.actualBoundingBoxRight + (staffSpace * 0.35) + dotRadius;
+            const dotY = y - (staffSpace * 0.5);
+            for (let index = 0; index < glyph.dots; index++) {
+                context.beginPath();
+                context.arc(firstDotX + (index * staffSpace * 0.5), dotY, dotRadius, 0, Math.PI * 2);
+                context.fill();
+            }
+        }
         if (glyph.kind === keySignatureGlyphKind) {
             // The music font has no bold face, and a requested one barely thickens its hairline accidentals, so
             // thicken the engraved shape itself with an outline in the fill colour.
