@@ -31,7 +31,7 @@ internal static class AiScoreImageEndpoints
         string? suppliedName = request.Headers[ScoreImageApi.SourceNameHeader].FirstOrDefault();
         string name = Path.GetFileName((suppliedName ?? string.Empty).Replace('\\', '/'));
         if (name.Length > MaximumSourceNameLength || string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(name)) ||
-            !ScoreImageApi.ImageMediaTypes.TryGetValue(Path.GetExtension(name), out string? expectedType) ||
+            !ScoreImageApi.RecognizedMediaTypes.TryGetValue(Path.GetExtension(name), out string? expectedType) ||
             !MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType) ||
             !string.Equals(mediaType.MediaType, expectedType, StringComparison.OrdinalIgnoreCase) ||
             !Guid.TryParse(request.Headers[ScoreImageApi.ImportIdHeader].FirstOrDefault(), out Guid importId) || importId == Guid.Empty)

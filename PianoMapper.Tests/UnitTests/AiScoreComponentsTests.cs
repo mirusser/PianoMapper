@@ -22,7 +22,8 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
-        Assert.Contains("Improve image imports with AI", html, StringComparison.Ordinal);
+        Assert.Contains("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
+        Assert.Contains("every page is sent as an image", html, StringComparison.Ordinal);
         Assert.Contains("external provider", html, StringComparison.Ordinal);
         Assert.Contains("may incur a cost", html, StringComparison.Ordinal);
         Assert.Contains("cannot guarantee musical accuracy", html, StringComparison.Ordinal);
@@ -40,9 +41,10 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
-        Assert.DoesNotContain("Improve image imports with AI", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
         Assert.DoesNotContain("external provider", html, StringComparison.Ordinal);
-        Assert.Contains("MusicXML or score image", html, StringComparison.Ordinal);
+        Assert.Contains("MusicXML, score image or PDF", html, StringComparison.Ordinal);
+        Assert.Contains(".pdf", html, StringComparison.Ordinal);
     }
 
     [Fact]

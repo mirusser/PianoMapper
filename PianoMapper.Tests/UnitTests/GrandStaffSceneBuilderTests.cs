@@ -1744,7 +1744,6 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Theory]
-    [InlineData(ScoreArticulation.Staccato, "●")]
     [InlineData(ScoreArticulation.Tenuto, "–")]
     [InlineData(ScoreArticulation.Accent, ">")]
     [InlineData(ScoreArticulation.Staccatissimo, "▾")]

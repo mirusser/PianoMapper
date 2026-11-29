@@ -31,6 +31,7 @@ internal sealed class AudiverisMusicXmlNormalizer
 
             RemovePresentationOnlyElements(measure);
             RemoveTimingElementsFromNotelessMeasure(measure);
+            RemoveZeroFingerings(measure);
             if (NormalizeFingeringTuplets(measure, divisions))
             {
                 RebuildMonophonicStaffTimelines(measure);
@@ -41,6 +42,18 @@ internal sealed class AudiverisMusicXmlNormalizer
         using var validationStream = new MemoryStream(normalized);
         _ = new MusicXmlScoreReader().Read(validationStream, "recognized.mxl");
         return normalized;
+    }
+
+    // Zero is not a piano finger number; Audiveris can mistake other printed marks for a fingering.
+    private static void RemoveZeroFingerings(XElement measure)
+    {
+        foreach (var fingering in measure.Descendants()
+                     .Where(element => element.Name.LocalName == "fingering" &&
+                         element.Parent?.Name.LocalName == "technical" && element.Value.Trim() == "0")
+                     .ToArray())
+        {
+            fingering.Remove();
+        }
     }
 
     private static XDocument LoadScore(byte[] compressedMusicXml)

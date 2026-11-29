@@ -28,6 +28,8 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
 
     internal bool CanRetry => retry is not null;
 
+    internal string RetryFileKind => retry is not null && !ScoreFileImporter.IsImageFile(retry.SourceName) ? "PDF" : "image";
+
     internal async Task LoadAvailabilityAsync(CancellationToken cancellationToken = default)
     {
         IsAvailable = await importer.IsAiReviewAvailableAsync(cancellationToken);
@@ -35,7 +37,7 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
     }
 
     /// <summary>Whether this file goes through AI review: an image, with AI review offered and requested.</summary>
-    internal bool Handles(string sourceName) => IsAvailable && IsRequested && ScoreFileImporter.IsImageFile(sourceName);
+    internal bool Handles(string sourceName) => IsAvailable && IsRequested && ScoreFileImporter.IsRecognizedFile(sourceName);
 
     internal Task<AiScoreImportOutcome> ImportAsync(byte[] image, string sourceName)
     {
@@ -44,12 +46,14 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
 
         IsRequested = false;
         Reset();
-        return RunAsync(new PendingImport(image, sourceName, Guid.NewGuid()), ImportFailedStatus);
+        return RunAsync(new PendingImport(image, sourceName, Guid.NewGuid()),
+            ScoreFileImporter.IsImageFile(sourceName) ? ImportFailedStatus : "Could not complete the AI PDF import. You can retry it.");
     }
 
     internal Task<AiScoreImportOutcome> RetryAsync() =>
         retry is { } pending
-            ? RunAsync(pending, RetryFailedStatus)
+            ? RunAsync(pending, ScoreFileImporter.IsImageFile(pending.SourceName)
+                ? RetryFailedStatus : "Could not retry the AI PDF import. The original PDF can be tried again.")
             : throw new InvalidOperationException("There is no failed AI import to retry.");
 
     internal async Task<ScoreImportSelection> OpenOriginalAsync()

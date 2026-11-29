@@ -7,6 +7,58 @@ namespace PianoMapper.Tests.UnitTests;
 // Several marks on one note, and the articulations, ornaments and slur ends added by the MusicXML coverage work.
 public sealed partial class GrandStaffSceneBuilderTests
 {
+    [Fact]
+    public void BuildScore_BeamedTrebleChordsCrossMiddleC_StayTogetherWithoutCrossStaffBeams()
+    {
+        ScoreNote ChordNote(NoteLetter letter, int octave, double beat, bool isContinuation, ScoreBeamKind beam) =>
+            new(new Pitch(letter, 0, octave), new NoteValue(8), 0, beat, Staff.Treble,
+                IsChordContinuation: isContinuation,
+                BeamState: beam == ScoreBeamKind.Begin ? BeamState.Begin : BeamState.End,
+                StemDirection: ScoreStemDirection.Up)
+            {
+                StemEndYInTenths = 5,
+                Beams = [new ScoreBeam(1, beam)],
+            };
+        ScoreNote[] notes =
+        [
+            ChordNote(NoteLetter.B, 3, 0, false, ScoreBeamKind.Begin),
+            ChordNote(NoteLetter.E, 4, 0, true, ScoreBeamKind.Begin),
+            ChordNote(NoteLetter.G, 4, 0, true, ScoreBeamKind.Begin),
+            ChordNote(NoteLetter.B, 3, 0.5, false, ScoreBeamKind.End),
+            ChordNote(NoteLetter.E, 4, 0.5, true, ScoreBeamKind.End),
+            ChordNote(NoteLetter.G, 4, 0.5, true, ScoreBeamKind.End),
+            new(new Pitch(NoteLetter.E, 0, 2), new NoteValue(4), 0, 0, Staff.Bass),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+        GrandStaffLine[] staffLines = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).ToArray();
+        double betweenStaves = (staffLines.Take(5).Min(line => line.Y0) + staffLines.Skip(5).Max(line => line.Y0)) / 2;
+
+        GrandStaffNote[] lowChordNotes = scene.Notes.Where(note => note.Label == "B3").ToArray();
+        Assert.Equal(2, lowChordNotes.Length);
+        Assert.All(lowChordNotes, note => Assert.True(note.Y > betweenStaves));
+        Assert.NotEmpty(scene.Beams);
+        Assert.All(scene.Beams, beam => Assert.True(beam.Y0 > betweenStaves && beam.Y1 > betweenStaves));
+    }
+
+    [Fact]
+    public void BuildScore_IndependentTrebleVoicesAcrossMiddleC_KeepPitchBasedStaffAssignment()
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.B, 0, 3), new NoteValue(4), 0, 0, Staff.Treble),
+            new(new Pitch(NoteLetter.E, 0, 4), new NoteValue(4), 0, 0, Staff.Treble),
+            new(new Pitch(NoteLetter.E, 0, 2), new NoteValue(4), 0, 0, Staff.Bass),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+        GrandStaffLine[] staffLines = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).ToArray();
+        double betweenStaves = (staffLines.Take(5).Min(line => line.Y0) + staffLines.Skip(5).Max(line => line.Y0)) / 2;
+
+        Assert.True(Assert.Single(scene.Notes, note => note.Label == "B3").Y < betweenStaves);
+        Assert.True(Assert.Single(scene.Notes, note => note.Label == "E4").Y > betweenStaves);
+    }
+
     private static ScoreNote NoteAt(double beatOffset, ScoreSlur? slur = null, ScoreArticulation? articulation = null, ScoreOrnament? ornament = null) =>
         new(
             new Pitch(NoteLetter.C, 0, 4),
@@ -55,7 +107,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildScore_TwoArticulations_DrawsBothMarksStackedAboveTheNote()
+    public void BuildScore_StaccatoAndAccent_DrawsBothWithoutOverlap()
     {
         var score = ScoreWithNotes([NoteAt(0, articulation: ScoreArticulation.Staccato | ScoreArticulation.Accent)]);
 
@@ -65,7 +117,46 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(["●", ">"], marks.Select(mark => mark.Text));
         Assert.All(marks, mark => Assert.Equal(scene.Notes[0].X, mark.X));
         Assert.True(marks[1].Y > marks[0].Y);
-        Assert.True(marks[0].Y > scene.Notes[0].Y);
+        Assert.True(marks[0].Y < scene.Notes[0].Y);
+        Assert.True(marks[1].Y > scene.Notes[0].Y);
+    }
+
+    [Theory]
+    [InlineData(ScoreStemDirection.Up, true)]
+    [InlineData(ScoreStemDirection.Down, false)]
+    public void BuildScore_Staccato_DotIsSmallAndNearTheNoteOppositeItsStem(
+        ScoreStemDirection stem, bool isBelow)
+    {
+        var note = new ScoreNote(new Pitch(NoteLetter.C, 0, 3), new NoteValue(16, dots: 1), 0, 0,
+            Staff.Bass, StemDirection: stem, Articulation: ScoreArticulation.Staccato);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes([note]), firstVisibleMeasure: 0);
+
+        var rendered = Assert.Single(scene.Notes);
+        var mark = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Articulation);
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Bass) * scene.VerticalFitScale;
+        Assert.Equal("●", mark.Text);
+        Assert.InRange(mark.Height!.Value, 0.2 * staffSpace, 0.4 * staffSpace);
+        Assert.Equal(isBelow, mark.Y < rendered.Y);
+        Assert.InRange(Math.Abs(mark.Y - rendered.Y), 0.5 * staffSpace, 1.0 * staffSpace);
+        Assert.True(rendered.HasDot);
+        if (isBelow)
+        {
+            Assert.True(rendered.LabelY < mark.Y - mark.Height.Value / 2);
+        }
+    }
+
+    [Fact]
+    public void BuildScore_StaccatoAndAccentOnHighDownStemNote_DoNotOverlap()
+    {
+        var note = new ScoreNote(new Pitch(NoteLetter.C, 0, 6), new NoteValue(4), 0, 0, Staff.Treble,
+            StemDirection: ScoreStemDirection.Down, Articulation: ScoreArticulation.Staccato | ScoreArticulation.Accent);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes([note]), firstVisibleMeasure: 0);
+
+        var dot = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Articulation && glyph.Text == "●");
+        var accent = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Articulation && glyph.Text == ">");
+        Assert.True(accent.Y - accent.Height!.Value / 2 > dot.Y + dot.Height!.Value / 2);
     }
 
     [Fact]

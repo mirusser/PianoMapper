@@ -23,6 +23,11 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
             startInfo.ArgumentList.Add(argument);
         }
 
+        foreach (string name in startInfo.Environment.Keys.Where(IsPrivateSetting).ToArray())
+        {
+            startInfo.Environment.Remove(name);
+        }
+
         using var process = new Process { StartInfo = startInfo };
         try
         {
@@ -57,6 +62,12 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
         await standardOutput;
         return new AudiverisProcessResult(process.ExitCode, await standardError);
     }
+
+    private static bool IsPrivateSetting(string name) =>
+        name.StartsWith("AiScoreReview__", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("AiScoreReview:", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase);
 
     private static void TryKill(Process process)
     {

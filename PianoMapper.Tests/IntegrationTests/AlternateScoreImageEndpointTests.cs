@@ -38,6 +38,22 @@ public sealed class AlternateScoreImageEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ConvertAlternate_Pdf_IsRejectedBeforeStartingOemer()
+    {
+        var client = CreateClient(configured: true, new FakeProcessRunner(_ => throw new InvalidOperationException()));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/" + ScoreImageApi.AlternateConversionRoute)
+        {
+            Content = new ByteArrayContent("%PDF-1.7"u8.ToArray()),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        request.Headers.Add(SourceNameHeader, "score.pdf");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ConvertAlternate_RecognizedScore_ReturnsAnImportableMxlAndTheMeasuresToCheck()
     {
         var client = CreateClient(configured: true, new FakeProcessRunner(command =>

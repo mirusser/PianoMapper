@@ -44,6 +44,8 @@ public static class GrandStaffLayout
     public const double FermataClearanceInStaffSpaces = 0.75;
     public const double PointGlyphClearanceInStaffSpaces = 0.75;
 
+    public const double StaccatoHeightInStaffSpaces = 0.35;
+
     private const int TrebleBottomDiatonicIndex = 30; // E4
     private const int BassBottomDiatonicIndex = 18; // G2
     private const float TrebleBottomY = MiddleCY + (2 * DiatonicStep);
@@ -526,6 +528,17 @@ public static class GrandStaffLayout
         double? beamStemEndY) =>
         GetOuterGlyphY(isUpright: true, noteY, layout, beamStemEndY, PointGlyphClearanceInStaffSpaces);
 
+    /// <summary>Place a staccato dot in the nearest space on the notehead side of the stem.</summary>
+    public static double GetStaccatoY(double noteY, Staff staff, StemDirection direction)
+    {
+        IReadOnlyList<float> staffLines = staff == Staff.Treble ? TrebleLineYs : BassLineYs;
+        double staffSpace = GetRenderedStaffSpace(staff);
+        double topLine = SeparateStaffY(staffLines[^1], staff);
+        int halfSpacesFromTop = (int)Math.Round((noteY - topLine) / (staffSpace / 2));
+        double distance = halfSpacesFromTop % 2 == 0 ? 0.5 : 1.0;
+        return noteY + (direction == StemDirection.Up ? -distance : distance) * staffSpace;
+    }
+
     private static double GetOuterGlyphY(
         bool isUpright,
         double noteY,
@@ -599,6 +612,15 @@ public static class GrandStaffLayout
                 minimumY = Math.Min(
                     minimumY,
                     fermataY - (FermataHeightInStaffSpaces * renderedStaffSpace / 2) - strokePadding);
+            }
+
+            if (note.Articulation is { } articulation && articulation.HasFlag(ScoreArticulation.Staccato))
+            {
+                StemDirection direction = beamOverrides.TryGetValue(note, out var staccatoBeam)
+                    ? staccatoBeam.Direction : layout.StemDirection;
+                double staccatoY = GetStaccatoY(noteY, staff, direction);
+                minimumY = Math.Min(minimumY,
+                    staccatoY - (StaccatoHeightInStaffSpaces * renderedStaffSpace / 2) - strokePadding);
             }
         }
 

@@ -10,6 +10,54 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class ScoreFileImporterTests
 {
+    [Theory]
+    [InlineData("score.pdf")]
+    [InlineData("score.PDF")]
+    public async Task ReadAsync_Pdf_PostsPdfAndParsesScore(string name)
+    {
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new AsyncOnlyReadStream(CreateCompressedScore())),
+        });
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        byte[] pdf = "%PDF-1.7"u8.ToArray();
+        await using var source = new MemoryStream(pdf);
+
+        var result = await importer.ReadAsync(source, name);
+
+        Assert.Equal("score", result.Score.Title);
+        Assert.Equal("application/pdf", handler.ContentType);
+        Assert.Equal(name, handler.SourceName);
+        Assert.Equal(pdf, handler.RequestContent);
+        Assert.True(ScoreFileImporter.IsRecognizedFile(name));
+        Assert.False(ScoreFileImporter.IsImageFile(name));
+    }
+
+    [Fact]
+    public async Task ReadWithAlternateRecognizerAsync_Pdf_RejectsWithoutRequest()
+    {
+        var handler = new RecordingHttpMessageHandler(_ => throw new InvalidOperationException());
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => importer.ReadWithAlternateRecognizerAsync(source, "score.pdf"));
+        Assert.Null(handler.Request);
+    }
+
+    [Fact]
+    public async Task ReadWithAiAsync_Pdf_PostsPdfAndImportId()
+    {
+        Guid id = Guid.NewGuid();
+        var payload = new ScoreImageAiResult(ScoreImageAiStatus.NoChanges, CreateCompressedScore(), null,
+            Guid.NewGuid(), null, "Summary", []);
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(payload) });
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
+        await importer.ReadWithAiAsync(source, "score.pdf", id);
+        Assert.Equal("application/pdf", handler.ContentType);
+        Assert.Equal(id.ToString(), handler.Request!.Headers.GetValues(ScoreImageApi.ImportIdHeader).Single());
+    }
+
     [Fact]
     public async Task ReadAsync_MusicXml_ParsesLocallyWithoutCallingOmrEndpoint()
     {

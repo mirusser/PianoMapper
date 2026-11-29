@@ -36,6 +36,9 @@ builder.Services.AddHttpClient<OpenRouterScoreReviewClient>(client => client.Tim
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IAudiverisProcessRunner, AudiverisProcessRunner>();
+builder.Services.AddSingleton(new PdfRendererOptions(builder.Configuration["Omr:JavaExecutable"],
+    builder.Configuration["Omr:PdfRendererClassPath"], TimeSpan.FromSeconds(timeoutSeconds)));
+builder.Services.AddSingleton<IPdfPageRenderer, PdfBoxPageRenderer>();
 builder.Services.AddSingleton<IImageScoreConverter, AudiverisImageScoreConverter>();
 builder.Services.AddSingleton<AudiverisMusicXmlNormalizer>();
 builder.Services.AddSingleton<MusicXmlCorrectionPatcher>();

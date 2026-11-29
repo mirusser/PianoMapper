@@ -7,6 +7,54 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class AudiverisImageScoreConverterTests
 {
     [Fact]
+    public async Task ConvertAsync_Pdf_PassesOriginalBytesAndDisablesIndentation()
+    {
+        byte[] pdf = "prefix%PDF-1.7\nscore"u8.ToArray();
+        byte[] expected = [1, 2, 3];
+        var runner = new FakeAudiverisProcessRunner(command =>
+        {
+            Assert.Equal("score.pdf", Path.GetFileName(command.Arguments[^1]));
+            Assert.Equal(pdf, File.ReadAllBytes(command.Arguments[^1]));
+            Assert.Contains("org.audiveris.omr.sheet.ProcessingSwitches.indentations=false", command.Arguments);
+            Assert.Contains("org.audiveris.omr.sheet.grid.LinesRetriever.minStaffLength=20", command.Arguments);
+            File.WriteAllBytes(Path.Combine(GetArgumentAfter(command.Arguments, "-output"), "score.mxl"), expected);
+            return new AudiverisProcessResult(0, string.Empty);
+        });
+        var converter = new AudiverisImageScoreConverter(new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)), runner);
+        await using var source = new MemoryStream(pdf);
+
+        Assert.Equal(expected, await converter.ConvertAsync(source, "score.PDF", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ConvertAsync_InvalidPdf_DoesNotStartAudiveris()
+    {
+        var runner = new FakeAudiverisProcessRunner(_ => throw new InvalidOperationException());
+        var converter = new AudiverisImageScoreConverter(new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)), runner);
+        await using var source = new MemoryStream(new byte[1024].Concat("%PDF-"u8.ToArray()).ToArray());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None));
+        Assert.Null(runner.Command);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_PdfWithSeveralMovements_ReportsPdfSplit()
+    {
+        var runner = new FakeAudiverisProcessRunner(command =>
+        {
+            string output = GetArgumentAfter(command.Arguments, "-output");
+            File.WriteAllBytes(Path.Combine(output, "one.mxl"), [1]);
+            File.WriteAllBytes(Path.Combine(output, "two.mxl"), [2]);
+            return new AudiverisProcessResult(0, string.Empty);
+        });
+        var converter = new AudiverisImageScoreConverter(new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)), runner);
+        await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
+
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None));
+        Assert.Contains("PDF", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ConvertAsync_Jpeg_RunsBatchTranscriptionWithFingeringAndReturnsMxl()
     {
         byte[] expectedMusicXml = [0x50, 0x4b, 0x03, 0x04];
@@ -35,6 +83,14 @@ public sealed class AudiverisImageScoreConverterTests
         Assert.Contains("-export", runner.Command.Arguments);
         Assert.Contains("org.audiveris.omr.sheet.ProcessingSwitches.fingerings=true", runner.Command.Arguments);
         Assert.Contains("org.audiveris.omr.sheet.ProcessingSwitches.lyrics=false", runner.Command.Arguments);
+        Assert.DoesNotContain("org.audiveris.omr.sheet.ProcessingSwitches.indentations=false", runner.Command.Arguments);
+        Assert.Equal([
+            "-batch", "-transcribe", "-export",
+            "-constant", "org.audiveris.omr.sheet.ProcessingSwitches.fingerings=true",
+            "-constant", "org.audiveris.omr.sheet.ProcessingSwitches.lyrics=false",
+            "-constant", "org.audiveris.omr.sheet.ProcessingSwitches.lyricsAboveStaff=false",
+            "-output", GetArgumentAfter(runner.Command.Arguments, "-output"), "--", runner.Command.Arguments[^1],
+        ], runner.Command.Arguments);
         Assert.Equal("--", runner.Command.Arguments[^2]);
         Assert.EndsWith(".png", runner.Command.Arguments[^1], StringComparison.OrdinalIgnoreCase);
         Assert.Equal(TimeSpan.FromMinutes(2), runner.Timeout);

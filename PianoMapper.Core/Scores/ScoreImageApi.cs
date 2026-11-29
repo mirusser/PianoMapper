@@ -4,7 +4,7 @@ namespace PianoMapper.Scores;
 
 /// <summary>
 /// The parts of the score-image import contract that the hosted server and the browser client both name: routes,
-/// request and response headers, the upload limit, the accepted image types, the media type of a returned score, and
+/// request and response headers, the upload limit, accepted recognition types, the media type of a returned score, and
 /// the title suffix of an AI-improved version.
 /// </summary>
 public static class ScoreImageApi
@@ -33,6 +33,8 @@ public static class ScoreImageApi
     /// <summary>The largest score image or score file a learner may upload: 10 MiB.</summary>
     public const int MaximumImageBytes = 10 * 1024 * 1024;
 
+    public const string PdfMediaType = "application/pdf";
+
     /// <summary>The media type of a compressed MusicXML (<c>.mxl</c>) score returned by the server.</summary>
     public const string CompressedMusicXmlMediaType = "application/vnd.recordare.musicxml";
 
@@ -47,4 +49,9 @@ public static class ScoreImageApi
             [".jpg"] = "image/jpeg",
             [".png"] = "image/png",
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The file types accepted by the standard recognizer, keyed by extension.</summary>
+    public static FrozenDictionary<string, string> RecognizedMediaTypes { get; } =
+        ImageMediaTypes.Append(new KeyValuePair<string, string>(".pdf", PdfMediaType))
+            .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 }

@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -29,6 +30,8 @@ public sealed class OpenRouterScoreReviewClientTests
         ScoreReviewResult result = await client.ReviewAsync(image, "image/png", "<score-partwise />", CancellationToken.None);
 
         Assert.Equal(NoChanges, result.Content);
+        Assert.Equal("3360F6A27DBF2D82151B529973FF3B0477E6047F73AE89E64E58713E71CE0DB0",
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handler.Body!))));
         Assert.Equal("Bearer", handler.Authorization?.Scheme);
         Assert.Equal("secret", handler.Authorization?.Parameter);
         using var body = JsonDocument.Parse(handler.Body!);
@@ -39,6 +42,48 @@ public sealed class OpenRouterScoreReviewClientTests
         var content = body.RootElement.GetProperty("messages")[1].GetProperty("content");
         Assert.Contains("<score-partwise />", content[0].GetProperty("text").GetString(), StringComparison.Ordinal);
         Assert.Equal("data:image/png;base64,AAECAw==", content[1].GetProperty("image_url").GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task ReviewAsync_MultiplePages_SendsEachImageInOrder()
+    {
+        var handler = new ReviewHandler(_ => Success());
+        var pages = new[] { new ScoreReviewImage([1], "image/png"), new ScoreReviewImage([2], "image/png"),
+            new ScoreReviewImage([3], "image/png") };
+        await CreateClient(handler).ReviewAsync(pages, "<score-partwise />", CancellationToken.None);
+        using var body = JsonDocument.Parse(handler.Body!);
+        var content = body.RootElement.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal(7, content.GetArrayLength());
+        for (int index = 0; index < 3; index++)
+        {
+            Assert.Equal($"Page {index + 1} of 3", content[1 + 2 * index].GetProperty("text").GetString());
+            Assert.Equal($"data:image/png;base64,{Convert.ToBase64String(pages[index].Content)}",
+                content[2 + 2 * index].GetProperty("image_url").GetProperty("url").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task ReviewAsync_EmptyPages_RejectsBeforeSending()
+    {
+        var handler = new ReviewHandler(_ => Success());
+        var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
+            CreateClient(handler).ReviewAsync(Array.Empty<ScoreReviewImage>(), "<score-partwise />", CancellationToken.None));
+        Assert.Equal(ScoreReviewFailure.UnsupportedInput, exception.Failure);
+        Assert.Equal(0, handler.Count);
+    }
+
+    [Theory]
+    [InlineData("application/pdf", 1)]
+    [InlineData("image/png", 0)]
+    [InlineData("image/png", 10485761)]
+    public async Task ReviewAsync_InvalidPage_RejectsBeforeSending(string type, int length)
+    {
+        var handler = new ReviewHandler(_ => Success());
+        var exception = await Assert.ThrowsAsync<ScoreReviewException>(() => CreateClient(handler).ReviewAsync(
+            [new ScoreReviewImage([1], "image/png"), new ScoreReviewImage(new byte[length], type)],
+            "<score-partwise />", CancellationToken.None));
+        Assert.Equal(ScoreReviewFailure.UnsupportedInput, exception.Failure);
+        Assert.Equal(0, handler.Count);
     }
 
     [Fact]
@@ -193,6 +238,7 @@ public sealed class OpenRouterScoreReviewClientTests
         Assert.Equal(NoChanges, result.Content);
         var entry = Assert.Single(logs.Entries);
         Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("for 1 image(s)", entry.Message, StringComparison.Ordinal);
         Assert.Contains("example/model-version", entry.Message, StringComparison.Ordinal);
         Assert.Contains("Example provider", entry.Message, StringComparison.Ordinal);
         Assert.Contains("100 input and 20 output tokens", entry.Message, StringComparison.Ordinal);
@@ -222,6 +268,7 @@ public sealed class OpenRouterScoreReviewClientTests
         Assert.Equal(ScoreReviewFailure.Malformed, exception.Failure);
         var entry = Assert.Single(logs.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("for 1 image(s)", entry.Message, StringComparison.Ordinal);
         Assert.Contains("(Malformed)", entry.Message, StringComparison.Ordinal);
         Assert.Contains("HTTP status 200", entry.Message, StringComparison.Ordinal);
         Assert.Contains("0.002", entry.Message, StringComparison.Ordinal);

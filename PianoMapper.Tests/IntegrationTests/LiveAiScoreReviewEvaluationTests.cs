@@ -94,7 +94,7 @@ public sealed class LiveAiScoreReviewEvaluationTests(ITestOutputHelper output)
                 IReadOnlyList<string> manualFixes = [];
                 try
                 {
-                    result = await client.ReviewAsync(image, "image/png", archive.XmlText, CancellationToken.None);
+                    result = await client.ReviewAsync([new ScoreReviewImage(image, "image/png")], archive.XmlText, CancellationToken.None);
                     await File.WriteAllTextAsync(Path.Combine(directory, runName + ".response.json"), result.Content);
                     using var review = JsonDocument.Parse(result.Content);
                     operations = review.RootElement.GetProperty("operations").GetArrayLength();

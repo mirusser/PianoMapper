@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Generate original evaluation scores and their engraved PNGs.
 
-Requires verovio 6.4.1 and CairoSVG 2.9.1. The music is dedicated to the
+Requires verovio 6.4.1, CairoSVG 2.9.1, Pillow 13.0.0 and pypdf 6.4.2. The music is dedicated to the
 public domain under CC0-1.0; see README.md.
 """
 from pathlib import Path
+from io import BytesIO
+import random
 from xml.etree import ElementTree as ET
 
 import cairosvg
 import verovio
-from PIL import Image
+from PIL import Image, ImageFilter
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, ByteStringObject
 
 ROOT = Path(__file__).resolve().parent
 
@@ -59,7 +63,9 @@ def make_score(name, count):
                 clef = add(attributes, "clef", number=str(number))
                 add(clef, "sign", sign)
                 add(clef, "line", line)
-        if count > 4 and index in (2, 4, 6):
+        if count == 18 and index in (6, 12):
+            add(measure, "print", **{"new-page": "yes"})
+        elif count > 4 and index in (2, 4, 6, 8, 10, 14, 16):
             add(measure, "print", **{"new-system": "yes"})
         if count == 4:
             note(measure, ("C", 4), 2, "quarter", 1, 1)
@@ -74,8 +80,11 @@ def make_score(name, count):
             pitches = [("C", 4), ("D", 4), ("E", 4), ("G", 4),
                        ("A", 4), ("G", 4), ("E", 4), ("D", 4)]
             for offset in range(8):
-                note(measure, pitches[(offset + index) % len(pitches)], 1, "eighth", 1,
+                pitch = None if count == 18 and index == 1 and offset == 3 else pitches[(offset + index) % len(pitches)]
+                note(measure, pitch, 1, "eighth", 1,
                      (offset % 5) + 1 if index == 0 else None)
+                if count == 18 and index == 0 and offset == 0:
+                    note(measure, ("E", 4), 1, "eighth", 1, 3, chord=True)
             add(add(measure, "backup"), "duration", 8)
             for offset in range(4):
                 note(measure, [("C", 3), ("G", 2), ("E", 3), ("G", 2)][(offset + index) % 4],
@@ -84,7 +93,61 @@ def make_score(name, count):
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def write_pdf(name, pages, password=None):
+    writer = PdfWriter()
+    for page in pages:
+        writer.add_page(page)
+    if password:
+        # A fixed identifier is appropriate for this public test fixture only.
+        writer._ID = ArrayObject([ByteStringObject(b"pianomapper-test"), ByteStringObject(b"pianomapper-test")])
+        writer.encrypt(password, algorithm="RC4-128")
+    writer.write(ROOT / name)
+
+
+def pdf_pages(svg_pages):
+    return [PdfReader(BytesIO(cairosvg.svg2pdf(bytestring=svg.encode()))).pages[0] for svg in svg_pages]
+
+
+def generate_pdfs():
+    xml = make_score("AI import multipage", 18)
+    (ROOT / "multipage.musicxml").write_text(xml, encoding="utf-8")
+    toolkit = verovio.toolkit()
+    toolkit.resetXmlIdSeed(42)
+    toolkit.setOptions({"pageWidth": 1800, "pageHeight": 2400, "scale": 50, "breaks": "encoded"})
+    if not toolkit.loadData(xml) or toolkit.getPageCount() != 3:
+        raise RuntimeError("Expected three pages for multipage")
+    svg_pages = [toolkit.renderToSVG(page) for page in range(1, 4)]
+    pages = pdf_pages(svg_pages)
+    write_pdf("multipage.pdf", pages)
+    clean = verovio.toolkit()
+    clean.resetXmlIdSeed(42)
+    clean.setOptions({"pageWidth": 1800, "pageHeight": 2400, "scale": 50,
+                      "adjustPageHeight": True, "breaks": "encoded"})
+    clean.loadData(make_score("AI import clean", 4))
+    clean_page = pdf_pages([clean.renderToSVG(1)])[0]
+    write_pdf("clean.pdf", [clean_page])
+    write_pdf("two-pieces.pdf", [pages[0], pages[0]])
+    blank = PdfWriter().add_blank_page(width=float(clean_page.mediabox.width), height=float(clean_page.mediabox.height))
+    write_pdf("blank-page.pdf", [clean_page, blank, clean_page])
+    write_pdf("encrypted.pdf", [clean_page], password="piano")
+
+    rng = random.Random(42)
+    scans = []
+    for svg in svg_pages:
+        png = cairosvg.svg2png(bytestring=svg.encode(), scale=2, background_color="white")
+        with Image.open(BytesIO(png)) as source:
+            image = source.convert("L").rotate(0.3, fillcolor=255).filter(ImageFilter.GaussianBlur(0.3))
+        for _ in range(1500):
+            image.putpixel((rng.randrange(image.width), rng.randrange(image.height)), rng.randrange(180, 256))
+        scans.append(image.convert("RGB"))
+    buffer = BytesIO()
+    scans[0].save(buffer, format="PDF", save_all=True, append_images=scans[1:],
+                  resolution=144, creationDate=None, modDate=None)
+    write_pdf("multipage-scanned.pdf", PdfReader(buffer).pages)
+
+
 def main():
+    generate_pdfs()
     for basename, title, count in [("clean", "AI import clean", 4),
                                    ("dense", "AI import dense", 8)]:
         xml = make_score(title, count)

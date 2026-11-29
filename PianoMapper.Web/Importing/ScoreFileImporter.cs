@@ -37,7 +37,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
             return new MusicXmlScoreReader().ReadWithWarnings(source, sourceName);
         }
 
-        if (!ScoreImageApi.ImageMediaTypes.TryGetValue(extension, out string? mediaType))
+        if (!ScoreImageApi.RecognizedMediaTypes.TryGetValue(extension, out string? mediaType))
         {
             throw new NotSupportedException($"Unsupported score file extension '{extension}'.");
         }
@@ -78,6 +78,9 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
     internal static bool IsImageFile(string sourceName) =>
         ScoreImageApi.ImageMediaTypes.ContainsKey(Path.GetExtension(sourceName));
 
+    internal static bool IsRecognizedFile(string sourceName) =>
+        ScoreImageApi.RecognizedMediaTypes.ContainsKey(Path.GetExtension(sourceName));
+
     /// <summary>
     /// Whether the server offers AI review of image imports. False when it does not, and when there is no server to ask
     /// (the standalone PWA) or it cannot be reached.
@@ -102,9 +105,9 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrEmpty(sourceName);
-        if (!ScoreImageApi.ImageMediaTypes.TryGetValue(Path.GetExtension(sourceName), out string? mediaType))
+        if (!ScoreImageApi.RecognizedMediaTypes.TryGetValue(Path.GetExtension(sourceName), out string? mediaType))
         {
-            throw new NotSupportedException("AI improvement is available for JPEG and PNG images only.");
+            throw new NotSupportedException("AI improvement is available for JPEG, PNG and PDF files only.");
         }
 
         if (importId == Guid.Empty)

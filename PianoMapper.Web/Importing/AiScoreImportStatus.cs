@@ -4,7 +4,7 @@ namespace PianoMapper.Web.Importing;
 
 internal static class AiScoreImportStatus
 {
-    private const string CheckTheScore = "Check the score against the image; accuracy is not guaranteed.";
+    private const string CheckTheScore = "Check the score against your image or PDF; accuracy is not guaranteed.";
 
     internal static string Describe(AiScoreImportResult result) => result.Status switch
     {

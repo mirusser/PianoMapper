@@ -16,6 +16,9 @@ public sealed class AiScoreImportFlowTests
     [Theory]
     [InlineData(true, true, "photo.png", true)]
     [InlineData(true, true, "photo.JPG", true)]
+    [InlineData(true, true, "score.pdf", true)]
+    [InlineData(true, false, "score.pdf", false)]
+    [InlineData(false, true, "score.pdf", false)]
     [InlineData(true, true, "lesson.musicxml", false)]
     [InlineData(true, true, "lesson.mxl", false)]
     [InlineData(true, false, "photo.png", false)]
@@ -49,6 +52,21 @@ public sealed class AiScoreImportFlowTests
         Assert.Equal(originalId, flow.OriginalScoreId);
         Assert.False(flow.CanRetry);
         Assert.StartsWith("AI changes: One fingering corrected.", outcome.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImportAsync_PdfFailure_OffersRetryWithoutAlternateRecognizer()
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var flow = await CreateFlowAsync(server);
+        var first = await flow.ImportAsync(Image, "score.pdf");
+        var retry = await flow.RetryAsync();
+        Assert.True(first.HasFailed);
+        Assert.DoesNotContain("alternate recognizer", first.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("PDF", retry.Status, StringComparison.Ordinal);
+        Assert.True(flow.CanRetry);
     }
 
     [Fact]

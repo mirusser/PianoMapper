@@ -25,6 +25,98 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
 {
     private static readonly byte[] Upload = [137, 80, 78, 71];
 
+    [PdfRendererFact]
+    public async Task ConvertWithAi_RealPdfRenderer_SendsEveryPageToModel()
+    {
+        var model = new FakeModel("changed");
+        var renderer = new PdfBoxPageRenderer(new PdfRendererOptions(
+            Environment.GetEnvironmentVariable("Omr__JavaExecutable"),
+            Environment.GetEnvironmentVariable("Omr__PdfRendererClassPath"), TimeSpan.FromMinutes(1)),
+            new AudiverisProcessRunner());
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), model,
+            configure: services => { services.RemoveAll<IPdfPageRenderer>(); services.AddSingleton<IPdfPageRenderer>(renderer); });
+        using var client = host.CreateClient();
+        byte[] pdf = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", "multipage.pdf"));
+        using var response = await client.SendAsync(CreatePdfRequest(Guid.NewGuid(), pdf));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<ScoreImageAiResult>();
+        Assert.Equal(ScoreImageAiStatus.Improved, result!.Status);
+        using var body = JsonDocument.Parse(Assert.Single(model.Bodies));
+        var content = body.RootElement.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal(7, content.GetArrayLength());
+        Assert.All(new[] { 2, 4, 6 }, index =>
+            Assert.StartsWith("data:image/png;base64,", content[index].GetProperty("image_url").GetProperty("url").GetString(), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ConvertWithAi_Pdf_ReviewsAllPagesAndReusesTheSavedImport()
+    {
+        var renderer = new FakePdfRenderer();
+        var model = new FakeModel("changed");
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), model,
+            configure: services => { services.RemoveAll<IPdfPageRenderer>(); services.AddSingleton<IPdfPageRenderer>(renderer); });
+        using var client = host.CreateClient();
+        Guid id = Guid.NewGuid();
+        using var firstResponse = await client.SendAsync(CreatePdfRequest(id, [1, 2]));
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        var first = await firstResponse.Content.ReadFromJsonAsync<ScoreImageAiResult>();
+        using var retryResponse = await client.SendAsync(CreatePdfRequest(id, [1, 2]));
+        var retry = await retryResponse.Content.ReadFromJsonAsync<ScoreImageAiResult>();
+        Assert.Equal(ScoreImageAiStatus.Improved, first!.Status);
+        Assert.Equal(first.OriginalId, retry!.OriginalId);
+        Assert.Equal(first.ImprovedId, retry.ImprovedId);
+        Assert.Equal(1, renderer.Count);
+        using var body = JsonDocument.Parse(Assert.Single(model.Bodies));
+        var content = body.RootElement.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal(7, content.GetArrayLength());
+        for (int index = 0; index < 3; index++)
+        {
+            Assert.Equal($"Page {index + 1} of 3", content[1 + index * 2].GetProperty("text").GetString());
+            Assert.Equal("data:image/png;base64," + Convert.ToBase64String([(byte)(index + 1)]),
+                content[2 + index * 2].GetProperty("image_url").GetProperty("url").GetString());
+        }
+        using var conflict = await client.SendAsync(CreatePdfRequest(id, [2, 3]));
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("unavailable", ScoreImageAiStatus.Unavailable)]
+    [InlineData("failure", ScoreImageAiStatus.ImprovementFailed)]
+    [InlineData("timeout", ScoreImageAiStatus.ImprovementFailed)]
+    public async Task ConvertWithAi_PdfRendererFails_SavesOriginal(string mode, ScoreImageAiStatus expected)
+    {
+        var renderer = new FakePdfRenderer(mode);
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), new FakeModel("changed"),
+            configure: services => { services.RemoveAll<IPdfPageRenderer>(); services.AddSingleton<IPdfPageRenderer>(renderer); });
+        using var client = host.CreateClient();
+        using var response = await client.SendAsync(CreatePdfRequest(Guid.NewGuid(), [1]));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<ScoreImageAiResult>();
+        Assert.Equal(expected, result!.Status);
+        Assert.NotNull(result.OriginalId);
+        Assert.NotNull(result.Original);
+        Assert.Null(result.Improved);
+    }
+
+    [Theory]
+    [InlineData("example.pdf", "image/png")]
+    [InlineData("example.png", "application/pdf")]
+    public async Task ConvertWithAi_MismatchedFileType_RejectsRequest(string name, string type)
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), new FakeModel("changed"));
+        using var client = host.CreateClient();
+        using var request = CreatePdfRequest(Guid.NewGuid(), [1]);
+        request.Headers.Remove(ScoreImageApi.SourceNameHeader);
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, name);
+        request.Content!.Headers.ContentType = new MediaTypeHeaderValue(type);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -556,6 +648,31 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.png");
         request.Headers.Add(ScoreImageApi.ImportIdHeader, importId.ToString());
         return request;
+    }
+
+    private static HttpRequestMessage CreatePdfRequest(Guid importId, byte[] pdf)
+    {
+        var request = CreateRequest(importId, pdf);
+        request.Content!.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        request.Headers.Remove(ScoreImageApi.SourceNameHeader);
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.pdf");
+        return request;
+    }
+
+    private sealed class FakePdfRenderer(string mode = "ok") : IPdfPageRenderer
+    {
+        internal int Count { get; private set; }
+        public Task<IReadOnlyList<byte[]>> RenderAsync(byte[] pdf, CancellationToken cancellationToken)
+        {
+            Count++;
+            return mode switch
+            {
+                "unavailable" => throw new PdfRendererUnavailableException("not configured"),
+                "failure" => throw new PdfRendererException("failed"),
+                "timeout" => throw new TimeoutException(),
+                _ => Task.FromResult<IReadOnlyList<byte[]>>([[1], [2], [3]]),
+            };
+        }
     }
 
     private static string? Fingering(byte[] archive, int noteIndex) => MusicXmlArchive.Open(archive).Score

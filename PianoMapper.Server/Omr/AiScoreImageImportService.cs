@@ -17,6 +17,7 @@ namespace PianoMapper.Server.Omr;
 internal sealed class AiScoreImageImportService(
     IImageScoreConverter converter,
     AudiverisMusicXmlNormalizer normalizer,
+    IPdfPageRenderer pdfPageRenderer,
     OpenRouterScoreReviewClient reviewClient,
     MusicXmlCorrectionPatcher patcher,
     ScoreArtifactRepository artifacts,
@@ -75,7 +76,30 @@ internal sealed class AiScoreImageImportService(
         try
         {
             var archive = MusicXmlArchive.Open(baseline);
-            ScoreReviewResult review = await reviewClient.ReviewAsync(image, contentType, archive.XmlText, cancellationToken)
+            IReadOnlyList<ScoreReviewImage> images;
+            if (contentType == ScoreImageApi.PdfMediaType)
+            {
+                try
+                {
+                    var pages = await pdfPageRenderer.RenderAsync(image, cancellationToken).ConfigureAwait(false);
+                    images = pages.Select(page => new ScoreReviewImage(page, "image/png")).ToArray();
+                }
+                catch (PdfRendererUnavailableException exception)
+                {
+                    logger.LogWarning("PDF rendering is unavailable ({ExceptionType}); the original was kept", exception.GetType().Name);
+                    return new ReviewOutcome(ScoreImageAiStatus.Unavailable, "AI improvement is unavailable. The original was saved.", null, []);
+                }
+                catch (Exception exception) when (exception is PdfRendererException or TimeoutException or IOException)
+                {
+                    logger.LogWarning("PDF rendering failed ({ExceptionType}); the original was kept", exception.GetType().Name);
+                    return new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed, "AI improvement failed. The original was saved.", null, []);
+                }
+            }
+            else
+            {
+                images = [new ScoreReviewImage(image, contentType)];
+            }
+            ScoreReviewResult review = await reviewClient.ReviewAsync(images, archive.XmlText, cancellationToken)
                 .ConfigureAwait(false);
             using var json = JsonDocument.Parse(review.Content);
             var operations = json.RootElement.GetProperty("operations");

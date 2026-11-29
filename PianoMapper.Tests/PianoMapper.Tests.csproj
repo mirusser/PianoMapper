@@ -40,6 +40,7 @@
         <Content Include="Fixtures\ai-score-import\*.musicxml" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\ai-score-import\*.mxl" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\ai-score-import\*.png" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\ai-score-import\*.pdf" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="..\mia_sebastians_theme_ivanovskaya_transcription.musicxml"
                  Link="Fixtures\mia_sebastians_theme_ivanovskaya_transcription.musicxml"
                  CopyToOutputDirectory="PreserveNewest" />

@@ -2,21 +2,22 @@
 @inject SavedScoreClient SavedScores
 
 <div class="score-file-picker">
-    <label for="score-file">MusicXML or score image (maximum 10 MiB)</label>
+    <label for="score-file">MusicXML, score image or PDF (maximum 10 MiB)</label>
     <InputFile @key="inputGeneration"
                id="score-file"
                OnChange="SelectFileAsync"
                disabled="@isLoadingScore"
-               accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png" />
+               accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf" />
     @if (aiImport.IsAvailable)
     {
         <label class="control-checkbox">
             <input type="checkbox" @bind="aiImport.IsRequested" disabled="@isLoadingScore" aria-describedby="ai-score-note" />
-            Improve image imports with AI (experimental)
+            Improve image and PDF imports with AI (experimental)
         </label>
         <p class="control-note" id="ai-score-note">
-            For JPEG and PNG images, this sends the image and recognized score to an external provider and may incur a cost.
-            Review the result against the image; structural checks cannot guarantee musical accuracy.
+            This sends the image and recognized score to an external provider and may incur a cost.
+            For a PDF, every page is sent as an image; longer PDFs take longer and cost more.
+            Review the result against your file; structural checks cannot guarantee musical accuracy.
         </p>
     }
     @if (isLoadingScore)
@@ -68,9 +69,10 @@
 <details class="learning-disclosure">
     <summary>Supported score files</summary>
     <p>
-        MusicXML loads directly. JPEG and PNG sheet-music images are converted with the server's Audiveris
-        optical music recognition engine; recognition may need correction in an external score editor. When Audiveris
-        cannot read an image, you can try the server's optional alternate recognizer on it.
+        MusicXML loads directly. JPEG and PNG sheet-music images and PDFs are converted with the server's Audiveris
+        optical music recognition engine. All pages of a PDF become one score. Recognition may need correction in an
+        external score editor. When Audiveris cannot read an image, you can try the server's optional alternate
+        recognizer on it; the alternate recognizer is only for images.
     </p>
 </details>
 
@@ -136,7 +138,7 @@
             await using var source = file.OpenReadStream(MaximumFileSizeBytes);
             using var buffer = new MemoryStream((int)file.Size);
             await source.CopyToAsync(buffer);
-            if (ScoreFileImporter.IsImageFile(file.Name))
+            if (ScoreFileImporter.IsRecognizedFile(file.Name))
             {
                 imageBytes = buffer.ToArray();
             }
@@ -144,10 +146,10 @@
             buffer.Position = 0;
             if (isAiImport && imageBytes is not null)
             {
-                status = "Converting the image, then reviewing the recognized score with AI. This may take a while.";
+                status = $"Converting the {(ScoreFileImporter.IsImageFile(file.Name) ? "image" : "PDF")}, then reviewing the recognized score with AI. This may take a while.";
                 var outcome = await aiImport.ImportAsync(imageBytes, file.Name);
                 await ShowAsync(outcome);
-                if (outcome.HasFailed)
+                if (outcome.HasFailed && ScoreFileImporter.IsImageFile(file.Name))
                 {
                     failedImage = imageBytes;
                     failedImageName = file.Name;
@@ -163,7 +165,7 @@
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
             status = $"Could not load score: {exception.Message}";
-            if (imageBytes is not null)
+            if (imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
             {
                 failedImage = imageBytes;
                 failedImageName = file.Name;
@@ -178,7 +180,7 @@
     private async Task RetryAiImportAsync()
     {
         isLoadingScore = true;
-        status = "Converting the image, then reviewing the recognized score with AI. This may take a while.";
+        status = $"Converting the {aiImport.RetryFileKind}, then reviewing the recognized score with AI. This may take a while.";
         try
         {
             await ShowAsync(await aiImport.RetryAsync());

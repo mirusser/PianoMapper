@@ -1,12 +1,13 @@
 # AI score import evaluation material
 
-The two short pieces here were composed for this repository and their original
+The pieces here were composed for this repository and their original
 music and source MusicXML are dedicated to the public domain under CC0-1.0.
 `generate.py` writes `clean.musicxml`, `dense.musicxml` and
 `synthetic-errors.musicxml`, engraves `clean.png` and `dense.png` with Verovio
 6.4.1 and CairoSVG 2.9.1, and derives `clean-blurred.png` and `dense-blurred.png`
 from them with Pillow (downscaled to 35% and 55%, then scaled back). It needs
-those three Python packages. The `-audiveris.mxl` files are not generated: they
+Verovio 6.4.1, CairoSVG 2.9.1, Pillow 13.0.0 and pypdf 6.4.2. The
+`-audiveris.mxl` files are not generated: they
 come from the hosted conversion endpoint, as described below. Verovio's default [Leipzig music font](https://github.com/rism-digital/leipzig)
 is distributed under the SIL Open Font License 1.1; this dedication does not
 claim ownership of that font. The output images are redistributable.
@@ -18,6 +19,12 @@ claim ownership of that font. The output images are redistributable.
 | `clean-audiveris.mxl`, `dense-audiveris.mxl` | Actual normalized results returned by the existing hosted conversion endpoint for those PNGs, using Audiveris 5.10.2. |
 | `clean-blurred.png`, `dense-blurred.png` and matching `-audiveris.mxl` files | The same scores after resolution loss and their actual normalized Audiveris results. |
 | `synthetic-errors.musicxml` | A deliberately altered version of `clean.musicxml`, **not** Audiveris output. It gives deterministic pitch, rhythm, note/rest, chord and bass-staff regression cases. |
+| `clean.pdf` | A vector PDF of the clean score. |
+| `multipage.musicxml`, `multipage.pdf` | An 18-bar reference and its three-page vector engraving, with chords, eighth notes, a rest and fingerings. |
+| `multipage-scanned.pdf` | The same pages as slightly rotated, blurred and noisy raster images. |
+| `blank-page.pdf` | A music page, a blank page and another music page. |
+| `two-pieces.pdf` | Two separately engraved, indented music pages. |
+| `encrypted.pdf` | The clean page protected by user password `piano`. |
 
 The archives were produced through the app's preprocessor and normalizer, and
 the endpoint accepted them after parsing them with `MusicXmlScoreReader`.

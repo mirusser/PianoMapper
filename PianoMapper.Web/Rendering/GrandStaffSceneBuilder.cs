@@ -254,6 +254,7 @@ internal static class GrandStaffSceneBuilder
         for (int measureIndex = clampedMeasure; measureIndex < lastMeasureIndexExclusive; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
+            HashSet<int> trebleChordNotes = GetTrebleChordNotesCrossingMiddleC(measure);
             bool hasBassRegisterNote = measure.Notes.Any(candidate =>
                 candidate.Staff == Staff.Bass &&
                 GrandStaffLayout.GetLivePosition(GrandStaffLayout.GetNotatedPitch(candidate)).Staff == Staff.Bass);
@@ -264,11 +265,13 @@ internal static class GrandStaffSceneBuilder
             for (int noteIndex = 0; noteIndex < measure.Notes.Count; noteIndex++)
             {
                 ScoreNote note = measure.Notes[noteIndex];
-                Staff notationStaff = !scoreUsesBothStaves && note.SoundingOctavesAboveNotated == 0
-                    ? note.Staff
-                    : note.Staff == Staff.Bass && (hasBassRegisterNote || isGrandStaffChordOnlyMeasure)
-                        ? Staff.Bass
-                        : GrandStaffLayout.GetLivePosition(GrandStaffLayout.GetNotatedPitch(note)).Staff;
+                Staff notationStaff = trebleChordNotes.Contains(noteIndex)
+                    ? Staff.Treble
+                    : !scoreUsesBothStaves && note.SoundingOctavesAboveNotated == 0
+                        ? note.Staff
+                        : note.Staff == Staff.Bass && (hasBassRegisterNote || isGrandStaffChordOnlyMeasure)
+                            ? Staff.Bass
+                            : GrandStaffLayout.GetLivePosition(GrandStaffLayout.GetNotatedPitch(note)).Staff;
                 ScoreNote notationNote = note with { Staff = notationStaff };
                 if (GrandStaffLayout.GetScoreNoteLayout(
                         notationNote,
@@ -496,20 +499,20 @@ internal static class GrandStaffSceneBuilder
                         * GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff)));
             }
 
-            // Articulations, ornaments and the accidental mark all sit above the note; a note with several stacks them
-            // upward, in that order, rather than drawing them on top of each other.
-            double pointGlyphY = GrandStaffLayout.GetPointGlyphY(noteY, layout, renderedStemEndY);
+            // Staccato belongs near the notehead; other marks stack above the staff and stem.
+            double pointGlyphY = GetPointGlyphY(note, noteY, layout, renderedStemEndY, stemDirection);
             double renderedStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff);
             int stackedMarkCount = 0;
             double NextPointGlyphY() => pointGlyphY + (stackedMarkCount++ * MarkStackStepInStaffSpaces * renderedStaffSpace);
             foreach (var articulation in GetSetFlags(note.Articulation))
             {
+                bool isStaccato = articulation == ScoreArticulation.Staccato;
                 glyphs.Add(new GrandStaffGlyph(
                     GetArticulationGlyph(articulation),
                     layout.X,
-                    NextPointGlyphY(),
+                    isStaccato ? GrandStaffLayout.GetStaccatoY(noteY, layout.Position.Staff, stemDirection) : NextPointGlyphY(),
                     GrandStaffGlyphKind.Articulation,
-                    NotationMarkHeightInStaffSpaces * renderedStaffSpace));
+                    (isStaccato ? GrandStaffLayout.StaccatoHeightInStaffSpaces : NotationMarkHeightInStaffSpaces) * renderedStaffSpace));
             }
 
             foreach (var ornament in GetSetFlags(note.Ornament))
@@ -559,6 +562,67 @@ internal static class GrandStaffSceneBuilder
             timing,
             notationMeasureLayouts,
             GrandStaffVerticalFit.Identity));
+    }
+
+    // Keep a written treble chord together when its lower notes cross middle C: splitting the chord by pitch would
+    // join its beam to a note on the bass staff. Unrelated simultaneous voices keep their usual pitch-based routing.
+    private static HashSet<int> GetTrebleChordNotesCrossingMiddleC(ScoreMeasure measure)
+    {
+        var result = new HashSet<int>();
+        for (int start = 0; start < measure.Notes.Count;)
+        {
+            ScoreNote first = measure.Notes[start];
+            int end = start + 1;
+            while (end < measure.Notes.Count && measure.Notes[end].IsChordContinuation &&
+                measure.Notes[end].Staff == first.Staff && measure.Notes[end].BeatOffset == first.BeatOffset)
+            {
+                end++;
+            }
+
+            if (first.Staff == Staff.Treble && end - start > 1)
+            {
+                bool hasBassPitch = false;
+                bool hasTreblePitch = false;
+                for (int index = start; index < end; index++)
+                {
+                    Staff pitchStaff = GrandStaffLayout.GetLivePosition(
+                        GrandStaffLayout.GetNotatedPitch(measure.Notes[index])).Staff;
+                    hasBassPitch |= pitchStaff == Staff.Bass;
+                    hasTreblePitch |= pitchStaff == Staff.Treble;
+                }
+
+                if (hasBassPitch && hasTreblePitch)
+                {
+                    for (int index = start; index < end; index++)
+                    {
+                        result.Add(index);
+                    }
+                }
+            }
+
+            start = end;
+        }
+
+        return result;
+    }
+
+    private static double GetPointGlyphY(
+        ScoreNote note, double noteY, ScoreNoteLayout layout, double? stemEndY, StemDirection stemDirection)
+    {
+        double pointGlyphY = GrandStaffLayout.GetPointGlyphY(noteY, layout, stemEndY);
+        if (stemDirection == StemDirection.Down && note.Articulation is { } articulation &&
+            articulation.HasFlag(ScoreArticulation.Staccato))
+        {
+            double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff);
+            bool hasOtherMark = GetSetFlags(note.Articulation).Any(mark => mark != ScoreArticulation.Staccato) ||
+                GetSetFlags(note.Ornament).Any();
+            double firstMarkHeight = hasOtherMark ? NotationMarkHeightInStaffSpaces : AccidentalHeightInStaffSpaces;
+            double clearance = (GrandStaffLayout.StaccatoHeightInStaffSpaces + firstMarkHeight) / 2 + 0.15;
+            double dotY = GrandStaffLayout.GetStaccatoY(noteY, layout.Position.Staff, stemDirection);
+            pointGlyphY = Math.Max(pointGlyphY, dotY + clearance * staffSpace);
+        }
+
+        return pointGlyphY;
     }
 
     /// <summary>
@@ -996,12 +1060,20 @@ internal static class GrandStaffSceneBuilder
                     fermataY + (GrandStaffLayout.FermataHeightInStaffSpaces * renderedStaffSpace / 2) + strokePadding);
             }
 
-            int stackedMarkCount = GetSetFlags(note.Articulation).Count() +
+            StemDirection markDirection = beamOverrides.TryGetValue(note, out var staccatoBeam)
+                ? staccatoBeam.Direction : layout.StemDirection;
+            if (note.Articulation is { } articulation && articulation.HasFlag(ScoreArticulation.Staccato))
+            {
+                double staccatoY = GrandStaffLayout.GetStaccatoY(noteY, staff, markDirection);
+                Raise(measureIndex, staccatoY + (GrandStaffLayout.StaccatoHeightInStaffSpaces * renderedStaffSpace / 2) + strokePadding);
+            }
+
+            int stackedMarkCount = GetSetFlags(note.Articulation).Count(mark => mark != ScoreArticulation.Staccato) +
                 GetSetFlags(note.Ornament).Count() +
                 (note.AccidentalMark is null ? 0 : 1);
             if (stackedMarkCount > 0)
             {
-                double topMarkY = GrandStaffLayout.GetPointGlyphY(noteY, layout, stemEndY) +
+                double topMarkY = GetPointGlyphY(note, noteY, layout, stemEndY, markDirection) +
                     ((stackedMarkCount - 1) * MarkStackStepInStaffSpaces * renderedStaffSpace);
                 // The accidental mark is stacked last, and drawn at an accidental's size rather than a mark's.
                 double topMarkHalfHeight = note.AccidentalMark is null

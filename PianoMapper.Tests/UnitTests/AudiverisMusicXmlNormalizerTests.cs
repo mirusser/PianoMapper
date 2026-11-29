@@ -8,6 +8,33 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class AudiverisMusicXmlNormalizerTests
 {
     [Fact]
+    public void Normalize_ZeroFingeringFromRecognition_RemovesItAndPreservesValidFingerings()
+    {
+        byte[] source = CreateCompressedMusicXml("""
+            <score-partwise>
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1"><measure number="1">
+                <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+                <note default-x="10"><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+                  <notations><technical><fingering>0</fingering></technical></notations></note>
+                <note default-x="20"><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+                  <notations><technical><fingering placement="above">3</fingering></technical></notations></note>
+              </measure></part>
+            </score-partwise>
+            """);
+        using var original = new MemoryStream(source);
+        Assert.Throws<InvalidDataException>(() => new MusicXmlScoreReader().Read(original, "source.mxl"));
+
+        byte[] normalized = new AudiverisMusicXmlNormalizer().Normalize(source);
+        using var stream = new MemoryStream(normalized);
+        var notes = Assert.Single(new MusicXmlScoreReader().Read(stream, "recognized.mxl").Measures).Notes;
+
+        Assert.Equal(2, notes.Count);
+        Assert.Null(notes[0].Fingering);
+        Assert.Equal(new ScoreFingering(3, ScoreFingeringPlacement.Above), notes[1].Fingering);
+    }
+
+    [Fact]
     public void Normalize_AudiverisMistakesFingeringThreesForTuplets_ReturnsStraightNotesWithFingerings()
     {
         byte[] source = CreateCompressedMusicXml("""
