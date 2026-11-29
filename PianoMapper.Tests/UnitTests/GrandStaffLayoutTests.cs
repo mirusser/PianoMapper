@@ -790,4 +790,37 @@ public sealed class GrandStaffLayoutTests
         Assert.True(lastBarlineIndex < firstBeatIndex);
         Assert.True(cursorIndex > Array.LastIndexOf(kinds, GridLineKind.Beat));
     }
+
+    // One staff space from the note, as in the reference score ("I Hope You Die", measures 13 and 16), or half a space
+    // more where that is a line: one of the staff's, or a ledger line the note draws.
+    [Theory]
+    [InlineData(NoteLetter.C, 2, Staff.Bass, StemDirection.Up, -1.0)] // second ledger line, dot below it
+    [InlineData(NoteLetter.C, 3, Staff.Bass, StemDirection.Down, 1.0)] // space
+    [InlineData(NoteLetter.C, 3, Staff.Bass, StemDirection.Up, -1.0)]
+    [InlineData(NoteLetter.B, 2, Staff.Bass, StemDirection.Down, 1.5)] // line inside the staff
+    [InlineData(NoteLetter.B, 2, Staff.Bass, StemDirection.Up, -1.5)]
+    [InlineData(NoteLetter.G, 2, Staff.Bass, StemDirection.Up, -1.0)] // bottom line, dot below the staff
+    [InlineData(NoteLetter.F, 5, Staff.Treble, StemDirection.Down, 1.0)] // top line, dot above the staff
+    [InlineData(NoteLetter.C, 4, Staff.Treble, StemDirection.Up, -1.0)] // ledger line, dot away from the staff
+    [InlineData(NoteLetter.C, 4, Staff.Treble, StemDirection.Down, 1.5)] // ledger line, dot towards the staff
+    [InlineData(NoteLetter.C, 6, Staff.Treble, StemDirection.Up, -1.5)] // the first ledger line is in the way
+    [InlineData(NoteLetter.C, 2, Staff.Bass, StemDirection.Down, 1.5)] // and so it is below the staff
+    public void GetStaccatoY_NoteOnLineOrSpace_IsClearOfTheHeadAndOffTheLines(
+        NoteLetter letter,
+        int octave,
+        Staff staff,
+        StemDirection stemDirection,
+        double expectedOffsetInStaffSpaces)
+    {
+        var note = new ScoreNote(new Pitch(letter, 0, octave), new NoteValue(4), 0, 0, staff);
+        var layout = GrandStaffLayout.GetScoreNoteLayout(note, new TimeSignature(4, new NoteValue(4)), firstVisibleMeasure: 0);
+        double noteY = GrandStaffLayout.SeparateStaffY(layout!.Value.Position.Y, staff);
+
+        double staccatoY = GrandStaffLayout.GetStaccatoY(noteY, staff, stemDirection);
+
+        Assert.Equal(
+            expectedOffsetInStaffSpaces,
+            (staccatoY - noteY) / GrandStaffLayout.GetRenderedStaffSpace(staff),
+            precision: 4);
+    }
 }

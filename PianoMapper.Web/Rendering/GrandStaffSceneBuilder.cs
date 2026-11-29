@@ -37,6 +37,10 @@ internal static class GrandStaffSceneBuilder
     // plus its own left reach (3.3 px) left of its notehead, so with 1 px of air the two need 17.2 px between them. Measured
     // on a real 916 x 240 canvas (440 px per scene-X unit), the same way as the offsets above.
     private const double MinimumGapBeforeAccidentalNote = 0.045;
+    // The least a note may sit right of a dotted one on its staff whose dot it could meet (see EnsureRoom), in scene-X units:
+    // their two half heads (9 px), the smallest dot that is drawn (2 px) and 1 px of air. Measured on a real 916 x 240 canvas
+    // (440 px per scene-X unit), like the one above. Rows of six measures or fewer leave more than this by themselves.
+    private const double MinimumGapAfterDottedNote = 0.027;
     // How much further left a stem-down note's accidental sits than a stem-up note's: a down stem stands on the left of its
     // head, right where the accidental goes, and at AccidentalHorizontalOffset alone a sharp's ink overlapped that stem by
     // about 1 px and a flat's touched it (measured on a real 916 x 240 canvas, 440 px per scene-X unit). 0.005 (2.2 px)
@@ -236,29 +240,6 @@ internal static class GrandStaffSceneBuilder
         for (int measureIndex = clampedMeasure; measureIndex < lastMeasureIndexExclusive; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
-            notationMeasureLayouts.Add(
-                measureIndex,
-                CreateNotationMeasureLayout(
-                    score,
-                    measure,
-                    measureIndex,
-                    score.TimeSignature,
-                    keyFifthsByMeasure[measureIndex],
-                    GetKeyChangeWidth(
-                        measure,
-                        keyFifthsByMeasure[Math.Max(0, measureIndex - 1)],
-                        measureIndex,
-                        clampedMeasure,
-                        visibleMeasureCount),
-                    clampedMeasure,
-                    reserveArrivingTieRoom,
-                    drawRests,
-                    visibleMeasureCount));
-        }
-
-        for (int measureIndex = clampedMeasure; measureIndex < lastMeasureIndexExclusive; measureIndex++)
-        {
-            ScoreMeasure measure = score.Measures[measureIndex];
             HashSet<int> trebleChordNotes = GetTrebleChordNotesCrossingMiddleC(measure);
             bool hasBassRegisterNote = measure.Notes.Any(candidate =>
                 candidate.Staff == Staff.Bass &&
@@ -267,6 +248,7 @@ internal static class GrandStaffSceneBuilder
                 measure.Notes.Any(candidate => candidate.Staff == Staff.Treble) &&
                 measure.Notes.Any(candidate => candidate.Staff == Staff.Bass) &&
                 measure.Notes.Skip(1).All(candidate => candidate.BeatOffset == measure.Notes[0].BeatOffset);
+            var measureNotes = new List<(ScoreNote Note, ScoreNoteLayout Layout)>(measure.Notes.Count);
             for (int noteIndex = 0; noteIndex < measure.Notes.Count; noteIndex++)
             {
                 ScoreNote note = measure.Notes[noteIndex];
@@ -287,10 +269,30 @@ internal static class GrandStaffSceneBuilder
                     continue;
                 }
 
-                float renderedX = MapScoreNotationBeatToX(notationMeasureLayouts[measureIndex], note.BeatOffset);
-                visibleNotes.Add((note, layout with { X = renderedX }));
+                measureNotes.Add((note, layout));
                 visibleNoteAddresses.Add(new ScoreNoteAddress(measureIndex, noteIndex));
             }
+
+            ScoreNotationMeasureLayout measureLayout = CreateNotationMeasureLayout(
+                score,
+                measure,
+                measureIndex,
+                score.TimeSignature,
+                keyFifthsByMeasure[measureIndex],
+                GetKeyChangeWidth(
+                    measure,
+                    keyFifthsByMeasure[Math.Max(0, measureIndex - 1)],
+                    measureIndex,
+                    clampedMeasure,
+                    visibleMeasureCount),
+                clampedMeasure,
+                reserveArrivingTieRoom,
+                StartsWithAHeadLeftOfItsStem(measureNotes),
+                drawRests,
+                visibleMeasureCount);
+            notationMeasureLayouts.Add(measureIndex, measureLayout);
+            visibleNotes.AddRange(measureNotes.Select(item =>
+                (item.Note, item.Layout with { X = MapScoreNotationBeatToX(measureLayout, item.Note.BeatOffset) })));
         }
 
         var glyphs = CreateClefGlyphs();
@@ -313,6 +315,13 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<GrandStaffBeam> beams = BuildBeams(visibleNotes, beamOverrides, glyphs);
         var chordOverrides = new Dictionary<ScoreNote, ChordNoteOverride>();
         ApplyChordLayout(visibleNotes, chordOverrides, beamOverrides);
+        Dictionary<ScoreNote, DotPlacement> dots = PlaceDots(
+            score,
+            visibleNotes,
+            chordOverrides,
+            keyFifthsByMeasure,
+            notationMeasureLayouts,
+            drawRests);
         IReadOnlyList<ScoreTie> ties = drawTies
             ? BuildScoreTies(score, visibleNotes, beamOverrides, chordOverrides)
             : [];
@@ -477,7 +486,10 @@ internal static class GrandStaffSceneBuilder
                     : GetFingeringLaneY(layout.Position.Staff, note.MeasureIndex),
                 Address: visibleNoteAddresses[visibleNoteIndex],
                 ReviewMark: reviewMark,
-                ReviewMarkGroup: reviewMarkGroup));
+                ReviewMarkGroup: reviewMarkGroup,
+                DotAnchorX: layout.HasDot ? dots[note].AnchorX : null,
+                DotOffsetInHalfSpaces: layout.HasDot ? dots[note].OffsetInHalfSpaces : 0,
+                DotLimitX: layout.HasDot ? dots[note].LimitX : null));
             lines.AddRange(layout.Position.LedgerLineYs.Select(
                 y => new GrandStaffLine(
                     layout.X - LedgerLineHalfWidth,
@@ -734,6 +746,106 @@ internal static class GrandStaffSceneBuilder
         }
 
         return ties;
+    }
+
+    private readonly record struct DotPlacement(double AnchorX, int OffsetInHalfSpaces, double? LimitX);
+
+    /// <summary>
+    /// Where each dotted note's dot goes: in a space, so that of a note on a line is in the space above it, or below it when
+    /// another dot of the same moment has that space, and right of every head of that moment on the staff, in one column.
+    /// The column's limit is the next thing in the measure that reaches the height of one of its dots.
+    /// </summary>
+    private static Dictionary<ScoreNote, DotPlacement> PlaceDots(
+        Score score,
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        IReadOnlyList<int> keyFifthsByMeasure,
+        IReadOnlyDictionary<int, ScoreNotationMeasureLayout> measureLayouts,
+        bool drawRests)
+    {
+        // A head is 0.87 staff space high and a dot 0.4 to 0.55, so they meet when less than 0.75 apart: one half space. An
+        // accidental and a rest are about three high.
+        const int headReachInHalfSpaces = 1;
+        const int tallGlyphReachInHalfSpaces = 3;
+        const int middleLineOffset = 4;
+
+        double GetHeadX((ScoreNote Note, ScoreNoteLayout Layout) item) =>
+            chordOverrides.TryGetValue(item.Note, out var chordOverride)
+                ? item.Layout.X + (float)chordOverride.XOffset
+                : item.Layout.X;
+
+        var dots = new Dictionary<ScoreNote, DotPlacement>();
+        foreach (var moment in visibleNotes.GroupBy(item =>
+            (item.Note.MeasureIndex, item.Note.BeatOffset, item.Layout.Position.Staff)))
+        {
+            var (measureIndex, beatOffset, staff) = moment.Key;
+            var offsetsInHalfSpaces = new List<(ScoreNote Note, int Offset)>();
+            var takenSpaces = new HashSet<int>();
+            // A note in a space has no choice, so it goes first.
+            foreach (var (note, layout) in moment
+                .Where(item => item.Layout.HasDot)
+                .OrderBy(item => GrandStaffLayout.IsOnLine(item.Layout.Position))
+                .ThenByDescending(item => item.Layout.Position.DiatonicPosition.DiatonicOffset))
+            {
+                int position = layout.Position.DiatonicPosition.DiatonicOffset;
+                int offset = !GrandStaffLayout.IsOnLine(layout.Position)
+                    ? 0
+                    : takenSpaces.Contains(position + 1) ? -1 : 1;
+                takenSpaces.Add(position + offset);
+                offsetsInHalfSpaces.Add((note, offset));
+            }
+
+            if (offsetsInHalfSpaces.Count == 0)
+            {
+                continue;
+            }
+
+            double limitX = double.PositiveInfinity;
+            void LimitTo(double x, int position, int reachInHalfSpaces)
+            {
+                if (takenSpaces.Any(space => Math.Abs(space - position) <= reachInHalfSpaces))
+                {
+                    limitX = Math.Min(limitX, x);
+                }
+            }
+
+            foreach (var later in visibleNotes.Where(item =>
+                item.Note.MeasureIndex == measureIndex &&
+                item.Note.BeatOffset > beatOffset &&
+                item.Layout.Position.Staff == staff))
+            {
+                int position = later.Layout.Position.DiatonicPosition.DiatonicOffset;
+                double headX = GetHeadX(later);
+                LimitTo(headX, position, headReachInHalfSpaces);
+                if (PrintsAccidental(later.Note, keyFifthsByMeasure[measureIndex]))
+                {
+                    LimitTo(
+                        headX - AccidentalHorizontalOffset - StemDownAccidentalExtraOffset,
+                        position,
+                        tallGlyphReachInHalfSpaces);
+                }
+            }
+
+            if (drawRests)
+            {
+                foreach (ScoreRest rest in score.Measures[measureIndex].Rests.Where(rest =>
+                    !rest.IsMeasureRest && rest.Staff == staff && rest.BeatOffset > beatOffset))
+                {
+                    LimitTo(
+                        MapScoreNotationBeatToX(measureLayouts[measureIndex], rest.BeatOffset),
+                        middleLineOffset,
+                        tallGlyphReachInHalfSpaces);
+                }
+            }
+
+            double anchorX = moment.Max(GetHeadX);
+            foreach (var (note, offset) in offsetsInHalfSpaces)
+            {
+                dots[note] = new DotPlacement(anchorX, offset, double.IsFinite(limitX) ? limitX : null);
+            }
+        }
+
+        return dots;
     }
 
     private static StemDirection GetDrawnStemDirection(
@@ -1526,6 +1638,7 @@ internal static class GrandStaffSceneBuilder
         double keyChangeWidth,
         int firstVisibleMeasure,
         bool reserveArrivingTieRoom,
+        bool startsWithAHeadLeftOfItsStem,
         bool drawRests,
         int visibleMeasureCount = GrandStaffLayout.DefaultVisibleMeasureCount)
     {
@@ -1544,7 +1657,9 @@ internal static class GrandStaffSceneBuilder
         double leadingClearance = (HasLeadingAccidental(measure, keyFifths)
                 ? LeadingAccidentalClearance
                 : 0)
-            + (reserveArrivingTieRoom && measureIndex == firstVisibleMeasure ? ArrivingTieClearance : 0);
+            + (reserveArrivingTieRoom && measureIndex == firstVisibleMeasure ? ArrivingTieClearance : 0)
+            // That head then stands where a first head always stands, clear of the barline.
+            + (startsWithAHeadLeftOfItsStem ? ChordNoteheadDisplacement : 0);
         double noteAreaStartX = (measureIndex == firstVisibleMeasure
             ? measureStartX
             : measureStartX + MeasureEdgeNoteClearance + keyChangeWidth) + leadingClearance;
@@ -1577,6 +1692,19 @@ internal static class GrandStaffSceneBuilder
             origin.TiesToNext &&
             ScoreDerivation.FindTieContinuation(score, origin) is { MeasureIndex: var measureIndex, BeatOffset: 0 } &&
             measureIndex == firstVisibleMeasure);
+
+    /// <summary>
+    /// Whether a head of a measure's first onset is drawn left of its stem (the lower one of a stem-down 2nd, see
+    /// <see cref="ApplyChordLayout"/>), where the barline is. Only the notes' pitches and stems matter here, not their X.
+    /// </summary>
+    private static bool StartsWithAHeadLeftOfItsStem(IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> measureNotes)
+    {
+        var beamOverrides = new Dictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)>();
+        BuildBeams(measureNotes, beamOverrides, new List<GrandStaffGlyph>());
+        var chordOverrides = new Dictionary<ScoreNote, ChordNoteOverride>();
+        ApplyChordLayout(measureNotes.Where(item => item.Note.BeatOffset == 0).ToArray(), chordOverrides, beamOverrides);
+        return chordOverrides.Values.Any(chordOverride => chordOverride.XOffset < 0);
+    }
 
     private static bool HasLeadingAccidental(ScoreMeasure measure, int keyFifths) =>
         measure.Notes.Any(note => note.BeatOffset == 0 && PrintsAccidental(note, keyFifths));
@@ -1687,7 +1815,7 @@ internal static class GrandStaffSceneBuilder
             }
         }
 
-        EnsureRoomBeforeAccidentals(measure, keyFifths, onsetBeats, beats, fractions, noteAreaWidth);
+        EnsureRoom(measure, timeSignature, keyFifths, onsetBeats, beats, fractions, noteAreaWidth);
 
         var anchors = new List<(double Beat, double Fraction)>(beats.Count);
         for (int index = 0; index < beats.Count; index++)
@@ -1700,14 +1828,17 @@ internal static class GrandStaffSceneBuilder
 
     /// <summary>
     /// Makes a note that prints an accidental sit at least <see cref="MinimumGapBeforeAccidentalNote"/> right of the note
-    /// before it, so its glyph is not drawn on that note's stem or head. The extra gap that
+    /// before it, so its glyph is not drawn on that note's stem or head, and a note that follows a dotted one at nearly its
+    /// height sit at least <see cref="MinimumGapAfterDottedNote"/> right of it, so the dot fits between them, unless that
+    /// is more than the dotted note's own share of the measure, which the other notes cannot spare. The extra gap that
     /// <see cref="RequiresExtraNotationWidth"/> reserves is capped and then rescaled with the rest of a busy measure, which
     /// left accidentals on consecutive eighths too close to the note before them. What is still missing is taken from the
-    /// other gaps of the measure, so the measure still ends on its own barline; a measure too crowded for every accidental
-    /// to get its room (more than it can hold) shrinks all its gaps alike instead.
+    /// other gaps of the measure, so the measure still ends on its own barline; a measure too crowded for all of them to get
+    /// their room (more than it can hold) shrinks all its gaps alike instead.
     /// </summary>
-    private static void EnsureRoomBeforeAccidentals(
+    private static void EnsureRoom(
         ScoreMeasure measure,
+        TimeSignature timeSignature,
         int keyFifths,
         double[] onsetBeats,
         List<double> beats,
@@ -1729,6 +1860,26 @@ internal static class GrandStaffSceneBuilder
             if (followsANote && HasAccidentalAt(measure, keyFifths, beats[index]) && gaps[index] < minimumFraction)
             {
                 gaps[index] = minimumFraction;
+                isPinned[index] = true;
+            }
+        }
+
+        foreach (var (beat, nextBeat) in GetDottedSpans(measure))
+        {
+            double minimumDottedFraction = Math.Min(
+                MinimumGapAfterDottedNote / noteAreaWidth,
+                (nextBeat - beat) / timeSignature.Numerator);
+            int first = beats.IndexOf(beat) + 1;
+            int last = beats.IndexOf(nextBeat);
+            double span = Enumerable.Range(first, last - first + 1).Sum(index => gaps[index]);
+            if (span <= 0 || span >= minimumDottedFraction)
+            {
+                continue;
+            }
+
+            for (int index = first; index <= last; index++)
+            {
+                gaps[index] *= minimumDottedFraction / span;
                 isPinned[index] = true;
             }
         }
@@ -1764,6 +1915,30 @@ internal static class GrandStaffSceneBuilder
         for (int index = 1; index < fractions.Length; index++)
         {
             fractions[index] = fractions[index - 1] + gaps[index];
+        }
+    }
+
+    /// <summary>The spans from a dotted note to the next onset of its staff that its dot could run into.</summary>
+    private static IEnumerable<(double Beat, double NextBeat)> GetDottedSpans(ScoreMeasure measure)
+    {
+        // A dot is at most one step from its note, and a head one step from the dot still touches its height.
+        const int reachInSteps = 2;
+        foreach (var dotted in measure.Notes.Where(note => note.NoteValue.Dots > 0))
+        {
+            ScoreNote[] later = measure.Notes
+                .Where(note => note.Staff == dotted.Staff && note.BeatOffset > dotted.BeatOffset)
+                .ToArray();
+            if (later.Length == 0)
+            {
+                continue;
+            }
+
+            double nextBeat = later.Min(note => note.BeatOffset);
+            if (later.Any(note => note.BeatOffset == nextBeat &&
+                Math.Abs(note.Pitch.DiatonicIndex - dotted.Pitch.DiatonicIndex) <= reachInSteps))
+            {
+                yield return (dotted.BeatOffset, nextBeat);
+            }
         }
     }
 
@@ -2010,7 +2185,8 @@ internal static class GrandStaffSceneBuilder
                         ? Math.Max(renderedX, segment.DurationEndX)
                         : null,
                     LabelY: showNoteLabels ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
-                    DurationGrowthLimitX: growsInBrowser ? measureEndX : null));
+                    DurationGrowthLimitX: growsInBrowser ? measureEndX : null,
+                    DotOffsetInHalfSpaces: noteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0));
                 lines.AddRange(position.LedgerLineYs.Select(
                     y => new GrandStaffLine(
                         renderedX - LedgerLineHalfWidth,

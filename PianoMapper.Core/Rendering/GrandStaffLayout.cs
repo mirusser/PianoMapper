@@ -528,16 +528,27 @@ public static class GrandStaffLayout
         double? beamStemEndY) =>
         GetOuterGlyphY(isUpright: true, noteY, layout, beamStemEndY, PointGlyphClearanceInStaffSpaces);
 
-    /// <summary>Place a staccato dot in the nearest space on the notehead side of the stem.</summary>
+    /// <summary>
+    /// Places a staccato dot on the notehead side of the stem, one staff space from its note, or half a space further when a
+    /// line (one of the staff's or one of the note's ledger lines) is there.
+    /// </summary>
     public static double GetStaccatoY(double noteY, Staff staff, StemDirection direction)
     {
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? TrebleLineYs : BassLineYs;
         double staffSpace = GetRenderedStaffSpace(staff);
         double topLine = SeparateStaffY(staffLines[^1], staff);
         int halfSpacesFromTop = (int)Math.Round((noteY - topLine) / (staffSpace / 2));
-        double distance = halfSpacesFromTop % 2 == 0 ? 0.5 : 1.0;
-        return noteY + (direction == StemDirection.Up ? -distance : distance) * staffSpace;
+        int sign = direction == StemDirection.Up ? -1 : 1;
+        int dotHalfSpacesFromTop = halfSpacesFromTop + (2 * sign);
+        int bottomLine = -2 * (staffLines.Count - 1);
+        bool isOnLine = dotHalfSpacesFromTop % 2 == 0 &&
+            dotHalfSpacesFromTop >= Math.Min(bottomLine, halfSpacesFromTop) &&
+            dotHalfSpacesFromTop <= Math.Max(0, halfSpacesFromTop);
+        return noteY + (sign * (isOnLine ? 1.5 : 1.0) * staffSpace);
     }
+
+    /// <summary>Whether a note is on a line (the staff's or a ledger line) rather than in a space.</summary>
+    public static bool IsOnLine(StaffPlacement position) => position.DiatonicPosition.DiatonicOffset % 2 == 0;
 
     private static double GetOuterGlyphY(
         bool isUpright,

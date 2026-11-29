@@ -1629,44 +1629,100 @@ test("grand staff eighth and sixteenth flags begin at the stem end", () => {
     }
 });
 
-test("grand staff keeps a dotted stem-up note's dot clear of its stem", () => {
-    const dottedNote = (stemDirection) => ({
-        x: 0,
-        y: 0,
-        isActive: false,
-        isFilled: false,
-        hasStem: true,
-        stemEndY: -0.3,
-        stemDirection,
-        hasDot: true,
-        flagCount: 0,
-        label: "F4",
-    });
-    const render = (note) => renderGrandStaffScene({
+const renderDottedNote = overrides => {
+    const context = renderGrandStaffScene({
         kind: 0,
         lines: [
             { x0: -0.8, y0: 0.1, x1: 0.8, y1: 0.1, kind: 0 },
             { x0: -0.8, y0: 0, x1: 0.8, y1: 0, kind: 0 },
         ],
         glyphs: [],
-        notes: [note],
+        notes: [{
+            x: 0,
+            y: 0,
+            isActive: false,
+            isFilled: false,
+            hasStem: true,
+            stemEndY: -0.3,
+            stemDirection: 0,
+            hasDot: true,
+            flagCount: 0,
+            label: "F4",
+            ...overrides,
+        }],
         beams: [],
         shouldClipNotesAtClefs: false,
-    }, 1280);
+    });
+    const [dotX, dotY, dotRadius] = context.arcCalls[0];
+    const [headX, headY, headRadiusX] = context.ellipseCalls[0];
+    return {
+        dotX,
+        dotY,
+        dotRadius,
+        headX,
+        headY,
+        headRadiusX,
+        stem: context.lineSegments.at(-1),
+        staffSpace: Math.abs(context.lineSegments[0].y - context.lineSegments[1].y),
+    };
+};
 
-    const stemUp = render(dottedNote(0));
-    const stemDown = render(dottedNote(1));
+for (const [label, stemDirection] of [["stem-up", 0], ["stem-down", 1]]) {
+    test(`grand staff draws a ${label} note's dot 0.4 staff spaces clear of its head and stem`, () => {
+        const { dotX, dotRadius, headX, headRadiusX, stem, staffSpace } = renderDottedNote({ stemDirection });
 
-    const staffSpace = Math.abs(stemUp.lineSegments[0].y - stemUp.lineSegments[1].y);
-    const [upDotX, , upDotRadius] = stemUp.arcCalls[0];
-    const upStemX = stemUp.lineSegments.at(-1).x;
-    const [downDotX] = stemDown.arcCalls[0];
-    const noteX = stemUp.ellipseCalls[0][0];
-    // The dot's left edge must leave a visible gap (at least a quarter of a staff space) to the stem on its left.
-    assert.ok(upDotX - upDotRadius - upStemX >= staffSpace * 0.25 - 1e-9,
-        `dot edge ${upDotX - upDotRadius} is too close to the stem at ${upStemX}`);
-    // A stem-down note has its stem on the other side, so its dot keeps the usual closer offset.
-    assert.ok(downDotX - noteX < upDotX - noteX);
+        assert.ok(Math.abs((dotX - dotRadius) - (headX + headRadiusX) - (staffSpace * 0.4)) < 1e-9);
+        assert.ok((dotX - dotRadius) - (stem.x + (stem.lineWidth / 2)) >= staffSpace * 0.3);
+        assert.ok(Math.abs(dotRadius - Math.max(2, staffSpace * 0.2)) < 1e-9);
+    });
+}
+
+for (const [label, offset] of [["up", 1], ["nowhere", 0], ["down", -1]]) {
+    test(`grand staff moves a dot ${label} by the scene's half spaces`, () => {
+        const { dotY, headY, staffSpace } = renderDottedNote({ dotOffsetInHalfSpaces: offset });
+
+        assert.ok(Math.abs((headY - dotY) - (offset * staffSpace / 2)) < 1e-9);
+    });
+}
+
+// How far the next head's centre is from the dotted one's, in pixels, as the scene X the canvas gets.
+const dotLimitAt = pixels => pixels * 2 / (640 - 36);
+
+test("a dot with room before the next head stays where it is", () => {
+    const free = renderDottedNote({});
+    const roomy = renderDottedNote({ dotLimitX: dotLimitAt(40) });
+
+    assert.deepEqual([roomy.dotX, roomy.dotY, roomy.dotRadius], [free.dotX, free.dotY, free.dotRadius]);
+});
+
+test("a dot without that room moves towards its own head and clears both heads", () => {
+    const free = renderDottedNote({});
+    const { dotX, dotRadius, headX, headRadiusX } = renderDottedNote({ dotLimitX: dotLimitAt(20) });
+
+    assert.ok(dotX < free.dotX);
+    assert.equal(dotRadius, free.dotRadius);
+    const leftAir = (dotX - dotRadius) - (headX + headRadiusX);
+    const rightAir = (headX + 20 - headRadiusX) - (dotX + dotRadius);
+    assert.ok(leftAir > 1 && rightAir > 1, `air left ${leftAir}, right ${rightAir}`);
+    assert.ok(leftAir >= rightAir - 1e-9, "it is never nearer to its own head than to the next one");
+});
+
+test("a dot in a gap smaller than itself shrinks in the middle of it, but never disappears", () => {
+    for (const pixels of [15.5, 14, 12.5]) {
+        const { dotX, dotRadius, headX, headRadiusX } = renderDottedNote({ dotLimitX: dotLimitAt(pixels) });
+        const gap = pixels - (2 * headRadiusX);
+
+        assert.ok(Math.abs(dotX - (headX + (pixels / 2))) < 1e-6);
+        assert.ok(dotRadius >= 1);
+        assert.ok(dotRadius <= Math.max(1, gap / 2) + 1e-9, `radius ${dotRadius} in a ${gap} px gap`);
+    }
+});
+
+test("grand staff draws a dot beside the head the scene anchors it to", () => {
+    const own = renderDottedNote({});
+    const anchored = renderDottedNote({ dotAnchorX: 0.05 });
+
+    assert.ok(Math.abs((anchored.dotX - own.dotX) - (mapXForTest(0.05) - mapXForTest(0))) < 1e-9);
 });
 
 test("grand staff draws pitch labels on the supplied shared row", () => {

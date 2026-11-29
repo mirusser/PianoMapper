@@ -146,6 +146,275 @@ public sealed partial class GrandStaffSceneBuilderTests
         }
     }
 
+    [Theory]
+    [InlineData(NoteLetter.G, 4, Staff.Treble, 1)] // line
+    [InlineData(NoteLetter.C, 5, Staff.Treble, 0)] // space
+    [InlineData(NoteLetter.F, 5, Staff.Treble, 1)] // top line
+    [InlineData(NoteLetter.B, 3, Staff.Treble, 0)] // space under a ledger line
+    [InlineData(NoteLetter.C, 4, Staff.Treble, 1)] // ledger line
+    [InlineData(NoteLetter.B, 2, Staff.Bass, 1)]
+    [InlineData(NoteLetter.C, 3, Staff.Bass, 0)]
+    [InlineData(NoteLetter.E, 2, Staff.Bass, 1)]
+    public void BuildScore_DottedNote_PutsTheDotInASpace(
+        NoteLetter letter, int octave, Staff staff, int expectedOffsetInHalfSpaces)
+    {
+        var note = new ScoreNote(new Pitch(letter, 0, octave), new NoteValue(2, dots: 1), 0, 0, staff);
+
+        var rendered = Assert.Single(
+            GrandStaffSceneBuilder.BuildScore(ScoreWithNotes([note]), firstVisibleMeasure: 0).Notes);
+
+        Assert.True(rendered.HasDot);
+        Assert.Equal(expectedOffsetInHalfSpaces, rendered.DotOffsetInHalfSpaces);
+        Assert.Equal(rendered.X, rendered.DotAnchorX);
+    }
+
+    // Two neighbours cannot both use the space of the upper one: the lower one's dot goes down.
+    [Theory]
+    [InlineData(new[] { NoteLetter.E, NoteLetter.G }, new[] { 1, 1 })]
+    [InlineData(new[] { NoteLetter.E, NoteLetter.F }, new[] { -1, 0 })]
+    [InlineData(new[] { NoteLetter.F, NoteLetter.G }, new[] { 0, 1 })]
+    [InlineData(new[] { NoteLetter.E, NoteLetter.F, NoteLetter.G }, new[] { -1, 0, 1 })]
+    public void BuildScore_DottedChord_GivesEveryDotItsOwnSpaceInOneColumn(NoteLetter[] letters, int[] expectedOffsets)
+    {
+        ScoreNote[] notes = letters
+            .Select((letter, index) => new ScoreNote(
+                new Pitch(letter, 0, 4), new NoteValue(2, dots: 1), 0, 0, Staff.Treble, IsChordContinuation: index > 0))
+            .ToArray();
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.Equal(expectedOffsets, scene.Notes.Select(note => note.DotOffsetInHalfSpaces));
+        double rightmostHeadX = scene.Notes.Max(note => note.X);
+        Assert.All(scene.Notes, note => Assert.Equal(rightmostHeadX, note.DotAnchorX));
+    }
+
+    [Fact]
+    public void BuildScore_DottedNoteBesideAnUndottedVoice_KeepsItsDotRightOfBothHeads()
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.G, 0, 4), new NoteValue(2, dots: 1), 0, 0, Staff.Treble),
+            new(new Pitch(NoteLetter.A, 0, 4), new NoteValue(4), 0, 0, Staff.Treble),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffNote dotted = scene.Notes.Single(note => note.HasDot);
+        GrandStaffNote undotted = scene.Notes.Single(note => !note.HasDot);
+        Assert.True(undotted.X > dotted.X);
+        Assert.Equal(undotted.X, dotted.DotAnchorX);
+        Assert.Null(undotted.DotAnchorX);
+    }
+
+    // What a dot could run into: the next head, accidental or rest of its measure that reaches the dot's height.
+    [Fact]
+    public void BuildScore_DottedNoteBeforeAHeadAtItsHeight_IsLimitedByThatHead()
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes([DottedEighth(NoteLetter.G, 4), At(NoteLetter.G, 4, 0.75), At(NoteLetter.G, 4, 1)]),
+            firstVisibleMeasure: 0);
+
+        Assert.Equal(scene.Notes[1].X, scene.Notes[0].DotLimitX);
+        Assert.Null(scene.Notes[1].DotLimitX);
+    }
+
+    [Theory]
+    [InlineData(NoteLetter.A, 4, true)] // the dot's own space
+    [InlineData(NoteLetter.B, 4, true)] // half a space above the dot
+    [InlineData(NoteLetter.C, 5, false)] // a whole space above it
+    [InlineData(NoteLetter.F, 4, false)]
+    public void BuildScore_DottedLineNote_IsLimitedOnlyByHeadsThatReachItsDot(NoteLetter letter, int octave, bool isLimited)
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes([DottedEighth(NoteLetter.G, 4), At(letter, octave, 0.75)]),
+            firstVisibleMeasure: 0);
+
+        Assert.Equal(isLimited ? scene.Notes[1].X : null, scene.Notes[0].DotLimitX);
+    }
+
+    [Fact]
+    public void BuildScore_DottedNoteBeforeAnAccidental_IsLimitedByTheAccidental()
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes([DottedEighth(NoteLetter.G, 4), At(NoteLetter.F, 4, 0.75, alter: 1)]),
+            firstVisibleMeasure: 0);
+
+        GrandStaffGlyph accidental = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Accidental);
+        Assert.InRange(scene.Notes[0].DotLimitX!.Value, accidental.X - 0.006, accidental.X);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildScore_DottedNoteBeforeARest_IsLimitedByTheRestThatIsDrawn(bool drawRests)
+    {
+        var score = new Score(
+            "test",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [new ScoreMeasure([DottedEighth(NoteLetter.B, 4)], [new ScoreRest(new NoteValue(16), 0, 0.75, Staff.Treble)])]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawRests: drawRests);
+
+        double? restX = scene.Glyphs.SingleOrDefault(glyph => glyph.Kind == GrandStaffGlyphKind.Rest)?.X;
+        Assert.Equal(drawRests, restX is not null);
+        Assert.Equal(restX, scene.Notes[0].DotLimitX);
+    }
+
+    [Fact]
+    public void BuildScore_DottedChord_LimitsItsWholeColumnByTheFirstThingInTheWayOfAnyDot()
+    {
+        ScoreNote[] notes =
+        [
+            DottedEighth(NoteLetter.E, 4),
+            DottedEighth(NoteLetter.C, 5) with { IsChordContinuation = true },
+            At(NoteLetter.C, 5, 0.75),
+            At(NoteLetter.E, 4, 1),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.All(scene.Notes.Take(2), note => Assert.Equal(scene.Notes[2].X, note.DotLimitX));
+    }
+
+    // Measure 17 of "I Hope You Die" in a narrow row: the sharp's fixed room squeezed the dotted note and the note after it
+    // into each other, which left the dot no place at all.
+    [Theory]
+    [InlineData(NoteLetter.G, 4, true)] // the dotted note's own pitch
+    [InlineData(NoteLetter.B, 4, true)] // half a space above its dot
+    [InlineData(NoteLetter.D, 5, false)] // far above its dot, so there is nothing to make room for
+    public void BuildScore_CrowdedNarrowMeasure_KeepsRoomForADotOnlyBeforeAHeadItCouldMeet(
+        NoteLetter nextLetter, int nextOctave, bool keepsRoom)
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes(CrowdedMeasure(DottedEighth(NoteLetter.G, 4), At(nextLetter, nextOctave, 0.75))),
+            firstVisibleMeasure: 0,
+            visibleMeasureCount: 8);
+
+        Assert.Equal(keepsRoom, scene.Notes[1].X - scene.Notes[0].X > 0.0269);
+    }
+
+    // The other notes of a very narrow measure need what is left, so the dotted one is held to its own part of the time.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    public void BuildScore_CrowdedNarrowMeasure_GivesADottedNoteNoMoreThanItsShareOfTheMeasure(int visibleMeasureCount)
+    {
+        var parts = GrandStaffSceneBuilder.BuildStaticScoreParts(
+            ScoreWithNotes(CrowdedMeasure(DottedEighth(NoteLetter.G, 4), At(NoteLetter.G, 4, 0.75))),
+            firstVisibleMeasure: 0,
+            visibleMeasureCount: visibleMeasureCount);
+
+        ScoreNotationMeasureLayout layout = parts.NotationMeasureLayouts[0];
+        double share = (layout.NoteAreaEndX - layout.NoteAreaStartX) * 0.75 / 4;
+        Assert.Equal(Math.Min(0.027, share), parts.Notes[1].X - parts.Notes[0].X, tolerance: 0.00001);
+        Assert.Equal(1, layout.SpacingAnchors[^1].Fraction, precision: 6);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(GrandStaffLayout.DefaultVisibleMeasureCount)]
+    [InlineData(6)]
+    public void BuildScore_MeasureWithRoomForItsDot_IsSpacedAsWithoutTheDot(int visibleMeasureCount)
+    {
+        ScoreNote dotted = DottedEighth(NoteLetter.G, 4);
+        ScoreNote next = At(NoteLetter.G, 4, 0.75);
+
+        double[] Xs(ScoreNote first) => GrandStaffSceneBuilder
+            .BuildScore(ScoreWithNotes(CrowdedMeasure(first, next)), firstVisibleMeasure: 0, visibleMeasureCount: visibleMeasureCount)
+            .Notes.Select(note => note.X).ToArray();
+
+        Assert.Equal(Xs(dotted with { NoteValue = new NoteValue(8) }), Xs(dotted));
+    }
+
+    private static ScoreNote[] CrowdedMeasure(params ScoreNote[] notes) =>
+    [
+        .. notes,
+        new(new Pitch(NoteLetter.F, 1, 4), new NoteValue(4), 0, 3, Staff.Treble),
+        .. Enumerable.Range(0, 16).Select(index =>
+            new ScoreNote(new Pitch(NoteLetter.E, 0, 2), new NoteValue(16), 0, index / 4.0, Staff.Bass)),
+    ];
+
+    private static ScoreNote DottedEighth(NoteLetter letter, int octave) =>
+        new(new Pitch(letter, 0, octave), new NoteValue(8, dots: 1), 0, 0, Staff.Treble);
+
+    private static ScoreNote At(NoteLetter letter, int octave, double beatOffset, int alter = 0) =>
+        new(new Pitch(letter, alter, octave), new NoteValue(16), 0, beatOffset, Staff.Treble);
+
+    // A stem-down 2nd has its lower head left of the stem. On the first beat it used to land on the barline.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void BuildScore_MeasureStartingWithAHeadLeftOfItsStem_KeepsThatHeadAsFarFromTheBarlineAsAnyFirstHead(int measureIndex)
+    {
+        var plain = BuildTwoMeasures(measureIndex, Chord(ScoreStemDirection.Down, isBeamed: false, NoteLetter.C, NoteLetter.E));
+        var second = BuildTwoMeasures(measureIndex, Chord(ScoreStemDirection.Down, isBeamed: false, NoteLetter.C, NoteLetter.D));
+
+        double FirstHeadX(GrandStaffScene scene) =>
+            scene.Notes.Where(note => note.Address!.Value.MeasureIndex == measureIndex).Min(note => note.X);
+        Assert.Equal(FirstHeadX(plain), FirstHeadX(second), precision: 5);
+        // Only that measure makes room: the other one is where it was.
+        Assert.Equal(
+            plain.Notes.Where(note => note.Address!.Value.MeasureIndex != measureIndex).Select(note => note.X),
+            second.Notes.Where(note => note.Address!.Value.MeasureIndex != measureIndex).Select(note => note.X));
+    }
+
+    // Nothing is left of the stem here, so nothing moves: a stem-up 2nd has its upper head on the right, a beamed chord's
+    // heads stay together, and a 2nd later in the measure has no barline to land on.
+    [Theory]
+    [InlineData(ScoreStemDirection.Up, false, 0)]
+    [InlineData(ScoreStemDirection.Down, true, 0)]
+    [InlineData(ScoreStemDirection.Down, false, 2)]
+    public void BuildScore_MeasureStartingWithoutAHeadLeftOfItsStem_KeepsItsFirstOnset(
+        ScoreStemDirection stemDirection, bool isBeamed, double beatOffset)
+    {
+        ScoreNote[] Notes(NoteLetter upper) =>
+        [
+            .. beatOffset > 0 ? [At(NoteLetter.G, 4, 0) with { NoteValue = new NoteValue(4) }] : Array.Empty<ScoreNote>(),
+            .. Chord(stemDirection, isBeamed, NoteLetter.C, upper).Select(note => note with { BeatOffset = note.BeatOffset + beatOffset }),
+        ];
+
+        var plain = BuildTwoMeasures(1, Notes(NoteLetter.E));
+        var second = BuildTwoMeasures(1, Notes(NoteLetter.D));
+
+        double FirstHeadX(GrandStaffScene scene) =>
+            scene.Notes.Where(note => note.Address!.Value.MeasureIndex == 1).Min(note => note.X);
+        Assert.Equal(FirstHeadX(plain), FirstHeadX(second), precision: 5);
+    }
+
+    private static ScoreNote[] Chord(ScoreStemDirection stemDirection, bool isBeamed, NoteLetter lower, NoteLetter upper)
+    {
+        ScoreNote Member(NoteLetter letter, double beatOffset, ScoreBeamKind beam) =>
+            (isBeamed
+                ? BeamedNote(letter, 5, 8, beatOffset, new ScoreBeam(1, beam))
+                : new ScoreNote(new Pitch(letter, 0, 5), new NoteValue(8), 0, beatOffset, Staff.Treble)) with
+            {
+                StemDirection = stemDirection,
+                IsChordContinuation = letter == upper,
+            };
+
+        return
+        [
+            Member(lower, 0, ScoreBeamKind.Begin),
+            Member(upper, 0, ScoreBeamKind.Begin),
+            Member(lower, 0.5, ScoreBeamKind.End),
+            Member(upper, 0.5, ScoreBeamKind.End),
+        ];
+    }
+
+    private static GrandStaffScene BuildTwoMeasures(int measureIndex, ScoreNote[] notes)
+    {
+        ScoreNote[] other = [At(NoteLetter.G, 4, 0), At(NoteLetter.G, 4, 2)];
+        ScoreMeasure Measure(int index) => new(
+            [.. (index == measureIndex ? notes : other).Select(note => note with { MeasureIndex = index })],
+            []);
+        return GrandStaffSceneBuilder.BuildScore(
+            new Score("test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0, [Measure(0), Measure(1)]),
+            firstVisibleMeasure: 0);
+    }
+
     [Fact]
     public void BuildScore_StaccatoAndAccentOnHighDownStemNote_DoNotOverlap()
     {

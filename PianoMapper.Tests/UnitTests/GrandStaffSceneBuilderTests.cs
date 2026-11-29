@@ -3335,6 +3335,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             GrandStaffSceneBuilder.Build([note], releaseTime, signature, tempo).Notes);
 
         Assert.True(renderedNote.HasDot);
+        Assert.Equal(1, renderedNote.DotOffsetInHalfSpaces);
         Assert.False(renderedNote.IsFilled);
         Assert.True(renderedNote.HasStem);
         Assert.Equal(0, renderedNote.FlagCount);

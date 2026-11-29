@@ -68,7 +68,15 @@ const flagControlWidthInStaffSpaces = 1.2;
 const flagControlHeightInStaffSpaces = 0.5;
 const flagHeightInStaffSpaces = 1.15;
 const flagSpacingInStaffSpaces = 0.45;
-const dotClearanceFromStemInStaffSpaces = 0.3;
+// A dotted note's dot, as in the engraved reference score: this far from its head (and from an up stem, which stands on the
+// head's right edge), and this big, but never so small that it is lost on a short canvas.
+const dotClearanceInStaffSpaces = 0.4;
+const dotRadiusInStaffSpaces = 0.2;
+const dotMinimumRadiusPixels = 2;
+// In a narrow row a dot gives way to the next thing at its height: it keeps this much air before it, moves towards its own
+// head for that, at most to the middle of the gap, and only then shrinks, to no less than this.
+const dotAirBeforeLimitInStaffSpaces = 0.2;
+const dotNarrowestRadiusPixels = 1;
 // A partial beam (hook) is as long as in the engraved reference score, unless the scene leaves it less room than that.
 const beamHookLengthInStaffSpaces = 1;
 // Review marks (the halo): a ring around the heads of one prompt on one staff. The ring stays outside the head by
@@ -1947,14 +1955,20 @@ function drawNoteBody(
     }
 
     if (note.hasDot) {
-        const dotRadius = Math.max(2, staffSpace * 0.08);
-        // A stem-up note's stem stands on the right edge of its head, exactly where the dot goes, so the dot is moved
-        // clear of the stem; otherwise it fuses with it and a dotted note reads as an undotted one.
-        const dotX = note.hasStem && stemGoesUp
-            ? stemX + (staffSpace * dotClearanceFromStemInStaffSpaces) + dotRadius
-            : x + noteHeadRadiusX + (staffSpace * 0.25);
+        let dotRadius = Math.max(dotMinimumRadiusPixels, staffSpace * dotRadiusInStaffSpaces);
+        const headEdgeX = (Number.isFinite(note.dotAnchorX) ? mapX(note.dotAnchorX, width) : x) + noteHeadRadiusX;
+        let dotX = headEdgeX + (staffSpace * dotClearanceInStaffSpaces) + dotRadius;
+        if (Number.isFinite(note.dotLimitX)) {
+            const limitX = mapX(note.dotLimitX, width) - noteHeadRadiusX;
+            const gap = limitX - headEdgeX;
+            dotX = Math.min(dotX, Math.max(
+                headEdgeX + (gap / 2),
+                limitX - (staffSpace * dotAirBeforeLimitInStaffSpaces) - dotRadius));
+            dotRadius = Math.min(dotRadius, Math.max(dotNarrowestRadiusPixels, gap / 2));
+        }
+        const dotY = y - ((note.dotOffsetInHalfSpaces ?? 0) * staffSpace / 2);
         context.beginPath();
-        context.arc(dotX, y, dotRadius, 0, Math.PI * 2);
+        context.arc(dotX, dotY, dotRadius, 0, Math.PI * 2);
         context.fill();
     }
 
