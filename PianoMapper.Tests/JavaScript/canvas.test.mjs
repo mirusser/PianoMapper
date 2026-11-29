@@ -2059,6 +2059,16 @@ test("grand staff ledger lines extend visibly beyond noteheads", () => {
     assert.ok(ledgerLineOperationIndex > noteHeadOperationIndex);
 });
 
+// A tie as GrandStaffTiePlacement describes one over or under two single noteheads.
+const scoreTie = overrides => ({
+    curveDirection: 1,
+    isActive: false,
+    tipOffsetInStaffSpaces: 0.7,
+    startInsetInStaffSpaces: 0.2,
+    endInsetInStaffSpaces: 0.2,
+    ...overrides,
+});
+
 test("grand staff draws clipped full ties and edge stubs behind noteheads", () => {
     const context = renderGrandStaffScene({
         kind: 0,
@@ -2073,8 +2083,8 @@ test("grand staff draws clipped full ties and edge stubs behind noteheads", () =
         ],
         beams: [],
         ties: [
-            { x0: -0.2, y0: 0, x1: 0.2, y1: 0, curveDirection: 1, isActive: false },
-            { x0: -0.56, y0: 0, x1: -0.535, y1: 0, curveDirection: 0, isActive: true },
+            scoreTie({ x0: -0.2, y0: 0, x1: 0.2, y1: 0 }),
+            scoreTie({ x0: -0.56, y0: 0, x1: -0.5, y1: 0, curveDirection: 0, isActive: true, startInsetInStaffSpaces: 0 }),
         ],
         shouldClipNotesAtClefs: true,
     });
@@ -2084,14 +2094,15 @@ test("grand staff draws clipped full ties and edge stubs behind noteheads", () =
     const staffSpace = Math.abs(context.lineSegments[0].y - context.lineSegments[1].y);
     const fullTieStartCenterX = 18 + (0.8 / 2) * 604;
     const fullTieEndCenterX = 18 + (1.2 / 2) * 604;
-    assert.ok(Math.abs(fullTie.start.x - (fullTieStartCenterX + staffSpace * 0.8)) < 1e-9);
-    assert.ok(Math.abs(fullTie.bezierCurves[0].x1 - (fullTieEndCenterX - staffSpace * 0.8)) < 1e-9);
-    assert.ok(Math.abs(fullTie.start.y - (120 + staffSpace * 0.12)) < 1e-9);
+    assert.ok(Math.abs(fullTie.start.x - (fullTieStartCenterX + staffSpace * 0.2)) < 1e-9);
+    assert.ok(Math.abs(fullTie.bezierCurves[0].x1 - (fullTieEndCenterX - staffSpace * 0.2)) < 1e-9);
+    assert.ok(Math.abs(fullTie.start.y - (120 + staffSpace * 0.7)) < 1e-9);
     assert.equal(fullTie.bezierCurves.length, 2);
     assert.ok(fullTie.isClosed);
     assert.ok(incomingStub.bezierCurves[0].controlY1 < incomingStub.start.y);
     assert.ok(incomingStub.bezierCurves[0].x1 > incomingStub.start.x);
-    assert.ok(incomingStub.bezierCurves[0].x1 < 18 + ((-0.535 + 1) / 2) * 604);
+    assert.ok(Math.abs(incomingStub.start.y - (120 - staffSpace * 0.7)) < 1e-9);
+    assert.ok(incomingStub.bezierCurves[0].x1 < 18 + ((-0.5 + 1) / 2) * 604);
     assert.equal(fullTie.fillStyle, "#f8fafc");
     assert.equal(incomingStub.fillStyle, "#22d3ee");
     assert.ok(context.filledPathCalls.every(path => path.clipCalls > 0));
@@ -2111,7 +2122,7 @@ test("grand staff tie height and tapered thickness derive from staff spacing", (
         glyphs: [],
         notes: [],
         beams: [],
-        ties: [{ x0: -0.2, y0: 0, x1: 0.2, y1: 0, curveDirection: 1, isActive: false }],
+        ties: [scoreTie({ x0: -0.2, y0: 0, x1: 0.2, y1: 0 })],
         shouldClipNotesAtClefs: false,
     };
 
@@ -2177,8 +2188,8 @@ test("dotted rests draw their augmentation dots to the right of the rest", () =>
 
 test("light mode draws score ties black while keeping active ties distinguishable", () => {
     const context = renderGrandStaffScene(scoreViewTieScene([
-        { x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false },
-        { x0: 0.2, y0: 0.45, x1: 0.5, y1: 0.45, curveDirection: 1, isActive: true },
+        scoreTie({ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45 }),
+        scoreTie({ x0: 0.2, y0: 0.45, x1: 0.5, y1: 0.45, isActive: true }),
     ]), 916, 240, undefined, true);
 
     assert.equal(context.filledPathCalls[0].fillStyle, "#000000");
@@ -2187,7 +2198,7 @@ test("light mode draws score ties black while keeping active ties distinguishabl
 
 test("grand staff ties stay at least 2 px thick on the smallest score canvas", () => {
     const context = renderGrandStaffScene(
-        scoreViewTieScene([{ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false }]),
+        scoreViewTieScene([scoreTie({ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45 })]),
         916,
         240);
 
@@ -2201,7 +2212,7 @@ test("grand staff ties stay at least 2 px thick on the smallest score canvas", (
 test("grand staff ties keep their minimum thickness and scale on larger canvases", () => {
     for (const [height, expectedStaffSpace] of [[460, 15.6], [544, 18.7], [900, 31.9]]) {
         const context = renderGrandStaffScene(
-            scoreViewTieScene([{ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false }]),
+            scoreViewTieScene([scoreTie({ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45 })]),
             916,
             height);
 
@@ -2214,7 +2225,7 @@ test("grand staff ties keep their minimum thickness and scale on larger canvases
 });
 
 test("grand staff keeps a tie's tapered shape and endpoint gaps when it thickens it", () => {
-    const tie = { x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, curveDirection: 1, isActive: false };
+    const tie = scoreTie({ x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45 });
     for (const height of [240, 900]) {
         const context = renderGrandStaffScene(scoreViewTieScene([tie]), 916, height);
         const filled = context.filledPathCalls[0];
@@ -2222,12 +2233,12 @@ test("grand staff keeps a tie's tapered shape and endpoint gaps when it thickens
         const startCenterX = 18 + (0.8 / 2) * (916 - 36);
         const endCenterX = 18 + (1.2 / 2) * (916 - 36);
 
-        // Both arcs run between the same two points (a lens, zero thickness at the ends), 0.8 staff space from the note
+        // Both arcs run between the same two points (a lens, zero thickness at the ends), the scene's insets from the note
         // centres: only the control points move when the tie is thickened.
         assert.equal(filled.bezierCurves.length, 2);
         assert.ok(filled.isClosed);
-        assert.ok(Math.abs(filled.start.x - (startCenterX + staffSpace * 0.8)) < 1e-9, `height ${height}`);
-        assert.ok(Math.abs(filled.bezierCurves[0].x1 - (endCenterX - staffSpace * 0.8)) < 1e-9, `height ${height}`);
+        assert.ok(Math.abs(filled.start.x - (startCenterX + staffSpace * 0.2)) < 1e-9, `height ${height}`);
+        assert.ok(Math.abs(filled.bezierCurves[0].x1 - (endCenterX - staffSpace * 0.2)) < 1e-9, `height ${height}`);
         assert.equal(filled.bezierCurves[0].x1, filled.bezierCurves[1].x);
         assert.equal(filled.bezierCurves[0].y1, filled.bezierCurves[1].y);
         assert.equal(filled.bezierCurves[1].x1, filled.start.x);
@@ -2237,27 +2248,54 @@ test("grand staff keeps a tie's tapered shape and endpoint gaps when it thickens
 
 test("grand staff starts the tie that arrives at a row at the opening barline, with no gap before it", () => {
     // The scene's X values are float-derived: ScoreX0 (-0.56f) - 0.02 arrives as -0.5800000023841858.
-    const arriving = { x0: -0.5800000023841858, y0: 0.45, x1: -0.54, y1: 0.45, curveDirection: 0, isActive: false };
-    const inRow = { x0: -0.3, y0: 0.45, x1: -0.26, y1: 0.45, curveDirection: 0, isActive: false };
+    const arriving = scoreTie({ x0: -0.5800000023841858, y0: 0.45, x1: -0.54, y1: 0.45, startInsetInStaffSpaces: 0 });
 
-    const arrivingContext = renderGrandStaffScene(scoreViewTieScene([arriving]), 916, 240);
-    const inRowContext = renderGrandStaffScene(scoreViewTieScene([inRow]), 916, 240);
+    const context = renderGrandStaffScene(scoreViewTieScene([arriving]), 916, 240);
 
-    const staffSpace = Math.abs(arrivingContext.lineSegments[0].y - arrivingContext.lineSegments[1].y);
-    const arrivingStart = arrivingContext.filledPathCalls[0].start.x;
-    const inRowStart = inRowContext.filledPathCalls[0].start.x;
-    assert.ok(Math.abs(arrivingStart - (18 + (0.42 / 2) * 880)) < 1e-3, `starts at ${arrivingStart}`);
-    assert.ok(Math.abs(inRowStart - (18 + (0.7 / 2) * 880 + staffSpace * 0.8)) < 1e-3, `starts at ${inRowStart}`);
-    // It ends the usual 0.8 staff space short of its note, and is long enough to see.
-    const arrivingEnd = arrivingContext.filledPathCalls[0].bezierCurves[0].x1;
-    assert.ok(Math.abs(arrivingEnd - (18 + (0.46 / 2) * 880 - staffSpace * 0.8)) < 1e-3);
-    assert.ok(arrivingEnd - arrivingStart >= 10, `${arrivingEnd - arrivingStart} px long`);
+    const staffSpace = Math.abs(context.lineSegments[0].y - context.lineSegments[1].y);
+    const start = context.filledPathCalls[0].start.x;
+    assert.ok(Math.abs(start - (18 + (0.42 / 2) * 880)) < 1e-3, `starts at ${start}`);
+    // It reaches over its note as any other tie does, and is long enough to see.
+    const end = context.filledPathCalls[0].bezierCurves[0].x1;
+    assert.ok(Math.abs(end - (18 + (0.46 / 2) * 880 - staffSpace * 0.2)) < 1e-3);
+    assert.ok(end - start >= 10, `${end - start} px long`);
+});
+
+test("grand staff tie stops short of a stem or a chord's heads by the insets of its scene", () => {
+    const context = renderGrandStaffScene(
+        scoreViewTieScene([scoreTie({
+            x0: -0.2, y0: 0.45, x1: 0.2, y1: 0.45, startInsetInStaffSpaces: 0.8, endInsetInStaffSpaces: 0.8,
+        })]),
+        916,
+        240);
+
+    const staffSpace = Math.abs(context.lineSegments[0].y - context.lineSegments[1].y);
+    const tie = context.filledPathCalls[0];
+    assert.ok(Math.abs(tie.start.x - (18 + (0.8 / 2) * 880 + staffSpace * 0.8)) < 1e-9);
+    assert.ok(Math.abs(tie.bezierCurves[0].x1 - (18 + (1.2 / 2) * 880 - staffSpace * 0.8)) < 1e-9);
+});
+
+test("grand staff tie between neighbouring sixteenths still reaches from head to head, clear of the heads", () => {
+    // Measure 19 of "I Hope You Die" in a five-measure row on a 1316 px canvas: the heads are 1.07 staff spaces apart, and
+    // a head is 1.2 wide, so a tie beside them would have no room at all.
+    const tie = scoreTie({ x0: 0, y0: 0.45, x1: 0.0164, y1: 0.45, curveDirection: 0, tipOffsetInStaffSpaces: 1.1 });
+
+    const context = renderGrandStaffScene(scoreViewTieScene([tie]), 1316, 304);
+
+    const staffSpace = Math.abs(context.lineSegments[0].y - context.lineSegments[1].y);
+    const noteCenterY = 304 - 18 - ((0.45 + 1) / 2) * 268;
+    const filled = context.filledPathCalls[0];
+    const length = filled.bezierCurves[0].x1 - filled.start.x;
+    assert.ok(length >= staffSpace - 1e-9, `${length} px long, staff space ${staffSpace}`);
+    // The tips are already past the top of the heads (0.44 staff space), and the arc only rises from there.
+    assert.ok(filled.start.y < noteCenterY - staffSpace * 0.44);
+    assert.ok(filled.bezierCurves[0].controlY1 < filled.start.y);
 });
 
 test("grand staff ties arriving from the left edge are at least 2 px thick too", () => {
     // The half tie of a note at the start of the next row: from the score's left edge to the first note.
     const context = renderGrandStaffScene(
-        scoreViewTieScene([{ x0: -0.56, y0: 0.45, x1: -0.535, y1: 0.45, curveDirection: 0, isActive: false }]),
+        scoreViewTieScene([scoreTie({ x0: -0.56, y0: 0.45, x1: -0.535, y1: 0.45, curveDirection: 0, startInsetInStaffSpaces: 0 })]),
         916,
         240);
 
@@ -2598,7 +2636,7 @@ test("review marks are drawn under the noteheads and the ties", () => {
             { x: -0.2, y: 0, reviewMark: reviewMarkPitch, reviewMarkGroup: 0 },
             { x: 0.2, y: 0 },
         ],
-        { ties: [{ x0: -0.2, y0: 0, x1: 0.2, y1: 0, curveDirection: 1, isActive: false }] }));
+        { ties: [scoreTie({ x0: -0.2, y0: 0, x1: 0.2, y1: 0 })] }));
 
     const ringIndex = context.operations.findIndex(operation => operation.kind === "roundRect");
     const firstHeadIndex = context.operations.findIndex(operation => operation.kind === "ellipse");

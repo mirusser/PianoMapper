@@ -40,9 +40,10 @@ internal static class GrandStaffSceneBuilder
     private const double StemDownAccidentalExtraOffset = 0.005;
     private const double OpeningBarlineLead = MeasureEdgeNoteClearance;
     // Extra room right of the opening barline for a row whose first note finishes a tie from the previous row, so the
-    // half tie that arrives from the barline has room to be seen: it stops 6 px short of the notehead centre, and with only
-    // OpeningBarlineLead (8.8 px) it was about 2.8 px long, and with the note on the row's left edge no length at all.
-    // 0.02 more (8.8 px) makes it about 11.6 px. Measured on a real 916 x 240 canvas, 440 px per scene-X unit.
+    // half tie that arrives from the barline has room to be seen: beside the heads of a chord it stops 6 px short of the
+    // notehead centre, and with only OpeningBarlineLead (8.8 px) it was about 2.8 px long, and with the note on the row's
+    // left edge no length at all. 0.02 more (8.8 px) makes it about 11.6 px, and one over or under a single notehead about
+    // 16 px. Measured on a real 916 x 240 canvas, 440 px per scene-X unit.
     private const double ArrivingTieClearance = 0.02;
     private const double LedgerLineHalfWidth = 0.065;
     // Slightly less than one measured notehead width in scene-X units (empirically measured from
@@ -103,9 +104,7 @@ internal static class GrandStaffSceneBuilder
     private const double TupletNumeralHalfHeightInStaffSpaces = 0.9;
     // A slur arcs over its end notes by a cubic Bezier whose control points sit at most canvas.js's
     // slurMaximumHeightInStaffSpaces (1.6) from the chord between them, so the arc's highest point is 0.75 of that, plus
-    // half its 0.12 staff space stroke. A tie needs no such allowance: its apex is at most 0.57 staff space above its
-    // note's centre (0.12 tip bias and 0.45 height), and the lane's digits start about 1.0 above it (0.4 for the head, 1.25
-    // of clearance, less a digit's 0.67 half height).
+    // half its 0.12 staff space stroke.
     internal const double SlurMaximumApexInStaffSpaces = (0.75 * 1.6) + 0.06;
     private const double OctaveShiftClearanceInStaffSpaces = 2.25;
     private const double OctaveShiftPeakRiseInStaffSpaces = 0.75;
@@ -309,11 +308,17 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<GrandStaffBeam> beams = BuildBeams(visibleNotes, beamOverrides, glyphs);
         var chordOverrides = new Dictionary<ScoreNote, ChordNoteOverride>();
         ApplyChordLayout(visibleNotes, chordOverrides, beamOverrides);
+        IReadOnlyList<ScoreTie> ties = drawTies
+            ? BuildScoreTies(score, visibleNotes, beamOverrides, chordOverrides)
+            : [];
         int[] labelRowIndexes = GrandStaffLayout.GetLabelRowIndexes(visibleNotes);
         double trebleNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Treble,
             visibleNotes,
-            GrandStaffLayout.GetNotationBottomY(Staff.Treble, visibleNotes, beamOverrides));
+            IncludeDownwardTiesInNotationBottom(
+                Staff.Treble,
+                ties,
+                GrandStaffLayout.GetNotationBottomY(Staff.Treble, visibleNotes, beamOverrides)));
         // Guards the treble staff's note-name rows from running into the bass staff below when several simultaneous
         // notes stack their names — see GetAnnotationRows's floorY parameter doc comment. Margin reuses
         // LabelRowSeparation (not the smaller AnnotationNotationGap/AnnotationBandPadding) because it's the constant
@@ -328,7 +333,10 @@ internal static class GrandStaffSceneBuilder
         double bassNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Bass,
             visibleNotes,
-            GrandStaffLayout.GetNotationBottomY(Staff.Bass, visibleNotes, beamOverrides));
+            IncludeDownwardTiesInNotationBottom(
+                Staff.Bass,
+                ties,
+                GrandStaffLayout.GetNotationBottomY(Staff.Bass, visibleNotes, beamOverrides)));
         AnnotationRows bassAnnotationRows = GrandStaffLayout.GetAnnotationRows(
             bassNotationBottomY,
             showNoteLabels ? GrandStaffLayout.GetLabelRowCount(Staff.Bass, visibleNotes, labelRowIndexes) : 0);
@@ -336,10 +344,10 @@ internal static class GrandStaffSceneBuilder
         // Fingering goes in a row above each staff, not in the name strips below: in each measure the lane starts above
         // everything that staff draws upward there, so it is a hard boundary for that staff's own notation.
         Dictionary<int, double> trebleNotationTopYByMeasure = showFingerings
-            ? GetNotationTopYByMeasure(Staff.Treble, visibleNotes, beamOverrides, keyFifthsByMeasure)
+            ? GetNotationTopYByMeasure(Staff.Treble, visibleNotes, beamOverrides, keyFifthsByMeasure, ties)
             : [];
         Dictionary<int, double> bassNotationTopYByMeasure = showFingerings
-            ? GetNotationTopYByMeasure(Staff.Bass, visibleNotes, beamOverrides, keyFifthsByMeasure)
+            ? GetNotationTopYByMeasure(Staff.Bass, visibleNotes, beamOverrides, keyFifthsByMeasure, ties)
             : [];
         double GetFingeringLaneY(Staff staff, int measureIndex) =>
             (staff == Staff.Treble ? trebleNotationTopYByMeasure : bassNotationTopYByMeasure)[measureIndex] +
@@ -391,12 +399,10 @@ internal static class GrandStaffSceneBuilder
         {
             var (note, layout) = visibleNotes[visibleNoteIndex];
             bool suppressChordStem = false;
-            StemDirection? chordDirectionOverride = null;
             if (chordOverrides.TryGetValue(note, out var chordOverride))
             {
                 layout = layout with { X = layout.X + (float)chordOverride.XOffset };
                 suppressChordStem = chordOverride.SuppressStem;
-                chordDirectionOverride = chordOverride.DirectionOverride;
             }
 
             Verdict? verdict = verdicts is not null && verdicts.TryGetValue(note, out var visibleVerdict)
@@ -430,7 +436,7 @@ internal static class GrandStaffSceneBuilder
                 : isBassLabelStackSevere;
             int labelRowIndex = labelRowIndexes[visibleNoteIndex];
             bool hasStem = !suppressChordStem && layout.HasStem;
-            StemDirection stemDirection = isBeamed ? beamOverride.Direction : chordDirectionOverride ?? layout.StemDirection;
+            StemDirection stemDirection = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
             double? renderedStemEndY = isBeamed
                 ? beamOverride.StemEndY
                 : GrandStaffLayout.GetImportedStemEndY(note, layout.Position.Staff);
@@ -544,9 +550,6 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<GrandStaffArpeggioMark> arpeggioMarks = BuildArpeggioMarks(visibleNotes, renderedNotes);
         lines.AddRange(BuildGlissandoLines(visibleNotes, renderedNotes));
         AddOctaveShiftMarks(visibleNotes, renderedNotes, lines, glyphs);
-        IReadOnlyList<GrandStaffTie> ties = drawTies
-            ? BuildScoreTies(score, visibleNotes, renderedNotes)
-            : [];
         // A window that reaches past what its canvas shows (a C7 over the treble staff) is moved, or just far enough
         // shrunk, to fit; every other window comes back exactly as laid out.
         return GrandStaffVerticalFit.Apply(new GrandStaffStaticScoreParts(
@@ -559,7 +562,7 @@ internal static class GrandStaffSceneBuilder
             bassAnnotationRows.LabelY,
             slurs,
             arpeggioMarks,
-            ties,
+            [.. ties.Select(tie => tie.Tie)],
             timing,
             notationMeasureLayouts,
             GrandStaffVerticalFit.Identity));
@@ -626,27 +629,43 @@ internal static class GrandStaffSceneBuilder
         return pointGlyphY;
     }
 
+    /// <summary>A score's tie, with the staff it is on and the visible measures it spans, for the rows that must clear it.</summary>
+    private readonly record struct ScoreTie(GrandStaffTie Tie, Staff Staff, int FirstMeasure, int LastMeasure);
+
     /// <summary>
-    /// The ties of a score's visible notes. A tie joins a
-    /// note to its continuation (<see cref="ScoreDerivation.FindTieContinuation"/>) on the side opposite the stem. When
-    /// the continuation is outside the visible measures, the tie is a half tie running to the right edge; a continuation
-    /// whose first note is outside the window gets a half tie from the left edge, which is the way the live view
-    /// draws a tie that leaves its window.
+    /// The ties of a score's visible notes. A tie joins a note to its continuation
+    /// (<see cref="ScoreDerivation.FindTieContinuation"/>). When the continuation is outside the visible measures, the tie is
+    /// a half tie running to the right edge; a continuation whose first note is outside the window gets a half tie from the
+    /// left edge, which is the way the live view draws a tie that leaves its window.
     /// </summary>
-    private static List<GrandStaffTie> BuildScoreTies(
+    private static List<ScoreTie> BuildScoreTies(
         Score score,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
-        IReadOnlyList<GrandStaffNote> renderedNotes)
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides)
     {
-        var ties = new List<GrandStaffTie>();
+        var ties = new List<ScoreTie>();
         var visibleIndexByNote = new Dictionary<ScoreNote, int>();
+        var noteheads = new GrandStaffTieNotehead[visibleNotes.Count];
         for (int index = 0; index < visibleNotes.Count; index++)
         {
-            visibleIndexByNote[visibleNotes[index].Note] = index;
+            var (note, layout) = visibleNotes[index];
+            visibleIndexByNote[note] = index;
+            chordOverrides.TryGetValue(note, out var chordOverride);
+            StemDirection stemDirection = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
+            double? stemEndY = !layout.HasStem || chordOverride.SuppressStem
+                ? null
+                : beamOverrides.TryGetValue(note, out var beamOverride)
+                    ? beamOverride.StemEndY
+                    : GetStemEndY(note, layout, stemDirection);
+            noteheads[index] = new GrandStaffTieNotehead(
+                layout.X + (float)chordOverride.XOffset,
+                GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff),
+                layout.X,
+                layout.Position.Staff,
+                stemDirection,
+                stemEndY);
         }
-
-        static StemDirection CurveOppositeTheStem(GrandStaffNote note) =>
-            note.StemDirection == StemDirection.Up ? StemDirection.Down : StemDirection.Up;
 
         // Continuations whose tie starts before the visible measures: their origin is in the previous measure.
         var continuationsWithVisibleOrigin = new HashSet<ScoreNote>();
@@ -658,29 +677,25 @@ internal static class GrandStaffSceneBuilder
                 continue;
             }
 
-            GrandStaffNote start = renderedNotes[index];
+            GrandStaffTieNotehead start = noteheads[index];
             ScoreNote? continuation = ScoreDerivation.FindTieContinuation(score, note);
             if (continuation is null)
             {
                 continue;
             }
 
+            GrandStaffTieNotehead? end = null;
             if (visibleIndexByNote.TryGetValue(continuation, out int continuationIndex))
             {
-                GrandStaffNote end = renderedNotes[continuationIndex];
-                ties.Add(new GrandStaffTie(start.X, start.Y, end.X, end.Y, CurveOppositeTheStem(start), IsActive: false));
+                end = noteheads[continuationIndex];
                 continuationsWithVisibleOrigin.Add(continuation);
             }
-            else
-            {
-                ties.Add(new GrandStaffTie(
-                    start.X,
-                    start.Y,
-                    GrandStaffLayout.ScoreX1,
-                    start.Y,
-                    CurveOppositeTheStem(start),
-                    IsActive: false));
-            }
+
+            ties.Add(new ScoreTie(
+                GrandStaffTiePlacement.Create(start, end, GrandStaffLayout.ScoreX1, isActive: false, noteheads),
+                start.Staff,
+                note.MeasureIndex,
+                end is null ? note.MeasureIndex : continuation.MeasureIndex));
         }
 
         if (visibleNotes.Count == 0)
@@ -698,19 +713,38 @@ internal static class GrandStaffSceneBuilder
                     visibleIndexByNote.TryGetValue(continuation, out int continuationIndex) &&
                     !continuationsWithVisibleOrigin.Contains(continuation))
                 {
-                    GrandStaffNote end = renderedNotes[continuationIndex];
-                    ties.Add(new GrandStaffTie(
-                        GrandStaffLayout.ScoreX0 - OpeningBarlineLead,
-                        end.Y,
-                        end.X,
-                        end.Y,
-                        CurveOppositeTheStem(end),
-                        IsActive: false));
+                    GrandStaffTieNotehead end = noteheads[continuationIndex];
+                    ties.Add(new ScoreTie(
+                        GrandStaffTiePlacement.Create(
+                            start: null,
+                            end,
+                            GrandStaffLayout.ScoreX0 - OpeningBarlineLead,
+                            isActive: false,
+                            noteheads),
+                        end.Staff,
+                        continuation.MeasureIndex,
+                        continuation.MeasureIndex));
                 }
             }
         }
 
         return ties;
+    }
+
+    private static StemDirection GetDrawnStemDirection(
+        ScoreNote note,
+        ScoreNoteLayout layout,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides)
+    {
+        if (beamOverrides.TryGetValue(note, out var beamOverride))
+        {
+            return beamOverride.Direction;
+        }
+
+        return chordOverrides.TryGetValue(note, out var chordOverride)
+            ? chordOverride.DirectionOverride ?? layout.StemDirection
+            : layout.StemDirection;
     }
 
     /// <summary>
@@ -1014,19 +1048,33 @@ internal static class GrandStaffSceneBuilder
         return Math.Min(notationBottomY, numeralBottomY);
     }
 
+    // Only down to a tie's tips: its arc, at most 0.6 staff space more, hangs in the whole staff space kept between the
+    // notation and the first note name, and counting it too would push a window's stacked names together for nothing.
+    private static double IncludeDownwardTiesInNotationBottom(
+        Staff staff,
+        IReadOnlyList<ScoreTie> ties,
+        double notationBottomY) =>
+        ties
+            .Where(item => item.Staff == staff && item.Tie.CurveDirection == StemDirection.Down)
+            .Select(item => item.Tie.Y0 -
+                (item.Tie.TipOffsetInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(staff)))
+            .Append(notationBottomY)
+            .Min();
+
     /// <summary>
     /// The highest Y a staff's own notation reaches in each measure that has a note on it — the mirror of
     /// <see cref="GrandStaffLayout.GetNotationBottomY"/>, also counting what is drawn only above a note: a printed accidental,
     /// an upright fermata, the stack of articulation, ornament and accidental marks, a beamed tuplet's numeral, the arc of a
-    /// slur that curves up, and an upward octave-shift guide with its numeral. A guide or slur that spans measures raises each
-    /// of them. The fingering lane of a measure starts above its own top, so one tall note does not lift the lane of the
+    /// slur or tie that curves up, and an upward octave-shift guide with its numeral. A guide, slur or tie that spans measures
+    /// raises each of them. The fingering lane of a measure starts above its own top, so one tall note does not lift the lane of the
     /// measures around it.
     /// </summary>
     private static Dictionary<int, double> GetNotationTopYByMeasure(
         Staff staff,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
-        IReadOnlyList<int> keyFifthsByMeasure)
+        IReadOnlyList<int> keyFifthsByMeasure,
+        IReadOnlyList<ScoreTie> ties)
     {
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
         double staffTopY = GrandStaffLayout.SeparateStaffY(staffLines[^1], staff);
@@ -1132,6 +1180,16 @@ internal static class GrandStaffSceneBuilder
                  measureIndex++)
             {
                 Raise(measureIndex, chordTopY + (SlurMaximumApexInStaffSpaces * renderedStaffSpace));
+            }
+        }
+
+        foreach (ScoreTie item in ties.Where(item => item.Staff == staff && item.Tie.CurveDirection == StemDirection.Up))
+        {
+            for (int measureIndex = item.FirstMeasure; measureIndex <= item.LastMeasure; measureIndex++)
+            {
+                Raise(
+                    measureIndex,
+                    item.Tie.Y0 + (GrandStaffTiePlacement.GetReachInStaffSpaces(item.Tie) * renderedStaffSpace));
             }
         }
 
@@ -1873,7 +1931,8 @@ internal static class GrandStaffSceneBuilder
         AddLiveMeasureGrid(lines, currentTime, timeSignature, tempo, firstVisibleMeasure);
 
         var renderedNotes = new List<GrandStaffNote>(notes.Count);
-        var ties = new List<GrandStaffTie>();
+        var tieNoteheads = new List<GrandStaffTieNotehead>(notes.Count);
+        var tiedNotes = new List<(GrandStaffTieNotehead? Start, GrandStaffTieNotehead? End, double EdgeX, bool IsActive)>();
         var staffHasVisibleNotes = new HashSet<Staff>();
         foreach (var note in notes)
         {
@@ -1894,11 +1953,8 @@ internal static class GrandStaffSceneBuilder
             staffHasVisibleNotes.Add(position.Staff);
             double noteY = GrandStaffLayout.SeparateStaffY(position.Y, position.Staff);
             var stemDirection = GrandStaffLayout.GetStemDirection(position);
-            var tieCurveDirection = stemDirection == StemDirection.Up
-                ? StemDirection.Down
-                : StemDirection.Up;
             bool isPerformedNoteActive = note.ReleaseTime is null;
-            double? previousNoteX = null;
+            GrandStaffTieNotehead? previousNotehead = null;
             for (int segmentIndex = 0; segmentIndex < segments.Count; segmentIndex++)
             {
                 LiveNoteSegmentLayout segment = segments[segmentIndex];
@@ -1968,33 +2024,33 @@ internal static class GrandStaffSceneBuilder
                         IsActive: isActiveSegment));
                 }
 
+                var notehead = new GrandStaffTieNotehead(
+                    renderedX,
+                    noteY,
+                    renderedX,
+                    position.Staff,
+                    stemDirection,
+                    hasStem
+                        ? noteY + (stemDirection == StemDirection.Up ? GrandStaffLayout.StemLength : -GrandStaffLayout.StemLength)
+                        : null);
+                tieNoteheads.Add(notehead);
                 if (segment.HasIncomingTie)
                 {
-                    ties.Add(new GrandStaffTie(
-                        previousNoteX ?? GrandStaffLayout.ScoreX0,
-                        noteY,
-                        renderedX,
-                        noteY,
-                        tieCurveDirection,
-                        isPerformedNoteActive));
+                    tiedNotes.Add((previousNotehead, notehead, GrandStaffLayout.ScoreX0, isPerformedNoteActive));
                 }
 
                 if (segmentIndex == segments.Count - 1 && segment.HasOutgoingTie)
                 {
-                    ties.Add(new GrandStaffTie(
-                        renderedX,
-                        noteY,
-                        GrandStaffLayout.ScoreX1,
-                        noteY,
-                        tieCurveDirection,
-                        isPerformedNoteActive));
+                    tiedNotes.Add((notehead, null, GrandStaffLayout.ScoreX1, isPerformedNoteActive));
                 }
 
-                previousNoteX = renderedX;
+                previousNotehead = notehead;
             }
         }
 
-        DistributeChordTieDirections(ties);
+        GrandStaffTie[] ties = tiedNotes
+            .Select(tied => GrandStaffTiePlacement.Create(tied.Start, tied.End, tied.EdgeX, tied.IsActive, tieNoteheads))
+            .ToArray();
 
         IReadOnlyList<GrandStaffBand> bands = showNoteLabels
             ? signatureStaves
@@ -2011,38 +2067,6 @@ internal static class GrandStaffSceneBuilder
             Ties = ties,
             Bands = bands,
         };
-    }
-
-    private static void DistributeChordTieDirections(List<GrandStaffTie> ties)
-    {
-        var indexedTies = ties.Select((tie, index) => (Tie: tie, Index: index));
-        foreach (var chord in indexedTies.GroupBy(item => (item.Tie.X0, item.Tie.X1)))
-        {
-            var orderedTies = chord
-                .OrderByDescending(item => item.Tie.Y0)
-                .ToArray();
-            if (orderedTies.Length < 2)
-            {
-                continue;
-            }
-
-            int upTieCount = orderedTies.Length / 2;
-            if (orderedTies.Length % 2 != 0
-                && orderedTies.Count(item => item.Tie.CurveDirection == StemDirection.Up)
-                    > orderedTies.Length / 2)
-            {
-                upTieCount++;
-            }
-
-            for (int tieIndex = 0; tieIndex < orderedTies.Length; tieIndex++)
-            {
-                var indexedTie = orderedTies[tieIndex];
-                StemDirection direction = tieIndex < upTieCount
-                    ? StemDirection.Up
-                    : StemDirection.Down;
-                ties[indexedTie.Index] = indexedTie.Tie with { CurveDirection = direction };
-            }
-        }
     }
 
     // These two templates depend on no per-call inputs at all (no score, no notes, no time) —

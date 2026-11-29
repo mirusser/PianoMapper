@@ -2929,7 +2929,16 @@ public sealed partial class GrandStaffSceneBuilderTests
     [Fact]
     public void FitToSelectedOctave_TieCoordinates_TransformsYAndPreservesX()
     {
-        var tie = new GrandStaffTie(-0.4, 5, 0.4, 5, StemDirection.Down, IsActive: true);
+        var tie = new GrandStaffTie(
+            -0.4,
+            5,
+            0.4,
+            5,
+            StemDirection.Down,
+            IsActive: true,
+            TipOffsetInStaffSpaces: 0.7,
+            StartInsetInStaffSpaces: 0.2,
+            EndInsetInStaffSpaces: 0.2);
         var scene = new GrandStaffScene(
             [new GrandStaffLine(-1, -0.5, 1, 0.5, GrandStaffLineKind.Staff)],
             [],
@@ -3699,9 +3708,69 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(secondWindow.Notes[0].X, incoming.X1);
     }
 
-    // Measured on a real 916 x 240 canvas (440 px per scene-X unit, 7.5 px staff space): a tie stops 0.8 staff space (6 px)
-    // short of the notehead centre it arrives at, so a half tie from the opening barline to a note 8.8 px (0.02) right of
-    // the barline was about 2.8 px long, and when the note sat on the row's left edge it had no length at all.
+    [Fact]
+    public void BuildScore_TiedChord_CurvesItsOuterTiesAwayFromEachOther()
+    {
+        // Measure 36 of "I Hope You Die": both notes' stems point up, and G4's tie still curves over the chord.
+        Pitch[] chord = [new(NoteLetter.E, 0, 4), new(NoteLetter.G, 0, 4)];
+        Score score = TwoMeasureScore(
+        [
+            .. chord.Select(pitch => TiedNote(pitch, 0, 0, true, new NoteValue(2)) with { IsChordContinuation = pitch != chord[0] }),
+            .. chord.Select(pitch => TiedNote(pitch, 0, 2, false) with { IsChordContinuation = pitch != chord[0] }),
+        ]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawTies: true);
+
+        Assert.Equal(
+            [StemDirection.Down, StemDirection.Up],
+            scene.Ties.OrderBy(tie => tie.Y0).Select(tie => tie.CurveDirection));
+        // The chord's one stem, drawn from its lower head, stands where G4's tie would start.
+        Assert.True(scene.Ties.MaxBy(tie => tie.Y0)!.StartInsetInStaffSpaces > 0.5);
+    }
+
+    [Fact]
+    public void BuildScore_TieOverAHighNote_KeepsTheFingeringLaneOfItsMeasuresClearOfIt()
+    {
+        var pitch = new Pitch(NoteLetter.G, 0, 5);
+        ScoreNote Fingered(int measureIndex, double beatOffset, bool tiesToNext) =>
+            TiedNote(pitch, measureIndex, beatOffset, tiesToNext) with { Fingering = new ScoreFingering(3) };
+        Score score = TwoMeasureScore(Fingered(0, 3, true), Fingered(1, 0, false));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawTies: true);
+
+        var tie = Assert.Single(scene.Ties);
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
+        // The arc is at most 0.45 staff space high, half of its 2 px is 0.13, and a digit reaches 0.67 below its row.
+        double tieTopY = tie.Y0 + ((tie.TipOffsetInStaffSpaces + 0.45 + 0.13) * staffSpace);
+        Assert.Equal(StemDirection.Up, tie.CurveDirection);
+        Assert.All(scene.Notes, note => Assert.True(note.FingeringY - (0.67 * staffSpace) > tieTopY));
+    }
+
+    [Theory]
+    [InlineData(NoteLetter.C, 4, Staff.Treble)]
+    [InlineData(NoteLetter.E, 4, Staff.Treble)]
+    [InlineData(NoteLetter.C, 2, Staff.Bass)]
+    public void BuildScore_TieUnderALowNote_KeepsTheNoteNamesClearOfIt(NoteLetter letter, int octave, Staff staff)
+    {
+        var pitch = new Pitch(letter, 0, octave);
+        Score score = TwoMeasureScore(
+            TiedNote(pitch, 0, 1, true) with { Staff = staff },
+            TiedNote(pitch, 0, 2, false) with { Staff = staff });
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, drawTies: true);
+
+        var tie = Assert.Single(scene.Ties);
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+        double tieBottomY = tie.Y0 - ((tie.TipOffsetInStaffSpaces + 0.45 + 0.13) * staffSpace);
+        Assert.Equal(StemDirection.Down, tie.CurveDirection);
+        // A name hangs below its row, so its row is its highest point.
+        Assert.All(scene.Notes, note => Assert.True(note.LabelY < tieBottomY - (0.25 * staffSpace)));
+    }
+
+    // Measured on a real 916 x 240 canvas (440 px per scene-X unit, 7.5 px staff space): a tie beside the heads of a chord
+    // stops 0.8 staff space (6 px) short of the notehead centre it arrives at, so a half tie from the opening barline to a
+    // note 8.8 px (0.02) right of the barline was about 2.8 px long, and when the note sat on the row's left edge it had no
+    // length at all.
     private const double TieEndGapPx = 6.0;
 
     /// <summary>The barline that opens the row: the nearest one left of its first note.</summary>

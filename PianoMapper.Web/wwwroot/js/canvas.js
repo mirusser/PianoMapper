@@ -108,9 +108,10 @@ const noteNameFingeringGapPixels = 2;
 // Labels this close are the same moment drawn a little apart (a chord's notes, a live note and the one it overlaps), not a
 // run of neighbours, and shrinking them cannot separate them, so they are left at their own size.
 const noteLabelSameMomentPixels = 4;
-const tieEndpointInsetInStaffSpaces = (noteHeadWidthInStaffSpaces / 2) + 0.2;
-const tieTipBiasInStaffSpaces = 0.12;
-const tieMinimumVisibleLengthInStaffSpaces = 0.35;
+// The scene says how far a tie's ends stand in from its notes' centres (GrandStaffTiePlacement). Notes too close together
+// for that take less of it, so a tie between two neighbouring sixteenths still reads as an arc: it is never shorter than
+// this, or than the notes are apart.
+const tieMinimumVisibleLengthInStaffSpaces = 1;
 const tieMinimumHeightInStaffSpaces = 0.3;
 const tieMaximumHeightInStaffSpaces = 0.45;
 const tieHeightToLengthRatio = 0.04;
@@ -119,9 +120,6 @@ const tieCenterThicknessInStaffSpaces = 0.08;
 // never thinner than this at its thickest point, so it stays visible on either background. The taper (zero thickness at
 // both ends) and the endpoint gaps are not touched.
 const tieMinimumCenterThicknessPixels = 2;
-// A scene's X values are float-derived doubles (-0.56f arrives as -0.5600000023841858), so a position that must be
-// recognised exactly is compared with this tolerance rather than Number.EPSILON.
-const sceneXTolerance = 1e-6;
 const slurMinimumHeightInStaffSpaces = 0.6;
 const slurMaximumHeightInStaffSpaces = 1.6;
 const slurHeightToLengthRatio = 0.12;
@@ -2034,12 +2032,8 @@ function drawTie(context, tie, width, height, staffSpace, palette = darkGrandSta
     const noteCenterX0 = mapX(tie.x0, width);
     const noteCenterX1 = mapX(tie.x1, width);
     const horizontalDirection = noteCenterX1 >= noteCenterX0 ? 1 : -1;
-    const requestedStartInset = isScoreEdgeX(tie.x0)
-        ? 0
-        : staffSpace * tieEndpointInsetInStaffSpaces;
-    const requestedEndInset = isScoreEdgeX(tie.x1)
-        ? 0
-        : staffSpace * tieEndpointInsetInStaffSpaces;
+    const requestedStartInset = staffSpace * tie.startInsetInStaffSpaces;
+    const requestedEndInset = staffSpace * tie.endInsetInStaffSpaces;
     const centerSpan = Math.abs(noteCenterX1 - noteCenterX0);
     const minimumVisibleLength = Math.min(
         centerSpan,
@@ -2052,9 +2046,9 @@ function drawTie(context, tie, width, height, staffSpace, palette = darkGrandSta
     const x0 = noteCenterX0 + (horizontalDirection * requestedStartInset * insetScale);
     const x1 = noteCenterX1 - (horizontalDirection * requestedEndInset * insetScale);
     const curveDirection = tie.curveDirection === stemDirectionUp ? -1 : 1;
-    const tipBias = curveDirection * staffSpace * tieTipBiasInStaffSpaces;
-    const y0 = mapY(tie.y0, height) + tipBias;
-    const y1 = mapY(tie.y1, height) + tipBias;
+    const tipOffset = curveDirection * staffSpace * tie.tipOffsetInStaffSpaces;
+    const y0 = mapY(tie.y0, height) + tipOffset;
+    const y1 = mapY(tie.y1, height) + tipOffset;
     const lengthInStaffSpaces = Math.hypot(x1 - x0, y1 - y0) / staffSpace;
     const heightInStaffSpaces = Math.min(
         tieMaximumHeightInStaffSpaces,
@@ -2157,14 +2151,6 @@ function drawArpeggioWave(context, x, yTop, yBottom, staffSpace) {
         context.quadraticCurveTo(controlX, controlY, x, segmentEndY);
     }
     context.stroke();
-}
-
-function isScoreEdgeX(x) {
-    return Math.abs(x - scoreCursorX0) < Number.EPSILON
-        || Math.abs(x - scoreCursorX1) < Number.EPSILON
-        // The half tie that arrives at the start of a score row starts at that row's opening barline, one note-edge
-        // clearance left of scoreCursorX0 (GrandStaffSceneBuilder.OpeningBarlineLead), and has no gap before it.
-        || Math.abs(x - (scoreCursorX0 - scoreNoteEdgeClearance)) < sceneXTolerance;
 }
 
 function mapX(value, width) {

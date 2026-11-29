@@ -34,9 +34,6 @@ internal sealed class GrandStaffVerticalFit
     private const double NoteNameInkPixels = 12;
     private const double FingeringInkReachPixels = 6;
     private const double TextGlyphHalfHeightPixels = 9;
-    // A tie's arc stands at most 0.57 staff space off its note (canvas.js: 0.45 of height and 0.12 of tip bias), rounded up;
-    // a slur's at most GrandStaffSceneBuilder.SlurMaximumApexInStaffSpaces.
-    private const double TieMaximumApexInStaffSpaces = 0.6;
     // A stem without an end of its own (an unbeamed, unimported note) is canvas.js's 3 staff spaces long.
     private const double DefaultStemLengthInStaffSpaces = 3;
 
@@ -191,7 +188,7 @@ internal sealed class GrandStaffVerticalFit
 
         foreach (var tie in parts.Ties)
         {
-            AddArc(tie.Y0, tie.Y1, tie.CurveDirection, TieMaximumApexInStaffSpaces * staffSpace);
+            AddArc(tie.Y0, tie.Y1, tie.CurveDirection, GrandStaffTiePlacement.GetReachInStaffSpaces(tie) * staffSpace);
         }
 
         foreach (var slur in parts.Slurs)

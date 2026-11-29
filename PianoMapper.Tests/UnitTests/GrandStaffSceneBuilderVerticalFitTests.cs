@@ -134,6 +134,36 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Theory]
+    [InlineData(NoteLetter.C, 7, Staff.Treble, ScoreCanvasMinimumHeightPixels)]
+    [InlineData(NoteLetter.C, 7, Staff.Treble, ScoreCanvasMaximumHeightPixels)]
+    [InlineData(NoteLetter.C, 1, Staff.Bass, ScoreCanvasMinimumHeightPixels)]
+    [InlineData(NoteLetter.C, 1, Staff.Bass, ScoreCanvasMaximumHeightPixels)]
+    public void BuildScore_TieBeyondTheOutermostNote_StaysOnTheCanvas(
+        NoteLetter letter,
+        int octave,
+        Staff staff,
+        double canvasHeightPixels)
+    {
+        ScoreNote Whole(int measureIndex, bool tiesToNext) =>
+            new(new Pitch(letter, 0, octave), new NoteValue(1), measureIndex, 0, staff, TiesToNext: tiesToNext);
+
+        // Whole notes and no text, so nothing but the tie reaches further than the heads.
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            TwoMeasureScore(Whole(0, true), Whole(1, false)),
+            firstVisibleMeasure: 0,
+            showNoteLabels: false,
+            showFingerings: false,
+            drawTies: true);
+
+        var tie = Assert.Single(scene.Ties);
+        double outwards = tie.CurveDirection == StemDirection.Up ? 1 : -1;
+        // canvas.js: a tie's arc is at most 0.45 staff space high and at least 2 px thick.
+        double arcY = tie.Y0 + (outwards * (tie.TipOffsetInStaffSpaces + 0.45) * StaffSpaceOf(scene));
+        double inkPixelY = CanvasPixelY(arcY, canvasHeightPixels) - outwards;
+        Assert.InRange(inkPixelY, 1, canvasHeightPixels - 1);
+    }
+
+    [Theory]
     [InlineData(ScoreCanvasMinimumHeightPixels)]
     [InlineData(ScoreCanvasMaximumHeightPixels)]
     public void BuildScore_FingeringOverNotesFiveLedgerLinesAboveTheStaff_StaysOnTheCanvas(double canvasHeightPixels)
