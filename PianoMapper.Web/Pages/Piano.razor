@@ -150,10 +150,16 @@
                                                TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
                                                CanStart="@AudioSession.IsInitialized"
                                                IsActive="@practiceCoordinator.IsActive"
+                                               CanChangeStaff="@(!practiceCoordinator.IsActive && !ScorePlaybackSession.IsActive && !IsSightReadingExerciseActive)"
+                                               IsNoteCheckingActive="@IsIdleNoteCheckingActive"
                                                IdleNoteReadingMode="@idleNoteReadingMode"
+                                               SelectedStaff="@practiceStaff"
+                                               RepeatPassage="@repeatPracticePassage"
                                                Start="StartPracticeAsync"
                                                Abort="AbortPracticeFromControlAsync"
-                                               IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync" />
+                                               IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync"
+                                               SelectedStaffChanged="SetPracticeStaffAsync"
+                                               RepeatPassageChanged="SetRepeatPracticePassage" />
                             </div>
                         </div>
                     </div>
@@ -759,6 +765,8 @@
     private Guid? loadedSavedScoreId;
     private int selectedFirstMeasure;
     private int selectedLastMeasure;
+    private Staff? practiceStaff;
+    private bool repeatPracticePassage;
     private ScoreGrandStaffWindowPair.State? scoreWindowPair;
     private ScoreNoteAddress? selectedScoreNoteAddress;
     private readonly AsyncTicker playbackTicker = new();
@@ -2218,6 +2226,14 @@
             return;
         }
 
+        score = ScorePracticeSelection.FilterStaff(
+            GetNotationPerformance(score, scorePerformance)?.Played ?? score, practiceStaff);
+        if (!score.Measures.Any(measure => measure.Notes.Count > 0))
+        {
+            audioStatus = "No notes on the selected staff in these measures.";
+            return;
+        }
+
         ExitFingeringEditMode();
         await DiscardSightReadingExerciseAsync();
         if (Metronome.IsRunning)
@@ -2233,16 +2249,18 @@
         midiInputState.Clear(currentTime);
         await AudioSession.ClearAsync(currentTime);
         ResetNoteReadingSession();
-        score = GetNotationPerformance(score, scorePerformance)?.Played ?? score;
-        await practiceCoordinator.StartAsync(
-            score,
-            new GradingOptions { OnTimeTolerance = onTimeTolerance });
-        TimeSpan countInStart = practiceCoordinator.PracticeAnchor -
-            MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
-        await ExerciseClick.StartAsync(score, countInStart);
+        await StartTimedPracticePassAsync(score);
         practiceTicker.Start(TickPracticeAsync, CanvasRefreshInterval);
         RefreshCanvasScene(currentTime);
         audioStatus = "Practice count-in started.";
+    }
+
+    private async Task StartTimedPracticePassAsync(Score score)
+    {
+        await practiceCoordinator.StartAsync(score, new GradingOptions { OnTimeTolerance = onTimeTolerance });
+        TimeSpan countInStart = practiceCoordinator.PracticeAnchor -
+            MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
+        await ExerciseClick.StartAsync(score, countInStart);
     }
 
     private async Task AbortPracticeFromControlAsync()
@@ -2969,6 +2987,11 @@
 
     private async Task SetIdleNoteReadingModeAsync(NoteReadingMode mode)
     {
+        if (practiceCoordinator.State == PracticeSessionState.Finished)
+        {
+            await AbortPracticeAsync(updateStatus: false);
+        }
+
         idleNoteReadingMode = mode;
         ResetNoteReadingSession();
         TimeSpan currentTime = AudioSession.IsInitialized
@@ -2987,6 +3010,25 @@
                 _ => throw new InvalidOperationException($"Unsupported note reading mode: {mode}."),
             };
     }
+
+    private async Task SetPracticeStaffAsync(Staff? staff)
+    {
+        await AbortPracticeAsync(updateStatus: false);
+        practiceStaff = staff;
+        ResetNoteReadingSession();
+        ResetScoreWindowPair();
+        TimeSpan currentTime = AudioSession.IsInitialized
+            ? await AudioSession.GetCurrentTimeAsync()
+            : TimeSpan.Zero;
+        RefreshCanvasScene(currentTime);
+        if (selectedScore is { } score &&
+            !ScorePracticeSelection.FilterStaff(score, staff).Measures.Any(measure => measure.Notes.Count > 0))
+        {
+            audioStatus = "No notes on the selected staff in these measures.";
+        }
+    }
+
+    private void SetRepeatPracticePassage(bool repeat) => repeatPracticePassage = repeat;
 
     private async Task ResetScoreHighlightsAsync()
     {
@@ -3308,6 +3350,10 @@
 
             audioStatus = GetNoteReadingStatus(command.Pitch.Value, result);
             await SaveSightReadingHistoryIfCompletedAsync();
+            if (result.IsComplete)
+            {
+                await RepeatNoteCheckingIfCompleteAsync();
+            }
         }
         else
         {
@@ -3330,6 +3376,10 @@
             }
 
             await SaveSightReadingHistoryIfCompletedAsync();
+            if (result.IsComplete)
+            {
+                await RepeatNoteCheckingIfCompleteAsync();
+            }
         }
 
         if (command.Note is { } releasedNote)
@@ -3432,6 +3482,20 @@
         return true;
     }
 
+    private async Task RepeatNoteCheckingIfCompleteAsync()
+    {
+        if (!repeatPracticePassage || IsSightReadingExerciseActive ||
+            !ScorePracticeSelection.ShouldRepeatSelfPaced(noteReadingSession))
+        {
+            return;
+        }
+
+        await StopExerciseClickAsync();
+        ResetNoteReadingSession();
+        ResetScoreWindowPair();
+        audioStatus = "Passage complete. Starting the selected measures again.";
+    }
+
     private async Task<bool> TickPracticeAsync(CancellationToken cancellationToken)
     {
         if (selectedScore is null)
@@ -3472,6 +3536,18 @@
 
         if (practiceCoordinator.State == PracticeSessionState.Finished)
         {
+            if (repeatPracticePassage && ScorePracticeSelection.ShouldRepeatTimed(practiceCoordinator.Result))
+            {
+                Score score = ScorePracticeSelection.FilterStaff(
+                    GetNotationPerformance(selectedScore, scorePerformance)?.Played ?? selectedScore, practiceStaff);
+                ResetScoreWindowPair();
+                await StartTimedPracticePassAsync(score);
+                RefreshCanvasScene(practiceCoordinator.CurrentTime);
+                audioStatus = "Passage complete. Practice count-in started again.";
+                await InvokeAsync(StateHasChanged);
+                return true;
+            }
+
             EnsureVisualizationRefresh();
             return false;
         }
@@ -3868,8 +3944,14 @@
     private void ResetNoteReadingSession()
     {
         Score? notationScore = NotationScore;
+        Score? practiceScore = GetNotationPerformance(notationScore, scorePerformance)?.Played ?? notationScore;
+        if (!IsSightReadingExerciseActive && practiceScore is not null)
+        {
+            practiceScore = ScorePracticeSelection.FilterStaff(practiceScore, practiceStaff);
+        }
+
         noteReadingSession.Reset(
-            IsNoteCheckingEnabled ? GetNotationPerformance(notationScore, scorePerformance)?.Played ?? notationScore : null,
+            IsNoteCheckingEnabled ? practiceScore : null,
             ActiveNoteReadingMode,
             onTimeTolerance);
         wrongScoreInputNotes.Clear();

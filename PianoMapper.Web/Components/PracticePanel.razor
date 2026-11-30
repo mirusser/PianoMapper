@@ -1,27 +1,45 @@
 <section class="practice-panel" aria-label="Practice controls">
     <div class="controls">
         <button type="button" @onclick="Start" disabled="@(!CanStart)">
-            Start / retry practice (T)
+            Start / retry timed practice (T)
         </button>
         <button type="button" @onclick="Abort" disabled="@(!IsActive)">
             Abort practice (C)
         </button>
         <label class="octave-picker">
-            Idle note checking
+            Note checking
             <select value="@IdleNoteReadingMode"
                     @onchange="SetIdleNoteReadingModeAsync"
-                    disabled="@(State != PracticeSessionState.Idle)">
+                    disabled="@IsActive">
                 <option value="@NoteReadingMode.Off">Off</option>
                 <option value="@NoteReadingMode.PitchAndOrder">Pitch &amp; order</option>
                 <option value="@NoteReadingMode.PitchAndHold">Pitch, order &amp; holds</option>
                 <option value="@NoteReadingMode.PitchHoldAndRhythm">Pitch, holds &amp; rhythm</option>
             </select>
         </label>
+        <label class="octave-picker">
+            Practice staff
+            <select value="@(SelectedStaff?.ToString() ?? string.Empty)"
+                    @onchange="SetStaffAsync"
+                    disabled="@(!CanChangeStaff)">
+                <option value="">Both staves</option>
+                <option value="@Staff.Treble">Treble</option>
+                <option value="@Staff.Bass">Bass</option>
+            </select>
+        </label>
+        <label class="control-checkbox">
+            <input type="checkbox" checked="@RepeatPassage" @onchange="SetRepeatPassageAsync" />
+            Repeat selected measures when complete
+        </label>
     </div>
     <p role="status">
         @if (State == PracticeSessionState.CountingIn)
         {
             <span>Count-in @CountInTicksDue of @TotalCountInTicks</span>
+        }
+        else if (State == PracticeSessionState.Idle && IdleNoteReadingMode != NoteReadingMode.Off)
+        {
+            <span>Note checking @(IsNoteCheckingActive ? "active" : "paused")</span>
         }
         else
         {
@@ -45,11 +63,13 @@
             notes graded correct. Its verdict definitions are listed below.
         </p>
         <p>
-            While Practice is idle, <strong>Pitch &amp; order</strong> advances when the highlighted pitches are pressed.
+            Select <strong>Pitch &amp; order</strong> to practice immediately, at your own pace, without timing or hold checks.
             <strong>Pitch, order &amp; holds</strong> also checks releases against written note values while leaving note
             starts self-paced. <strong>Pitch, holds &amp; rhythm</strong> additionally checks later note starts against the
             score tempo, anchored by your first correct pitch.
         </p>
+        <p>Staff selection applies to both timed practice and note checking. Repeating restarts the selected
+            measures when all checked notes are correct, or after a timed run with no errors.</p>
         <dl class="music-term-grid practice-term-grid">
             <div>
                 <dt>Correct</dt>
@@ -98,7 +118,19 @@
     public bool IsActive { get; set; }
 
     [Parameter]
+    public bool CanChangeStaff { get; set; }
+
+    [Parameter]
+    public bool IsNoteCheckingActive { get; set; }
+
+    [Parameter]
     public NoteReadingMode IdleNoteReadingMode { get; set; }
+
+    [Parameter]
+    public Staff? SelectedStaff { get; set; }
+
+    [Parameter]
+    public bool RepeatPassage { get; set; }
 
     [Parameter]
     public EventCallback Start { get; set; }
@@ -109,8 +141,22 @@
     [Parameter]
     public EventCallback<NoteReadingMode> IdleNoteReadingModeChanged { get; set; }
 
+    [Parameter]
+    public EventCallback<Staff?> SelectedStaffChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> RepeatPassageChanged { get; set; }
+
     private Task SetIdleNoteReadingModeAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out NoteReadingMode mode) && Enum.IsDefined(mode)
             ? IdleNoteReadingModeChanged.InvokeAsync(mode)
             : Task.CompletedTask;
+
+    private Task SetStaffAsync(ChangeEventArgs eventArgs) =>
+        SelectedStaffChanged.InvokeAsync(Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
+            ? staff
+            : null);
+
+    private Task SetRepeatPassageAsync(ChangeEventArgs eventArgs) =>
+        RepeatPassageChanged.InvokeAsync(eventArgs.Value is true);
 }
