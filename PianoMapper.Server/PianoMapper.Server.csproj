@@ -8,14 +8,14 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.9" />
-        <PackageReference Include="Npgsql" Version="10.0.3" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
+        <PackageReference Include="Npgsql" Version="11.0.0" />
         <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
     </ItemGroup>
 
     <!--
-        SixLabors.ImageSharp 2.1.13 has open advisories that only 4.1.2 fixes, and 4.x fails Release builds
-        without a Six Labors licence key, so we stay on 2.1.13 and keep the affected code unreachable:
+        SixLabors.ImageSharp 2.1.13 has open advisories. Security fixes were also backported to 3.2.0,
+        but 3.2+ and 4.x require a Six Labors licence key, so we stay on 2.1.13 and keep the affected code unreachable:
         - TIFF decode/encode (GHSA-wmxv-xphr-5c9g, GHSA-j9gm-c75j-xc9q, GHSA-jjfr-hcj7-qf5w): ScoreImagePreprocessor
           registers only the PNG and JPEG decoders and the app only ever saves PNG.
         - HistogramEqualization (GHSA-j3p4-wp97-rph4): never called.
