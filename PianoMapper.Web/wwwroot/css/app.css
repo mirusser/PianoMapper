@@ -143,7 +143,7 @@ p {
     transition: transform 120ms ease;
 }
 
-.settings-card[open] summary::after {
+.settings-card[open] > summary::after {
     transform: rotate(225deg);
 }
 
@@ -644,6 +644,22 @@ select option {
 .control-sections {
     display: grid;
     gap: 1.5rem;
+}
+
+.play-tools-intro {
+    margin: 0 0 1rem;
+}
+
+.play-tools-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.play-tools-layout > *,
+.play-tools-primary > * {
+    min-width: 0;
 }
 
 .exercise-layout {
@@ -1941,6 +1957,16 @@ input[type="file"]::file-selector-button:hover {
 }
 
 @media (max-width: 32rem) {
+    .play-tools-card > summary {
+        flex-wrap: wrap;
+        gap: 0.3rem 0.6rem;
+    }
+
+    .play-tools-card > summary span {
+        flex-basis: 100%;
+        order: 1;
+    }
+
     .timing-gauge {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);

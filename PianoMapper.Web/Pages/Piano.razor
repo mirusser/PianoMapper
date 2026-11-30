@@ -160,34 +160,47 @@
                 }
             </details>
 
-            <details class="control-card control-card-wide settings-card" aria-labelledby="play-controls-heading">
+            <details class="control-card control-card-wide settings-card play-tools-card" aria-labelledby="play-controls-heading">
                 <summary class="control-card-heading">
-                    <h2 id="play-controls-heading">Play &amp; MIDI tools</h2>
-                    <span>C@(keyboardState.CurrentOctave)–C@(keyboardState.CurrentOctave + 1)</span>
+                    <h2 id="play-controls-heading">Play &amp; notation</h2>
+                    <span>Notation focus: C@(keyboardState.CurrentOctave)–C@(keyboardState.CurrentOctave + 1)</span>
                 </summary>
-                <div class="control-column">
-                    <div class="control-sections">
+                <p class="control-note play-tools-intro">Connect a MIDI piano and check its connection in <a href="#audio-controls-heading">Audio</a>.</p>
+                <div class="play-tools-layout">
+                    <div class="control-sections play-tools-primary">
                         <div role="group" aria-labelledby="play-tools-heading">
-                            <span class="control-group-label" id="play-tools-heading">Play tools</span>
-                            <div class="controls controls-centered">
+                            <span class="control-group-label" id="play-tools-heading">Play actions</span>
+                            <div class="controls">
                                 <button type="button" @onclick="ClearNotesAsync" disabled="@(!AudioSession.IsInitialized)">
-                                    Clear notes <kbd>C</kbd>
+                                    Clear notes @if (!computerPianoState.IsEnabled) { <kbd>C</kbd> }
                                 </button>
                                 <button type="button" @onclick="PlayRandomMeasureAsync" disabled="@(!AudioSession.IsInitialized)">
-                                    Random measure <kbd>M</kbd>
+                                    Random measure @if (!computerPianoState.IsEnabled) { <kbd>M</kbd> }
                                 </button>
                                 <button class="button-quiet"
                                         type="button"
                                         @onclick="ToggleViewAsync"
                                         disabled="@IsSightReadingExerciseActive">
-                                    Show @(showPianoRoll ? "staff" : "piano roll") <kbd>V</kbd>
+                                    Show @(showPianoRoll ? "staff" : "piano roll") @if (!computerPianoState.IsEnabled) { <kbd>V</kbd> }
                                 </button>
                             </div>
+                            @if (!AudioSession.IsInitialized)
+                            {
+                                <p class="control-note">Enable audio in Audio to clear notes or play a random measure.</p>
+                            }
+                            @if (IsSightReadingExerciseActive)
+                            {
+                                <p class="control-note">The view cannot be changed during an exercise.</p>
+                            }
+                            @if (computerPianoState.IsEnabled)
+                            {
+                                <p class="control-note">C, M and V play notes while computer-key playing is on. Use these buttons or turn it off to use the shortcuts.</p>
+                            }
                         </div>
 
                         <div role="group" aria-labelledby="keyboard-range-heading">
                             <span class="control-group-label" id="keyboard-range-heading">Notation focus</span>
-                            <div class="controls controls-centered octave-controls">
+                            <div class="controls octave-controls">
                                 <button type="button"
                                         @onclick="OctaveDownAsync"
                                         disabled="@(keyboardState.CurrentOctave == 1)"
@@ -210,6 +223,7 @@
                                     Up
                                 </button>
                             </div>
+                            <p class="control-note">Sets the live staff focus and the computer keyboard's starting octave. MIDI notes keep their actual piano octaves.</p>
                         </div>
 
                         <div role="group" aria-labelledby="computer-piano-heading">
@@ -218,184 +232,195 @@
                                 <label class="control-checkbox">
                                     <input type="checkbox"
                                            checked="@computerPianoState.IsEnabled"
-                                           @onchange="SetComputerPianoEnabledAsync" />
+                                           @onchange="SetComputerPianoEnabledAsync"
+                                           aria-describedby="computer-piano-help" />
                                     Play notes with the keyboard
                                 </label>
                             </div>
-                            <p class="control-note">
-                                Optional — MIDI and the on-screen keys both work without it. When on, maps
-                                <kbd>Z</kbd> through <kbd>/</kbd> to white and black keys starting at
-                                C@(keyboardState.CurrentOctave), following the octave selected above.
+                            <p class="control-note" id="computer-piano-help">
+                                Optional — MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
+                                White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
+                                Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
                             </p>
                         </div>
-
-                        <div role="group" aria-labelledby="notation-heading">
-                            <span class="control-group-label" id="notation-heading">Notation</span>
-                            <div class="control-grid">
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@showNoteLabels"
-                                           disabled="@IsSightReadingExerciseActive"
-                                           @onchange="SetShowNoteLabelsAsync" />
-                                    Note names
-                                </label>
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@showFingerings"
-                                           disabled="@(isFingeringEditing || IsSightReadingExerciseActive)"
-                                           @onchange="SetShowFingeringsAsync" />
-                                    Fingering
-                                </label>
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@showNextKeyHints"
-                                           disabled="@IsSightReadingExerciseActive"
-                                           @onchange="SetShowNextKeyHintsAsync" />
-                                    Highlight next keys on the piano
-                                </label>
-                                <label class="timing-field">
-                                    <span>Measures per page</span>
-                                    <input type="number"
-                                           min="@MinimumVisibleMeasureCount"
-                                           max="@MaximumVisibleMeasureCount"
-                                           step="1"
-                                           value="@visibleMeasureCount"
-                                           @onchange="SelectVisibleMeasureCountAsync" />
-                                </label>
-                                @if (loadedScore is not null && selectedScore is not null &&
-                                    sightReadingExerciseCoordinator.Score is null && !showPianoRoll)
-                                {
-                                    <label class="control-checkbox">
-                                        <input type="checkbox"
-                                               checked="@isFingeringEditing"
-                                               @onchange="SetFingeringEditModeAsync" />
-                                        Edit fingering
-                                    </label>
-                                    <button type="button"
-                                            disabled="@isFingeringGenerating"
-                                            title="Replace every existing fingering number"
-                                            @onclick="RegenerateAllFingeringsAsync">
-                                        @(isFingeringGenerating ? "Generating fingerings…" : "Regenerate all fingerings")
-                                    </button>
-                                    <button type="button"
-                                            disabled="@(isFingeringGenerating || !fingeringSession.HasLocks)"
-                                            title="Preserve the fingerings locked in this session"
-                                            @onclick="RegenerateLockedFingeringsAsync">
-                                        Regenerate preserving locked fingerings
-                                    </button>
-                                }
-                            </div>
-                            <details class="learning-disclosure">
-                                <summary>Fingering reach profile</summary>
-                                <div class="fingering-editor">
-                                    <p class="control-note">Set the 1–5 span for each hand in white-key centre spacings. C4–D5 is 8 spacings; it is an upper-reach reference, not a measured comfort setting. The comfortable span can be at most the maximum, which is the widest stretch the fingering will use for keys held together.</p>
-                                    <label class="timing-field">
-                                        <span>Right hand comfortable 1–5 span</span>
-                                        <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: false, text: text)" @bind:event="onchange" />
-                                    </label>
-                                    <label class="timing-field">
-                                        <span>Right hand maximum 1–5 span</span>
-                                        <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightMaximum)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: true, text: text)" @bind:event="onchange" />
-                                    </label>
-                                    <label class="timing-field">
-                                        <span>Left hand comfortable 1–5 span</span>
-                                        <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.LeftComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Bass, isMaximum: false, text: text)" @bind:event="onchange" />
-                                    </label>
-                                    <label class="timing-field">
-                                        <span>Left hand maximum 1–5 span</span>
-                                        <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.LeftMaximum)" @bind:set="text => SetFingeringReachAsync(Staff.Bass, isMaximum: true, text: text)" @bind:event="onchange" />
-                                    </label>
-                                </div>
-                            </details>
-                            @if (fingeringSession.Alternatives.Count > 1)
+                    </div>
+                    <div role="group" aria-labelledby="notation-heading">
+                        <span class="control-group-label" id="notation-heading">Notation &amp; fingering</span>
+                        <div class="control-grid">
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@showNoteLabels"
+                                       disabled="@IsSightReadingExerciseActive"
+                                       @onchange="SetShowNoteLabelsAsync" />
+                                Note names
+                            </label>
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@showFingerings"
+                                       disabled="@(isFingeringEditing || IsSightReadingExerciseActive)"
+                                       @onchange="SetShowFingeringsAsync" />
+                                Fingering
+                            </label>
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@showNextKeyHints"
+                                       disabled="@IsSightReadingExerciseActive"
+                                       @onchange="SetShowNextKeyHintsAsync" />
+                                Highlight next keys on the piano
+                            </label>
+                            <label class="timing-field">
+                                <span>Measures per page</span>
+                                <input type="number"
+                                       min="@MinimumVisibleMeasureCount"
+                                       max="@MaximumVisibleMeasureCount"
+                                       step="1"
+                                       value="@visibleMeasureCount"
+                                       @onchange="SelectVisibleMeasureCountAsync" />
+                            </label>
+                            @if (loadedScore is not null && selectedScore is not null &&
+                                sightReadingExerciseCoordinator.Score is null && !showPianoRoll)
                             {
-                                <div class="fingering-editor" aria-label="Fingering alternatives">
-                                    <span class="control-group-label" id="fingering-alternatives-heading">Fingering alternatives</span>
-                                    <div class="controls" role="group" aria-labelledby="fingering-alternatives-heading">
-                                        @for (int alternativeIndex = 0; alternativeIndex < fingeringSession.Alternatives.Count; alternativeIndex++)
-                                        {
-                                            int selectedAlternativeIndex = alternativeIndex;
-                                            <button class="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "true" : "false")"
-                                                    disabled="@isFingeringGenerating"
-                                                    @onclick="() => ApplyFingeringAlternativeAsync(selectedAlternativeIndex)">
-                                                @(alternativeIndex == 0 ? "Preferred" : $"Alternative {alternativeIndex + 1}")
-                                            </button>
-                                        }
-                                    </div>
-                                    <p class="control-note" role="status">@fingeringSession.Alternatives[fingeringSession.SelectedAlternativeIndex].Explanation</p>
-                                </div>
-                            }
-                            @if (isFingeringEditing)
-                            {
-                                <div class="fingering-editor" aria-label="Fingering editor">
-                                    <label class="fingering-note-picker">
-                                        Note
-                                        <select value="@SelectedScoreNoteAddressValue"
-                                                @onchange="SelectVisibleScoreNote">
-                                            <option value="">Select a visible note</option>
-                                            @foreach (var option in GetVisibleFingeringNotes())
-                                            {
-                                                <option value="@FormatScoreNoteAddress(option.Address)">
-                                                    @FormatFingeringNote(option.Address, option.Note)@(IsFingeringLocked(option.Address) ? " (locked)" : string.Empty)
-                                                </option>
-                                            }
-                                        </select>
-                                    </label>
-                                    <div>
-                                        <span class="control-group-label" id="fingering-number-heading">Finger</span>
-                                        <div class="controls" role="group" aria-labelledby="fingering-number-heading">
-                                            @for (int number = 1; number <= 5; number++)
-                                            {
-                                                int fingerNumber = number;
-                                                <button class="@(SelectedFingeringNumber == fingerNumber ? "button-primary" : null)"
-                                                        type="button"
-                                                        aria-pressed="@(SelectedFingeringNumber == fingerNumber ? "true" : "false")"
-                                                        disabled="@(selectedScoreNoteAddress is null)"
-                                                        @onclick="() => SetSelectedFingeringAsync(fingerNumber)">
-                                                    @fingerNumber
-                                                </button>
-                                            }
-                                            <button type="button"
-                                                    disabled="@(SelectedFingeringNumber is null)"
-                                                    @onclick="() => SetSelectedFingeringAsync(null)">
-                                                Remove
-                                            </button>
-                                            <button type="button"
-                                                    disabled="@(SelectedFingeringNumber is null)"
-                                                    @onclick="ToggleSelectedFingeringLock">
-                                                @(IsSelectedFingeringLocked ? "Unlock fingering" : "Lock fingering")
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <span class="control-group-label" id="fingering-hand-heading">Hand</span>
-                                        <div class="controls" role="group" aria-labelledby="fingering-hand-heading">
-                                            <button class="@(SelectedHand == Staff.Treble ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(SelectedHand == Staff.Treble ? "true" : "false")"
-                                                    disabled="@(selectedScoreNoteAddress is null)"
-                                                    @onclick="() => SetSelectedHandAsync(Staff.Treble)">
-                                                Right hand
-                                            </button>
-                                            <button class="@(SelectedHand == Staff.Bass ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(SelectedHand == Staff.Bass ? "true" : "false")"
-                                                    disabled="@(selectedScoreNoteAddress is null)"
-                                                    @onclick="() => SetSelectedHandAsync(Staff.Bass)">
-                                                Left hand
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <p class="control-note" role="status">@FingeringEditStatus</p>
-                                </div>
+                                <label class="control-checkbox">
+                                    <input type="checkbox"
+                                           checked="@isFingeringEditing"
+                                           @onchange="SetFingeringEditModeAsync" />
+                                    Edit fingering
+                                </label>
+                                <button type="button"
+                                        disabled="@isFingeringGenerating"
+                                        title="Replace every existing fingering number"
+                                        @onclick="RegenerateAllFingeringsAsync">
+                                    @(isFingeringGenerating ? "Generating fingerings…" : "Regenerate all fingerings")
+                                </button>
+                                <button type="button"
+                                        disabled="@(isFingeringGenerating || !fingeringSession.HasLocks)"
+                                        title="Preserve the fingerings locked in this session"
+                                        @onclick="RegenerateLockedFingeringsAsync">
+                                    Regenerate preserving locked fingerings
+                                </button>
                             }
                         </div>
+                        @if (IsSightReadingExerciseActive)
+                        {
+                            <p class="control-note">Note names, fingering and next-key hints are controlled by the active exercise.</p>
+                        }
+                        else if (isFingeringEditing)
+                        {
+                            <p class="control-note">Fingering stays visible while editing.</p>
+                        }
+                        @if (loadedScore is not null && selectedScore is not null && sightReadingExerciseCoordinator.Score is null && !showPianoRoll)
+                        {
+                            <p class="control-note">Regenerating replaces finger numbers. To preserve selected numbers, edit a fingering and lock it first.</p>
+                            <p class="control-note">@fingeringGenerationStatus</p>
+                        }
+                        <details class="learning-disclosure">
+                            <summary>Fingering reach profile</summary>
+                            <div class="fingering-editor">
+                                <p class="control-note">Set the 1–5 span for each hand in white-key centre spacings. C4–D5 is 8 spacings; it is an upper-reach reference, not a measured comfort setting. The comfortable span can be at most the maximum, which is the widest stretch the fingering will use for keys held together.</p>
+                                <label class="timing-field">
+                                    <span>Right hand comfortable 1–5 span</span>
+                                    <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: false, text: text)" @bind:event="onchange" />
+                                </label>
+                                <label class="timing-field">
+                                    <span>Right hand maximum 1–5 span</span>
+                                    <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightMaximum)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: true, text: text)" @bind:event="onchange" />
+                                </label>
+                                <label class="timing-field">
+                                    <span>Left hand comfortable 1–5 span</span>
+                                    <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.LeftComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Bass, isMaximum: false, text: text)" @bind:event="onchange" />
+                                </label>
+                                <label class="timing-field">
+                                    <span>Left hand maximum 1–5 span</span>
+                                    <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.LeftMaximum)" @bind:set="text => SetFingeringReachAsync(Staff.Bass, isMaximum: true, text: text)" @bind:event="onchange" />
+                                </label>
+                                <p class="control-note">@fingeringReachStatus</p>
+                            </div>
+                        </details>
+                        @if (fingeringSession.Alternatives.Count > 1)
+                        {
+                            <div class="fingering-editor" aria-label="Fingering alternatives">
+                                <span class="control-group-label" id="fingering-alternatives-heading">Fingering alternatives</span>
+                                <div class="controls" role="group" aria-labelledby="fingering-alternatives-heading">
+                                    @for (int alternativeIndex = 0; alternativeIndex < fingeringSession.Alternatives.Count; alternativeIndex++)
+                                    {
+                                        int selectedAlternativeIndex = alternativeIndex;
+                                        <button class="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "button-primary" : null)"
+                                                type="button"
+                                                aria-pressed="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "true" : "false")"
+                                                disabled="@isFingeringGenerating"
+                                                @onclick="() => ApplyFingeringAlternativeAsync(selectedAlternativeIndex)">
+                                            @(alternativeIndex == 0 ? "Preferred" : $"Alternative {alternativeIndex + 1}")
+                                        </button>
+                                    }
+                                </div>
+                                <p class="control-note" role="status">@fingeringSession.Alternatives[fingeringSession.SelectedAlternativeIndex].Explanation</p>
+                            </div>
+                        }
+                        @if (isFingeringEditing)
+                        {
+                            <div class="fingering-editor" aria-label="Fingering editor">
+                                <label class="fingering-note-picker">
+                                    Note
+                                    <select value="@SelectedScoreNoteAddressValue"
+                                            @onchange="SelectVisibleScoreNote">
+                                        <option value="">Select a visible note</option>
+                                        @foreach (var option in GetVisibleFingeringNotes())
+                                        {
+                                            <option value="@FormatScoreNoteAddress(option.Address)">
+                                                @FormatFingeringNote(option.Address, option.Note)@(IsFingeringLocked(option.Address) ? " (locked)" : string.Empty)
+                                            </option>
+                                        }
+                                    </select>
+                                </label>
+                                <div>
+                                    <span class="control-group-label" id="fingering-number-heading">Finger</span>
+                                    <div class="controls" role="group" aria-labelledby="fingering-number-heading">
+                                        @for (int number = 1; number <= 5; number++)
+                                        {
+                                            int fingerNumber = number;
+                                            <button class="@(SelectedFingeringNumber == fingerNumber ? "button-primary" : null)"
+                                                    type="button"
+                                                    aria-pressed="@(SelectedFingeringNumber == fingerNumber ? "true" : "false")"
+                                                    disabled="@(selectedScoreNoteAddress is null)"
+                                                    @onclick="() => SetSelectedFingeringAsync(fingerNumber)">
+                                                @fingerNumber
+                                            </button>
+                                        }
+                                        <button type="button"
+                                                disabled="@(SelectedFingeringNumber is null)"
+                                                @onclick="() => SetSelectedFingeringAsync(null)">
+                                            Remove
+                                        </button>
+                                        <button type="button"
+                                                disabled="@(SelectedFingeringNumber is null)"
+                                                @onclick="ToggleSelectedFingeringLock">
+                                            @(IsSelectedFingeringLocked ? "Unlock fingering" : "Lock fingering")
+                                        </button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="control-group-label" id="fingering-hand-heading">Hand</span>
+                                    <div class="controls" role="group" aria-labelledby="fingering-hand-heading">
+                                        <button class="@(SelectedHand == Staff.Treble ? "button-primary" : null)"
+                                                type="button"
+                                                aria-pressed="@(SelectedHand == Staff.Treble ? "true" : "false")"
+                                                disabled="@(selectedScoreNoteAddress is null)"
+                                                @onclick="() => SetSelectedHandAsync(Staff.Treble)">
+                                            Right hand
+                                        </button>
+                                        <button class="@(SelectedHand == Staff.Bass ? "button-primary" : null)"
+                                                type="button"
+                                                aria-pressed="@(SelectedHand == Staff.Bass ? "true" : "false")"
+                                                disabled="@(selectedScoreNoteAddress is null)"
+                                                @onclick="() => SetSelectedHandAsync(Staff.Bass)">
+                                            Left hand
+                                        </button>
+                                    </div>
+                                </div>
+                                <p class="control-note" role="status">@FingeringEditStatus</p>
+                            </div>
+                        }
                     </div>
-                    <p class="control-note">
-                        The notation focus controls the live staff view. MIDI notes retain their actual piano octaves.
-                    </p>
                 </div>
             </details>
         </div>
@@ -743,6 +768,8 @@
     private readonly AsyncTicker autoNextTicker = new();
     private string audioStatus = "Starting audio...";
     private string midiStatus = string.Empty;
+    private string? fingeringReachStatus;
+    private string? fingeringGenerationStatus;
     private IReadOnlyList<string> midiInputNames = [];
     private string? midiOutputName;
     private BrowserSoundSource soundSource = BrowserSoundSource.Piano;
@@ -1489,6 +1516,7 @@
         }
 
         fingeringSession.Clear();
+        fingeringGenerationStatus = null;
         importedScore = score;
         loadedScore = score;
         selectedFirstMeasure = 0;
@@ -1534,8 +1562,11 @@
         loadedSavedScoreId = savedScore.Id;
     }
 
-    private void HandleSavedScoreSaved(SavedScoreDetails savedScore) =>
+    private void HandleSavedScoreSaved(SavedScoreDetails savedScore)
+    {
         loadedSavedScoreId = savedScore.Id;
+        fingeringGenerationStatus = null;
+    }
 
     private void HandleSavedScoreDeleted(Guid id)
     {
@@ -1552,6 +1583,7 @@
         await AbortPracticeAsync(updateStatus: false);
         await StopScorePlaybackAsync();
         fingeringSession.Clear();
+        fingeringGenerationStatus = null;
         importedScore = null;
         loadedScore = null;
         SetSelectedScore(null);
@@ -2731,14 +2763,14 @@
     {
         if (!fingeringProfileSettings.TryEditReach(hand, isMaximum, text, out FingeringProfileSettings settings, out string? rejection))
         {
-            audioStatus = rejection;
+            audioStatus = fingeringReachStatus = rejection;
             return;
         }
 
         ApplyFingeringProfile(settings);
         fingeringSession.ClearAlternatives();
         await fingeringProfileStore.SaveAsync(settings);
-        audioStatus = fingeringProfileStore.IsStorageAvailable
+        audioStatus = fingeringReachStatus = fingeringProfileStore.IsStorageAvailable
             ? "Updated the fingering reach profile."
             : "Updated the fingering reach profile for this session. Browser storage is unavailable, so it will not be remembered.";
     }
@@ -2862,7 +2894,7 @@
         }
 
         isFingeringGenerating = true;
-        audioStatus = "Generating fingering numbers…";
+        audioStatus = fingeringGenerationStatus = "Generating fingering numbers…";
         try
         {
             await AbortPracticeAsync(updateStatus: false);
@@ -2883,11 +2915,11 @@
             fingeringSession.ShowAlternatives(generation.Alternatives);
             int noteCount = generation.BestScore.Measures.Sum(measure => measure.Notes.Count);
             string saveAction = loadedSavedScoreId.HasValue ? "Save changes" : "Save score";
-            audioStatus = $"Generated fingering numbers for {noteCount} notes. Use {saveAction} to persist them.";
+            audioStatus = fingeringGenerationStatus = $"Generated fingering numbers for {noteCount} notes. Use {saveAction} to persist them.";
         }
         catch (ScoreFingeringGenerationException exception)
         {
-            audioStatus = $"Could not generate fingerings: {exception.Message}";
+            audioStatus = fingeringGenerationStatus = $"Could not generate fingerings: {exception.Message}";
         }
         finally
         {
@@ -2909,7 +2941,8 @@
         await StopScorePlaybackAsync();
         ScoreFingeringAlternative selectedAlternative = fingeringSession.SelectAlternative(alternativeIndex);
         await ApplyFingeringEditAsync(selectedAlternative.Score);
-        audioStatus = $"Showing fingering alternative {alternativeIndex + 1}. Use Save changes to persist it.";
+        string saveAction = loadedSavedScoreId.HasValue ? "Save changes" : "Save score";
+        audioStatus = fingeringGenerationStatus = $"Showing fingering alternative {alternativeIndex + 1}. Use {saveAction} to persist it.";
     }
 
     private async Task ApplyFingeringEditAsync(Score editedScore)

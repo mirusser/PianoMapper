@@ -109,7 +109,7 @@ In fingering-edit mode, **Lock fingering** keeps a corrected number for the curr
 | Random measure | `M` | `M` |
 | Exit | `Q` | Browser tab or window controls |
 
-The browser listener belongs to the focused play surface and leaves normal form editing and browser navigation keys alone. Its computer-key toggle is off by default and takes priority over the overlapping `C`, `V`, and `M` shortcuts while enabled.
+Open **Play & notation** to change the notation focus, enable computer-key playing, and adjust notation or fingering. Connect MIDI and check device status in **Audio**. The browser listener belongs to the focused play surface and leaves normal form editing and browser navigation keys alone. Its computer-key toggle is off by default and takes priority over the overlapping `C`, `V`, and `M` shortcuts while enabled; the corresponding buttons still work.
 
 ## 🛠️ Requirements and configuration
 
