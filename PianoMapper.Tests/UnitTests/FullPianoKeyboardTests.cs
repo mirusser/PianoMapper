@@ -1,0 +1,135 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using PianoMapper.Music;
+using PianoMapper.Web.Components;
+using PianoMapper.Web.Input;
+using PianoMapper.Web.Pages;
+
+namespace PianoMapper.Tests.UnitTests;
+
+public sealed class FullPianoKeyboardTests
+{
+    [Fact]
+    public async Task Keyboard_NoteAndHintChanges_UpdatesHighlightsAfterUnchangedParameters()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? host = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
+            }));
+
+            host!.Render();
+            host.Active.Add(60);
+            host.Next.Add(61);
+            host.Render();
+            string activeHtml = root.ToHtmlString();
+            Assert.Contains("piano-key-white piano-key-active\"", activeHtml, StringComparison.Ordinal);
+            Assert.Contains("piano-key-black piano-key-next\"", activeHtml, StringComparison.Ordinal);
+
+            host.Active.Clear();
+            host.Next.Clear();
+            host.Render();
+            string releasedHtml = root.ToHtmlString();
+            Assert.DoesNotContain("piano-key-active", releasedHtml, StringComparison.Ordinal);
+            Assert.DoesNotContain("piano-key-next", releasedHtml, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task UpdateNotesAsync_MidiNoteOnAndOff_UpdatesOnlyTheKeyboardAndTheMatchingPitch()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? host = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
+            }));
+            var timeline = new NoteTimeline();
+            var noteInput = new BrowserNoteInputState(timeline);
+            var input = new BrowserMidiInputState(noteInput);
+            var noteOn = new BrowserMidiEvent { NoteId = "midi:test:0:60", MidiNumber = 60, Velocity = 80, IsNoteOn = true };
+            var noteOff = new BrowserMidiEvent { NoteId = noteOn.NoteId, MidiNumber = 60, IsNoteOn = false };
+            int parentRenders = host!.RenderCount;
+
+            async Task ApplyAsync(BrowserMidiEvent message, int seconds)
+            {
+                TimeSpan time = TimeSpan.FromSeconds(seconds);
+                input.Handle(message, time);
+                IReadOnlySet<int> active = Piano.GetActiveKeyboardMidiNumbers(timeline.Snapshot(time), [], time, null);
+                await host.Keyboard!.UpdateNotesAsync(active, new HashSet<int> { 61 });
+            }
+
+            await ApplyAsync(noteOn, 1);
+            string activeHtml = root.ToHtmlString();
+            Assert.Matches("class=\"piano-key piano-key-white piano-key-active\"[^>]*data-pitch=\"C4\"", activeHtml);
+            Assert.Matches("class=\"piano-key piano-key-black piano-key-next\"[^>]*data-pitch=\"C#4\"", activeHtml);
+            Assert.Equal(parentRenders, host.RenderCount);
+
+            noteInput.StartNote("pointer:1", new Pitch(NoteLetter.C, 0, 4), TimeSpan.FromSeconds(1), 80);
+            await ApplyAsync(noteOff, 2);
+            Assert.Matches("class=\"piano-key piano-key-white piano-key-active\"[^>]*data-pitch=\"C4\"", root.ToHtmlString());
+
+            TimeSpan pointerReleaseTime = TimeSpan.FromSeconds(3);
+            noteInput.ReleaseNote("pointer:1", pointerReleaseTime);
+            await host.Keyboard!.UpdateNotesAsync(
+                Piano.GetActiveKeyboardMidiNumbers(timeline.Snapshot(pointerReleaseTime), [], pointerReleaseTime, null),
+                new HashSet<int> { 61 });
+            string releasedHtml = root.ToHtmlString();
+            Assert.Matches("class=\"piano-key piano-key-white\"[^>]*data-pitch=\"C4\"", releasedHtml);
+            Assert.DoesNotContain("piano-key-active", releasedHtml, StringComparison.Ordinal);
+            Assert.Equal(parentRenders, host.RenderCount);
+        });
+    }
+
+    private sealed class KeyboardHost : ComponentBase
+    {
+        [Parameter]
+        public Action<KeyboardHost>? Captured { get; set; }
+
+        public HashSet<int> Active { get; } = [];
+        public HashSet<int> Next { get; } = [];
+        public FullPianoKeyboard? Keyboard { get; private set; }
+        public int RenderCount { get; private set; }
+
+        public void Render() => StateHasChanged();
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            RenderCount++;
+            Captured?.Invoke(this);
+            builder.OpenComponent<FullPianoKeyboard>(0);
+            builder.AddComponentParameter(1, nameof(FullPianoKeyboard.ActiveMidiNumbers), Active);
+            builder.AddComponentParameter(2, nameof(FullPianoKeyboard.NextMidiNumbers), Next);
+            builder.AddComponentReferenceCapture(3, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
+            builder.CloseComponent();
+        }
+    }
+
+    private sealed class UnusedJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            throw new InvalidOperationException("JavaScript should not run during static rendering.");
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            throw new InvalidOperationException("JavaScript should not run during static rendering.");
+    }
+}

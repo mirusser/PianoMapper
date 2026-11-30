@@ -122,7 +122,8 @@
 
     @if (isKeyboardVisible)
     {
-        <FullPianoKeyboard ActiveMidiNumbers="@ActiveKeyboardMidiNumbers"
+        <FullPianoKeyboard @ref="fullPianoKeyboard"
+                           ActiveMidiNumbers="@ActiveKeyboardMidiNumbers"
                            NextMidiNumbers="@NextKeyboardMidiNumbers"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
@@ -302,11 +303,23 @@
     private ElementReference secondaryScoreCursorElement;
     private ElementReference waveformCanvas;
     private ElementReference spectrumCanvas;
+    private FullPianoKeyboard? fullPianoKeyboard;
     private IJSObjectReference? module;
     private bool isWaveformVisible;
     private bool isFrequencySpectrumVisible;
     private bool isKeyboardVisible;
     private bool isLightMode = true;
+
+    internal bool IsKeyboardVisible => isKeyboardVisible;
+
+    internal Task UpdateKeyboardAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
+    {
+        ActiveKeyboardMidiNumbers = activeMidiNumbers;
+        NextKeyboardMidiNumbers = nextMidiNumbers;
+        return isKeyboardVisible && fullPianoKeyboard is not null
+            ? fullPianoKeyboard.UpdateNotesAsync(activeMidiNumbers, nextMidiNumbers)
+            : Task.CompletedTask;
+    }
 
     [Parameter, EditorRequired]
     public IPianoCanvasScene Scene { get; set; } = new GrandStaffScene([], [], []);

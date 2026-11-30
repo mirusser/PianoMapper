@@ -609,7 +609,8 @@
             </details>
         </details>
 
-        <PianoCanvas Scene="@canvasScene"
+        <PianoCanvas @ref="pianoCanvas"
+                     Scene="@canvasScene"
                      SecondaryScene="@secondaryCanvasScene"
                      SelectedOctave="@keyboardState.CurrentOctave"
                      IsScoreView="@(NotationScore is not null && !showPianoRoll)"
@@ -734,6 +735,7 @@
     private DotNetObjectReference<Piano>? inputReference;
     private static readonly (GrandStaffScene Upper, GrandStaffScene Lower) initialLiveRows =
         GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero, selectedOctave: 4);
+    private PianoCanvas? pianoCanvas;
     private IPianoCanvasScene canvasScene = initialLiveRows.Upper;
     private IPianoCanvasScene? secondaryCanvasScene = initialLiveRows.Lower;
     private GrandStaffScoreOverlay? scoreOverlay;
@@ -3218,10 +3220,16 @@
             case BrowserInputCommandKind.None:
                 return;
             case BrowserInputCommandKind.NoteOn:
-                await HandleNoteOnCommandAsync(command);
-                break;
             case BrowserInputCommandKind.NoteOff:
-                await HandleNoteOffCommandAsync(command);
+                Task noteTask = command.Kind == BrowserInputCommandKind.NoteOn
+                    ? HandleNoteOnCommandAsync(command)
+                    : HandleNoteOffCommandAsync(command);
+                if (pianoCanvas?.IsKeyboardVisible == true && RefreshKeyboardState(command.EventTime))
+                {
+                    await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
+                }
+
+                await noteTask;
                 break;
             case BrowserInputCommandKind.Clear:
                 await HandleClearCommandAsync(command);
@@ -3267,7 +3275,12 @@
                 showPianoRoll,
                 NotationScore is not null))
         {
-            RefreshCanvasScene(command.EventTime);
+            // Audio may have awaited sample loading while later note events were processed. Render at the current
+            // audio time so a completed earlier command cannot bring a released key back to life.
+            TimeSpan currentTime = AudioSession.IsInitialized
+                ? await AudioSession.GetCurrentTimeAsync()
+                : command.EventTime;
+            RefreshCanvasScene(currentTime);
             EnsureVisualizationRefresh();
         }
 

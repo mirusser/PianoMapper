@@ -43,6 +43,9 @@
 
 @code {
     private IReadOnlyList<PianoKeyboardKey> keys = [];
+    private HashSet<int>? renderedActiveMidiNumbers;
+    private HashSet<int>? renderedNextMidiNumbers;
+    private bool shouldRender;
     private ElementReference keyboardSurface;
     private IJSObjectReference? module;
     private DotNetObjectReference<FullPianoKeyboard>? selfReference;
@@ -81,8 +84,34 @@
 
     protected override void OnParametersSet()
     {
-        keys = FullPianoKeyboardLayout.Build(ActiveMidiNumbers, NextMidiNumbers);
+        SetNotes(ActiveMidiNumbers, NextMidiNumbers);
     }
+
+    internal async Task UpdateNotesAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
+    {
+        if (SetNotes(activeMidiNumbers, nextMidiNumbers))
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool SetNotes(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
+    {
+        shouldRender = renderedActiveMidiNumbers is null ||
+            !renderedActiveMidiNumbers.SetEquals(activeMidiNumbers) ||
+            !renderedNextMidiNumbers!.SetEquals(nextMidiNumbers);
+        if (!shouldRender)
+        {
+            return false;
+        }
+
+        renderedActiveMidiNumbers = new HashSet<int>(activeMidiNumbers);
+        renderedNextMidiNumbers = new HashSet<int>(nextMidiNumbers);
+        keys = FullPianoKeyboardLayout.Build(activeMidiNumbers, nextMidiNumbers);
+        return true;
+    }
+
+    protected override bool ShouldRender() => shouldRender;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
