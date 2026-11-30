@@ -321,6 +321,11 @@
             : Task.CompletedTask;
     }
 
+    internal Task PulseKeyboardAsync(IReadOnlyCollection<int> midiNumbers) =>
+        isKeyboardVisible && fullPianoKeyboard is not null
+            ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
+            : Task.CompletedTask;
+
     [Parameter, EditorRequired]
     public IPianoCanvasScene Scene { get; set; } = new GrandStaffScene([], [], []);
 

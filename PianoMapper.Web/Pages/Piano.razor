@@ -114,6 +114,16 @@
                                                disabled="@ScorePlaybackSession.IsActive" />
                                         Play with click
                                     </label>
+                                    <label class="octave-picker">
+                                        Playback staff
+                                        <select value="@(playbackStaff?.ToString() ?? string.Empty)"
+                                                @onchange="SetPlaybackStaff"
+                                                disabled="@ScorePlaybackSession.IsActive">
+                                            <option value="">Both staves</option>
+                                            <option value="@Staff.Treble">Treble</option>
+                                            <option value="@Staff.Bass">Bass</option>
+                                        </select>
+                                    </label>
                                     @if (hasSelectedRepeats)
                                     {
                                         <label class="control-checkbox">
@@ -721,6 +731,7 @@
     ];
 
     private readonly NoteTimeline noteTimeline = new();
+    private readonly KeyboardPlaybackPulseTracker keyboardPlaybackPulseTracker = new();
     private readonly TempoFeedbackTracker tempoFeedbackTracker = new();
     private readonly TapTempoTracker manualTapTempoTracker = new();
     private readonly BrowserKeyboardState keyboardState;
@@ -766,7 +777,9 @@
     private int selectedFirstMeasure;
     private int selectedLastMeasure;
     private Staff? practiceStaff;
+    private Staff? playbackStaff;
     private bool repeatPracticePassage;
+    private int? lastTimedPracticeHintPromptCount;
     private ScoreGrandStaffWindowPair.State? scoreWindowPair;
     private ScoreNoteAddress? selectedScoreNoteAddress;
     private readonly AsyncTicker playbackTicker = new();
@@ -1710,6 +1723,11 @@
 
     private Task StartScorePlaybackAsync() => PlayScoreAsync(isResume: false);
 
+    private void SetPlaybackStaff(ChangeEventArgs eventArgs) =>
+        playbackStaff = Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
+            ? staff
+            : null;
+
     private async Task TogglePauseScorePlaybackAsync()
     {
         if (ScorePlaybackSession.IsPaused)
@@ -1761,9 +1779,10 @@
             ResetScoreWindowPair();
         }
 
+        keyboardPlaybackPulseTracker.Reset();
         TimeSpan playbackAnchor = isResume
-            ? await ScorePlaybackSession.ResumeAsync(score)
-            : await ScorePlaybackSession.StartAsync(score);
+            ? await ScorePlaybackSession.ResumeAsync(score, playbackStaff)
+            : await ScorePlaybackSession.StartAsync(score, playbackStaff);
         if (playScoreWithClick && ScorePlaybackSession.IsActive)
         {
             await ExerciseClick.StartAsync(score, playbackAnchor);
@@ -2198,6 +2217,8 @@
         {
             await InvokeAsync(StateHasChanged);
         }
+
+        await PulseTimedPracticeHintAsync();
 
         return isStillRunning;
     }
@@ -3271,6 +3292,17 @@
                     await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
                 }
 
+                // Sample loading can outlast the input event. Show the score feedback already computed for this event
+                // without waiting for the sound to finish loading; use the current clock if later events have arrived.
+                if (!noteTask.IsCompleted && IsIdleNoteCheckingActive)
+                {
+                    TimeSpan feedbackTime = await AudioSession.GetCurrentTimeAsync();
+                    if (RefreshCanvasScene(feedbackTime))
+                    {
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+
                 await noteTask;
                 break;
             case BrowserInputCommandKind.Clear:
@@ -3331,28 +3363,33 @@
 
     private async Task HandleNoteOnCommandAsync(BrowserInputCommand command)
     {
-        await AudioSession.StartNoteAsync(
+        Task audioTask = AudioSession.StartNoteAsync(
             command.NoteId!,
             command.Pitch!.Value,
             command.EventTime,
-            velocity: command.Velocity);
+            velocity: command.Velocity).AsTask();
         if (IsIdleNoteCheckingActive)
         {
             NoteReadingSession.CheckResult result = noteReadingSession.Check(
                 command.Pitch.Value,
                 command.EventTime);
-            await StartExerciseClickOnRhythmAnchorAsync();
-            tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
             if (!result.IsCorrect && !result.IsComplete && command.Note is { } wrongNote)
             {
                 wrongScoreInputNotes.Add(wrongNote);
             }
 
             audioStatus = GetNoteReadingStatus(command.Pitch.Value, result);
+            await StartExerciseClickOnRhythmAnchorAsync();
+            tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
             await SaveSightReadingHistoryIfCompletedAsync();
             if (result.IsComplete)
             {
                 await RepeatNoteCheckingIfCompleteAsync();
+            }
+
+            if (result.DidAdvance)
+            {
+                await PulseNextPracticeHintAsync();
             }
         }
         else
@@ -3360,11 +3397,13 @@
             tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
             audioStatus = $"Playing {command.Pitch}.";
         }
+
+        await audioTask;
     }
 
     private async Task HandleNoteOffCommandAsync(BrowserInputCommand command)
     {
-        await AudioSession.StopNoteAsync(command.NoteId!, command.EventTime);
+        Task audioTask = AudioSession.StopNoteAsync(command.NoteId!, command.EventTime).AsTask();
         if (IsIdleNoteCheckingActive && command.Pitch is { } releasedPitch)
         {
             NoteReadingSession.ReleaseResult result = noteReadingSession.Release(
@@ -3379,6 +3418,10 @@
             if (result.IsComplete)
             {
                 await RepeatNoteCheckingIfCompleteAsync();
+                if (!noteReadingSession.IsComplete)
+                {
+                    await PulseNextPracticeHintAsync();
+                }
             }
         }
 
@@ -3391,6 +3434,8 @@
         {
             audioStatus = "Audio is ready.";
         }
+
+        await audioTask;
     }
 
     private async Task HandleClearCommandAsync(BrowserInputCommand command)
@@ -3467,6 +3512,13 @@
             await InvokeAsync(StateHasChanged);
         }
 
+        IReadOnlyList<int> newPitches = keyboardPlaybackPulseTracker.GetNewPitches(
+            ScorePlaybackSession.GetStartedNotes(currentTime));
+        if (pianoCanvas is not null && newPitches.Count > 0)
+        {
+            await pianoCanvas.PulseKeyboardAsync(newPitches);
+        }
+
         if (!ScorePlaybackSession.IsActive)
         {
             await StopExerciseClickAsync();
@@ -3494,6 +3546,44 @@
         ResetNoteReadingSession();
         ResetScoreWindowPair();
         audioStatus = "Passage complete. Starting the selected measures again.";
+    }
+
+    private async Task PulseNextPracticeHintAsync()
+    {
+        if (!EffectiveShowNextKeyHints || !IsIdleNoteCheckingActive || pianoCanvas?.IsKeyboardVisible != true)
+        {
+            return;
+        }
+
+        int[] pitches = [.. noteReadingSession.CurrentPromptPitches.Select(pitch => pitch.MidiNumber).Distinct()];
+        if (pitches.Length == 0)
+        {
+            return;
+        }
+
+        RefreshKeyboardState(await AudioSession.GetCurrentTimeAsync());
+        await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
+        await pianoCanvas.PulseKeyboardAsync(pitches);
+    }
+
+    private async Task PulseTimedPracticeHintAsync(bool isRestart = false)
+    {
+        if (!EffectiveShowNextKeyHints || !practiceCoordinator.IsActive || pianoCanvas?.IsKeyboardVisible != true)
+        {
+            lastTimedPracticeHintPromptCount = null;
+            return;
+        }
+
+        int promptCount = practiceCoordinator.DuePromptCount;
+        if (isRestart || lastTimedPracticeHintPromptCount is { } previous && promptCount > previous)
+        {
+            int[] pitches = [.. practiceCoordinator.GetNextPitches().Select(pitch => pitch.MidiNumber).Distinct()];
+            RefreshKeyboardState(practiceCoordinator.CurrentTime);
+            await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
+            await pianoCanvas.PulseKeyboardAsync(pitches);
+        }
+
+        lastTimedPracticeHintPromptCount = promptCount;
     }
 
     private async Task<bool> TickPracticeAsync(CancellationToken cancellationToken)
@@ -3534,6 +3624,8 @@
             await InvokeAsync(StateHasChanged);
         }
 
+        await PulseTimedPracticeHintAsync();
+
         if (practiceCoordinator.State == PracticeSessionState.Finished)
         {
             if (repeatPracticePassage && ScorePracticeSelection.ShouldRepeatTimed(practiceCoordinator.Result))
@@ -3542,6 +3634,7 @@
                     GetNotationPerformance(selectedScore, scorePerformance)?.Played ?? selectedScore, practiceStaff);
                 ResetScoreWindowPair();
                 await StartTimedPracticePassAsync(score);
+                await PulseTimedPracticeHintAsync(isRestart: true);
                 RefreshCanvasScene(practiceCoordinator.CurrentTime);
                 audioStatus = "Passage complete. Practice count-in started again.";
                 await InvokeAsync(StateHasChanged);

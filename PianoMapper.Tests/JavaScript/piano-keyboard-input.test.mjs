@@ -4,7 +4,70 @@ import test from "node:test";
 import {
     attach,
     dispose,
+    pulseNotes,
+    updateNotes,
 } from "../../PianoMapper.Web/wwwroot/js/piano-keyboard-input.js";
+
+test("repeated note pulses restart on the same highlighted key without changing its state", () => {
+    const animations = [];
+    const classes = new Set(["piano-key-active"]);
+    const key = {
+        dataset: { midi: "60", pitch: "C4" },
+        classList: { contains: name => classes.has(name), toggle() { throw Error("pulse must not change highlights"); } },
+        animate(frames, options) {
+            const animation = { frames, options, cancelled: false, cancel() { this.cancelled = true; } };
+            animations.push(animation);
+            return animation;
+        },
+    };
+    const container = { querySelectorAll: () => [key] };
+
+    pulseNotes(container, [60, 108]);
+    pulseNotes(container, [60]);
+
+    assert.equal(animations.length, 2);
+    assert.equal(animations[0].cancelled, true);
+    assert.equal(animations[1].options.duration, 180);
+    assert.equal(classes.has("piano-key-active"), true);
+});
+
+test("keyboard highlights update only changed keys and keep accessible note names in pitch order", () => {
+    function key(midi, pitch) {
+        const classes = new Set();
+        return {
+            dataset: { midi: String(midi), pitch },
+            changes: [],
+            classList: {
+                contains(name) { return classes.has(name); },
+                toggle(name, enabled) { this.owner.changes.push([name, enabled]); enabled ? classes.add(name) : classes.delete(name); },
+            },
+            classes,
+        };
+    }
+    const c = key(60, "C4");
+    const e = key(64, "E4");
+    c.classList.owner = c;
+    e.classList.owner = e;
+    const hint = { hidden: true };
+    const container = {
+        querySelectorAll: () => [c, e],
+        setAttribute(name, value) { this[name] = value; },
+    };
+
+    updateNotes(container, hint, [64, 60], [64]);
+    assert.equal(c.classes.has("piano-key-active"), true);
+    assert.equal(e.classes.has("piano-key-next"), true);
+    assert.match(container["aria-label"], /Sounding: C4, E4\. Next to play: E4\./);
+    assert.equal(hint.hidden, false);
+    c.changes.length = 0;
+    e.changes.length = 0;
+
+    updateNotes(container, hint, [60], []);
+    assert.deepEqual(c.changes, []);
+    assert.deepEqual(e.changes, [["piano-key-active", false], ["piano-key-next", false]]);
+    assert.equal(hint.hidden, true);
+    assert.match(container["aria-label"], /Sounding: C4\./);
+});
 
 class FakeKeyElement {
     constructor(pitch) {

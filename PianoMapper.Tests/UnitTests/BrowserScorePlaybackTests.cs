@@ -5,6 +5,84 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class BrowserScorePlaybackTests
 {
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData(Staff.Treble, 1)]
+    [InlineData(Staff.Bass, 1)]
+    public async Task StartAsync_SelectedStaff_SchedulesOnlyItsNotesAndKeepsFullTimeline(Staff? staff, int expectedCount)
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        var treble = new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble);
+        var bass = new ScoreNote(new Pitch(NoteLetter.C, 0, 3), new NoteValue(4), 0, 3, Staff.Bass);
+        var score = new Score("Staff", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure([treble, bass], [])]);
+
+        await playback.StartAsync(score, staff);
+
+        Assert.Equal(expectedCount, audio.ScheduledEvents.Count);
+        if (staff.HasValue)
+        {
+            Assert.Equal((staff == Staff.Treble ? treble : bass).Pitch.Frequency,
+                Assert.Single(audio.ScheduledEvents).Frequency);
+        }
+
+        Assert.Equal(12.05, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_SelectedStaff_KeepsFilteringDuringSilentTail()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        var score = new Score("Staff", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure(
+                [new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble),
+                 new ScoreNote(new Pitch(NoteLetter.C, 0, 3), new NoteValue(4), 0, 3, Staff.Bass)], [])]);
+        await playback.StartAsync(score, Staff.Treble);
+        await playback.PauseAsync(TimeSpan.FromSeconds(11.05));
+        audio.PickedAnchor = TimeSpan.FromSeconds(20);
+
+        await playback.ResumeAsync(score, Staff.Treble);
+
+        Assert.Empty(audio.ScheduledEvents);
+        Assert.True(playback.IsActive);
+        Assert.Equal(21, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+    }
+
+    [Fact]
+    public async Task StartAsync_EmptySelectedStaff_KeepsTimelineForSilentPassage()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+
+        await playback.StartAsync(CreateFourNoteScore(), Staff.Bass);
+
+        Assert.Empty(audio.ScheduledEvents);
+        Assert.True(playback.IsActive);
+        Assert.Equal(12.05, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+    }
+
+    [Fact]
+    public async Task StartAsync_SelectedStaff_FollowsWrittenRepeats()
+    {
+        Score written = RepeatTestScores.Parse("|:m m:| m");
+        Score played = ScorePerformance.Create(written, written, 0, 2).Played;
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+
+        await playback.StartAsync(played, Staff.Treble);
+
+        Assert.Equal(20, audio.ScheduledEvents.Count);
+        Assert.Equal(
+            [.. Enumerable.Repeat(RepeatTestScores.GetPitch(0).Frequency, 4),
+             .. Enumerable.Repeat(RepeatTestScores.GetPitch(1).Frequency, 4),
+             .. Enumerable.Repeat(RepeatTestScores.GetPitch(0).Frequency, 4),
+             .. Enumerable.Repeat(RepeatTestScores.GetPitch(1).Frequency, 4),
+             .. Enumerable.Repeat(RepeatTestScores.GetPitch(2).Frequency, 4)],
+            audio.ScheduledEvents.Select(note => note.Frequency));
+    }
+
     [Fact]
     public async Task ResumeAsync_FinalStaccatoSilence_KeepsCursorRunningWithoutRetriggeringNote()
     {

@@ -1,5 +1,70 @@
 let attachedKeyboard;
 const activePointers = new Map();
+const keyboardNotes = new WeakMap();
+
+// Key geometry is static. Change only the classes that differ instead of rebuilding the 88-button render tree.
+export function updateNotes(container, nextNoteHint, activeMidiNumbers, nextMidiNumbers) {
+    const state = getKeyboardNoteState(container);
+    const active = new Set(activeMidiNumbers.filter(midi => state.keys.has(midi)));
+    const next = new Set(nextMidiNumbers.filter(midi => state.keys.has(midi)));
+    updateKeyClasses(state.keys, state.active, active, "piano-key-active");
+    updateKeyClasses(state.keys, state.next, next, "piano-key-next");
+    state.active = active;
+    state.next = next;
+
+    const names = numbers => [...numbers].sort((left, right) => left - right)
+        .map(midi => state.keys.get(midi).dataset.pitch).join(", ");
+    const activeNames = names(active);
+    const nextNames = names(next);
+    const prefix = "Full 88-key piano keyboard from A0 through C8. Tap or click a key to play it.";
+    const label = activeNames ? `${prefix} Sounding: ${activeNames}.` : `${prefix} No keys are sounding.`;
+    container.setAttribute("aria-label", nextNames ? `${label} Next to play: ${nextNames}.` : label);
+    nextNoteHint.hidden = next.size === 0;
+}
+
+export function pulseNotes(container, midiNumbers) {
+    const state = getKeyboardNoteState(container);
+    for (const midi of new Set(midiNumbers)) {
+        const key = state.keys.get(midi);
+        if (!key) {
+            continue;
+        }
+
+        state.animations.get(midi)?.cancel();
+        state.animations.set(midi, key.animate(
+            [{ filter: "brightness(1.9)" }, { filter: "brightness(1)" }],
+            { duration: 180, easing: "ease-out" }));
+    }
+}
+
+function getKeyboardNoteState(container) {
+    let state = keyboardNotes.get(container);
+    if (!state) {
+        const keys = new Map([...container.querySelectorAll("[data-midi]")]
+            .map(key => [Number(key.dataset.midi), key]));
+        state = {
+            keys,
+            animations: new Map(),
+            active: new Set([...keys].filter(([, key]) => key.classList.contains("piano-key-active")).map(([midi]) => midi)),
+            next: new Set([...keys].filter(([, key]) => key.classList.contains("piano-key-next")).map(([midi]) => midi)),
+        };
+        keyboardNotes.set(container, state);
+    }
+    return state;
+}
+
+function updateKeyClasses(keys, previous, current, className) {
+    for (const midi of previous) {
+        if (!current.has(midi)) {
+            keys.get(midi).classList.toggle(className, false);
+        }
+    }
+    for (const midi of current) {
+        if (!previous.has(midi)) {
+            keys.get(midi).classList.toggle(className, true);
+        }
+    }
+}
 
 export function attach(container, dotNetReference) {
     dispose();

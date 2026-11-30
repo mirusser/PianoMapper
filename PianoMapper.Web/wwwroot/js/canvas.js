@@ -442,7 +442,19 @@ export function startLiveGrandStaffCursor(canvas, cursor) {
     }
 
     state.liveGrandStaffCursor = cursor;
-    draw(state);
+    if (!state.scoreCursorElement || state.scene.kind !== grandStaffSceneKind) {
+        draw(state);
+        return;
+    }
+
+    const scorePlaybackBeats = getScorePlaybackBeats(state);
+    const liveGrandStaffPlaybackBeats = getLiveGrandStaffPlaybackBeats(state);
+    updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
+    if (hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats)) {
+        draw(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
+    } else {
+        ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
+    }
 }
 
 export function stopLiveGrandStaffCursor(canvas) {

@@ -63,6 +63,13 @@ public sealed class NoteReadingSession
         ? steps[stepIndex].OnsetBeats
         : null;
 
+    /// <summary>The pitches still to be attacked in the current prompt, excluding notes held from earlier prompts.</summary>
+    public IReadOnlyList<Pitch> CurrentPromptPitches => stepIndex < steps.Count
+        ? [.. steps[stepIndex].Events
+            .Where(scoreEvent => !matchedMidiNumbers.Contains(scoreEvent.Pitch.MidiNumber))
+            .Select(scoreEvent => scoreEvent.Pitch).Distinct()]
+        : [];
+
     public int PromptCount => steps.Count;
 
     public int CompletedPromptCount => completedPromptCount;

@@ -22,7 +22,10 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
     /// by the time they arrive, because building and passing a long score's events takes longer than the lead.
     /// </summary>
     internal ValueTask<TimeSpan> StartAsync(Score score, CancellationToken cancellationToken = default) =>
-        PlayFromAsync(score, TimeSpan.Zero, cancellationToken);
+        StartAsync(score, null, cancellationToken);
+
+    internal ValueTask<TimeSpan> StartAsync(Score score, Staff? staff, CancellationToken cancellationToken = default) =>
+        PlayFromAsync(score, TimeSpan.Zero, staff, cancellationToken);
 
     /// <summary>
     /// Plays a paused score on from where it paused, and returns the audio-clock time of its first beat, which lies
@@ -30,7 +33,10 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
     /// what is left of it.
     /// </summary>
     internal ValueTask<TimeSpan> ResumeAsync(Score score, CancellationToken cancellationToken = default) =>
-        PlayFromAsync(score, pausedPosition ?? TimeSpan.Zero, cancellationToken);
+        ResumeAsync(score, null, cancellationToken);
+
+    internal ValueTask<TimeSpan> ResumeAsync(Score score, Staff? staff, CancellationToken cancellationToken = default) =>
+        PlayFromAsync(score, pausedPosition ?? TimeSpan.Zero, staff, cancellationToken);
 
     /// <summary>Stops the sound and holds the score at <paramref name="currentAudioTime"/> until it is resumed.</summary>
     internal async ValueTask PauseAsync(TimeSpan currentAudioTime, CancellationToken cancellationToken = default)
@@ -49,14 +55,15 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
     private async ValueTask<TimeSpan> PlayFromAsync(
         Score score,
         TimeSpan position,
+        Staff? staff,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(score);
         await audio.StopScoreAsync(cancellationToken);
         var schedule = ScorePlayback.CreateSchedule(score, TimeSpan.Zero);
         var remainingEvents = schedule
-            .Where(scheduledEvent => scheduledEvent.DueTime >= position ||
-                scheduledEvent.DueTime + scheduledEvent.Duration > position)
+            .Where(scheduledEvent => (staff is null || scheduledEvent.Event.Staff == staff) &&
+                (scheduledEvent.DueTime >= position || scheduledEvent.DueTime + scheduledEvent.Duration > position))
             .ToArray();
         var audioEvents = remainingEvents.Select((scheduledEvent, index) =>
             {

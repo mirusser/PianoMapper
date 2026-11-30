@@ -14,6 +14,51 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class FullPianoKeyboardTests
 {
     [Fact]
+    public async Task Keyboard_InteractiveNoteChanges_UpdateBrowserWithoutRenderingTheKeyTree()
+    {
+        var runtime = new RecordingJsRuntime();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? host = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
+            }));
+            string initialHtml = root.ToHtmlString();
+            var afterRender = typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            await (Task)afterRender.Invoke(host!.Keyboard, [true])!;
+            runtime.Module.Calls.Clear();
+
+            await host.Keyboard!.UpdateNotesAsync(new HashSet<int> { 60 }, new HashSet<int> { 61 });
+            Assert.Equal(initialHtml, root.ToHtmlString());
+            var directUpdate = Assert.Single(runtime.Module.Calls);
+            Assert.Equal("updateNotes", directUpdate.Name);
+            Assert.Equal([60], Assert.IsType<int[]>(directUpdate.Args[2]));
+            Assert.Equal([61], Assert.IsType<int[]>(directUpdate.Args[3]));
+
+            runtime.Module.Calls.Clear();
+            await host.Keyboard.PulseNotesAsync([61]);
+            var pulse = Assert.Single(runtime.Module.Calls);
+            Assert.Equal("pulseNotes", pulse.Name);
+            Assert.Equal([61], Assert.IsType<int[]>(pulse.Args[1]));
+
+            runtime.Module.Calls.Clear();
+            host.Active.Add(64);
+            host.Render();
+            Assert.Equal(initialHtml, root.ToHtmlString());
+            var parameterUpdate = Assert.Single(runtime.Module.Calls);
+            Assert.Equal([64], Assert.IsType<int[]>(parameterUpdate.Args[2]));
+        });
+    }
+
+    [Fact]
     public async Task Keyboard_NoteAndHintChanges_UpdatesHighlightsAfterUnchangedParameters()
     {
         await using var services = new ServiceCollection()
@@ -131,5 +176,32 @@ public sealed class FullPianoKeyboardTests
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             throw new InvalidOperationException("JavaScript should not run during static rendering.");
+    }
+
+    private sealed class RecordingJsRuntime : IJSRuntime
+    {
+        public RecordingJsModule Module { get; } = new();
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            ValueTask.FromResult((TValue)(object)Module);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
+    }
+
+    private sealed class RecordingJsModule : IJSObjectReference
+    {
+        public List<(string Name, object?[] Args)> Calls { get; } = [];
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add((identifier, args ?? []));
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

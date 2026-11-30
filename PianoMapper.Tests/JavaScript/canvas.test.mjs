@@ -887,6 +887,31 @@ test("live grand-staff cursor moves the overlay without repainting the canvas", 
     }
 });
 
+test("starting or repositioning a live cursor does not repaint an unchanged staff", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursorOverlay = { style: {} };
+    const canvas = harness.createCanvas(cursorOverlay);
+    const cursor = {
+        beatsPerMinute: 60,
+        beatsPerMeasure: 4,
+        firstVisibleMeasure: 0,
+        cursorY0: -0.5,
+        cursorY1: 0.5,
+    };
+    try {
+        render(canvas, createEditableScoreScene([]), false, false);
+        const draws = canvas.context.drawImageCalls;
+
+        startLiveGrandStaffCursor(canvas, cursor);
+        startLiveGrandStaffCursor(canvas, { ...cursor, firstVisibleMeasure: 1 });
+
+        assert.equal(canvas.context.drawImageCalls, draws);
+        assert.equal(harness.animationFrames.length, 1);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 // A live grand-staff note still being held carries `durationGrowthLimitX` instead of a `durationEndX`: its tail is
 // grown here, every frame, from the same audio clock that moves the cursor (see Piano.razor's live render state).
 function createHeldLiveNoteScene({ startBeat = 1, y = 0.2, isActive = true } = {}) {

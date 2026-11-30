@@ -11,10 +11,7 @@
     </div>
     <p class="panel-description">
         Tap, click, or use your MIDI/computer keyboard to play. Keys light up while notes sound.
-        @if (keys.Any(key => key.IsNext))
-        {
-            <span>Amber keys are the next notes to play.</span>
-        }
+        <span @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</span>
     </p>
     <div class="full-piano-keyboard-scroll">
         <div class="full-piano-keyboard"
@@ -26,6 +23,7 @@
                 <button type="button"
                         class="@GetKeyClass(key)"
                         style="@GetKeyStyle(key)"
+                        data-midi="@key.Pitch.MidiNumber"
                         data-pitch="@key.Pitch"
                         aria-label="@key.Pitch"></button>
             }
@@ -34,6 +32,7 @@
                 <button type="button"
                         class="@GetKeyClass(key)"
                         style="@GetKeyStyle(key)"
+                        data-midi="@key.Pitch.MidiNumber"
                         data-pitch="@key.Pitch"
                         aria-label="@key.Pitch"></button>
             }
@@ -47,6 +46,7 @@
     private HashSet<int>? renderedNextMidiNumbers;
     private bool shouldRender;
     private ElementReference keyboardSurface;
+    private ElementReference nextNoteHint;
     private IJSObjectReference? module;
     private DotNetObjectReference<FullPianoKeyboard>? selfReference;
 
@@ -69,49 +69,67 @@
     {
         get
         {
-            string activeNotes = string.Join(
-                ", ",
-                keys.Where(key => key.IsActive).Select(key => key.Pitch.ToString()));
-            string nextNotes = string.Join(
-                ", ",
-                keys.Where(key => key.IsNext).Select(key => key.Pitch.ToString()));
-            string label = activeNotes.Length == 0
-                ? "Full 88-key piano keyboard from A0 through C8. Tap or click a key to play it. No keys are sounding."
-                : $"Full 88-key piano keyboard from A0 through C8. Tap or click a key to play it. Sounding: {activeNotes}.";
+            string activeNotes = string.Join(", ", keys.Where(key => key.IsActive).Select(key => key.Pitch.ToString()));
+            string nextNotes = string.Join(", ", keys.Where(key => key.IsNext).Select(key => key.Pitch.ToString()));
+            string prefix = "Full 88-key piano keyboard from A0 through C8. Tap or click a key to play it.";
+            string label = activeNotes.Length == 0 ? $"{prefix} No keys are sounding." : $"{prefix} Sounding: {activeNotes}.";
             return nextNotes.Length == 0 ? label : $"{label} Next to play: {nextNotes}.";
         }
     }
 
-    protected override void OnParametersSet()
-    {
-        SetNotes(ActiveMidiNumbers, NextMidiNumbers);
-    }
+    protected override Task OnParametersSetAsync() =>
+        SetNotes(ActiveMidiNumbers, NextMidiNumbers) ? PushNotesAsync() : Task.CompletedTask;
 
     internal async Task UpdateNotesAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
     {
         if (SetNotes(activeMidiNumbers, nextMidiNumbers))
         {
-            await InvokeAsync(StateHasChanged);
+            if (module is null)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+            else
+            {
+                await PushNotesAsync();
+            }
         }
     }
 
+    internal Task PulseNotesAsync(IReadOnlyCollection<int> midiNumbers) =>
+        module is not null && midiNumbers.Count > 0
+            ? module.InvokeVoidAsync("pulseNotes", keyboardSurface, midiNumbers.ToArray()).AsTask()
+            : Task.CompletedTask;
+
     private bool SetNotes(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
     {
-        shouldRender = renderedActiveMidiNumbers is null ||
+        bool hasChanged = renderedActiveMidiNumbers is null ||
             !renderedActiveMidiNumbers.SetEquals(activeMidiNumbers) ||
             !renderedNextMidiNumbers!.SetEquals(nextMidiNumbers);
-        if (!shouldRender)
+        if (!hasChanged)
         {
             return false;
         }
 
         renderedActiveMidiNumbers = new HashSet<int>(activeMidiNumbers);
         renderedNextMidiNumbers = new HashSet<int>(nextMidiNumbers);
-        keys = FullPianoKeyboardLayout.Build(activeMidiNumbers, nextMidiNumbers);
+        shouldRender = module is null;
+        if (shouldRender)
+        {
+            keys = FullPianoKeyboardLayout.Build(activeMidiNumbers, nextMidiNumbers);
+        }
         return true;
     }
 
-    protected override bool ShouldRender() => shouldRender;
+    protected override bool ShouldRender() => shouldRender && module is null;
+
+    private async Task PushNotesAsync()
+    {
+        if (module is not null && renderedActiveMidiNumbers is not null && renderedNextMidiNumbers is not null)
+        {
+            await module.InvokeVoidAsync("updateNotes", keyboardSurface, nextNoteHint,
+                renderedActiveMidiNumbers.ToArray(), renderedNextMidiNumbers.ToArray());
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -123,6 +141,7 @@
         module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/piano-keyboard-input.js");
         selfReference = DotNetObjectReference.Create(this);
         await module.InvokeVoidAsync("attach", keyboardSurface, selfReference);
+        await PushNotesAsync();
     }
 
     [JSInvokable]

@@ -7,6 +7,20 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class NoteReadingSessionTests
 {
+    [Fact]
+    public void CurrentPromptPitches_HeldNoteAndRepeatedNextNote_ReportsOnlyTheNewPrompt()
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, second]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+
+        Assert.Equal([first.Pitch], session.CurrentPromptPitches);
+        session.Check(first.Pitch, TimeSpan.Zero);
+        Assert.Equal([second.Pitch], session.CurrentPromptPitches);
+        Assert.Contains(first, session.ExpectedNotes);
+    }
+
     [Theory]
     [InlineData(NoteReadingMode.PitchAndOrder)]
     [InlineData(NoteReadingMode.PitchAndHold)]
