@@ -35,6 +35,34 @@ public sealed class GrandStaffSceneCacheTests
     }
 
     [Fact]
+    public void BuildScoreRenderState_FeedbackChanges_ReusesNotationAndUpdatesNoteAndAccidental()
+    {
+        var cache = new GrandStaffSceneCache();
+        var sourceNote = new ScoreNote(new Pitch(NoteLetter.C, 1, 4), new NoteValue(4), 0, 0, Staff.Treble,
+            Accidental: ScoreAccidental.Sharp);
+        Score score = SingleNoteScore(sourceNote);
+
+        var waiting = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0,
+            expectedNotes: new HashSet<ScoreNote> { sourceNote });
+        var played = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0,
+            verdicts: new Dictionary<ScoreNote, Verdict> { [sourceNote] = Verdict.Correct });
+        var reset = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0);
+
+        Assert.Same(waiting.Scene, played.Scene);
+        Assert.Same(waiting.Scene, reset.Scene);
+        var expected = Assert.Single(waiting.Overlay.Feedback);
+        Assert.True(expected.IsActive);
+        Assert.False(Assert.Single(waiting.Scene.Notes).IsActive);
+        var verdict = Assert.Single(played.Overlay.Feedback);
+        Assert.Equal(Verdict.Correct, verdict.Verdict);
+        Assert.False(verdict.IsActive);
+        Assert.Equal(expected.AccidentalGlyphIndex, verdict.AccidentalGlyphIndex);
+        int accidentalIndex = Assert.IsType<int>(verdict.AccidentalGlyphIndex);
+        Assert.Equal(GrandStaffGlyphKind.Accidental, played.Scene.Glyphs[accidentalIndex].Kind);
+        Assert.Empty(reset.Overlay.Feedback);
+    }
+
+    [Fact]
     public void CreateScoreCursorMeasureLayouts_AdjustedOnset_AlignsWithCachedNotation()
     {
         ScoreNote[] notes =

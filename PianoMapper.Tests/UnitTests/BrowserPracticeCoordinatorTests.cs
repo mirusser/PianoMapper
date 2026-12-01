@@ -82,6 +82,35 @@ public sealed class BrowserPracticeCoordinatorTests
     }
 
     [Fact]
+    public async Task UpdateAsync_ClockAdvances_ReusesGradingUntilInputChanges()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var timeline = new NoteTimeline();
+        var coordinator = new BrowserPracticeCoordinator(audio, timeline);
+        Score score = CreateScore();
+        await coordinator.StartAsync(score);
+        audio.CurrentTime = coordinator.PracticeAnchor;
+        await coordinator.UpdateAsync();
+        GradingResult? initialResult = coordinator.Result;
+        Assert.Empty(coordinator.GetVisibleVerdicts());
+
+        audio.CurrentTime += TimeSpan.FromMilliseconds(250);
+        await coordinator.UpdateAsync();
+        Assert.Same(initialResult, coordinator.Result);
+        ScoreNote expected = Assert.Single(score.Measures[0].Notes);
+        Assert.Equal(Verdict.Missed, coordinator.GetVisibleVerdicts()[expected]);
+
+        var performed = timeline.Start(expected.Pitch, coordinator.PracticeAnchor);
+        await coordinator.UpdateAsync();
+        Assert.NotSame(initialResult, coordinator.Result);
+
+        audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromMilliseconds(500);
+        timeline.Complete(performed, audio.CurrentTime);
+        await coordinator.UpdateAsync();
+        Assert.Equal(Verdict.Correct, coordinator.GetVisibleVerdicts()[expected]);
+    }
+
+    [Fact]
     public async Task StartAsync_CustomOnTimeTolerance_UsesOptionsForGrading()
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));

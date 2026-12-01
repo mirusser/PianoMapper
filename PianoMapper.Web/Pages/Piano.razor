@@ -3287,24 +3287,32 @@
                 Task noteTask = command.Kind == BrowserInputCommandKind.NoteOn
                     ? HandleNoteOnCommandAsync(command)
                     : HandleNoteOffCommandAsync(command);
+                bool hasPendingCompletion = !noteTask.IsCompleted && IsIdleNoteCheckingActive && noteReadingSession.IsComplete;
                 if (pianoCanvas?.IsKeyboardVisible == true && RefreshKeyboardState(command.EventTime))
                 {
                     await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
                 }
 
-                // Sample loading can outlast the input event. Show the score feedback already computed for this event
-                // without waiting for the sound to finish loading; use the current clock if later events have arrived.
-                if (!noteTask.IsCompleted && IsIdleNoteCheckingActive)
+                // Publish staff feedback as soon as the input is handled. The sound may still be loading.
+                if (!IsSceneRefreshedByVisualizationTicker(
+                    visualizationTicker.IsRunning,
+                    showPianoRoll,
+                    NotationScore is not null))
                 {
                     TimeSpan feedbackTime = await AudioSession.GetCurrentTimeAsync();
-                    if (RefreshCanvasScene(feedbackTime))
-                    {
-                        await InvokeAsync(StateHasChanged);
-                    }
+                    RefreshCanvasScene(feedbackTime);
+                    EnsureVisualizationRefresh();
                 }
 
+                await InvokeAsync(StateHasChanged);
                 await noteTask;
-                break;
+                if (hasPendingCompletion)
+                {
+                    RefreshCanvasScene(await AudioSession.GetCurrentTimeAsync());
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                return;
             case BrowserInputCommandKind.Clear:
                 await HandleClearCommandAsync(command);
                 break;
@@ -3337,9 +3345,7 @@
                 throw new InvalidOperationException($"Unsupported browser input command: {command.Kind}.");
         }
 
-        bool isPlayedNoteCommand = command.Kind is BrowserInputCommandKind.NoteOn or
-            BrowserInputCommandKind.NoteOff or
-            BrowserInputCommandKind.Clear or
+        bool isPlayedNoteCommand = command.Kind is BrowserInputCommandKind.Clear or
             BrowserInputCommandKind.ReleaseHeldNotes;
         // The running live ticker rebuilds the staff on its next tick: leaving it to do so makes a chord's keys cost one
         // rebuild between them, not one each.
@@ -3798,9 +3804,10 @@
         secondaryLiveGrandStaffCursorState = null;
         bool isIdleNoteCheckingActive = IsIdleNoteCheckingActive;
         ScorePerformance? notationPerformance = GetNotationPerformance(notationScore, scorePerformance);
+        bool hasTimedPracticeFeedback = practiceCoordinator.State is PracticeSessionState.Running or PracticeSessionState.Finished;
         double? playedCursorBeats = cursorBeats ?? (isIdleNoteCheckingActive
             ? noteReadingSession.CurrentOnsetBeats
-            : null);
+            : hasTimedPracticeFeedback ? practiceCoordinator.CursorBeats : null);
         if (playedCursorBeats.HasValue)
         {
             UpdateScoreWindowPairFromCursor(playedCursorBeats.Value, notationPerformance);
@@ -3820,7 +3827,9 @@
         IReadOnlyDictionary<ScoreNote, Verdict>? effectiveVerdicts = verdicts ??
             (isIdleNoteCheckingActive
                 ? noteReadingSession.Verdicts
-                : isPlayAlongReview ? practiceCoordinator.GetVisibleVerdicts(sightReadingExerciseCoordinator.RunMode) : null);
+                : hasTimedPracticeFeedback
+                    ? practiceCoordinator.GetVisibleVerdicts(IsSightReadingExerciseActive ? sightReadingExerciseCoordinator.RunMode : null)
+                    : null);
         if (isPlayAlongReview && effectiveVerdicts is not null)
         {
             // A clean note is green here too, as in Wait for me (the engine's own verdicts also judge holds).
@@ -4015,7 +4024,8 @@
         right is not null &&
         Equals(left.Cursor, right.Cursor) &&
         left.Notes.SequenceEqual(right.Notes) &&
-        left.LedgerLines.SequenceEqual(right.LedgerLines));
+        left.LedgerLines.SequenceEqual(right.LedgerLines) &&
+        (ReferenceEquals(left.Feedback, right.Feedback) || left.Feedback.SequenceEqual(right.Feedback)));
 
     internal static IReadOnlyList<PerformedNote> GetPerformedNotesForScoreRow(
         IReadOnlyList<PerformedNote> performedNotes,
@@ -4159,7 +4169,7 @@
         IReadOnlySet<int> updatedNextKeyboardMidiNumbers = GetNextKeyboardMidiNumbers(
             EffectiveShowNextKeyHints,
             practiceCoordinator.IsActive,
-            practiceCoordinator.GetNextPitches(),
+            EffectiveShowNextKeyHints ? practiceCoordinator.GetNextPitches() : [],
             IsIdleNoteCheckingActive,
             noteReadingSession.ExpectedNotes);
         bool hasChanged = !activeKeyboardMidiNumbers.SetEquals(updatedActiveKeyboardMidiNumbers) ||

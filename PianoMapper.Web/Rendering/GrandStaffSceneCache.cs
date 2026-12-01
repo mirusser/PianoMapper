@@ -8,7 +8,7 @@ namespace PianoMapper.Web.Rendering;
 /// Caller-owned memoization for <see cref="GrandStaffSceneBuilder.BuildScore"/>. A hot loop that
 /// re-renders every tick purely because the playback cursor moved (e.g. practice mode) can reuse
 /// this cache across calls instead of rebuilding barlines, ledger lines, and note glyphs from
-/// scratch every 16ms. Verdict, review-mark and expected-note changes invalidate the cached notation.
+/// scratch every 16ms. Live verdicts and expected notes travel separately from the cached notation.
 /// </summary>
 /// <remarks>
 /// This is deliberately an explicit object the caller creates and owns (one per grand-staff view
@@ -23,8 +23,6 @@ internal sealed class GrandStaffSceneCache
 {
     private Score? cachedScore;
     private int cachedFirstVisibleMeasure;
-    private IReadOnlyDictionary<ScoreNote, Verdict>? cachedVerdicts;
-    private IReadOnlySet<ScoreNote>? cachedExpectedNotes;
     private bool cachedShowNoteLabels;
     private bool cachedShowFingerings;
     private int cachedVisibleMeasureCount;
@@ -33,6 +31,8 @@ internal sealed class GrandStaffSceneCache
     private IReadOnlyDictionary<ScoreNote, ReviewMark>? cachedReviewMarks;
     private GrandStaffStaticScoreParts? cachedStaticParts;
     private GrandStaffScene? cachedStaticScene;
+    private IReadOnlyList<ScoreNoteFeedback> cachedFeedback = [];
+    private GrandStaffStaticScoreParts? cachedColoredParts;
 
     internal GrandStaffScene BuildScore(
         Score score,
@@ -63,7 +63,24 @@ internal sealed class GrandStaffSceneCache
             drawRests,
             drawTies,
             reviewMarks);
-        return GrandStaffSceneBuilder.ComposeScore(renderState.StaticParts, renderState.Overlay);
+        if (cachedColoredParts is null && cachedFeedback.Count > 0)
+        {
+            GrandStaffNote[] notes = renderState.StaticParts.Notes.ToArray();
+            GrandStaffGlyph[] glyphs = renderState.StaticParts.Glyphs.ToArray();
+            foreach (ScoreNoteFeedback feedback in cachedFeedback)
+            {
+                var note = notes[feedback.NoteIndex];
+                notes[feedback.NoteIndex] = note with { IsActive = feedback.IsActive, Verdict = feedback.Verdict };
+                if (feedback.AccidentalGlyphIndex is int index)
+                {
+                    glyphs[index] = glyphs[index] with { IsActive = feedback.IsActive, Verdict = feedback.Verdict };
+                }
+            }
+
+            cachedColoredParts = renderState.StaticParts with { Notes = notes, Glyphs = glyphs };
+        }
+
+        return GrandStaffSceneBuilder.ComposeScore(cachedColoredParts ?? renderState.StaticParts, renderState.Overlay);
     }
 
     internal GrandStaffScoreRenderState BuildScoreRenderState(
@@ -86,8 +103,6 @@ internal sealed class GrandStaffSceneCache
         if (cachedStaticParts is not { } staticParts ||
             !ReferenceEquals(cachedScore, score) ||
             cachedFirstVisibleMeasure != firstVisibleMeasure ||
-            !MapsEqual(cachedVerdicts, verdicts) ||
-            !ScoreNotesEqual(cachedExpectedNotes, expectedNotes) ||
             cachedShowNoteLabels != showNoteLabels ||
             cachedShowFingerings != showFingerings ||
             cachedVisibleMeasureCount != visibleMeasureCount ||
@@ -98,40 +113,45 @@ internal sealed class GrandStaffSceneCache
             staticParts = GrandStaffSceneBuilder.BuildStaticScoreParts(
                 score,
                 firstVisibleMeasure,
-                verdicts,
-                showNoteLabels,
-                showFingerings,
-                expectedNotes,
-                visibleMeasureCount,
-                drawRests,
-                drawTies,
-                reviewMarks);
+                showNoteLabels: showNoteLabels,
+                showFingerings: showFingerings,
+                visibleMeasureCount: visibleMeasureCount,
+                drawRests: drawRests,
+                drawTies: drawTies,
+                reviewMarks: reviewMarks);
             cachedStaticParts = staticParts;
             cachedStaticScene = GrandStaffSceneBuilder.CreateStaticScoreScene(staticParts);
             cachedScore = score;
             cachedFirstVisibleMeasure = firstVisibleMeasure;
-            cachedVerdicts = verdicts;
-            cachedExpectedNotes = expectedNotes;
             cachedShowNoteLabels = showNoteLabels;
             cachedShowFingerings = showFingerings;
             cachedVisibleMeasureCount = visibleMeasureCount;
             cachedDrawRests = drawRests;
             cachedDrawTies = drawTies;
             cachedReviewMarks = reviewMarks;
+            cachedColoredParts = null;
         }
 
+        IReadOnlyList<ScoreNoteFeedback> feedback = BuildFeedback(score, staticParts, verdicts, expectedNotes);
+        if (!cachedFeedback.SequenceEqual(feedback))
+        {
+            cachedFeedback = feedback;
+            cachedColoredParts = null;
+        }
+
+        GrandStaffScoreOverlay overlay = GrandStaffSceneBuilder.BuildScoreOverlay(
+            staticParts,
+            score,
+            firstVisibleMeasure,
+            cursorBeats,
+            performedNotes,
+            performedNoteBeats,
+            showNoteLabels,
+            visibleMeasureCount,
+            drawTies);
         return new GrandStaffScoreRenderState(
             cachedStaticScene!,
-            GrandStaffSceneBuilder.BuildScoreOverlay(
-                staticParts,
-                score,
-                firstVisibleMeasure,
-                cursorBeats,
-                performedNotes,
-                performedNoteBeats,
-                showNoteLabels,
-                visibleMeasureCount,
-                drawTies),
+            cachedFeedback.Count == 0 ? overlay : overlay with { Feedback = cachedFeedback },
             staticParts);
     }
 
@@ -161,15 +181,34 @@ internal sealed class GrandStaffSceneCache
         return true;
     }
 
-    private static bool ScoreNotesEqual(
-        IReadOnlySet<ScoreNote>? left,
-        IReadOnlySet<ScoreNote>? right)
+    private static IReadOnlyList<ScoreNoteFeedback> BuildFeedback(
+        Score score,
+        GrandStaffStaticScoreParts staticParts,
+        IReadOnlyDictionary<ScoreNote, Verdict>? verdicts,
+        IReadOnlySet<ScoreNote>? expectedNotes)
     {
-        if (ReferenceEquals(left, right))
+        if (verdicts is not { Count: > 0 } && expectedNotes is not { Count: > 0 })
         {
-            return true;
+            return [];
         }
 
-        return left is not null && right is not null && left.SetEquals(right);
+        var feedback = new List<ScoreNoteFeedback>();
+        for (int index = 0; index < staticParts.Notes.Count; index++)
+        {
+            if (staticParts.Notes[index].Address is not { } address)
+            {
+                continue;
+            }
+
+            ScoreNote note = score.Measures[address.MeasureIndex].Notes[address.NoteIndex];
+            bool isActive = expectedNotes?.Contains(note) == true;
+            Verdict? verdict = verdicts is not null && verdicts.TryGetValue(note, out var value) ? value : null;
+            if (isActive || verdict.HasValue)
+            {
+                feedback.Add(new ScoreNoteFeedback(index, staticParts.NoteAccidentalGlyphIndexes[index], isActive, verdict));
+            }
+        }
+
+        return feedback;
     }
 }

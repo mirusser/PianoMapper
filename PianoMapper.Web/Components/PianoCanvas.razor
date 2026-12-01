@@ -518,24 +518,33 @@
 
         ScoreNoteAddress? effectiveSelectedScoreNote = CanSelectScoreNotes ? SelectedScoreNote : null;
 
-        // GrandStaffSceneCache keeps the static score scene reference-stable until visible notation
-        // changes. Reference equality therefore skips whole-scene interop while the separate
-        // score overlay carries only the moving cursor and held notes on practice ticks.
+        // Live feedback uses indices into the static scene and must travel with it when the window changes.
         if (!ReferenceEquals(Scene, lastPushedScene) || isLightMode != lastPushedIsLightMode)
         {
+            IPianoCanvasScene scene = Scene;
+            GrandStaffScoreOverlay? overlay = ScoreOverlay;
             await module!.InvokeVoidAsync(
                 "render",
                 canvas,
-                Scene,
+                scene,
                 isWaveformVisible,
                 isFrequencySpectrumVisible,
                 effectiveSelectedScoreNote,
-                isLightMode);
-            lastPushedScene = Scene;
+                isLightMode,
+                overlay);
+            lastPushedScene = scene;
+            lastPushedScoreOverlay = overlay;
             lastPushedSelectedScoreNote = effectiveSelectedScoreNote;
             lastPushedIsWaveformVisible = isWaveformVisible;
             lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
             lastPushedIsLightMode = isLightMode;
+        }
+        else if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
+            !ReferenceEquals(ScoreOverlay, lastPushedScoreOverlay))
+        {
+            GrandStaffScoreOverlay? overlay = ScoreOverlay;
+            await module!.InvokeVoidAsync("updateScoreOverlay", canvas, overlay);
+            lastPushedScoreOverlay = overlay;
         }
 
         if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
@@ -555,17 +564,6 @@
                 isFrequencySpectrumVisible);
             lastPushedIsWaveformVisible = isWaveformVisible;
             lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
-        }
-
-        if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
-            !ReferenceEquals(ScoreOverlay, lastPushedScoreOverlay))
-        {
-            await module!.InvokeVoidAsync("updateScoreOverlay", canvas, ScoreOverlay);
-            lastPushedScoreOverlay = ScoreOverlay;
-        }
-        else if (Scene.Kind != PianoCanvasSceneKind.GrandStaff)
-        {
-            lastPushedScoreOverlay = null;
         }
 
         if (!HasSecondaryRow)
@@ -632,17 +630,27 @@
         if (!ReferenceEquals(SecondaryScene, lastPushedSecondaryScene) ||
             isLightMode != lastPushedSecondaryIsLightMode)
         {
+            IPianoCanvasScene scene = SecondaryScene!;
+            GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
             await module!.InvokeVoidAsync(
                 "render",
                 secondaryCanvas,
-                SecondaryScene!,
+                scene,
                 false,
                 false,
                 effectiveSelectedScoreNote,
-                isLightMode);
-            lastPushedSecondaryScene = SecondaryScene;
+                isLightMode,
+                overlay);
+            lastPushedSecondaryScene = scene;
+            lastPushedSecondaryScoreOverlay = overlay;
             lastPushedSecondarySelectedScoreNote = effectiveSelectedScoreNote;
             lastPushedSecondaryIsLightMode = isLightMode;
+        }
+        else if (!ReferenceEquals(SecondaryScoreOverlay, lastPushedSecondaryScoreOverlay))
+        {
+            GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
+            await module!.InvokeVoidAsync("updateScoreOverlay", secondaryCanvas, overlay);
+            lastPushedSecondaryScoreOverlay = overlay;
         }
 
         if (effectiveSelectedScoreNote != lastPushedSecondarySelectedScoreNote)
@@ -651,11 +659,6 @@
             lastPushedSecondarySelectedScoreNote = effectiveSelectedScoreNote;
         }
 
-        if (!ReferenceEquals(SecondaryScoreOverlay, lastPushedSecondaryScoreOverlay))
-        {
-            await module!.InvokeVoidAsync("updateScoreOverlay", secondaryCanvas, SecondaryScoreOverlay);
-            lastPushedSecondaryScoreOverlay = SecondaryScoreOverlay;
-        }
     }
 
     private Task SelectPrimaryScoreNoteAsync(MouseEventArgs eventArgs) =>

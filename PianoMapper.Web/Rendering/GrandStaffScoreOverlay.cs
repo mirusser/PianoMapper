@@ -1,8 +1,7 @@
 namespace PianoMapper.Web.Rendering;
 
 /// <summary>
-/// The moving ink drawn over an otherwise static score scene: the practice cursor, held notes,
-/// and the held notes' ledger lines. Sent independently so cursor ticks do not re-send notation.
+/// The practice cursor, held notes, and feedback colors that can change within a score window.
 /// </summary>
 public sealed record GrandStaffScoreOverlay(
     GrandStaffLine? Cursor,
@@ -10,4 +9,6 @@ public sealed record GrandStaffScoreOverlay(
     IReadOnlyList<GrandStaffLine> LedgerLines)
 {
     internal static GrandStaffScoreOverlay Empty { get; } = new(null, [], []);
+
+    public IReadOnlyList<ScoreNoteFeedback> Feedback { get; init; } = [];
 }

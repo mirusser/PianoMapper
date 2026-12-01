@@ -14,6 +14,8 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
     private readonly List<PerformedNote> capturedPerformedNotes = [];
     private readonly HashSet<PerformedNote> capturedPerformedNoteIdentities = new(ReferenceEqualityComparer.Instance);
     private PracticeSession? session;
+    private int gradedNoteCount;
+    private TimeSpan? gradeAgainAt;
 
     internal PracticeSessionState State => session?.State ?? PracticeSessionState.Idle;
 
@@ -61,15 +63,36 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
         TimeSpan currentTime = await audio.GetCurrentTimeAsync(cancellationToken);
         CurrentTime = currentTime;
         timeProvider.SetTime(currentTime);
-        IReadOnlyList<PerformedNote> performedNotes = GetPerformedNotes(currentTime);
-        session.Update(performedNotes);
-        if (State is PracticeSessionState.Running or PracticeSessionState.Finished)
+        CapturePerformedNotes(currentTime);
+        PracticeSessionState previousState = State;
+        session.Update(capturedPerformedNotes);
+        if (State is PracticeSessionState.Running or PracticeSessionState.Finished &&
+            (Result is null || previousState != State || gradedNoteCount != capturedPerformedNotes.Count ||
+                currentTime >= gradeAgainAt))
         {
-            Result = session.Grade(performedNotes);
+            Result = session.Grade(capturedPerformedNotes);
+            gradedNoteCount = capturedPerformedNotes.Count;
+            gradeAgainAt = null;
+            foreach (PerformedNote note in capturedPerformedNotes)
+            {
+                if (note.StartTime > currentTime)
+                {
+                    if (gradeAgainAt is null || note.StartTime < gradeAgainAt)
+                    {
+                        gradeAgainAt = note.StartTime;
+                    }
+                }
+                else if (note.ReleaseTime is null)
+                {
+                    // A held note's grade can change when its duration crosses a threshold or it is released.
+                    gradeAgainAt = currentTime;
+                    break;
+                }
+            }
         }
     }
 
-    private IReadOnlyList<PerformedNote> GetPerformedNotes(TimeSpan currentTime)
+    private void CapturePerformedNotes(TimeSpan currentTime)
     {
         IReadOnlyList<PerformedNote> snapshot = timeline.Snapshot(currentTime);
         foreach (PerformedNote note in snapshot)
@@ -79,8 +102,6 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
                 capturedPerformedNotes.Add(note);
             }
         }
-
-        return capturedPerformedNotes.ToArray();
     }
 
     internal int DuePromptCount => session?.DuePromptCount ?? 0;

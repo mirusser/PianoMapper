@@ -455,6 +455,7 @@ internal static class GrandStaffSceneBuilder
                 isEndingBarline ? GrandStaffLineKind.FinalBarline : GrandStaffLineKind.Barline));
         }
 
+        var noteAccidentalGlyphIndexes = new int?[visibleNotes.Count];
         for (int visibleNoteIndex = 0; visibleNoteIndex < visibleNotes.Count; visibleNoteIndex++)
         {
             var (note, layout) = visibleNotes[visibleNoteIndex];
@@ -473,7 +474,7 @@ internal static class GrandStaffSceneBuilder
                 : bassAnnotationRows;
             double noteY = GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff);
             bool isBeamed = beamOverrides.TryGetValue(note, out var beamOverride);
-            double scoreOnsetBeats = ScoreDerivation.GetOnsetBeats(score, note);
+            double scoreOnsetBeats = timing.GetMeasureStartBeats(note.MeasureIndex) + note.BeatOffset;
             double scoreEndBeats = scoreOnsetBeats + MusicalTime.GetBeats(note.NoteValue, score.TimeSignature);
             ReviewMark? reviewMark = reviewMarks is not null && reviewMarks.TryGetValue(note, out var visibleMark)
                 ? visibleMark
@@ -546,6 +547,7 @@ internal static class GrandStaffSceneBuilder
             string? accidentalGlyph = GetNoteAccidentalGlyph(note, keyFifthsByMeasure[note.MeasureIndex]);
             if (accidentalGlyph is not null)
             {
+                noteAccidentalGlyphIndexes[visibleNoteIndex] = glyphs.Count;
                 glyphs.Add(new GrandStaffGlyph(
                     accidentalGlyph,
                     layout.X - AccidentalHorizontalOffset - (hasStem && stemDirection == StemDirection.Down
@@ -628,6 +630,7 @@ internal static class GrandStaffSceneBuilder
             lines,
             glyphs,
             renderedNotes,
+            noteAccidentalGlyphIndexes,
             beams,
             bands,
             trebleAnnotationRows.LabelY,

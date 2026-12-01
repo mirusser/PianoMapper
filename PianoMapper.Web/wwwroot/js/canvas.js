@@ -295,7 +295,7 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
     draw(state);
 }
 
-export function render(canvas, scene, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false) {
+export function render(canvas, scene, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay) {
     const state = canvases.get(canvas);
     if (!state) {
         throw new Error("Canvas is not initialized.");
@@ -310,9 +310,9 @@ export function render(canvas, scene, isWaveformVisible, isFrequencySpectrumVisi
         state.isLightMode = nextIsLightMode;
         state.scoreLayerDirty = true;
     }
-    if (scene.kind !== grandStaffSceneKind) {
-        state.scoreOverlay = undefined;
-    }
+    state.scoreOverlay = scene.kind === grandStaffSceneKind ? overlay : undefined;
+    state.scoreFeedback = undefined;
+    applyScoreFeedback(state, state.scoreOverlay?.feedback);
     state.scoreLayerDirty = true;
     draw(state);
 }
@@ -346,7 +346,46 @@ export function updateScoreOverlay(canvas, overlay) {
     }
 
     state.scoreOverlay = overlay ?? undefined;
+    applyScoreFeedback(state, state.scoreOverlay?.feedback);
     requestDraw(state);
+}
+
+function applyScoreFeedback(state, feedback = []) {
+    const previous = state.scoreFeedback ?? [];
+    if (previous.length === feedback.length && previous.every((mark, index) => {
+        const next = feedback[index];
+        return mark.noteIndex === next.noteIndex
+            && mark.accidentalGlyphIndex === next.accidentalGlyphIndex
+            && mark.isActive === next.isActive
+            && mark.verdict === next.verdict;
+    })) {
+        return;
+    }
+
+    // Keep the existing note objects so the measured text layout stays valid.
+    const { notes, glyphs } = state.scene;
+    for (const mark of previous) {
+        const note = notes[mark.noteIndex];
+        note.isActive = false;
+        note.verdict = null;
+        if (Number.isInteger(mark.accidentalGlyphIndex)) {
+            const glyph = glyphs[mark.accidentalGlyphIndex];
+            glyph.isActive = false;
+            glyph.verdict = null;
+        }
+    }
+    for (const mark of feedback) {
+        const note = notes[mark.noteIndex];
+        note.isActive = mark.isActive;
+        note.verdict = mark.verdict;
+        if (Number.isInteger(mark.accidentalGlyphIndex)) {
+            const glyph = glyphs[mark.accidentalGlyphIndex];
+            glyph.isActive = mark.isActive;
+            glyph.verdict = mark.verdict;
+        }
+    }
+    state.scoreFeedback = feedback;
+    state.scoreLayerDirty = true;
 }
 
 export function updateScoreSelection(canvas, selectedScoreNoteAddress) {

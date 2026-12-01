@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+    accidentalGlyphKind,
     barlineKind,
     beatLineKind,
     braceLineKind,
@@ -1750,6 +1751,42 @@ test("score overlay updates share the queued playback frame", async () => {
         harness.animationFrames.shift().callback();
 
         assert.ok(canvas.context.lineSegments.some(segment => segment.x === 320));
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("practice feedback recolors the cached score and clears on reset", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    const notes = [
+        { x: 0, y: 0, label: "C#4", labelY: -0.5, isFilled: true },
+        { x: 0.1, y: 0, label: "D4", labelY: -0.5, isFilled: true },
+    ];
+    const glyphs = [{ kind: accidentalGlyphKind, text: "♯", x: -0.1, y: 0 }];
+    const overlay = { notes: [], ledgerLines: [] };
+    const scene = { kind: 0, lines: [], glyphs, notes };
+
+    try {
+        render(canvas, scene);
+        const context = harness.scoreLayers[0].context;
+        const initialMeasurements = context.measureTextCalls;
+        const accidentalColor = () => context.fillTextCalls.findLast(call => call.args[0] === "♯").fillStyle;
+
+        updateScoreOverlay(canvas, {
+            ...overlay,
+            feedback: [{ noteIndex: 0, accidentalGlyphIndex: 0, isActive: true }],
+        });
+        assert.equal(accidentalColor(), "#60a5fa");
+        harness.animationFrames.shift().callback();
+        assert.equal(accidentalColor(), "#22d3ee");
+        assert.ok(context.ellipseStyles.includes("#22d3ee"));
+        assert.equal(context.measureTextCalls, initialMeasurements);
+
+        updateScoreOverlay(canvas, overlay);
+        harness.animationFrames.shift().callback();
+        assert.equal(accidentalColor(), "#60a5fa");
+        assert.equal(context.measureTextCalls, initialMeasurements);
     } finally {
         await harness.dispose();
     }
