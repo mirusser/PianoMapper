@@ -176,6 +176,11 @@ internal sealed class GrandStaffVerticalFit
             }
         }
 
+        foreach (var bar in parts.LengthBars)
+        {
+            AddInk(bar.Y, bar.Y, noteHeadReach);
+        }
+
         foreach (var beam in parts.Beams)
         {
             AddInk(beam.Y0, beam.Y1, strokeReach);
@@ -225,6 +230,7 @@ internal sealed class GrandStaffVerticalFit
         ArpeggioMarks = [.. parts.ArpeggioMarks.Select(mark => mark with { Y0 = Map(mark.Y0), Y1 = Map(mark.Y1) })],
         Ties = [.. parts.Ties.Select(tie => tie with { Y0 = Map(tie.Y0), Y1 = Map(tie.Y1) })],
         EndingBrackets = [.. parts.EndingBrackets.Select(bracket => bracket with { Y = Map(bracket.Y) })],
+        LengthBars = [.. parts.LengthBars.Select(bar => bar with { Y = Map(bar.Y) })],
         VerticalFit = this,
     };
 }

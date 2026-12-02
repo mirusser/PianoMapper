@@ -277,6 +277,16 @@
                                        @onchange="SetShowFingeringsAsync" />
                                 Fingering
                             </label>
+                            @if (IsSightReadingExerciseActive || (loadedScore is not null && !showPianoRoll))
+                            {
+                                <label class="control-checkbox">
+                                    <input type="checkbox"
+                                           checked="@showLengthBars"
+                                           disabled="@IsSightReadingExerciseActive"
+                                           @onchange="SetShowLengthBarsAsync" />
+                                    Note lengths
+                                </label>
+                            }
                             <label class="control-checkbox">
                                 <input type="checkbox"
                                        checked="@showNextKeyHints"
@@ -318,7 +328,7 @@
                         </div>
                         @if (IsSightReadingExerciseActive)
                         {
-                            <p class="control-note">Note names, fingering and next-key hints are controlled by the active exercise.</p>
+                            <p class="control-note">The active exercise controls note names, fingering and next-key hints. Note lengths are hidden until you close the exercise.</p>
                         }
                         else if (isFingeringEditing)
                         {
@@ -702,11 +712,7 @@
     private const int MinimumMeterNumerator = 1;
     private const int MaximumMeterNumerator = 12;
     private const int MinimumVisibleMeasureCount = 1;
-    // The fixed per-notehead clearance constants (GrandStaffSceneBuilder.MapScoreNotationBeatToX)
-    // only hit a hard, arithmetic zero-width collapse at count = 38, but a note-dense measure (many
-    // notes/chords packed into one measure, e.g. a stepwise scale run) runs out of usable room well
-    // before that: screenshot-verified against a real dense score, 20 already renders as an
-    // illegible blob. 12 was chosen from that same visual check, not the arithmetic alone.
+    // Dense runs can still be hard to read when the time axis leaves little room for each note.
     private const int MaximumVisibleMeasureCount = 12;
     private const int MaximumFingeringAlternatives = 3;
     private const int MinimumTempoBeatsPerMinute = 30;
@@ -804,6 +810,7 @@
     private bool showSightReadingProgressPanel;
     private bool showNoteLabels = true;
     private bool showFingerings = true;
+    private bool showLengthBars;
     private bool showNextKeyHints;
     private bool playScoreWithClick;
     private bool playRepeats = true;
@@ -996,6 +1003,8 @@
     private bool EffectiveShowFingerings => IsSightReadingExerciseInProgress
         ? sightReadingExerciseCoordinator.RevealFingeringWhileActive
         : showFingerings;
+
+    private bool EffectiveShowLengthBars => showLengthBars && !IsSightReadingExerciseActive;
 
     /// <summary>
     /// Same idea as <see cref="EffectiveShowNoteLabels"/>, for the next-key hint on the 88-key piano: it stays off
@@ -2735,6 +2744,12 @@
         return RefreshNotationVisibilityAsync();
     }
 
+    private Task SetShowLengthBarsAsync(ChangeEventArgs eventArgs)
+    {
+        showLengthBars = eventArgs.Value is true;
+        return RefreshNotationVisibilityAsync();
+    }
+
     private Task SetShowNextKeyHintsAsync(ChangeEventArgs eventArgs)
     {
         showNextKeyHints = eventArgs.Value is true;
@@ -3899,7 +3914,8 @@
             visibleMeasureCount,
             drawRests,
             drawTies,
-            reviewMarks);
+            reviewMarks,
+            EffectiveShowLengthBars);
         canvasScene = upperRenderState.Scene;
         scoreOverlay = PreserveScoreOverlayReference(scoreOverlay, upperRenderState.Overlay);
         GrandStaffStaticScoreParts? lowerStaticParts = null;
@@ -3922,7 +3938,8 @@
                 visibleMeasureCount,
                 drawRests,
                 drawTies,
-                reviewMarks);
+                reviewMarks,
+                EffectiveShowLengthBars);
             secondaryCanvasScene = lowerRenderState.Scene;
             secondaryScoreOverlay = PreserveScoreOverlayReference(secondaryScoreOverlay, lowerRenderState.Overlay);
             lowerStaticParts = lowerRenderState.StaticParts;

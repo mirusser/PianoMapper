@@ -21,4 +21,7 @@ internal readonly record struct GrandStaffStaticScoreParts(
     IReadOnlyList<GrandStaffEndingBracket> EndingBrackets,
     ScoreTimingIndex Timing,
     IReadOnlyDictionary<int, ScoreNotationMeasureLayout> NotationMeasureLayouts,
-    GrandStaffVerticalFit VerticalFit);
+    GrandStaffVerticalFit VerticalFit)
+{
+    internal IReadOnlyList<GrandStaffLengthBar> LengthBars { get; init; } = [];
+}

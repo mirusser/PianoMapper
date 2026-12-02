@@ -39,11 +39,20 @@ test("score cursor mapping fits five measures across the score width", () => {
     assert.ok(Math.abs(fifthMeasureBoundary - 0.96) < 1e-9);
 });
 
-test("score notation cursor keeps consecutive eighth-note onsets evenly spaced", () => {
+test("score cursor fallback follows the axis through a plain barline", () => {
     const onsets = [6, 6.5, 7].map(beat => mapScoreNotationBeatToX(beat, 3, 0));
 
-    assert.ok(onsets[0] > mapAbsoluteBeatToScoreX(6, 3, 0));
+    assert.equal(onsets[0], mapAbsoluteBeatToScoreX(6, 3, 0));
     assert.ok(Math.abs((onsets[1] - onsets[0]) - (onsets[2] - onsets[1])) < 1e-9);
+});
+
+test("score cursor fallback caps an extended measure at one measure width", () => {
+    const starts = [0, 1, 17, 21];
+    const [opening, pickupEnd, extendedMiddle, extendedEnd] =
+        [0, 1, 9, 17].map(beat => mapScoreNotationBeatToX(beat, 4, 0, 3, starts));
+
+    assertClose(extendedMiddle - pickupEnd, (pickupEnd - opening) * 2, "extended half measure");
+    assertClose(extendedEnd - pickupEnd, (pickupEnd - opening) * 4, "extended full measure");
 });
 
 test("vertical fit expands a live canvas without reducing its drawable staff space", () => {
@@ -100,7 +109,9 @@ class FakeCanvasContext {
     setTransform() { }
     clearRect() { }
     fillRect(...args) {
-        this.fillRects.push({ args, fillStyle: this.fillStyle });
+        const rectangle = { args, fillStyle: this.fillStyle };
+        this.fillRects.push(rectangle);
+        this.operations.push({ kind: "fillRect", rectangle });
     }
     strokeRect() { }
     setLineDash(pattern) {
@@ -595,7 +606,7 @@ test("score cursor X reflects a non-default visibleMeasureCount", async () => {
     }
 });
 
-test("score cursor follows cached notation spacing anchors", async () => {
+test("score cursor follows the cached time axis between repeat sign insets", async () => {
     const harness = await createScoreCursorHarness(1);
     const canvas = harness.createCanvas();
     const cursor = {
@@ -613,15 +624,15 @@ test("score cursor follows cached notation spacing anchors", async () => {
             endBeat: 4,
             noteAreaStartX: -0.8,
             noteAreaEndX: 0.8,
-            spacingAnchorBeats: [0, 1, 4],
-            spacingAnchorFractions: [0, 0.5, 1],
+            spacingAnchorBeats: [0, 4],
+            spacingAnchorFractions: [0, 1],
         }],
     };
 
     try {
         startScoreCursor(canvas, cursor);
 
-        assert.equal(canvas.context.lineSegments.at(-1).x, mapXForTest(0));
+        assertClose(canvas.context.lineSegments.at(-1).x, mapXForTest(-0.4), "beat two");
     } finally {
         await harness.dispose();
     }
@@ -841,7 +852,7 @@ test("score cursor animation moves the overlay without repainting the canvas", a
         assert.equal(canvas.context.drawImageCalls, drawImageCalls);
         assert.equal(cursorOverlay.style.display, "block");
         assert.equal(cursorOverlay.style.height, "102px");
-        assert.equal(cursorOverlay.style.transform, "translate3d(291.4425px, 69px, 0)");
+        assert.equal(cursorOverlay.style.transform, "translate3d(293.33px, 69px, 0)");
 
         stopScoreCursor(canvas);
 
@@ -1419,10 +1430,12 @@ test("a sign that ends one section and starts the next has dots and a thin line 
 });
 
 test("a repeat sign that opens a row starts at the opening barline, clear of the time signature before it", () => {
-    // GrandStaffSceneBuilder draws a row's opening barline 0.02 left of where its notes start (scene X -0.56).
-    const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, -0.58), 928));
+    // A row's opening barline is at GrandStaffLayout.ScoreX0, a float that arrives as -0.5600000023841858.
+    for (const x of [-0.56, -0.5600000023841858]) {
+        const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, x), 928));
 
-    assertClose(sign.left, signPixelX(-0.58), "the sign's left edge");
+        assertClose(sign.left, signPixelX(x), `the left edge of the sign at ${x}`);
+    }
 });
 
 test("a repeat sign at the staff's end stays inside it", () => {
@@ -1637,6 +1650,147 @@ test("grand staff scenes without ending brackets keep their previous canvas oper
 
     assert.deepEqual(empty.operations, without.operations);
     assert.equal(empty.measureTextCalls, without.measureTextCalls);
+});
+
+for (const [mode, isLightMode, fill, frame] of [
+    ["dark", false, "#5e3136", "#d07d86"],
+    ["light", true, "#ffd1d5", "#9e505a"],
+]) {
+    for (const scale of [1, 0.5]) {
+        test(`${mode} length bars use the fitted staff space at scale ${scale} and paint under the staff`, () => {
+            const scene = {
+                kind: 0,
+                lines: [
+                    { x0: -0.8, x1: 0.8, y0: 0, y1: 0, kind: 0 },
+                    { x0: -0.8, x1: 0.8, y0: scale / 8, y1: scale / 8, kind: 0 },
+                    { x0: 0, x1: 0, y0: -0.5, y1: 0.5, kind: beatLineKind },
+                    { x0: 0.5, x1: 0.5, y0: -0.5, y1: 0.5, kind: barlineKind },
+                ],
+                glyphs: [],
+                notes: [],
+                lengthBars: [
+                    { x0: -0.5, x1: 0.5, y: 0, hasStart: true, hasEnd: false, pitchClass: 0 },
+                    { x0: 0.5, x1: 0.75, y: 0, hasStart: false, hasEnd: true, pitchClass: 0 },
+                ],
+            };
+            const context = renderGrandStaffScene(scene, 676, 196, undefined, isLightMode);
+            const halfHeight = 5 * scale;
+            const centerY = 98;
+            const top = centerY - halfHeight;
+            const fills = context.fillRects.filter(rectangle => rectangle.fillStyle === fill);
+            const frames = context.fillRects.filter(rectangle => rectangle.fillStyle === frame);
+
+            assert.deepEqual(fills.map(rectangle => rectangle.args), [
+                [178.75, top + 0.5, 319.25, halfHeight * 2 - 1],
+                [498, top + 0.5, 79.5, halfHeight * 2 - 1],
+            ]);
+            assert.deepEqual(frames.map(rectangle => rectangle.args), [
+                [178, top - 0.5, 320, halfHeight * 2 + 1],
+                [177.25, centerY - halfHeight * 1.3, 1.5, halfHeight * 2 * 1.3],
+                [498, top - 0.5, 80.5, halfHeight * 2 + 1],
+            ]);
+            const firstStaffLine = context.operations.findIndex(operation => operation.kind === "line");
+            const lastBarOperation = context.operations.findLastIndex(operation =>
+                fills.includes(operation.rectangle) || frames.includes(operation.rectangle));
+            assert.ok(lastBarOperation < firstStaffLine);
+            if (isLightMode) {
+                assert.equal(context.operations[0].rectangle.fillStyle, "#fff");
+            }
+        });
+    }
+}
+
+for (const isLightMode of [false, true]) {
+    test(`length bars have two fills and one frame for each pitch class in ${isLightMode ? "light" : "dark"} mode`, () => {
+        const scene = {
+            kind: 0,
+            lines: [],
+            glyphs: [],
+            notes: [],
+            lengthBars: Array.from({ length: 24 }, (_, index) => ({
+                x0: -0.8 + (index * 0.065),
+                x1: -0.75 + (index * 0.065),
+                y: 0,
+                hasStart: false,
+                hasEnd: false,
+                pitchClass: index % 12,
+                usesAlternateFill: index >= 12,
+            })),
+        };
+        const context = renderGrandStaffScene(scene, 640, 240, undefined, isLightMode);
+        const colors = context.fillRects.slice(isLightMode ? 1 : 0).map(rectangle => rectangle.fillStyle);
+        const fills = colors.filter((_, index) => index % 2 === 1);
+        const frames = colors.filter((_, index) => index % 2 === 0);
+
+        assert.equal(new Set(fills.slice(0, 12)).size, 12);
+        assert.equal(new Set(fills.slice(12)).size, 12);
+        assert.equal(new Set(frames.slice(0, 12)).size, 12);
+        assert.deepEqual(frames.slice(12), frames.slice(0, 12));
+        assert.ok(fills.slice(0, 12).every((fill, index) => fill !== fills[index + 12]));
+        assert.ok(fills.every((fill, index) => fill !== frames[index]));
+    });
+
+    test(`repeated length bars alternate fills with the same separator in ${isLightMode ? "light" : "dark"} mode`, () => {
+        const scene = {
+            kind: 0,
+            lines: [],
+            glyphs: [],
+            notes: [],
+            lengthBars: Array.from({ length: 3 }, (_, index) => ({
+                x0: -0.5 + (index * 0.5),
+                x1: index * 0.5,
+                y: 0,
+                hasStart: true,
+                hasEnd: true,
+                pitchClass: 0,
+                usesAlternateFill: index === 1,
+            })),
+        };
+        const context = renderGrandStaffScene(scene, 640, 240, undefined, isLightMode);
+        const rectangles = context.fillRects.slice(isLightMode ? 1 : 0);
+        const [first, second, third] = [rectangles[2], rectangles[5], rectangles[8]];
+
+        assert.notEqual(first.fillStyle, second.fillStyle);
+        assert.equal(first.fillStyle, third.fillStyle);
+        const separators = [rectangles[1], rectangles[4], rectangles[7]];
+        assert.ok(separators.every(rectangle => rectangle.fillStyle === rectangles[0].fillStyle && rectangle.args[2] === 1.5));
+    });
+}
+
+test("length bars are painted in list order only when the static layer is rebuilt", () => {
+    withCanvasMocks(({ createdCanvases, resizeCallbacks }) => {
+        const canvas = new FakeCanvas();
+        const scene = {
+            kind: 0,
+            lines: [],
+            glyphs: [],
+            notes: [],
+            lengthBars: [
+                { x0: 0, x1: 0.75, y: 0, hasStart: true, hasEnd: true, pitchClass: 0 },
+                { x0: 0, x1: 0.25, y: 0, hasStart: true, hasEnd: true, pitchClass: 0 },
+            ],
+        };
+        try {
+            initialize(canvas, new FakeCanvas(), new FakeCanvas(), { spectrumVisibleBinCount: 32 });
+            render(canvas, scene);
+            const context = createdCanvases[0].context;
+            const fills = () => context.fillRects.filter(rectangle => rectangle.fillStyle === "#5e3136")
+                .map(rectangle => rectangle.args[2]);
+            assert.deepEqual(fills(), [225.25, 74.25]);
+            resizeCallbacks[0]();
+            assert.equal(fills().length, 2);
+
+            canvas.clientWidth = 800;
+            resizeCallbacks[0]();
+            assert.deepEqual(fills().slice(2), [285.25, 94.25]);
+
+            const without = renderGrandStaffScene({ ...scene, lengthBars: undefined });
+            const empty = renderGrandStaffScene({ ...scene, lengthBars: [] });
+            assert.deepEqual(empty.operations, without.operations);
+        } finally {
+            dispose(canvas);
+        }
+    });
 });
 
 test("grand staff drawing caches its static layer until the scene or size changes", () => {
@@ -2534,6 +2688,31 @@ test("grand staff moves a fingering that a barline would cross clear of it", () 
     // Left edge of the label (centre - half of 30 px) sits the 2 px gap right of the line.
     assert.ok(Math.abs((draw.x - 15) - (barlinePixelX + 2)) < 1e-6, `label centred at ${draw.x}, line at ${barlinePixelX}`);
 });
+
+for (const kind of [barlineKind, repeatBothLineKind]) {
+    test(`score note names move together clear of a boundary of kind ${kind}`, () => {
+        const noteX = 0.02;
+        const line = { x0: 0, x1: 0, y0: 0.5, y1: -0.5, kind };
+        const notes = [
+            { x: noteX, label: "C#4", labelY: 0, scoreOnsetBeats: 4 },
+            { x: noteX, label: "E4", labelY: -0.15, scoreOnsetBeats: 4 },
+            { x: noteX, label: "C3", labelY: -0.7, scoreOnsetBeats: 4 },
+        ];
+        const scene = fingeringScene(notes, [line]);
+        scene.bands = [{ y0: -0.3, y1: 0.1 }, { y0: -0.9, y1: -0.6 }];
+        const metrics = Object.fromEntries(notes.map(({ label }) =>
+            [label, { width: label.length * 8, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 10 }]));
+        const context = renderGrandStaffScene(scene, 640, 240, metrics);
+        const [wide, narrow, below] = notes.map(note =>
+            context.fillTextCalls.find(call => call.args[0] === note.label));
+        assert.ok(wide.args[1] >= fingeringPixelX(0) + 14);
+        assert.equal(narrow.args[1], wide.args[1]);
+        assert.equal(below.args[1], fingeringPixelX(noteX));
+        if (kind === repeatBothLineKind) {
+            assert.ok(wide.args[1] > fingeringPixelX(0) + 20);
+        }
+    });
+}
 
 test("grand staff moves a fingering that the final barline would cross clear of it", () => {
     const barlineX = 0.2;

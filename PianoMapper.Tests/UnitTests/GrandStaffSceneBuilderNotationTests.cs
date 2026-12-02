@@ -278,8 +278,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.All(scene.Notes.Take(2), note => Assert.Equal(scene.Notes[2].X, note.DotLimitX));
     }
 
-    // Measure 17 of "I Hope You Die" in a narrow row: the sharp's fixed room squeezed the dotted note and the note after it
-    // into each other, which left the dot no place at all.
+    // A narrow row whose measure starts with the flag of a down stem: its room pushes the dotted note towards the note after
+    // it, and three quarters of their even gap (what any two heads keep) would leave the dot no place between them.
     [Theory]
     [InlineData(NoteLetter.G, 4, true)] // the dotted note's own pitch
     [InlineData(NoteLetter.B, 4, true)] // half a space above its dot
@@ -288,9 +288,9 @@ public sealed partial class GrandStaffSceneBuilderTests
         NoteLetter nextLetter, int nextOctave, bool keepsRoom)
     {
         var scene = GrandStaffSceneBuilder.BuildScore(
-            ScoreWithNotes(CrowdedMeasure(DottedEighth(NoteLetter.G, 4), At(nextLetter, nextOctave, 0.75))),
+            ScoreWithNotes(CrowdedMeasure(StemDown(DottedEighth(NoteLetter.G, 4)), At(nextLetter, nextOctave, 0.75))),
             firstVisibleMeasure: 0,
-            visibleMeasureCount: 8);
+            visibleMeasureCount: 10);
 
         Assert.Equal(keepsRoom, scene.Notes[1].X - scene.Notes[0].X > 0.0269);
     }
@@ -303,14 +303,14 @@ public sealed partial class GrandStaffSceneBuilderTests
     public void BuildScore_CrowdedNarrowMeasure_GivesADottedNoteNoMoreThanItsShareOfTheMeasure(int visibleMeasureCount)
     {
         var parts = GrandStaffSceneBuilder.BuildStaticScoreParts(
-            ScoreWithNotes(CrowdedMeasure(DottedEighth(NoteLetter.G, 4), At(NoteLetter.G, 4, 0.75))),
+            ScoreWithNotes(CrowdedMeasure(StemDown(DottedEighth(NoteLetter.G, 4)), At(NoteLetter.G, 4, 0.75))),
             firstVisibleMeasure: 0,
             visibleMeasureCount: visibleMeasureCount);
 
-        ScoreNotationMeasureLayout layout = parts.NotationMeasureLayouts[0];
-        double share = (layout.NoteAreaEndX - layout.NoteAreaStartX) * 0.75 / 4;
+        double measureWidth = 1.52 / visibleMeasureCount;
+        double share = measureWidth * 0.75 / 4;
         Assert.Equal(Math.Min(0.027, share), parts.Notes[1].X - parts.Notes[0].X, tolerance: 0.00001);
-        Assert.Equal(1, layout.SpacingAnchors[^1].Fraction, precision: 6);
+        Assert.InRange(parts.Notes.Max(note => note.X), -0.56, -0.56 + measureWidth - 0.0146 + 1e-6);
     }
 
     [Theory]
@@ -336,6 +336,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         .. Enumerable.Range(0, 16).Select(index =>
             new ScoreNote(new Pitch(NoteLetter.E, 0, 2), new NoteValue(16), 0, index / 4.0, Staff.Bass)),
     ];
+
+    private static ScoreNote StemDown(ScoreNote note) => note with { StemDirection = ScoreStemDirection.Down };
 
     private static ScoreNote DottedEighth(NoteLetter letter, int octave) =>
         new(new Pitch(letter, 0, octave), new NoteValue(8, dots: 1), 0, 0, Staff.Treble);

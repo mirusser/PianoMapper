@@ -104,6 +104,10 @@ Modifiers (these are exactly the fields of `NoteValue`):
 
 **Measures** are the units between barlines. **Repeat signs** (the section between them is played again) and the brackets over numbered **endings** (1st and 2nd time) are drawn on the grand staff. Browser playback, practice and note checking follow them unless **Play repeats** is turned off. A selected range must contain a repeated section's start and its last backward repeat for that section to repeat. The desktop client plays measures in written order.
 
+The browser grand staff shows gray lines on the beats inside each measure. In 6/8, for example, five gray lines follow the opening beat. The lines divide the measure's own length, so a one-beat pickup has none. Repeat signs and new key signatures can narrow the space for the beats. The red cursor follows that same axis.
+
+For a loaded score, **Note lengths** under **Play & notation** adds a colored bar behind each key press. Its width shows the written duration, ties keep the same press going, and its position on the staff shows the written pitch. The 12 chromatic notes each have their own color. Octaves and alternative spellings such as C sharp and D flat share a color. Back-to-back presses of the same key alternate between two shades. A gap resets the shade sequence. Pedal and staccato do not alter the bars. At narrow widths, show fewer measures per page to distinguish sixteenths on the same pitch. In crowded spots, such as measure 51 of “I Hope You Die (Sheet Music) - corrected,” some noteheads sit to the left of their bars to make room for an accidental.
+
 ## 5. Playing it
 
 - **Fingering:** the thumb is 1 and the pinky is 5, on both hands. The classic start is **five-finger position**: right thumb on middle C gives C D E F G = 1 2 3 4 5. The left hand mirrors it with the pinky on the lowest note. The app's "five-note ranges" exercises train this. A fingering also decides which hand plays what: the score keeps R/L assignments separate from which staff a note is drawn on.

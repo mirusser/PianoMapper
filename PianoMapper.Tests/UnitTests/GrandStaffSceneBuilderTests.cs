@@ -588,7 +588,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildScore_CursorAtDenseChordOnset_AlignsWithChordsUndisplacedNotehead()
+    public void BuildScore_CursorAtDenseChordOnset_FollowsTheAxis()
     {
         ScoreNote[] notes =
         [
@@ -602,7 +602,8 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var cursorLine = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
         double stemOwnerX = scene.Notes.Single(note => note.HasStem && note.ScoreOnsetBeats == 2).X;
-        Assert.Equal(stemOwnerX, cursorLine.X0);
+        Assert.Equal(GrandStaffLayout.MapScoreOnsetToX(score, 0, 2, 0), cursorLine.X0, 6);
+        Assert.True(stemOwnerX > cursorLine.X0);
     }
 
     [Fact]
@@ -2249,10 +2250,13 @@ public sealed partial class GrandStaffSceneBuilderTests
             .ToArray();
         double finalBoundaryX = GrandStaffLayout.GetScoreBarlineXs(0, score.Measures.Count)[^1];
         Assert.Equal(2, scene.Notes.Count);
-        Assert.All(scene.Notes, note =>
+        // Half a head and 2 px of air, and for the second one also its flag, which a down stem has on its left.
+        Assert.Equal([StemDirection.Up, StemDirection.Down], scene.Notes.Select(note => note.StemDirection));
+        double[] expectedClearances = [0.0146, 0.0241];
+        Assert.All(scene.Notes.Zip(expectedClearances), item =>
         {
-            double precedingBarlineX = barlineXs.Where(x => x <= note.X).Max();
-            Assert.Equal(0.02, note.X - precedingBarlineX, precision: 6);
+            double precedingBarlineX = barlineXs.Where(x => x <= item.First.X).Max();
+            Assert.Equal(item.Second, item.First.X - precedingBarlineX, precision: 6);
         });
         Assert.Contains(barlineXs, x => Math.Abs(x - finalBoundaryX) < 1e-6);
     }
@@ -2261,7 +2265,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     [InlineData(0)]
     [InlineData(2)]
     [InlineData(4)]
-    public void BuildScore_ConsecutiveEighthNotes_HaveEvenSpacingAndAlignedCursor(int measureIndex)
+    public void BuildScore_ConsecutiveEighthNotes_AreSpacedBesideTheCursorAxis(int measureIndex)
     {
         var score = new Score(
             "test",
@@ -2291,7 +2295,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         var cursor = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
 
         Assert.Equal(6, noteXs.Length);
-        Assert.Equal(noteXs[1], cursor.X0, 6);
+        Assert.Equal(GrandStaffLayout.MapScoreOnsetToX(score, measureIndex, 0.5, 0), cursor.X0, 6);
+        Assert.Equal(cursor.X0 + ScoreHeadPlacement.Inset, noteXs[1], 6);
         for (int index = 2; index < noteXs.Length; index++)
         {
             Assert.Equal(noteXs[1] - noteXs[0], noteXs[index] - noteXs[index - 1], precision: 6);
@@ -2340,10 +2345,12 @@ public sealed partial class GrandStaffSceneBuilderTests
         double timeSignatureX = scene.Glyphs
             .First(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature)
             .X;
+        // The opening barline stands where the first measure's time starts, and the time signature where it always stood.
         double openingBarlineX = scene.Lines
-            .Where(line => line.Kind == GrandStaffLineKind.Barline && line.X0 < GrandStaffLayout.ScoreX0)
+            .Where(line => line.Kind == GrandStaffLineKind.Barline && line.X0 <= GrandStaffLayout.ScoreX0)
             .Max(line => line.X0);
-        Assert.Equal(0.03, openingBarlineX - timeSignatureX, precision: 6);
+        Assert.Equal(GrandStaffLayout.ScoreX0, openingBarlineX);
+        Assert.Equal(0.05, openingBarlineX - timeSignatureX, precision: 6);
     }
 
     [Fact]
@@ -2758,6 +2765,20 @@ public sealed partial class GrandStaffSceneBuilderTests
             .ToArray();
         double renderedStaffSpace = trebleStaffLines[1].Y0 - trebleStaffLines[0].Y0;
         Assert.Equal(trebleStaffLines[0].Y0 - renderedStaffSpace, indicator.Y, 6);
+    }
+
+    [Fact]
+    public void BuildScore_WrongNoteAtExpectedOnset_UsesTheNoteColumn()
+    {
+        var score = ScoreWithNotes([QuarterAt(NoteLetter.C, 0, 0, 1)]);
+        var wrongNote = new PerformedNote { Pitch = new Pitch(NoteLetter.D, 0, 4), StartTime = TimeSpan.Zero };
+
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            score, firstVisibleMeasure: 0, cursorBeats: 1, performedNotes: [wrongNote]);
+
+        var cursor = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
+        Assert.Equal(scene.Notes[0].X, scene.Notes[1].X, 6);
+        Assert.True(scene.Notes[1].X > cursor.X0);
     }
 
     [Fact]
@@ -3818,12 +3839,12 @@ public sealed partial class GrandStaffSceneBuilderTests
         var withTies = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 1, visibleMeasureCount: 1, drawTies: true);
         var withoutTies = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 1, visibleMeasureCount: 1);
 
-        Assert.Equal(GrandStaffLayout.ScoreX0, withTies.Notes[0].X, 6);
+        Assert.Equal(GrandStaffLayout.ScoreX0 + 0.0146, withTies.Notes[0].X, 6);
         Assert.Equal(withoutTies.Notes[0].X, withTies.Notes[0].X);
     }
 
     [Fact]
-    public void BuildScore_RowStartingWithATiedContinuation_KeepsTheCursorOnItsNote()
+    public void BuildScore_RowStartingWithATiedContinuation_LeavesTheCursorOnTheBarline()
     {
         var pitch = new Pitch(NoteLetter.G, 0, 4);
         Score score = TwoMeasureScore(TiedNote(pitch, 0, 3, true), TiedNote(pitch, 1, 0, false));
@@ -3832,7 +3853,8 @@ public sealed partial class GrandStaffSceneBuilderTests
             score, firstVisibleMeasure: 1, cursorBeats: 4, visibleMeasureCount: 1, drawTies: true);
 
         var cursor = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
-        Assert.Equal(scene.Notes[0].X, cursor.X0, 6);
+        Assert.Equal(GrandStaffLayout.ScoreX0, cursor.X0, 6);
+        Assert.True(scene.Notes[0].X > cursor.X0);
     }
 
     [Fact]

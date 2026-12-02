@@ -20,6 +20,8 @@ public sealed record GrandStaffScene(
 
     public IReadOnlyList<GrandStaffEndingBracket> EndingBrackets { get; init; } = [];
 
+    public IReadOnlyList<GrandStaffLengthBar> LengthBars { get; init; } = [];
+
     /// <summary>
     /// The uniform vertical fit applied to this scene. The live canvas uses this to add enough height to retain the
     /// normal on-screen staff-space size when ledger notes require a fitted scene.

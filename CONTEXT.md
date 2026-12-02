@@ -11,6 +11,9 @@ This glossary is the canonical language for the piano-learning domain. Code, tes
 | **MetronomeGrid** | An audio-clock anchor paired with Tempo and TimeSignature that identifies beat times, nearest beats, and signed timing deviation. | Click synthesis, performed notes, and mutable playback state. |
 | **Score** | The application's imported piece model: title, meter, tempo, key signature, measures, notes, and rests. Importers adapt external formats into it. | MusicXML-specific types, rendered geometry, performed notes, and audio state. |
 | **Written measure** | A measure in the selected score as displayed, addressed and edited. | Repeated visits to the same measure. |
+| **Time axis** | The even mapping from a written measure's beats to positions on the grand staff. The cursor, beat lines and length bars use it. | Adjusted notehead positions and wall-clock timing. |
+| **Beat line** | The gray guide at each whole beat after the opening beat of a measure, on the measure's time axis. | Barlines and subdivisions within a beat. |
+| **Length bar** | The optional bar behind a written note showing one key press, including tied continuations. Its endpoints are on the time axis. | Pedal, staccato, and the live trail of a performed note. |
 | **Played measure** | One visit to a written measure in a performance, with its own notes and played beat positions. | A new written measure or saved-score change. |
 | **Run** | Consecutive played measures that are also consecutive in the written score. | A pass through an entire repeated section. |
 | **Pass** | One traversal of a repeated section, including the ending selected for that traversal. | A single measure or a page visit. |

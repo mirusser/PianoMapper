@@ -8,6 +8,30 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class GrandStaffSceneCacheTests
 {
     [Fact]
+    public void BuildScoreRenderState_LengthBarToggle_RebuildsSceneWhileCursorAndFeedbackReuseIt()
+    {
+        var cache = new GrandStaffSceneCache();
+        var note = new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble);
+        var score = new Score("length bars", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure([note], [])]);
+
+        var initial = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0);
+        var enabled = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0, showLengthBars: true);
+        var feedback = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0, cursorBeats: 1,
+            expectedNotes: new HashSet<ScoreNote> { note }, showLengthBars: true);
+        var disabled = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0);
+
+        Assert.Empty(initial.Scene.LengthBars);
+        Assert.NotEmpty(enabled.Scene.LengthBars);
+        Assert.NotSame(initial.Scene, enabled.Scene);
+        Assert.Same(enabled.Scene, feedback.Scene);
+        Assert.NotNull(feedback.Overlay.Cursor);
+        Assert.True(Assert.Single(feedback.Overlay.Feedback).IsActive);
+        Assert.NotSame(enabled.Scene, disabled.Scene);
+        Assert.Empty(disabled.Scene.LengthBars);
+    }
+
+    [Fact]
     public void BuildScore_SameScoreWindowAndVerdicts_ReusesStaticGeometryInstances()
     {
         var cache = new GrandStaffSceneCache();
@@ -63,7 +87,7 @@ public sealed class GrandStaffSceneCacheTests
     }
 
     [Fact]
-    public void CreateScoreCursorMeasureLayouts_AdjustedOnset_AlignsWithCachedNotation()
+    public void CreateScoreCursorMeasureLayouts_AdjustedOnset_ExportsEvenTimeAxis()
     {
         ScoreNote[] notes =
         [
@@ -84,16 +108,17 @@ public sealed class GrandStaffSceneCacheTests
                 renderState.StaticParts,
                 firstVisibleMeasure: 0,
                 visibleMeasureCount: 5));
-        int onsetIndex = Array.IndexOf(layout.SpacingAnchorBeats.ToArray(), 2);
-        double cursorX = layout.NoteAreaStartX +
-            (layout.SpacingAnchorFractions[onsetIndex] * (layout.NoteAreaEndX - layout.NoteAreaStartX));
+        Assert.Equal([0, 4], layout.SpacingAnchorBeats);
+        Assert.Equal([0, 1], layout.SpacingAnchorFractions);
+        double cursorX = (layout.NoteAreaStartX + layout.NoteAreaEndX) / 2;
         double noteX = renderState.Scene.Notes.Single(note => note.HasStem && note.ScoreOnsetBeats == 2).X;
 
-        Assert.Equal(noteX, cursorX, precision: 6);
+        Assert.Equal(GrandStaffLayout.MapScoreOnsetToX(score, 0, 2, 0), cursorX, precision: 6);
+        Assert.True(noteX > cursorX);
     }
 
     [Fact]
-    public void CreateScoreCursorMeasureLayouts_MeasuresBesideRepeatSigns_AlignWithTheirNotes()
+    public void CreateScoreCursorMeasureLayouts_MeasuresBesideRepeatSigns_ExportInsetAxes()
     {
         ScoreNote[] Sixteenths(int measureIndex) =>
         [
@@ -117,14 +142,16 @@ public sealed class GrandStaffSceneCacheTests
             firstVisibleMeasure: 0,
             visibleMeasureCount: 5);
 
-        foreach (GrandStaffNote note in renderState.Scene.Notes)
+        foreach (ScoreCursorMeasureLayout layout in layouts)
         {
-            int measureIndex = note.Address!.Value.MeasureIndex;
-            ScoreCursorMeasureLayout layout = layouts[measureIndex];
-            int onsetIndex = Array.IndexOf(layout.SpacingAnchorBeats.ToArray(), note.ScoreOnsetBeats - (measureIndex * 4));
-            double cursorX = layout.NoteAreaStartX +
-                (layout.SpacingAnchorFractions[onsetIndex] * (layout.NoteAreaEndX - layout.NoteAreaStartX));
-            Assert.Equal(note.X, cursorX, precision: 6);
+            ScoreNotationMeasureLayout notation = renderState.StaticParts.NotationMeasureLayouts[layout.MeasureIndex];
+            Assert.Equal(notation.StartX, layout.NoteAreaStartX);
+            Assert.Equal(notation.EndX, layout.NoteAreaEndX);
+            Assert.Equal([0, 4], layout.SpacingAnchorBeats);
+            Assert.Equal([0, 1], layout.SpacingAnchorFractions);
+
+            var firstNote = renderState.Scene.Notes.First(note => note.Address!.Value.MeasureIndex == layout.MeasureIndex);
+            Assert.True(firstNote.X > layout.NoteAreaStartX);
         }
     }
 

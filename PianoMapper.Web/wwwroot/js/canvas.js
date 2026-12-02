@@ -56,7 +56,6 @@ export const verdictColors = [
 const scoreCursorX0 = -0.56;
 const scoreCursorX1 = 0.96;
 const defaultScoreCursorVisibleMeasureCount = 5;
-const scoreNoteEdgeClearance = 0.02;
 const canvasPadding = 18;
 const defaultStaffSpace = 11;
 const noteHeadWidthInStaffSpaces = 1.2;
@@ -115,7 +114,7 @@ const noteLabelMinimumFitScale = 0.5;
 // Fingerings are 600-weight 15 px text centred over their note in a lane above the staff. Crowded neighbours in one lane
 // shrink the same way note names do; a fingering that a barline would cross moves just clear of it, keeping this much air.
 const fingeringFontSizePixels = 15;
-const fingeringBarlineGapPixels = 2;
+const annotationBarlineGapPixels = 2;
 // A stack of note names that hangs down into a fingering closes up to keep this much air from the fingering's ink.
 const noteNameFingeringGapPixels = 2;
 // Labels this close are the same moment drawn a little apart (a chord's notes, a live note and the one it overlaps), not a
@@ -145,6 +144,10 @@ const octaveShiftDashLengthInStaffSpaces = 0.7;
 const octaveShiftDashGapInStaffSpaces = 0.45;
 const staffLineWidth = 1.5;
 const finalBarlineWidth = staffLineWidth * 2;
+const lengthBarHeightInStaffSpaces = 1;
+const lengthBarStartHeightInStaffSpaces = 1.3;
+const lengthBarFrameWidth = 1;
+const lengthBarStartWidth = 1.5;
 // A repeat sign, measured on the engraved reference score: a heavy line through both staves, a thin line beside it (never
 // thinner than a plain barline is drawn) on each side that repeats, and that side's dots next to each staff's middle line.
 const repeatHeavyLineInStaffSpaces = 0.6;
@@ -183,6 +186,21 @@ const darkGrandStaffPalette = {
     glissando: "#f472b6",
     glyph: "#f8fafc",
     ledgerLine: "#cbd5e1",
+    // [Fill, alternate fill, frame] by chromatic pitch class, starting at C.
+    lengthBarColors: [
+        ["#5e3136", "#4a1f25", "#d07d86"], // C
+        ["#6a3f30", "#562c1e", "#cf8166"], // C♯ / D♭
+        ["#583915", "#442701", "#c38b4e"], // D
+        ["#594a1d", "#463806", "#af9646"], // D♯ / E♭
+        ["#3d4519", "#2c3304", "#92a153"], // E
+        ["#234a2e", "#10381d", "#65ab77"], // F
+        ["#19574b", "#004439", "#41ad97"], // F♯ / G♭
+        ["#004a50", "#00383d", "#30abb5"], // G
+        ["#1d5268", "#043f54", "#48a4cb"], // G♯ / A♭
+        ["#264263", "#14304f", "#699cd7"], // A
+        ["#45476f", "#33355b", "#8c91d7"], // A♯ / B♭
+        ["#4e3559", "#3b2345", "#b184c4"], // B
+    ],
     note: "#60a5fa",
     octaveShift: "#60a5fa",
     reviewMarkStyles: darkReviewMarkStyles,
@@ -210,6 +228,20 @@ const lightGrandStaffPalette = {
     glissando: "#111827",
     glyph: "#111827",
     ledgerLine: "#111827",
+    lengthBarColors: [
+        ["#ffd1d5", "#edb7bc", "#9e505a"], // C
+        ["#ffc5b0", "#e4ab97", "#9e553b"], // C♯ / D♭
+        ["#fedab5", "#e4c09c", "#935e1d"], // D
+        ["#e5d39d", "#cbba84", "#81690e"], // D♯ / E♭
+        ["#dde8b9", "#c3cd9f", "#677424"], // E
+        ["#c4eecc", "#aad4b3", "#377d4c"], // F
+        ["#a0e5d3", "#87caba", "#007f6b"], // F♯ / G♭
+        ["#b0eef4", "#96d4d9", "#007d86"], // G
+        ["#a2defb", "#89c4e0", "#02769b"], // G♯ / A♭
+        ["#c4e5ff", "#abcaf0", "#3d6ea6"], // A
+        ["#cad0ff", "#b1b6e9", "#6064a7"], // A♯ / B♭
+        ["#f1d5ff", "#d7bce4", "#825895"], // B
+    ],
     note: "#111827",
     octaveShift: "#111827",
     reviewMarkStyles: lightReviewMarkStyles,
@@ -688,8 +720,17 @@ function drawGrandStaff(context, state, width, height) {
         context.fillStyle = palette.background;
         context.fillRect(0, 0, width, height);
     }
-    for (const line of scene.lines) {
+    if (scene.lengthBars?.length) {
+        drawLengthBars(context, scene.lengthBars, width, height, staffSpace, palette);
+    }
+    for (let index = 0; index < scene.lines.length; index += 1) {
+        const line = scene.lines[index];
         if (line.kind === ledgerLineKind) {
+            continue;
+        }
+
+        if (line.kind === beatLineKind && !scene.shouldClipNotesAtClefs) {
+            index = drawScoreBeatLines(context, scene.lines, index, width, height, palette);
             continue;
         }
 
@@ -779,6 +820,51 @@ function drawGrandStaff(context, state, width, height) {
     if (shouldClipNoteElements) {
         context.restore();
     }
+}
+
+function drawLengthBars(context, bars, width, height, staffSpace, palette) {
+    const barHeight = staffSpace * lengthBarHeightInStaffSpaces;
+    const startHeight = staffSpace * lengthBarStartHeightInStaffSpaces;
+    const halfFrame = lengthBarFrameWidth / 2;
+    const halfStart = lengthBarStartWidth / 2;
+    for (const bar of bars) {
+        const [fill, alternateFill, frame] = palette.lengthBarColors[bar.pitchClass] ?? palette.lengthBarColors[0];
+        const x0 = mapX(bar.x0, width);
+        const x1 = mapX(bar.x1, width);
+        const y = mapY(bar.y, height);
+        const top = y - barHeight / 2;
+        const endInset = bar.hasEnd ? halfFrame : 0;
+        const startInset = bar.hasStart ? halfStart : 0;
+
+        // Paint the frame as a rectangle with an inset fill. Open ends have no inset on that edge.
+        context.fillStyle = frame;
+        context.fillRect(x0, top - halfFrame, x1 - x0 + endInset, barHeight + lengthBarFrameWidth);
+        if (bar.hasStart) {
+            context.fillRect(x0 - halfStart, y - startHeight / 2, lengthBarStartWidth, startHeight);
+        }
+
+        const innerWidth = x1 - x0 - startInset - endInset;
+        if (innerWidth > 0 && barHeight > lengthBarFrameWidth) {
+            context.fillStyle = bar.usesAlternateFill ? alternateFill : fill;
+            context.fillRect(x0 + startInset, top + halfFrame, innerWidth, barHeight - lengthBarFrameWidth);
+        }
+    }
+}
+
+// Score beat guides are consecutive in the scene. Stroke the run together on a static layer redraw.
+function drawScoreBeatLines(context, lines, index, width, height, palette) {
+    context.strokeStyle = palette.beatLine;
+    context.lineWidth = 1;
+    context.beginPath();
+    do {
+        const line = lines[index];
+        const x = mapX(line.x0, width);
+        context.moveTo(x, mapY(line.y0, height));
+        context.lineTo(x, mapY(line.y1, height));
+        index += 1;
+    } while (lines[index]?.kind === beatLineKind);
+    context.stroke();
+    return index - 1;
 }
 
 // Draws the review-mark halos of a finished exercise: one ring per prompt per staff (notes sharing reviewMarkGroup, so a
@@ -1545,30 +1631,30 @@ export function mapAbsoluteBeatToScoreX(
         * (scoreCursorX1 - scoreCursorX0);
 }
 
-// Mirrors GrandStaffSceneBuilder.MapScoreNotationBeatToX for note and cursor alignment.
+// Fallback for an axis without repeat-sign or key-signature insets. Match the displayed widths of pickups and extended measures.
 export function mapScoreNotationBeatToX(
     absoluteBeat,
     beatsPerMeasure,
     firstVisibleMeasure,
     visibleMeasureCount = defaultScoreCursorVisibleMeasureCount,
     measureStartBeats = undefined) {
+    if (!Array.isArray(measureStartBeats) || measureStartBeats.length < 2) {
+        return mapAbsoluteBeatToScoreX(absoluteBeat, beatsPerMeasure, firstVisibleMeasure, visibleMeasureCount);
+    }
+
     const measureIndex = findMeasureIndex(absoluteBeat, beatsPerMeasure, measureStartBeats);
     const measureStartBeat = getMeasureStartBeat(measureStartBeats, beatsPerMeasure, measureIndex);
-    const beatOffset = absoluteBeat - measureStartBeat;
-    const measureStartX = mapAbsoluteBeatToScoreX(
-        measureStartBeat, beatsPerMeasure, firstVisibleMeasure, visibleMeasureCount, measureStartBeats);
-    const measureEndX = mapAbsoluteBeatToScoreX(
-        getMeasureStartBeat(measureStartBeats, beatsPerMeasure, measureIndex + 1),
-        beatsPerMeasure,
-        firstVisibleMeasure,
-        visibleMeasureCount,
-        measureStartBeats);
-    const noteAreaStartX = measureIndex === firstVisibleMeasure
-        ? measureStartX
-        : measureStartX + scoreNoteEdgeClearance;
-    const noteAreaEndX = measureEndX - scoreNoteEdgeClearance;
-    const x = noteAreaStartX + (beatOffset / beatsPerMeasure) * (noteAreaEndX - noteAreaStartX);
-    return Math.min(Math.max(x, noteAreaStartX), noteAreaEndX);
+    const measureLength = getMeasureStartBeat(measureStartBeats, beatsPerMeasure, measureIndex + 1) - measureStartBeat;
+    const direction = Math.sign(measureIndex - firstVisibleMeasure);
+    let displayedBeats = 0;
+    for (let index = Math.min(firstVisibleMeasure, measureIndex);
+        index < Math.max(firstVisibleMeasure, measureIndex); index++) {
+        displayedBeats += direction * Math.min(beatsPerMeasure, measureStartBeats[index + 1] - measureStartBeats[index]);
+    }
+
+    const fraction = Math.min(Math.max(0, (absoluteBeat - measureStartBeat) / measureLength), 1);
+    displayedBeats += fraction * Math.min(beatsPerMeasure, measureLength);
+    return mapAbsoluteBeatToScoreX(displayedBeats, beatsPerMeasure, 0, visibleMeasureCount);
 }
 
 function getMeasureStartBeat(measureStartBeats, beatsPerMeasure, measureIndex) {
@@ -1602,9 +1688,8 @@ const textFitCache = new WeakMap();
 
 /**
  * What each note's text needs so it stays readable at this canvas size: labelScale and fingeringScale shrink crowded
- * neighbours (see getNoteLabelFitScales and getFingeringFitScales), fingeringOffset moves a fingering sideways, in pixels,
- * off a barline, and stackScale with labelY (a pixel row) close a note-name stack up above a fingering (see
- * getNameStackFits). Only notes that need something get an entry.
+ * neighbours (see getNoteLabelFitScales and getFingeringFitScales), offsets keep annotations clear of barlines, and
+ * stackScale with labelY (a pixel row) close a note-name stack up above a fingering. Only notes that need a fit get one.
  */
 function getTextFits(context, scene, width, height) {
     const cached = textFitCache.get(scene.notes);
@@ -1614,8 +1699,10 @@ function getTextFits(context, scene, width, height) {
 
     const labelScales = getNoteLabelFitScales(context, scene.notes, width);
     const fingeringScales = getFingeringFitScales(context, scene.notes, width, height);
-    const fingeringOffsets = getFingeringBarlineOffsets(context, scene, fingeringScales, width, height);
+    const barlines = getAnnotationBarlines(scene, width, height);
+    const fingeringOffsets = getFingeringBarlineOffsets(context, scene, fingeringScales, barlines, width, height);
     const nameStacks = getNameStackFits(context, scene, labelScales, fingeringScales, fingeringOffsets, width, height);
+    const nameOffsets = getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines, width, height);
     const fits = new Map();
     for (const note of scene.notes) {
         const fit = {
@@ -1624,6 +1711,7 @@ function getTextFits(context, scene, width, height) {
             fingeringOffset: fingeringOffsets.get(note),
             stackScale: nameStacks.get(note)?.scale,
             labelY: nameStacks.get(note)?.y,
+            labelOffset: nameOffsets.get(note),
         };
         if (Object.values(fit).some(value => value !== undefined)) {
             fits.set(note, fit);
@@ -1709,23 +1797,31 @@ function getTextFitScales(context, notes, width, { text, rowY, font, sharesRow }
     return scales;
 }
 
-/**
- * How far, in pixels, each fingering moves sideways so a barline does not cross it. The lane above the bass staff lies in
- * the gap that the barlines join the staves across, and a chord's merged label ("R135") is wider than the room between a
- * measure's first note and its barline. A label whose text reaches a barline, or any part of a repeat sign, that spans its
- * height moves to the side its note is on, just far enough to leave fingeringBarlineGapPixels clear. The lane above the treble staff is never crossed:
- * barlines end at the staves' outer lines.
- */
-function getFingeringBarlineOffsets(context, scene, fingeringScales, width, height) {
-    const offsets = new Map();
+function getAnnotationBarlines(scene, width, height) {
     const staffSpace = getStaffSpace(scene, height);
-    const barlines = (scene.lines ?? [])
+    return (scene.lines ?? [])
         .filter(line => isBarline(line) && line.x0 === line.x1)
         .map(line => ({
             ...getBarlineSpan(line, scene, width, staffSpace),
+            x: mapX(line.x0, width),
             top: Math.min(mapY(line.y0, height), mapY(line.y1, height)),
             bottom: Math.max(mapY(line.y0, height), mapY(line.y1, height)),
         }));
+}
+
+function getAnnotationBarlineOffset(barline, x, top, bottom, halfWidth, isRightOfBarline) {
+    const clearance = halfWidth + annotationBarlineGapPixels;
+    if (bottom < barline.top || top > barline.bottom
+        || x - clearance >= barline.right || x + clearance <= barline.left) {
+        return 0;
+    }
+
+    return (isRightOfBarline ? barline.right + clearance : barline.left - clearance) - x;
+}
+
+// A fingering in the gap between the staves can cross a barline. Keep its ink just clear on the note's side.
+function getFingeringBarlineOffsets(context, scene, fingeringScales, barlines, width, height) {
+    const offsets = new Map();
     if (barlines.length === 0) {
         return offsets;
     }
@@ -1739,22 +1835,74 @@ function getFingeringBarlineOffsets(context, scene, fingeringScales, width, heig
         const scale = fingeringScales.get(note) ?? 1;
         const halfHeight = fingeringFontSizePixels * scale / 2;
         context.font = getFingeringFont(scale);
-        const clearance = (context.measureText(note.fingering).width / 2) + fingeringBarlineGapPixels;
+        const halfWidth = context.measureText(note.fingering).width / 2;
         const x = mapX(note.x, width);
         const y = mapY(note.fingeringY, height);
         for (const barline of barlines) {
-            const isClear = x - clearance >= barline.right || x + clearance <= barline.left;
-            if (isClear || y + halfHeight < barline.top || y - halfHeight > barline.bottom) {
-                continue;
+            const offset = getAnnotationBarlineOffset(
+                barline, x, y - halfHeight, y + halfHeight, halfWidth, x >= (barline.left + barline.right) / 2);
+            if (offset !== 0) {
+                offsets.set(note, offset);
+                break;
             }
-
-            const isRightOfBarline = x >= (barline.left + barline.right) / 2;
-            offsets.set(note, (isRightOfBarline ? barline.right + clearance : barline.left - clearance) - x);
-            break;
         }
     }
 
     context.restore();
+    return offsets;
+}
+
+// A chord's names move together within their staff's annotation band.
+function getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines, width, height) {
+    const offsets = new Map();
+    if (barlines.length === 0) {
+        return offsets;
+    }
+
+    const stacks = new Map();
+    context.save();
+    context.textAlign = "center";
+    context.textBaseline = "top";
+    for (const note of scene.notes) {
+        if (!Number.isFinite(note.scoreOnsetBeats) || !Number.isFinite(note.labelY) || !note.label) {
+            continue;
+        }
+
+        const band = (scene.bands ?? []).findIndex(({ y0, y1 }) => note.labelY >= y0 && note.labelY <= y1);
+        const key = `${note.scoreOnsetBeats}:${band}`;
+        const stack = stacks.get(key) ?? [];
+        const fit = nameStacks.get(note);
+        const scale = (note.labelFontScale ?? 1) * (labelScales.get(note) ?? 1) * (fit?.scale ?? 1);
+        context.font = `${noteLabelFontSizePixels * scale}px system-ui, sans-serif`;
+        const metrics = context.measureText(note.label);
+        const y = fit?.y ?? mapY(note.labelY, height);
+        stack.push({
+            note,
+            x: mapX(note.x, width),
+            top: y - metrics.actualBoundingBoxAscent,
+            bottom: y + metrics.actualBoundingBoxDescent,
+            halfWidth: metrics.width / 2,
+        });
+        stacks.set(key, stack);
+    }
+    context.restore();
+
+    for (const stack of stacks.values()) {
+        const xs = stack.map(member => member.x);
+        const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
+        for (const barline of barlines) {
+            const isRightOfBarline = centerX >= barline.x;
+            const memberOffsets = stack.map(({ x, top, bottom, halfWidth }) =>
+                getAnnotationBarlineOffset(barline, x, top, bottom, halfWidth, isRightOfBarline));
+            const offset = isRightOfBarline ? Math.max(...memberOffsets) : Math.min(...memberOffsets);
+            if (offset !== 0) {
+                for (const { note } of stack) {
+                    offsets.set(note, offset);
+                }
+                break;
+            }
+        }
+    }
     return offsets;
 }
 
@@ -1906,7 +2054,9 @@ function getRepeatSignShape(line, scene, width, staffSpace) {
     const signWidth = (hasLeftSide ? sideWidth : 0) + heavyWidth + (hasRightSide ? sideWidth : 0);
     const x = mapX(line.x0, width);
     const staffRight = mapX(Math.max(...scene.lines.filter(item => item.kind === staffLineKind).map(item => item.x1)), width);
-    const left = Math.min(line.x0 < scoreCursorX0 ? x : x - (signWidth / 2), staffRight - signWidth);
+    // The opening barline is at scoreCursorX0, give or take what a float loses.
+    const opensRow = line.x0 < scoreCursorX0 + 1e-6;
+    const left = Math.min(opensRow ? x : x - (signWidth / 2), staffRight - signWidth);
     const right = left + signWidth;
     const heavyLeft = left + (hasLeftSide ? sideWidth : 0);
     const heavyRight = heavyLeft + heavyWidth;
@@ -2220,7 +2370,7 @@ function drawNoteBody(
         context.font = `${noteLabelFontSizePixels * labelFontScale * labelFitScale}px system-ui, sans-serif`;
         context.textAlign = "center";
         context.textBaseline = "top";
-        context.fillText(note.label, x, textFit.labelY ?? mapY(note.labelY, height));
+        context.fillText(note.label, x + (textFit.labelOffset ?? 0), textFit.labelY ?? mapY(note.labelY, height));
     }
 
     if (typeof note.fingering === "string" && Number.isFinite(note.fingeringY)) {

@@ -133,7 +133,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildScore_KeyChangeMeasure_PlacesRestsAndCursorWhereTheNotesAre()
+    public void BuildScore_KeyChangeMeasure_PlacesCursorOnTheAxisPastTheKey()
     {
         var measures = new[]
         {
@@ -150,7 +150,10 @@ public sealed partial class GrandStaffSceneBuilderTests
         var rest = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
         var cursor = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
         double noteX = scene.Notes.Single(note => note.Address?.MeasureIndex == 1).X;
-        Assert.Equal(noteX, cursor.X0, 6);
+        var parts = GrandStaffSceneBuilder.BuildStaticScoreParts(score, firstVisibleMeasure: 0, drawRests: true);
+        var layout = parts.NotationMeasureLayouts[1];
+        Assert.Equal(layout.StartX + (layout.EndX - layout.StartX) / 4, cursor.X0, 6);
+        Assert.True(noteX > cursor.X0);
         Assert.True(rest.X < noteX);
         var lastKeyGlyph = KeySignatureGlyphs(scene).Where(glyph => glyph.X > GrandStaffLayout.ScoreX0).MaxBy(glyph => glyph.X)!;
         Assert.True(rest.X > lastKeyGlyph.X);
@@ -204,7 +207,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         GrandStaffLine cursor = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
 
         Assert.InRange(finalNote.X, GrandStaffLayout.ScoreX0, GrandStaffLayout.ScoreX1);
-        Assert.Equal(finalNote.X, cursor.X0, 6);
+        Assert.Equal(GrandStaffLayout.MapScoreOnsetToX(score, 0, 13.5, 0, visibleMeasureCount: 1), cursor.X0, 6);
+        Assert.True(finalNote.X > cursor.X0);
         Assert.Equal(GrandStaffLayout.ScoreX1, GrandStaffLayout.GetScoreBarlineXs(score, 0, visibleMeasureCount: 1)[^1], 6);
     }
 }

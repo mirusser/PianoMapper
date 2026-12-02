@@ -320,7 +320,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     {
         double width = sign.Kind == GrandStaffLineKind.RepeatBoth ? TwoSidedSignPixels : OneSidedSignPixels;
         double x = SignPixelX(sign.X0);
-        double left = sign.X0 < GrandStaffLayout.ScoreX0 ? x : x - (width / 2);
+        double left = sign.X0 < GrandStaffLayout.ScoreX0 + 1e-6 ? x : x - (width / 2);
         left = Math.Min(left, SignPixelX(0.96) - width);
         return (left, left + width);
     }
@@ -559,12 +559,19 @@ public sealed partial class GrandStaffSceneBuilderTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
-    public void BuildScore_LastOnsetAlreadyClearsTheRepeatSign_KeepsTheLayout(int denominator)
+    public void BuildScore_LastOnsetAlreadyClearsTheRepeatSign_StandsOnTheAxisThatEndsAtTheSign(int denominator)
     {
         var (_, _, notes, plainNotes) = SignedMeasure(
             RunNotes(denominator), before: null, after: GrandStaffLineKind.RepeatBackward);
 
-        Assert.Equal(plainNotes.Select(note => note.X), notes.Select(note => note.X));
+        // In a row of five the measure is from -0.256 to 0.048, where half of the sign (0.0176) and 0.009 of air end its axis.
+        Assert.Equal(denominator, notes.Length);
+        for (int index = 0; index < denominator; index++)
+        {
+            double share = (double)index / denominator;
+            Assert.Equal(-0.256 + 0.0146 + (share * 0.304), plainNotes[index].X, precision: 6);
+            Assert.Equal(-0.256 + 0.0146 + (share * (0.304 - 0.0176 - 0.009)), notes[index].X, precision: 6);
+        }
     }
 
     [Fact]
@@ -674,17 +681,28 @@ public sealed partial class GrandStaffSceneBuilderTests
     [Theory]
     [InlineData(5)]
     [InlineData(8)]
-    public void BuildScore_AccidentalBetweenRepeatSignsWithRoom_KeepsItsOwnRoom(int perRow)
+    public void BuildScore_AccidentalBetweenRepeatSigns_LeavesClearanceOnItsOwnStaff(int perRow)
     {
-        var (_, _, notes, _) = SignedMeasure(
-            AccidentalOverSixteenths(),
+        ScoreNote[] written = AccidentalOverSixteenths();
+        var (scene, _, notes, _) = SignedMeasure(
+            written,
+            before: GrandStaffLineKind.RepeatBackward,
+            after: GrandStaffLineKind.RepeatForward,
+            perRow);
+        written[2] = written[2] with { Pitch = new Pitch(NoteLetter.F, 0, 4) };
+        var (_, _, notesWithoutAccidental, _) = SignedMeasure(
+            written,
             before: GrandStaffLineKind.RepeatBackward,
             after: GrandStaffLineKind.RepeatForward,
             perRow);
 
-        double[] xs = [.. notes.Where(note => note.Label == "B2").Select(note => note.X)];
-        // The least a note with an accidental may stand right of the note before it: 17.2 px and a little air.
-        Assert.True((xs[12] - xs[11]) * SignCanvasPixelsPerUnit >= 19.5);
+        Assert.Contains(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Accidental && glyph.Text == "♯");
+        double previousTrebleX = Assert.Single(notes, note => note.Label == "B4").X;
+        double accidentalNoteX = Assert.Single(notes, note => note.Label == "F#4").X;
+        Assert.True((accidentalNoteX - previousTrebleX) * SignCanvasPixelsPerUnit >= 19.5);
+        Assert.Equal(
+            notesWithoutAccidental.Where(note => note.Label == "B2").Select(note => note.X),
+            notes.Where(note => note.Label == "B2").Select(note => note.X));
     }
 
     public static TheoryData<int, int> CrowdedRows()

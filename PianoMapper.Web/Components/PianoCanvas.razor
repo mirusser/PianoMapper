@@ -43,6 +43,11 @@
                 <span><span class="legend-mark legend-mark-expected"></span>Next note</span>
                 <span><span class="legend-mark legend-mark-score"></span>Other score note</span>
                 <span><span class="legend-mark legend-mark-playing"></span>Playing now</span>
+                @if (Scene is GrandStaffScene { LengthBars.Count: > 0 } ||
+                    SecondaryScene is GrandStaffScene { LengthBars.Count: > 0 })
+                {
+                    <span><span class="legend-mark legend-mark-length"></span>Note length</span>
+                }
                 <span><span class="legend-mark legend-mark-correct"></span>Correct</span>
                 <span><span class="legend-mark legend-mark-wrong-pitch"></span>Wrong pitch</span>
                 <span><span class="legend-mark legend-mark-timing"></span>Early / late</span>
@@ -260,9 +265,13 @@
             <div>
                 <dt>Barline and measure</dt>
                 <dd>
-                    Vertical barlines divide the score into measures. Each measure contains the number of beats set by
-                    the time signature's top number.
+                    Vertical barlines divide the score into measures. The time signature gives the usual number of beats
+                    per measure. A pickup can be shorter.
                 </dd>
+            </div>
+            <div>
+                <dt>Beat line</dt>
+                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there.</dd>
             </div>
             <div>
                 <dt>Tie</dt>
@@ -273,8 +282,15 @@
                 </dd>
             </div>
             <div>
+                <dt>Note length bar</dt>
+                <dd>
+                    Turn on Note lengths for a loaded score to see how long to hold each key. A tie continues the same
+                    bar. A pitch keeps its color across octaves, and repeated strikes of the same key alternate shades.
+                </dd>
+            </div>
+            <div>
                 <dt>Playback cursor</dt>
-                <dd>The vertical cursor crosses each beat at its scheduled time during score playback or practice.</dd>
+                <dd>The red cursor crosses the beat lines at their scheduled times during score playback or practice.</dd>
             </div>
             <div>
                 <dt>Piano roll</dt>
