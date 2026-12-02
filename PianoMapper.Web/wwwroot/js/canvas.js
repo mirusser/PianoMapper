@@ -12,7 +12,6 @@ const scoreClockSamples = [];
 // PianoMapper.Tests/UnitTests/GrandStaffSceneContractTests.cs and this file's own
 // scene-contract.test.mjs for the pinning tests that catch that drift.
 export const grandStaffSceneKind = 0; // PianoMapper.Web.Rendering.PianoCanvasSceneKind.GrandStaff
-export const pianoRollSceneKind = 1; // PianoCanvasSceneKind.PianoRoll
 export const staffLineKind = 0; // PianoMapper.Web.Rendering.GrandStaffLineKind.Staff
 export const ledgerLineKind = 1; // GrandStaffLineKind.Ledger
 export const barlineKind = 2; // GrandStaffLineKind.Barline
@@ -691,43 +690,37 @@ function draw(state, knownScorePlaybackBeats = undefined, knownLiveGrandStaffPla
 
     let scorePlaybackBeats;
     let liveGrandStaffPlaybackBeats;
-    if (scene.kind === pianoRollSceneKind) {
-        drawPianoRoll(context, scene, width, height);
-        state.scorePlaybackHighlightKey = undefined;
-        hideScoreCursorOverlay(state);
+    const palette = getGrandStaffPalette(state);
+    const scoreLayer = prepareScoreLayer(state, width, height, pixelRatio);
+    context.drawImage(scoreLayer, 0, 0, width, height);
+    const staffSpace = getCachedStaffSpace(state, height);
+    scorePlaybackBeats = knownScorePlaybackBeats ?? getScorePlaybackBeats(state);
+    liveGrandStaffPlaybackBeats = knownLiveGrandStaffPlaybackBeats ??
+        getLiveGrandStaffPlaybackBeats(state);
+    drawGrowingLiveNoteDurations(context, state, width, height, liveGrandStaffPlaybackBeats, palette);
+    drawScoreNoteSelection(
+        context,
+        state,
+        scene,
+        width,
+        height,
+        state.selectedScoreNoteAddress,
+        staffSpace,
+        palette);
+    state.scorePlaybackHighlightKey = drawScorePlaybackHighlights(
+        context,
+        scene,
+        width,
+        height,
+        scorePlaybackBeats,
+        staffSpace,
+        palette);
+    drawLedgerLines(context, scene, width, height, staffSpace, palette);
+    drawScoreOverlay(context, state.scoreOverlay, width, height, staffSpace, palette);
+    if (state.scoreCursorElement) {
+        updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
     } else {
-        const palette = getGrandStaffPalette(state);
-        const scoreLayer = prepareScoreLayer(state, width, height, pixelRatio);
-        context.drawImage(scoreLayer, 0, 0, width, height);
-        const staffSpace = getCachedStaffSpace(state, height);
-        scorePlaybackBeats = knownScorePlaybackBeats ?? getScorePlaybackBeats(state);
-        liveGrandStaffPlaybackBeats = knownLiveGrandStaffPlaybackBeats ??
-            getLiveGrandStaffPlaybackBeats(state);
-        drawGrowingLiveNoteDurations(context, state, width, height, liveGrandStaffPlaybackBeats, palette);
-        drawScoreNoteSelection(
-            context,
-            state,
-            scene,
-            width,
-            height,
-            state.selectedScoreNoteAddress,
-            staffSpace,
-            palette);
-        state.scorePlaybackHighlightKey = drawScorePlaybackHighlights(
-            context,
-            scene,
-            width,
-            height,
-            scorePlaybackBeats,
-            staffSpace,
-            palette);
-        drawLedgerLines(context, scene, width, height, staffSpace, palette);
-        drawScoreOverlay(context, state.scoreOverlay, width, height, staffSpace, palette);
-        if (state.scoreCursorElement) {
-            updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
-        } else {
-            drawScoreCursor(context, state, width, height, scorePlaybackBeats, palette);
-        }
+        drawScoreCursor(context, state, width, height, scorePlaybackBeats, palette);
     }
 
     if (state.isWaveformVisible) {
@@ -1429,23 +1422,6 @@ function drawAnimationFrame(state, frameTimestamp) {
 
     updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
     ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
-}
-
-function drawPianoRoll(context, scene, width, height) {
-    for (const bar of scene.bars) {
-        const x0 = mapX(bar.rect.x0, width);
-        const x1 = mapX(bar.rect.x1, width);
-        const y0 = mapY(bar.rect.y0, height);
-        const y1 = mapY(bar.rect.y1, height);
-        context.fillStyle = bar.isActive ? "#22d3ee" : "#60a5fa";
-        context.fillRect(
-            Math.min(x0, x1),
-            Math.min(y0, y1),
-            Math.max(2, Math.abs(x1 - x0)),
-            Math.max(2, Math.abs(y1 - y0)));
-        context.font = "11px system-ui, sans-serif";
-        context.fillText(bar.label, Math.max(x0, x1) + 4, (y0 + y1) / 2 + 4);
-    }
 }
 
 // The beat of the notation that is playing. The audio clock gives the beat of what is played, where a repeated measure comes

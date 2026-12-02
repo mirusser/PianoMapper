@@ -85,26 +85,38 @@ public sealed class PianoTests
         bool hasScheduledKeyboardNotes,
         bool expected)
     {
-        var scene = CreateGrandStaffSceneWithVisibleNote();
-
         bool shouldContinue = Piano.ShouldContinueVisualizationRefresh(
-            showPianoRoll: false,
             hasLoadedScore,
-            scene,
-            activeNoteCount: 0,
             hasScheduledKeyboardNotes: hasScheduledKeyboardNotes);
 
         Assert.Equal(expected, shouldContinue);
     }
 
     [Theory]
-    [InlineData(true, false, false, true)]
-    [InlineData(false, false, false, false)]
-    [InlineData(true, true, false, false)]
-    [InlineData(true, false, true, false)]
+    [InlineData(null, null, null, false)]
+    [InlineData(null, 2.0, null, true)]
+    [InlineData(null, 2.0, 2.0, false)]
+    [InlineData(null, 6.0, 2.0, true)]
+    [InlineData(2.0, 2.0, 2.0, true)]
+    public void ShouldScorePageFollowCursor_State_ReturnsExpectedPolicy(
+        double? playbackCursorBeats,
+        double? followedCursorBeats,
+        double? heldPageCursorBeats,
+        bool expected)
+    {
+        // Paging by hand keeps the page while the note-checking or practice-review cursor stays where it was; the page
+        // follows again once that cursor moves on, and playback's own cursor always moves it.
+        bool follows = Piano.ShouldScorePageFollowCursor(playbackCursorBeats, followedCursorBeats, heldPageCursorBeats);
+
+        Assert.Equal(expected, follows);
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
     public void IsSceneRefreshedByVisualizationTicker_State_ReturnsExpectedPolicy(
         bool isVisualizationTickerRunning,
-        bool showPianoRoll,
         bool hasNotationScore,
         bool expected)
     {
@@ -112,7 +124,6 @@ public sealed class PianoTests
         // then cost one rebuild instead of one per key. Every other view keeps refreshing at the event.
         bool isRefreshedByTicker = Piano.IsSceneRefreshedByVisualizationTicker(
             isVisualizationTickerRunning,
-            showPianoRoll,
             hasNotationScore);
 
         Assert.Equal(expected, isRefreshedByTicker);
@@ -333,11 +344,11 @@ public sealed class PianoTests
     }
 
     [Fact]
-    public void GetMidiStatusMessage_PermissionRequired_TellsTheUserWhatToDo()
+    public void GetMidiStatusMessage_PermissionRequired_IsEmpty()
     {
         var status = new BrowserMidiConnectionStatus { IsSupported = true, IsPermissionRequired = true };
 
-        Assert.NotEmpty(Piano.GetMidiStatusMessage(status));
+        Assert.Empty(Piano.GetMidiStatusMessage(status));
     }
 
     [Fact]
@@ -365,7 +376,4 @@ public sealed class PianoTests
 
         Assert.Empty(Piano.GetMidiStatusMessage(status));
     }
-
-    private static GrandStaffScene CreateGrandStaffSceneWithVisibleNote() =>
-        new([], [], [new GrandStaffNote("C4", 0, 0, 1, IsActive: false)]);
 }

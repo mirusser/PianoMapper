@@ -55,14 +55,6 @@ internal sealed class BrowserKeyboardState
                 EventTime: eventTime);
         }
 
-        if (action.Kind == BrowserKeyActionKind.ToggleView)
-        {
-            return new BrowserInputCommand(
-                BrowserInputCommandKind.ToggleView,
-                IsHandled: true,
-                EventTime: eventTime);
-        }
-
         if (action.Kind == BrowserKeyActionKind.PlayRandomMeasure)
         {
             return new BrowserInputCommand(

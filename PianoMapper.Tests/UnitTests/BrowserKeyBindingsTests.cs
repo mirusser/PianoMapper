@@ -10,7 +10,6 @@ public sealed class BrowserKeyBindingsTests
     [InlineData("BracketRight", (int)BrowserKeyActionKind.NextMeasures)]
     [InlineData("KeyP", (int)BrowserKeyActionKind.PlayScore)]
     [InlineData("KeyT", (int)BrowserKeyActionKind.StartPractice)]
-    [InlineData("KeyV", (int)BrowserKeyActionKind.ToggleView)]
     [InlineData("KeyM", (int)BrowserKeyActionKind.PlayRandomMeasure)]
     public void TryGetAction_ControlCode_ReturnsControl(string code, int expectedKindValue)
     {
@@ -25,6 +24,7 @@ public sealed class BrowserKeyBindingsTests
     [InlineData("ArrowUp")]
     [InlineData("KeyA")]
     [InlineData("KeyZ")]
+    [InlineData("KeyV")]
     [InlineData("Digit1")]
     public void HandledCodes_UnmappedCode_IsNotRegistered(string code)
     {

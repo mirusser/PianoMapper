@@ -20,7 +20,7 @@ PianoMapper is a .NET 10 application with three clients: an OpenTK desktop app, 
 - Use browser USB MIDI with velocity-sensitive note-on/note-off input, optional Roland FP-10 output, and a configurable metronome with tap tempo, sound choices, and common irregular-meter groupings.
 - Play through the desktop client with a computer-key piano, octave controls, OpenAL synthesis, oscilloscope, and spectrum.
 - Follow scheduled playback, count-in practice, random measures, tempo cursor, measure navigation, and an adjustable browser score page size.
-- Read a live grand staff or scrolling piano roll with clefs, ledger lines, accidentals, note duration, ties, beams, key signatures, and notation annotations.
+- Read a live grand staff with clefs, ledger lines, accidentals, note duration, ties, beams, key signatures, and notation annotations. The desktop client also has a scrolling piano roll.
 
 ### Bring your own music
 
@@ -89,7 +89,7 @@ MusicXML import is designed for one two-staff part or two single-staff piano par
 
 For a loaded score, choose a measure range and select both staves, treble, or bass independently for playback and practice. **Pitch & order** note checking starts immediately and waits for the right notes without checking timing. Turn on **Repeat selected measures when complete** to return to the start when all checked notes are correct; timed practice repeats after a run with no errors.
 
-Gray beat lines mark the beats inside each measure on the browser grand staff, including in note-reading exercises. To hide them, open **Play & notation** and turn off **Beat lines**. The setting starts on and resets on reload. The red cursor follows the same time axis during playback and practice. For loaded scores, open **Play & notation** and turn on **Note lengths** to see a colored bar behind each written key press, including ties. The same note keeps its color across octaves, and consecutive strikes of the same key alternate shades. The setting starts off and resets on reload. It is unavailable during exercises.
+Gray beat lines mark the beats inside each measure on the browser grand staff, including in note-reading exercises. To hide them, open **Notation** and turn off **Beat lines**. The setting starts on and resets on reload. The red cursor follows the same time axis during playback and practice. For loaded scores, open **Notation** and turn on **Note lengths** to see a colored bar behind each written key press, including ties. The same note keeps its color across octaves, and consecutive strikes of the same key alternate shades. The setting starts off and resets on reload. It is unavailable during exercises.
 
 On the hosted path, JPEG and PNG input is converted by Audiveris into the same PianoMapper score format. Image recognition is approximate: check imported pitches, rhythm, and fingerings before relying on playback or grading. Enable **Edit fingering** under Notation to adjust individual notes, or choose **Regenerate all fingerings** for deterministic, ergonomically optimized suggestions that retain the score’s right- and left-hand assignments.
 
@@ -106,14 +106,14 @@ In fingering-edit mode, **Lock fingering** keeps a corrected number for the curr
 | Play notes | `A W S E D F R J U K I L ;` | MIDI piano, on-screen piano, or optional computer-key layout: `Z S X D C V G B H N J M , L .` |
 | Clear / abort practice | Space | `C` |
 | Change octave | Arrow Down / Up, or `1`–`8` | On-page notation-focus controls |
-| Toggle staff / piano roll | Tab | `V` |
+| Toggle staff / piano roll | Tab | — |
 | Play or restart score | `P` | `P` |
 | Previous / next measures | Page Up / Down | `[` / `]` |
 | Start / retry practice | Enter | `T` |
 | Random measure | `M` | `M` |
 | Exit | `Q` | Browser tab or window controls |
 
-Open **Play & notation** to change the notation focus, enable computer-key playing, and adjust notation or fingering. Connect MIDI and check device status in **Audio**. The browser listener belongs to the focused play surface and leaves normal form editing and browser navigation keys alone. Its computer-key toggle is off by default and takes priority over the overlapping `C`, `V`, and `M` shortcuts while enabled; the corresponding buttons still work.
+Open **Free play** to enable computer-key playing, and **Notation** to change the notation focus and adjust notation or fingering. Connect MIDI and check device status in **Audio**. The browser listener belongs to the focused play surface and leaves normal form editing and browser navigation keys alone. Its computer-key toggle is off by default and takes priority over the overlapping `C` and `M` shortcuts while enabled; the corresponding buttons still work.
 
 ## 🛠️ Requirements and configuration
 

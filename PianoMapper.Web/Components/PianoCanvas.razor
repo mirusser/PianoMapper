@@ -5,7 +5,7 @@
     <section class="visualization-panel" aria-labelledby="piano-view-heading">
         <div class="visualization-panel-header">
             <div>
-                <h2 id="piano-view-heading">@SceneTitle</h2>
+                <h2 id="piano-view-heading">Grand staff</h2>
             </div>
             @if (Scene.Kind == PianoCanvasSceneKind.GrandStaff)
             {
@@ -33,10 +33,6 @@
                 <span class="panel-context">@SceneContext</span>
             }
         </div>
-        @if (!string.IsNullOrEmpty(SceneDescription))
-        {
-            <p class="panel-description">@SceneDescription</p>
-        }
         @if (IsScoreView)
         {
             <div class="legend @(isLightMode ? "legend-light" : null)" aria-label="Grand staff note color legend">
@@ -222,8 +218,8 @@
     <details class="learning-disclosure visualization-help">
         <summary>Read the notation and sound views</summary>
         <p>
-            Use the grand staff to read written pitch and duration. Switch to the piano roll to compare pitch and
-            time directly. The waveform and spectrum show two views of the audio behind the note.
+            Use the grand staff to read written pitch and duration. The waveform and spectrum show two views of the
+            audio behind the note.
         </p>
         <dl class="music-term-grid">
             <div>
@@ -271,7 +267,7 @@
             </div>
             <div>
                 <dt>Beat line</dt>
-                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there. Beside a repeat sign, a gray line marks where the measure's beats start or end, if there is room for it. Turn off Beat lines in Play &amp; notation to hide them.</dd>
+                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there. Beside a repeat sign, a gray line marks where the measure's beats start or end, if there is room for it. Turn off Beat lines in Notation to hide them.</dd>
             </div>
             <div>
                 <dt>Tie</dt>
@@ -291,13 +287,6 @@
             <div>
                 <dt>Playback cursor</dt>
                 <dd>The red cursor crosses the beat lines at their scheduled times during score playback or practice.</dd>
-            </div>
-            <div>
-                <dt>Piano roll</dt>
-                <dd>
-                    Each bar maps one note across two axes: left to right shows time, low to high shows pitch, and bar
-                    length shows how long the note sounded.
-                </dd>
             </div>
         </dl>
         <p class="learning-links">
@@ -503,25 +492,13 @@
     private bool ShowsAutoNextCountdown =>
         IsScoreView && Scene.Kind == PianoCanvasSceneKind.GrandStaff && AutoNextSecondsRemaining is not null;
 
-    private string SceneTitle => Scene.Kind == PianoCanvasSceneKind.PianoRoll
-        ? "Piano roll"
-        : "Grand staff";
+    private string SceneContext => IsScoreView
+        ? "Imported score"
+        : $"Keyboard C{SelectedOctave}–C{SelectedOctave + 1}";
 
-    private string SceneContext => Scene.Kind == PianoCanvasSceneKind.PianoRoll
-        ? "Last 8 seconds"
-        : IsScoreView
-            ? "Imported score"
-            : $"Keyboard C{SelectedOctave}–C{SelectedOctave + 1}";
-
-    private string SceneDescription => Scene.Kind == PianoCanvasSceneKind.PianoRoll
-        ? "Time moves from left to right; higher notes appear higher in the panel."
-        : string.Empty;
-
-    private string SceneLabel => Scene.Kind == PianoCanvasSceneKind.PianoRoll
-        ? "Scrolling piano roll"
-        : IsScoreView
-            ? "Grand staff for the imported score"
-            : $"Live grand staff focused on keyboard octave {SelectedOctave}";
+    private string SceneLabel => IsScoreView
+        ? "Grand staff for the imported score"
+        : $"Live grand staff focused on keyboard octave {SelectedOctave}";
 
     private string PrimarySceneLabel => IsScoreView && PrimaryScoreRangeLabel is not null
         ? $"Grand staff for imported score, {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"

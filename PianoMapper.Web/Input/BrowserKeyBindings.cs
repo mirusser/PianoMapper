@@ -12,7 +12,6 @@ internal static class BrowserKeyBindings
             ["BracketRight"] = new(BrowserKeyActionKind.NextMeasures),
             ["KeyP"] = new(BrowserKeyActionKind.PlayScore),
             ["KeyT"] = new(BrowserKeyActionKind.StartPractice),
-            ["KeyV"] = new(BrowserKeyActionKind.ToggleView),
             ["KeyM"] = new(BrowserKeyActionKind.PlayRandomMeasure),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 

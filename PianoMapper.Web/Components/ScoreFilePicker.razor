@@ -2,23 +2,20 @@
 @inject SavedScoreClient SavedScores
 
 <div class="score-file-picker">
-    <label for="score-file">MusicXML, score image or PDF (maximum 10 MiB)</label>
-    <InputFile @key="inputGeneration"
-               id="score-file"
-               OnChange="SelectFileAsync"
-               disabled="@isLoadingScore"
-               accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf" />
+    <div class="score-file-input">
+        <label for="score-file">Load score (MusicXML, JPG, PNG, PDF - maximum 10 MiB)</label>
+        <InputFile @key="inputGeneration"
+                   id="score-file"
+                   OnChange="SelectFileAsync"
+                   disabled="@isLoadingScore"
+                   accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf" />
+    </div>
     @if (aiImport.IsAvailable)
     {
         <label class="control-checkbox">
-            <input type="checkbox" @bind="aiImport.IsRequested" disabled="@isLoadingScore" aria-describedby="ai-score-note" />
+            <input type="checkbox" @bind="aiImport.IsRequested" disabled="@isLoadingScore" />
             Improve image and PDF imports with AI (experimental)
         </label>
-        <p class="control-note" id="ai-score-note">
-            This sends the image and recognized score to an external provider and may incur a cost.
-            For a PDF, every page is sent as an image; longer PDFs take longer and cost more.
-            Review the result against your file; structural checks cannot guarantee musical accuracy.
-        </p>
     }
     @if (isLoadingScore)
     {
@@ -66,15 +63,6 @@
         </button>
     </div>
 }
-<details class="learning-disclosure">
-    <summary>Supported score files</summary>
-    <p>
-        MusicXML loads directly. JPEG and PNG sheet-music images and PDFs are converted with the server's Audiveris
-        optical music recognition engine. All pages of a PDF become one score. Recognition may need correction in an
-        external score editor. When Audiveris cannot read an image, you can try the server's optional alternate
-        recognizer on it; the alternate recognizer is only for images.
-    </p>
-</details>
 
 @code {
     internal const long MaximumFileSizeBytes = ScoreImageApi.MaximumImageBytes;

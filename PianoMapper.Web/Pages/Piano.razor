@@ -22,7 +22,6 @@
                            SoundSource="@soundSource"
                            IsSoundSourceChanging="@isSoundSourceChanging"
                            MidiOutputName="@midiOutputName"
-                           IsTestNoteActive="@testNoteIsActive"
                            IsMidiConnecting="@isMidiConnecting"
                            HasMidiConnection="@HasMidiConnection"
                            MidiStatus="@midiStatus"
@@ -30,9 +29,6 @@
                            MidiOutputSummary="@MidiOutputSummary"
                            EnableAudio="EnableAudioAsync"
                            SoundSourceSelected="SelectSoundSourceAsync"
-                           PlayTestNote="PlayTestNoteAsync"
-                           StopTestNote="StopTestNoteAsync"
-                           ShowTiming="ShowTimingAsync"
                            ConnectMidi="ConnectMidiAsync" />
 
             <details class="score-card control-card-wide settings-card" aria-labelledby="score-card-heading" open>
@@ -53,97 +49,98 @@
                                        ScoreDeleted="HandleSavedScoreDeleted"
                                        ScoreRenamed="HandleSavedScoreRenamed" />
                 </div>
-                @if (loadedScore is not null && selectedScore is not null)
-                {
-                    <div class="score-playback-column">
-                        <div class="control-card-heading">
-                            <p class="score-title">@loadedScore.Title — @loadedScore.Measures.Count measure(s)</p>
-                            <button class="button-quiet" type="button" @onclick="HandleScoreUnloadedAsync">
-                                Unload score
-                            </button>
-                        </div>
-                        <div class="control-card-groups">
-                            <div class="control-group" role="group" aria-labelledby="measure-range-heading">
-                                <span class="control-group-label" id="measure-range-heading">Measure range</span>
-                                <div class="controls">
-                                    <label class="octave-picker">
-                                        From
-                                        <select value="@(selectedFirstMeasure + 1)"
-                                                @onchange="SelectFirstMeasureAsync"
-                                                aria-label="First measure to play">
-                                            @for (int measureNumber = 1; measureNumber <= loadedScore.Measures.Count; measureNumber++)
-                                            {
-                                                <option value="@measureNumber">@measureNumber</option>
-                                            }
-                                        </select>
-                                    </label>
-                                    <label class="octave-picker">
-                                        To
-                                        <select value="@(selectedLastMeasure + 1)"
-                                                @onchange="SelectLastMeasureAsync"
-                                                aria-label="Last measure to play">
-                                            @for (int measureNumber = 1; measureNumber <= loadedScore.Measures.Count; measureNumber++)
-                                            {
-                                                <option value="@measureNumber">@measureNumber</option>
-                                            }
-                                        </select>
-                                    </label>
-                                </div>
+            </details>
+
+            @if (loadedScore is not null && selectedScore is not null)
+            {
+                <details class="control-card control-card-wide settings-card loaded-score-card" aria-labelledby="loaded-score-heading" open>
+                    <summary class="control-card-heading">
+                        <h2 id="loaded-score-heading">Loaded score</h2>
+                        <span>@loadedScore.Title — @loadedScore.Measures.Count measure(s)</span>
+                    </summary>
+                    <div class="loaded-score-top">
+                        <button class="button-quiet" type="button" @onclick="HandleScoreUnloadedAsync">
+                            Unload score
+                        </button>
+                    </div>
+                    <div class="section-pair">
+                        <section class="section-box" aria-labelledby="score-playback-heading">
+                            <span class="section-box-kicker" id="score-playback-heading">Playback</span>
+                            <div class="controls">
+                                <button class="button-primary"
+                                        type="button"
+                                        @onclick="StartScorePlaybackAsync"
+                                        disabled="@(!AudioSession.IsInitialized)">
+                                    Play / restart <kbd>P</kbd>
+                                </button>
+                                <button type="button"
+                                        @onclick="TogglePauseScorePlaybackAsync"
+                                        disabled="@(!ScorePlaybackSession.IsActive)">
+                                    @(ScorePlaybackSession.IsPaused ? "Resume" : "Pause")
+                                </button>
+                                <button type="button"
+                                        @onclick="StopScorePlaybackFromControlAsync"
+                                        disabled="@(!ScorePlaybackSession.IsActive)">
+                                    Stop
+                                </button>
                             </div>
-                            <div class="control-group" role="group" aria-label="Score navigation">
-                                <span class="control-group-label">Playback</span>
-                                <div class="controls">
-                                    <button class="button-primary"
-                                            type="button"
-                                            @onclick="StartScorePlaybackAsync"
-                                            disabled="@(!AudioSession.IsInitialized)">
-                                        Play / restart <kbd>P</kbd>
-                                    </button>
-                                    <button type="button"
-                                            @onclick="TogglePauseScorePlaybackAsync"
-                                            disabled="@(!ScorePlaybackSession.IsActive)">
-                                        @(ScorePlaybackSession.IsPaused ? "Resume" : "Pause")
-                                    </button>
-                                    <button type="button"
-                                            @onclick="StopScorePlaybackFromControlAsync"
-                                            disabled="@(!ScorePlaybackSession.IsActive)">
-                                        Stop
-                                    </button>
+                            <div class="control-grid">
+                                <label class="timing-field">
+                                    <span>From measure</span>
+                                    <select value="@(selectedFirstMeasure + 1)" @onchange="SelectFirstMeasureAsync">
+                                        @for (int measureNumber = 1; measureNumber <= loadedScore.Measures.Count; measureNumber++)
+                                        {
+                                            <option value="@measureNumber">@measureNumber</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="timing-field">
+                                    <span>To measure</span>
+                                    <select value="@(selectedLastMeasure + 1)" @onchange="SelectLastMeasureAsync">
+                                        @for (int measureNumber = 1; measureNumber <= loadedScore.Measures.Count; measureNumber++)
+                                        {
+                                            <option value="@measureNumber">@measureNumber</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="timing-field">
+                                    <span>Playback staff</span>
+                                    <select value="@(playbackStaff?.ToString() ?? string.Empty)"
+                                            @onchange="SetPlaybackStaff"
+                                            disabled="@ScorePlaybackSession.IsActive">
+                                        <option value="">Both staves</option>
+                                        <option value="@Staff.Treble">Treble</option>
+                                        <option value="@Staff.Bass">Bass</option>
+                                    </select>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox"
+                                           @bind="playScoreWithClick"
+                                           disabled="@ScorePlaybackSession.IsActive" />
+                                    Play with click
+                                </label>
+                                @if (hasSelectedRepeats)
+                                {
                                     <label class="control-checkbox">
                                         <input type="checkbox"
-                                               @bind="playScoreWithClick"
-                                               disabled="@ScorePlaybackSession.IsActive" />
-                                        Play with click
+                                               checked="@playRepeats"
+                                               disabled="@(!CanChangePlayRepeats)"
+                                               @onchange="SetPlayRepeatsAsync" />
+                                        Play repeats
                                     </label>
-                                    <label class="octave-picker">
-                                        Playback staff
-                                        <select value="@(playbackStaff?.ToString() ?? string.Empty)"
-                                                @onchange="SetPlaybackStaff"
-                                                disabled="@ScorePlaybackSession.IsActive">
-                                            <option value="">Both staves</option>
-                                            <option value="@Staff.Treble">Treble</option>
-                                            <option value="@Staff.Bass">Bass</option>
-                                        </select>
-                                    </label>
-                                    @if (hasSelectedRepeats)
-                                    {
-                                        <label class="control-checkbox">
-                                            <input type="checkbox"
-                                                   checked="@playRepeats"
-                                                   disabled="@(!CanChangePlayRepeats)"
-                                                   @onchange="SetPlayRepeatsAsync" />
-                                            Play repeats
-                                        </label>
-                                    }
+                                }
+                            </div>
+                            <div class="controls" role="group" aria-label="Score navigation">
+                                <span class="measure-window">
+                                    Measures @(selectedFirstMeasure + ActiveScoreFirstMeasure + 1)–@(
+                                        selectedFirstMeasure + Math.Min(
+                                            ActiveScoreFirstMeasure + visibleMeasureCount,
+                                            selectedScore.Measures.Count))
+                                </span>
+                                <div class="controls">
                                     <button type="button" @onclick="ShowPreviousMeasures" disabled="@(!CanShowPreviousMeasures)">
                                         Previous <kbd>[</kbd>
                                     </button>
-                                    <span class="measure-window">
-                                        Measures @(selectedFirstMeasure + ActiveScoreFirstMeasure + 1)–@(
-                                            selectedFirstMeasure + Math.Min(
-                                                ActiveScoreFirstMeasure + visibleMeasureCount,
-                                                selectedScore.Measures.Count))
-                                    </span>
                                     <button type="button"
                                             @onclick="ShowNextMeasures"
                                             disabled="@(!CanShowNextMeasures)">
@@ -151,79 +148,95 @@
                                     </button>
                                 </div>
                             </div>
-                        </div>
-                        <div class="control-card-groups">
-                            <div class="control-group">
-                                <span class="control-group-label">Practice</span>
-                                <PracticePanel State="@practiceCoordinator.State"
-                                               Result="@practiceCoordinator.Result"
-                                               CountInTicksDue="@practiceCoordinator.CountInTicksDue"
-                                               TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
-                                               CanStart="@AudioSession.IsInitialized"
-                                               IsActive="@practiceCoordinator.IsActive"
-                                               CanChangeStaff="@(!practiceCoordinator.IsActive && !ScorePlaybackSession.IsActive && !IsSightReadingExerciseActive)"
-                                               IsNoteCheckingActive="@IsIdleNoteCheckingActive"
-                                               IdleNoteReadingMode="@idleNoteReadingMode"
-                                               SelectedStaff="@practiceStaff"
-                                               RepeatPassage="@repeatPracticePassage"
-                                               Start="StartPracticeAsync"
-                                               Abort="AbortPracticeFromControlAsync"
-                                               IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync"
-                                               SelectedStaffChanged="SetPracticeStaffAsync"
-                                               RepeatPassageChanged="SetRepeatPracticePassage" />
-                            </div>
-                        </div>
+                        </section>
+                        <section class="section-box" aria-labelledby="score-practice-heading">
+                            <span class="section-box-kicker" id="score-practice-heading">Practice</span>
+                            <PracticePanel State="@practiceCoordinator.State"
+                                           Result="@practiceCoordinator.Result"
+                                           CountInTicksDue="@practiceCoordinator.CountInTicksDue"
+                                           TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
+                                           CanStart="@AudioSession.IsInitialized"
+                                           IsActive="@practiceCoordinator.IsActive"
+                                           CanChangeStaff="@(!practiceCoordinator.IsActive && !ScorePlaybackSession.IsActive && !IsSightReadingExerciseActive)"
+                                           IsNoteCheckingActive="@IsIdleNoteCheckingActive"
+                                           IdleNoteReadingMode="@idleNoteReadingMode"
+                                           SelectedStaff="@practiceStaff"
+                                           RepeatPassage="@repeatPracticePassage"
+                                           Start="StartPracticeAsync"
+                                           Abort="AbortPracticeFromControlAsync"
+                                           IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync"
+                                           SelectedStaffChanged="SetPracticeStaffAsync"
+                                           RepeatPassageChanged="SetRepeatPracticePassage" />
+                        </section>
                     </div>
-                }
-            </details>
+                </details>
+            }
 
             <details class="control-card control-card-wide settings-card play-tools-card" aria-labelledby="play-controls-heading">
                 <summary class="control-card-heading">
-                    <h2 id="play-controls-heading">Play &amp; notation</h2>
+                    <h2 id="play-controls-heading">Free play</h2>
+                </summary>
+                <div class="play-card-layout">
+                    <div role="group" aria-labelledby="play-tools-heading">
+                        <span class="control-group-label" id="play-tools-heading">Actions</span>
+                        <div class="controls">
+                            <button type="button" @onclick="ClearNotesAsync" disabled="@(!AudioSession.IsInitialized)">
+                                Clear notes @if (!computerPianoState.IsEnabled) { <kbd>C</kbd> }
+                            </button>
+                            <button type="button" @onclick="PlayRandomMeasureAsync" disabled="@(!AudioSession.IsInitialized)">
+                                Random measure @if (!computerPianoState.IsEnabled) { <kbd>M</kbd> }
+                            </button>
+                        </div>
+                        @if (computerPianoState.IsEnabled)
+                        {
+                            <p class="control-note">C and M play notes while computer-key playing is on. Use these buttons or turn it off to use the shortcuts.</p>
+                        }
+                    </div>
+
+                    <div role="group" aria-labelledby="audio-midi-heading">
+                        <span class="control-group-label" id="audio-midi-heading">Audio &amp; MIDI options</span>
+                        <div class="controls">
+                            <button type="button" @onclick="PlayTestNoteAsync" disabled="@(!AudioSession.IsInitialized || testNoteIsActive)">
+                                Play test note
+                            </button>
+                            <button type="button" @onclick="StopTestNoteAsync" disabled="@(!testNoteIsActive)">Stop test note</button>
+                            <button class="button-quiet" type="button" @onclick="ShowTimingAsync" disabled="@(!AudioSession.IsInitialized)">
+                                Show input latency
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="play-card-full-row" role="group" aria-labelledby="computer-piano-heading">
+                        <span class="control-group-label" id="computer-piano-heading">Computer keyboard</span>
+                        <div class="control-grid">
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@computerPianoState.IsEnabled"
+                                       @onchange="SetComputerPianoEnabledAsync"
+                                       aria-describedby="computer-piano-help" />
+                                Play notes with the keyboard
+                            </label>
+                        </div>
+                        <p class="control-note" id="computer-piano-help">
+                            Optional — MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
+                            White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
+                            Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
+                        </p>
+                    </div>
+                </div>
+            </details>
+
+            <details class="control-card control-card-wide settings-card notation-card" aria-labelledby="notation-controls-heading">
+                <summary class="control-card-heading">
+                    <h2 id="notation-controls-heading">Notation</h2>
                     <span>Notation focus: C@(keyboardState.CurrentOctave)–C@(keyboardState.CurrentOctave + 1)</span>
                 </summary>
-                <p class="control-note play-tools-intro">Connect a MIDI piano and check its connection in <a href="#audio-controls-heading">Audio</a>.</p>
-                <div class="play-tools-layout">
-                    <div class="control-sections play-tools-primary">
-                        <div role="group" aria-labelledby="play-tools-heading">
-                            <span class="control-group-label" id="play-tools-heading">Play actions</span>
-                            <div class="controls">
-                                <button type="button" @onclick="ClearNotesAsync" disabled="@(!AudioSession.IsInitialized)">
-                                    Clear notes @if (!computerPianoState.IsEnabled) { <kbd>C</kbd> }
-                                </button>
-                                <button type="button" @onclick="PlayRandomMeasureAsync" disabled="@(!AudioSession.IsInitialized)">
-                                    Random measure @if (!computerPianoState.IsEnabled) { <kbd>M</kbd> }
-                                </button>
-                                <button class="button-quiet"
-                                        type="button"
-                                        @onclick="ToggleViewAsync"
-                                        disabled="@IsSightReadingExerciseActive">
-                                    Show @(showPianoRoll ? "staff" : "piano roll") @if (!computerPianoState.IsEnabled) { <kbd>V</kbd> }
-                                </button>
-                            </div>
-                            @if (!AudioSession.IsInitialized)
-                            {
-                                <p class="control-note">Enable audio in Audio to clear notes or play a random measure.</p>
-                            }
-                            @if (IsSightReadingExerciseActive)
-                            {
-                                <p class="control-note">The view cannot be changed during an exercise.</p>
-                            }
-                            @if (computerPianoState.IsEnabled)
-                            {
-                                <p class="control-note">C, M and V play notes while computer-key playing is on. Use these buttons or turn it off to use the shortcuts.</p>
-                            }
-                        </div>
-
+                <div class="section-pair">
+                    <section class="section-box" aria-labelledby="notation-section-heading">
+                        <span class="section-box-kicker" id="notation-section-heading">Notation</span>
                         <div role="group" aria-labelledby="keyboard-range-heading">
                             <span class="control-group-label" id="keyboard-range-heading">Notation focus</span>
                             <div class="controls octave-controls">
-                                <button type="button"
-                                        @onclick="OctaveDownAsync"
-                                        disabled="@(keyboardState.CurrentOctave == 1)"
-                                        aria-label="Select the previous octave">
-                                    Down
-                                </button>
                                 <label class="octave-picker">
                                     Octave
                                     <select value="@keyboardState.CurrentOctave" @onchange="SelectOctaveAsync">
@@ -234,6 +247,12 @@
                                     </select>
                                 </label>
                                 <button type="button"
+                                        @onclick="OctaveDownAsync"
+                                        disabled="@(keyboardState.CurrentOctave == 1)"
+                                        aria-label="Select the previous octave">
+                                    Down
+                                </button>
+                                <button type="button"
                                         @onclick="OctaveUpAsync"
                                         disabled="@(keyboardState.CurrentOctave == 8)"
                                         aria-label="Select the next octave">
@@ -242,27 +261,6 @@
                             </div>
                             <p class="control-note">Sets the live staff focus and the computer keyboard's starting octave. MIDI notes keep their actual piano octaves.</p>
                         </div>
-
-                        <div role="group" aria-labelledby="computer-piano-heading">
-                            <span class="control-group-label" id="computer-piano-heading">Computer keyboard</span>
-                            <div class="control-grid">
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@computerPianoState.IsEnabled"
-                                           @onchange="SetComputerPianoEnabledAsync"
-                                           aria-describedby="computer-piano-help" />
-                                    Play notes with the keyboard
-                                </label>
-                            </div>
-                            <p class="control-note" id="computer-piano-help">
-                                Optional — MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
-                                White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
-                                Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
-                            </p>
-                        </div>
-                    </div>
-                    <div role="group" aria-labelledby="notation-heading">
-                        <span class="control-group-label" id="notation-heading">Notation &amp; fingering</span>
                         <div class="control-grid">
                             <label class="control-checkbox">
                                 <input type="checkbox"
@@ -277,14 +275,7 @@
                                        @onchange="SetShowBeatLines" />
                                 Beat lines
                             </label>
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@showFingerings"
-                                       disabled="@(isFingeringEditing || IsSightReadingExerciseActive)"
-                                       @onchange="SetShowFingeringsAsync" />
-                                Fingering
-                            </label>
-                            @if (IsSightReadingExerciseActive || (loadedScore is not null && !showPianoRoll))
+                            @if (IsSightReadingExerciseActive || loadedScore is not null)
                             {
                                 <label class="control-checkbox">
                                     <input type="checkbox"
@@ -299,7 +290,7 @@
                                        checked="@showNextKeyHints"
                                        disabled="@IsSightReadingExerciseActive"
                                        @onchange="SetShowNextKeyHintsAsync" />
-                                Highlight next keys on the piano
+                                Highlight next keys
                             </label>
                             <label class="timing-field">
                                 <span>Measures per page</span>
@@ -310,8 +301,24 @@
                                        value="@visibleMeasureCount"
                                        @onchange="SelectVisibleMeasureCountAsync" />
                             </label>
+                        </div>
+                        @if (IsSightReadingExerciseActive)
+                        {
+                            <p class="control-note">The active exercise controls note names, fingering and next-key hints. Note lengths are hidden until you close the exercise.</p>
+                        }
+                    </section>
+                    <section class="section-box" aria-labelledby="fingering-section-heading">
+                        <span class="section-box-kicker" id="fingering-section-heading">Fingering</span>
+                        <div class="control-grid">
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@showFingerings"
+                                       disabled="@(isFingeringEditing || IsSightReadingExerciseActive)"
+                                       @onchange="SetShowFingeringsAsync" />
+                                Fingering
+                            </label>
                             @if (loadedScore is not null && selectedScore is not null &&
-                                sightReadingExerciseCoordinator.Score is null && !showPianoRoll)
+                                sightReadingExerciseCoordinator.Score is null)
                             {
                                 <label class="control-checkbox">
                                     <input type="checkbox"
@@ -333,15 +340,11 @@
                                 </button>
                             }
                         </div>
-                        @if (IsSightReadingExerciseActive)
-                        {
-                            <p class="control-note">The active exercise controls note names, fingering and next-key hints. Note lengths are hidden until you close the exercise.</p>
-                        }
-                        else if (isFingeringEditing)
+                        @if (!IsSightReadingExerciseActive && isFingeringEditing)
                         {
                             <p class="control-note">Fingering stays visible while editing.</p>
                         }
-                        @if (loadedScore is not null && selectedScore is not null && sightReadingExerciseCoordinator.Score is null && !showPianoRoll)
+                        @if (loadedScore is not null && selectedScore is not null && sightReadingExerciseCoordinator.Score is null)
                         {
                             <p class="control-note">Regenerating replaces finger numbers. To preserve selected numbers, edit a fingering and lock it first.</p>
                             <p class="control-note">@fingeringGenerationStatus</p>
@@ -453,7 +456,7 @@
                                 <p class="control-note" role="status">@FingeringEditStatus</p>
                             </div>
                         }
-                    </div>
+                    </section>
                 </div>
             </details>
         </div>
@@ -646,7 +649,7 @@
                      Scene="@canvasScene"
                      SecondaryScene="@secondaryCanvasScene"
                      SelectedOctave="@keyboardState.CurrentOctave"
-                     IsScoreView="@(NotationScore is not null && !showPianoRoll)"
+                     IsScoreView="@(NotationScore is not null)"
                      ShowBeatLines="@showBeatLines"
                      CanResetScoreHighlights="@CanResetHighlights"
                      ResetScoreHighlights="ResetScoreHighlightsAsync"
@@ -806,6 +809,9 @@
     private bool repeatPracticePassage;
     private int? lastTimedPracticeHintPromptCount;
     private ScoreGrandStaffWindowPair.State? scoreWindowPair;
+    // Where the note-checking or practice-review cursor stood when the learner last paged the score by hand; null when
+    // the page follows that cursor. The page stays put until the cursor moves on or a key is played.
+    private double? heldScorePageCursorBeats;
     private ScoreNoteAddress? selectedScoreNoteAddress;
     private readonly AsyncTicker playbackTicker = new();
     private BrowserPracticeCoordinator practiceCoordinator = null!;
@@ -824,7 +830,6 @@
     private bool isSoundSourceChanging;
     private bool isMidiConnecting;
     private bool testNoteIsActive;
-    private bool showPianoRoll;
     private bool showSightReadingExercisePanel;
     private bool showSightReadingProgressPanel;
     private bool showNoteLabels = true;
@@ -1077,7 +1082,6 @@
     private bool IsIdleNoteCheckingActive =>
         IsNoteCheckingEnabled &&
         NotationScore is not null &&
-        !showPianoRoll &&
         !isFingeringEditing &&
         practiceCoordinator.State == PracticeSessionState.Idle &&
         !ScorePlaybackSession.IsActive;
@@ -1896,7 +1900,7 @@
         bool isWarmUp = cancellationToken.CanBeCanceled;
         int measuresPerPage = visibleMeasureCount;
         bool IsStillWanted() =>
-            !showPianoRoll && ReferenceEquals(scorePerformance, performance) && visibleMeasureCount == measuresPerPage &&
+            ReferenceEquals(scorePerformance, performance) && visibleMeasureCount == measuresPerPage &&
             (!isWarmUp || IsScorePageWarmUpIdle);
 
         Score score = performance.Written;
@@ -1972,7 +1976,7 @@
     /// </summary>
     private void StartScorePageWarmUp()
     {
-        if (showPianoRoll || pianoCanvas is null || scorePerformance is not { } performance || !IsScorePageWarmUpIdle)
+        if (pianoCanvas is null || scorePerformance is not { } performance || !IsScorePageWarmUpIdle)
         {
             return;
         }
@@ -2213,7 +2217,6 @@
     private async Task GenerateSightReadingExerciseAsync()
     {
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
-        showPianoRoll = false;
         if (!TryGenerateSightReadingExercise(() => sightReadingExerciseCoordinator.Generate(
             Random.Shared,
             onTimeTolerance,
@@ -2235,7 +2238,6 @@
     private async Task StartRecommendedSightReadingExerciseAsync()
     {
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
-        showPianoRoll = false;
         if (!TryGenerateSightReadingExercise(() => sightReadingExerciseCoordinator.GenerateRecommended(
             Random.Shared,
             onTimeTolerance,
@@ -2260,7 +2262,6 @@
         }
 
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
-        showPianoRoll = false;
         if (!TryGenerateSightReadingExercise(() =>
             sightReadingExerciseCoordinator.GenerateWeaknessDrill(Random.Shared, onTimeTolerance, progressViews.WeakNotes)))
         {
@@ -2543,12 +2544,10 @@
             score.Measures.Count,
             (scoreWindowPair?.ActivePageIndex ?? 0) + pageDelta,
             visibleMeasureCount);
+        heldScorePageCursorBeats = FollowedScoreCursorBeats;
         // A learner paging through the review is still reading it, so the countdown to the next exercise starts over.
         sightReadingExerciseCoordinator.RestartAutoNext();
-        if (!showPianoRoll)
-        {
-            RefreshCanvasScene(GetAnchorTime());
-        }
+        RefreshCanvasScene(GetAnchorTime());
     }
 
     // The small set of numbers JS needs to animate the score cursor itself, every animation
@@ -2561,11 +2560,6 @@
         int firstVisibleMeasure,
         GrandStaffStaticScoreParts staticParts)
     {
-        if (showPianoRoll)
-        {
-            return null;
-        }
-
         var (cursorY0, cursorY1) = GrandStaffSceneBuilder.GetCursorLineYBounds(staticParts);
         var measureStartBeats = new double[score.Measures.Count + 1];
         for (int measureIndex = 0; measureIndex < score.Measures.Count; measureIndex++)
@@ -2668,6 +2662,7 @@
 
     private void ResetScoreWindowPair()
     {
+        heldScorePageCursorBeats = null;
         scoreWindowPair = NotationScore is { Measures.Count: > 0 } score
             ? ScoreGrandStaffWindowPair.FromPageIndex(score.Measures.Count, activePageIndex: 0, visibleMeasureCount)
             : null;
@@ -2924,14 +2919,6 @@
         return Math.Clamp(parsed ? value : fallback, minimum, maximum);
     }
 
-    private async Task ToggleViewAsync()
-    {
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
-        await SetViewAsync(currentTime);
-    }
-
     private void ToggleSightReadingExercisePanel() =>
         showSightReadingExercisePanel = !showSightReadingExercisePanel;
 
@@ -2998,7 +2985,7 @@
     private async Task SetFingeringEditModeAsync(ChangeEventArgs eventArgs)
     {
         bool isEnabled = eventArgs.Value is true;
-        if (isEnabled && (loadedScore is null || selectedScore is null || showPianoRoll))
+        if (isEnabled && (loadedScore is null || selectedScore is null))
         {
             return;
         }
@@ -3488,9 +3475,7 @@
 
         return !status.IsSupported
             ? "Web MIDI is not supported by this browser. Use a Web MIDI-capable browser on localhost or HTTPS."
-            : status.IsPermissionRequired
-                ? "MIDI permission is required. Select Connect MIDI piano and allow access."
-                : string.Empty;
+            : string.Empty;
     }
 
     private void RefreshExternalMidiAudioStatus()
@@ -3525,7 +3510,6 @@
                 // Publish staff feedback as soon as the input is handled. The sound may still be loading.
                 if (!IsSceneRefreshedByVisualizationTicker(
                     visualizationTicker.IsRunning,
-                    showPianoRoll,
                     NotationScore is not null))
                 {
                     TimeSpan feedbackTime = await AudioSession.GetCurrentTimeAsync();
@@ -3564,9 +3548,6 @@
             case BrowserInputCommandKind.StartPractice:
                 await StartPracticeAsync();
                 break;
-            case BrowserInputCommandKind.ToggleView:
-                await SetViewAsync(command.EventTime);
-                break;
             case BrowserInputCommandKind.PlayRandomMeasure:
                 await PlayRandomMeasureAsync();
                 break;
@@ -3581,7 +3562,6 @@
         if (isPlayedNoteCommand &&
             !IsSceneRefreshedByVisualizationTicker(
                 visualizationTicker.IsRunning,
-                showPianoRoll,
                 NotationScore is not null))
         {
             // Audio may have awaited sample loading while later note events were processed. Render at the current
@@ -3598,6 +3578,8 @@
 
     private async Task HandleNoteOnCommandAsync(BrowserInputCommand command)
     {
+        // A played key brings a page turned by hand back to the cursor.
+        heldScorePageCursorBeats = null;
         Task audioTask = AudioSession.StartNoteAsync(
             command.NoteId!,
             command.Pitch!.Value,
@@ -3728,10 +3710,10 @@
 
         double? cursorBeats = ScorePlaybackSession.GetCursorBeats(currentTime);
         ScoreGrandStaffWindowPair.State? previousWindow = scoreWindowPair;
-        bool scoreWindowChanged = !showPianoRoll && cursorBeats.HasValue
+        bool scoreWindowChanged = cursorBeats.HasValue
             && UpdateScoreWindowPairFromCursor(cursorBeats.Value, scorePerformance);
 
-        if (showPianoRoll || scoreWindowChanged)
+        if (scoreWindowChanged)
         {
             if (ScorePlaybackSession.IsActive && scoreWindowChanged && previousWindow is { } previous &&
                 scoreWindowPair is { } next && pianoCanvas is not null &&
@@ -3922,35 +3904,6 @@
         }
     }
 
-    private async Task SetViewAsync(TimeSpan currentTime)
-    {
-        if (IsSightReadingExerciseActive)
-        {
-            return;
-        }
-
-        showPianoRoll = !showPianoRoll;
-        if (showPianoRoll)
-        {
-            ExitFingeringEditMode();
-        }
-
-        RefreshCanvasScene(currentTime);
-        if (ShouldContinueVisualizationRefresh(
-            showPianoRoll,
-            NotationScore is not null,
-            canvasScene,
-            midiInputState.ActiveNoteCount,
-            scheduledKeyboardNotes.Count > 0))
-        {
-            EnsureVisualizationRefresh();
-        }
-        else
-        {
-            await visualizationTicker.StopAsync();
-        }
-    }
-
     private bool RefreshCanvasScene(
         TimeSpan currentTime,
         double? cursorBeats = null,
@@ -3976,21 +3929,6 @@
             !Equals(liveGrandStaffCursorState, previousLiveGrandStaffCursorState) ||
             !Equals(secondaryLiveGrandStaffCursorState, previousSecondaryLiveGrandStaffCursorState) ||
             !ReferenceEquals(secondaryScoreCursorState, previousSecondaryScoreCursorState);
-
-        if (showPianoRoll)
-        {
-            var notes = noteTimeline.Snapshot(currentTime)
-                .Concat(ScorePlaybackSession.GetStartedNotes(currentTime))
-                .ToArray();
-            canvasScene = PianoRollSceneBuilder.Build(notes, currentTime);
-            secondaryCanvasScene = null;
-            scoreOverlay = null;
-            secondaryScoreOverlay = null;
-            liveGrandStaffCursorState = null;
-            secondaryLiveGrandStaffCursorState = null;
-            UpdateScoreCursorStates();
-            return HasCanvasRenderStateChanged();
-        }
 
         Score? notationScore = NotationScore;
         if (notationScore is null)
@@ -4039,12 +3977,11 @@
         bool isIdleNoteCheckingActive = IsIdleNoteCheckingActive;
         ScorePerformance? notationPerformance = GetNotationPerformance(notationScore, scorePerformance);
         bool hasTimedPracticeFeedback = practiceCoordinator.State is PracticeSessionState.Running or PracticeSessionState.Finished;
-        double? playedCursorBeats = cursorBeats ?? (isIdleNoteCheckingActive
-            ? noteReadingSession.CurrentOnsetBeats
-            : hasTimedPracticeFeedback ? practiceCoordinator.CursorBeats : null);
-        if (playedCursorBeats.HasValue)
+        double? playedCursorBeats = cursorBeats ?? FollowedScoreCursorBeats;
+        if (ShouldScorePageFollowCursor(cursorBeats, playedCursorBeats, heldScorePageCursorBeats))
         {
-            UpdateScoreWindowPairFromCursor(playedCursorBeats.Value, notationPerformance);
+            heldScorePageCursorBeats = null;
+            UpdateScoreWindowPairFromCursor(playedCursorBeats!.Value, notationPerformance);
         }
         else if (scoreWindowPair is null)
         {
@@ -4488,44 +4425,36 @@
 
     /// <summary>
     /// Whether the running visualization ticker will rebuild the scene on its next tick anyway: true for the live grand
-    /// staff (it ticks for as long as audio is on). The piano roll and a loaded score's views stop or pace their own
-    /// ticks, so they refresh when a key event arrives.
+    /// staff (it ticks for as long as audio is on). A loaded score's views stop or pace their own ticks, so they refresh
+    /// when a key event arrives.
     /// </summary>
     internal static bool IsSceneRefreshedByVisualizationTicker(
         bool isVisualizationTickerRunning,
-        bool showPianoRoll,
         bool hasNotationScore) =>
-        isVisualizationTickerRunning && !showPianoRoll && !hasNotationScore;
+        isVisualizationTickerRunning && !hasNotationScore;
+
+    // The cursor the score page follows outside playback: the next note to check, or the timed-practice position.
+    private double? FollowedScoreCursorBeats => IsIdleNoteCheckingActive
+        ? noteReadingSession.CurrentOnsetBeats
+        : practiceCoordinator.State is PracticeSessionState.Running or PracticeSessionState.Finished
+            ? practiceCoordinator.CursorBeats
+            : null;
+
+    /// <summary>
+    /// Whether the score page moves to the cursor. Playback's cursor always moves it. The note-checking or practice cursor
+    /// does not while the learner holds a page turned by hand (<paramref name="heldPageCursorBeats"/>), until it moves on.
+    /// </summary>
+    internal static bool ShouldScorePageFollowCursor(
+        double? playbackCursorBeats,
+        double? followedCursorBeats,
+        double? heldPageCursorBeats) =>
+        followedCursorBeats.HasValue &&
+        (playbackCursorBeats.HasValue || heldPageCursorBeats != followedCursorBeats);
 
     internal static bool ShouldContinueVisualizationRefresh(
-        bool showPianoRoll,
         bool hasLoadedScore,
-        IPianoCanvasScene scene,
-        int activeNoteCount,
-        bool hasScheduledKeyboardNotes = false)
-    {
-        if (hasScheduledKeyboardNotes)
-        {
-            return true;
-        }
-
-        if (!showPianoRoll && hasLoadedScore)
-        {
-            return false;
-        }
-
-        if (!showPianoRoll)
-        {
-            return true;
-        }
-
-        return activeNoteCount > 0 || scene switch
-        {
-            GrandStaffScene { Notes.Count: > 0 } => true,
-            PianoRollScene { Bars.Count: > 0 } => true,
-            _ => false,
-        };
-    }
+        bool hasScheduledKeyboardNotes = false) =>
+        hasScheduledKeyboardNotes || !hasLoadedScore;
 
     private void EnsureVisualizationRefresh()
     {
@@ -4534,10 +4463,7 @@
             practiceCoordinator.IsActive ||
             visualizationTicker.IsRunning ||
             !ShouldContinueVisualizationRefresh(
-                showPianoRoll,
                 NotationScore is not null,
-                canvasScene,
-                midiInputState.ActiveNoteCount,
                 scheduledKeyboardNotes.Count > 0))
         {
             return;
@@ -4555,10 +4481,7 @@
         }
 
         return ShouldContinueVisualizationRefresh(
-            showPianoRoll,
             NotationScore is not null,
-            canvasScene,
-            midiInputState.ActiveNoteCount,
             scheduledKeyboardNotes.Count > 0);
     }
 

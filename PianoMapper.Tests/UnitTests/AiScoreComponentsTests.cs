@@ -14,7 +14,7 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class AiScoreComponentsTests
 {
     [Fact]
-    public async Task ScoreFilePicker_ServerOffersAiReview_RequiresOptInAndExplainsTransferAndCost()
+    public async Task ScoreFilePicker_ServerOffersAiReview_RequiresOptInWithoutANote()
     {
         await using var services = CreateServices(new SavedScorePage([], 0), HttpStatusCode.OK, isAiReviewAvailable: true);
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -23,10 +23,8 @@ public sealed class AiScoreComponentsTests
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
         Assert.Contains("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
-        Assert.Contains("every page is sent as an image", html, StringComparison.Ordinal);
-        Assert.Contains("external provider", html, StringComparison.Ordinal);
-        Assert.Contains("may incur a cost", html, StringComparison.Ordinal);
-        Assert.Contains("cannot guarantee musical accuracy", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ai-score-note", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("external provider", html, StringComparison.Ordinal);
         Assert.DoesNotContain("checked", html, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -43,8 +41,21 @@ public sealed class AiScoreComponentsTests
 
         Assert.DoesNotContain("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
         Assert.DoesNotContain("external provider", html, StringComparison.Ordinal);
-        Assert.Contains("MusicXML, score image or PDF", html, StringComparison.Ordinal);
+        Assert.Contains("Load score (MusicXML, JPG, PNG, PDF - maximum 10 MiB)", html, StringComparison.Ordinal);
         Assert.Contains(".pdf", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_Rendered_HasNoSupportedFilesDisclosure()
+    {
+        await using var services = CreateServices(new SavedScorePage([], 0), HttpStatusCode.OK, isAiReviewAvailable: true);
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
+
+        Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Supported score files", html, StringComparison.Ordinal);
     }
 
     [Fact]

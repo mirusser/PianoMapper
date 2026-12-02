@@ -6,8 +6,10 @@
         <button type="button" @onclick="Abort" disabled="@(!IsActive)">
             Abort practice (C)
         </button>
-        <label class="octave-picker">
-            Note checking
+    </div>
+    <div class="control-grid">
+        <label class="timing-field">
+            <span>Note checking</span>
             <select value="@IdleNoteReadingMode"
                     @onchange="SetIdleNoteReadingModeAsync"
                     disabled="@IsActive">
@@ -17,8 +19,8 @@
                 <option value="@NoteReadingMode.PitchHoldAndRhythm">Pitch, holds &amp; rhythm</option>
             </select>
         </label>
-        <label class="octave-picker">
-            Practice staff
+        <label class="timing-field">
+            <span>Practice staff</span>
             <select value="@(SelectedStaff?.ToString() ?? string.Empty)"
                     @onchange="SetStaffAsync"
                     disabled="@(!CanChangeStaff)">

@@ -349,6 +349,10 @@ kbd {
     flex-wrap: nowrap;
 }
 
+.octave-controls button {
+    min-width: 5.5rem;
+}
+
 .octave-picker {
     display: flex;
     gap: 0.5rem;
@@ -412,10 +416,8 @@ select option {
 .control-checkbox {
     display: flex;
     flex: 1 1 12rem;
-    flex-direction: row-reverse;
     gap: 0.6rem;
     align-items: center;
-    justify-content: space-between;
     min-height: 2.55rem;
     padding: 0.55rem 0.85rem;
     border: 1px solid #51436c;
@@ -509,7 +511,15 @@ select option {
     margin-top: 0.75rem;
 }
 
-.timing-section {
+.section-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.timing-section,
+.section-box {
     display: grid;
     gap: 0.8rem;
     align-content: start;
@@ -529,7 +539,8 @@ select option {
     gap: 0.2rem;
 }
 
-.timing-section-kicker {
+.timing-section-kicker,
+.section-box-kicker {
     color: #65e8f0;
     font-size: 0.68rem;
     font-weight: 900;
@@ -548,6 +559,14 @@ select option {
 
 .timing-section-note {
     padding-top: 0.1rem;
+}
+
+.section-box > .control-note {
+    margin-top: 0;
+}
+
+.section-box > .control-note:empty {
+    display: none;
 }
 
 .manual-metronome-section .metronome-controls {
@@ -646,10 +665,6 @@ select option {
     gap: 1.5rem;
 }
 
-.play-tools-intro {
-    margin: 0 0 1rem;
-}
-
 .play-tools-layout {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
@@ -657,9 +672,23 @@ select option {
     align-items: start;
 }
 
-.play-tools-layout > *,
-.play-tools-primary > * {
+.play-tools-layout > * {
     min-width: 0;
+}
+
+.play-card-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.play-card-full-row {
+    grid-column: 1 / -1;
+}
+
+.play-card-full-row .control-grid {
+    max-width: calc((100% - 1.5rem) / 2);
 }
 
 .exercise-layout {
@@ -1046,17 +1075,8 @@ select option {
     padding: 0.8rem;
 }
 
-.score-library-column,
-.score-playback-column {
+.score-library-column {
     min-width: 0;
-}
-
-.score-playback-column {
-    margin-top: 0.75rem;
-    padding: 0.75rem;
-    border: 1px solid #51436c;
-    border-radius: 0.65rem;
-    background: #17112d;
 }
 
 .score-file-picker {
@@ -1066,9 +1086,26 @@ select option {
     align-items: center;
 }
 
+.score-file-input {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+    min-width: 0;
+}
+
+.score-file-input input[type="file"] {
+    min-width: 0;
+}
+
 .score-file-picker label {
     color: #f7eafa;
     font-weight: 700;
+}
+
+.score-file-picker .control-checkbox {
+    flex: 0 1 50%;
 }
 
 .score-file-picker p {
@@ -1127,14 +1164,13 @@ input[type="file"]::file-selector-button:hover {
     background: color-mix(in srgb, #43326b 80%, white);
 }
 
-.score-title {
-    margin: 0.75rem 0 0.5rem;
-    font-weight: 700;
-    overflow-wrap: anywhere;
+.loaded-score-top {
+    display: flex;
+    justify-content: flex-end;
 }
 
-.score-playback-column .score-title {
-    margin-top: 0;
+.practice-panel > .control-grid {
+    margin-top: 0.8rem;
 }
 
 .saved-score-library {
@@ -1938,8 +1974,14 @@ input[type="file"]::file-selector-button:hover {
         grid-column: auto;
     }
 
-    .timing-metronome-layout {
+    .timing-metronome-layout,
+    .play-card-layout,
+    .section-pair {
         grid-template-columns: 1fr;
+    }
+
+    .play-card-full-row .control-grid {
+        max-width: none;
     }
 }
 
@@ -1971,12 +2013,18 @@ input[type="file"]::file-selector-button:hover {
 }
 
 @media (max-width: 32rem) {
-    .play-tools-card > summary {
+    .score-file-picker .control-checkbox {
+        flex-basis: 100%;
+    }
+
+    .notation-card > summary,
+    .loaded-score-card > summary {
         flex-wrap: wrap;
         gap: 0.3rem 0.6rem;
     }
 
-    .play-tools-card > summary span {
+    .notation-card > summary span,
+    .loaded-score-card > summary span {
         flex-basis: 100%;
         order: 1;
     }
@@ -2011,11 +2059,13 @@ input[type="file"]::file-selector-button:hover {
         white-space: normal;
     }
 
-    .timing-section {
+    .timing-section,
+    .section-box {
         padding: 0.8rem;
     }
 
-    .timing-metronome-layout {
+    .timing-metronome-layout,
+    .section-pair {
         gap: 0.6rem;
     }
 

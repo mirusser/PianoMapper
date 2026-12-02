@@ -11,7 +11,6 @@ internal enum BrowserInputCommandKind
     NextMeasures,
     StartScorePlayback,
     StartPractice,
-    ToggleView,
     PlayRandomMeasure,
     ReleaseHeldNotes,
 }

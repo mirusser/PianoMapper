@@ -17,7 +17,7 @@ public sealed class GrandStaffSceneContractTests
     public void PianoCanvasSceneKind_MatchesCanvasJsSceneKindConstants()
     {
         Assert.Equal(0, (int)PianoCanvasSceneKind.GrandStaff);
-        Assert.Equal(1, (int)PianoCanvasSceneKind.PianoRoll);
+        Assert.Single(Enum.GetValues<PianoCanvasSceneKind>());
     }
 
     [Fact]

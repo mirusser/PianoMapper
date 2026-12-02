@@ -7,6 +7,5 @@ internal enum BrowserKeyActionKind
     NextMeasures,
     PlayScore,
     StartPractice,
-    ToggleView,
     PlayRandomMeasure,
 }

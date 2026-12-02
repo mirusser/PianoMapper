@@ -3,8 +3,7 @@
         <h2 id="audio-controls-heading">Audio</h2>
     </div>
     <div class="control-card-groups">
-        <div class="control-group" role="group" aria-labelledby="audio-source-heading">
-            <span class="control-group-label" id="audio-source-heading">Sound source</span>
+        <div class="control-group">
             <div class="controls">
                 <button class="button-primary" type="button" @onclick="EnableAudio" disabled="@IsInitialized">
                     Enable audio
@@ -33,18 +32,6 @@
                         FP-10
                     </button>
                 </div>
-            </div>
-        </div>
-        <div class="control-group" role="group" aria-labelledby="audio-midi-heading">
-            <span class="control-group-label" id="audio-midi-heading">Audio &amp; MIDI options</span>
-            <div class="controls">
-                <button type="button" @onclick="PlayTestNote" disabled="@(!IsInitialized || IsTestNoteActive)">
-                    Play test note
-                </button>
-                <button type="button" @onclick="StopTestNote" disabled="@(!IsTestNoteActive)">Stop test note</button>
-                <button class="button-quiet" type="button" @onclick="ShowTiming" disabled="@(!IsInitialized)">
-                    Show input latency
-                </button>
                 <button type="button"
                         @onclick="ConnectMidi"
                         disabled="@IsMidiConnecting">
@@ -71,9 +58,6 @@
     public string? MidiOutputName { get; set; }
 
     [Parameter]
-    public bool IsTestNoteActive { get; set; }
-
-    [Parameter]
     public bool IsMidiConnecting { get; set; }
 
     [Parameter]
@@ -93,15 +77,6 @@
 
     [Parameter]
     public EventCallback<BrowserSoundSource> SoundSourceSelected { get; set; }
-
-    [Parameter]
-    public EventCallback PlayTestNote { get; set; }
-
-    [Parameter]
-    public EventCallback StopTestNote { get; set; }
-
-    [Parameter]
-    public EventCallback ShowTiming { get; set; }
 
     [Parameter]
     public EventCallback ConnectMidi { get; set; }

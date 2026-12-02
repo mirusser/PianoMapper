@@ -21,7 +21,6 @@ import {
     mapAbsoluteBeatToScoreX,
     octaveShiftLineKind,
     octaveShiftNumeralGlyphKind,
-    pianoRollSceneKind,
     repeatBackwardLineKind,
     repeatBothLineKind,
     repeatForwardLineKind,
@@ -37,7 +36,6 @@ import {
 
 test("scene kind constants match PianoCanvasSceneKind ordinals", () => {
     assert.equal(grandStaffSceneKind, 0); // PianoCanvasSceneKind.GrandStaff
-    assert.equal(pianoRollSceneKind, 1); // PianoCanvasSceneKind.PianoRoll
 });
 
 test("line kind constants match GrandStaffLineKind ordinals", () => {
