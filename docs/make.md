@@ -18,6 +18,7 @@
 - **.NET SDK 10** on your `PATH` for `make`.
 - **Audiveris**: an `audiveris` command on `PATH` is used if present. Otherwise, on Linux x86_64, the first run downloads Audiveris 5.10.2 (about 68 MiB, checksum-verified) into `.tools/` and reuses it afterwards; that needs `curl`, `ar`, `sha256sum`, `tar` and `unzstd`. On other platforms install Audiveris yourself and set `Omr__AudiverisExecutable`.
 - **For `make run-release` and `make publish-release` only**: Linux x86_64 plus `curl`, `gzip`, `sha512sum` and `tar`.
+- **With AI review enabled**: `curl` and `sha512sum` for the one-time PDFBox download, and Java (Audiveris's bundled runtime or `java` on `PATH`) to render PDF pages.
 
 ## What `make` does
 
@@ -25,19 +26,21 @@
 2. Loads the optional AI review settings from `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`) when that file exists, printing only its path. Without the file nothing changes. See [AI review settings](#ai-review-settings).
 3. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
 4. Finds Audiveris, or installs the repo-local copy, and exports `Omr__AudiverisExecutable`.
-5. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
+5. When AI review is enabled, installs PDFBox 3.0.8 into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` (Audiveris's bundled Java, else `java` on `PATH`), unless you set them. Without Java it prints that AI review of PDFs is unavailable and starts anyway.
+6. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
+7. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
 
 Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
 ## What `make run-release` adds
 
-`make run-release` does steps 1 to 4 above, then runs `scripts/publish-aot.sh --run`:
+`make run-release` does steps 1 to 6 above, then runs `scripts/publish-aot.sh --run`:
 
 1. On first use, downloads a pinned .NET SDK 10.0.112 (about 230 MiB, checksum-verified) and the `wasm-tools` workload (about 250 MiB) into `.tools/`. About 1.7 GiB on disk. It exists because AOT needs the workload, and a root-owned system SDK cannot install it without `sudo`. Your `dotnet` on `PATH` is never touched.
 2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net10.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes; an unchanged relaunch takes seconds.
 3. Starts the published server in Production from that directory, on `http://localhost:5080`.
 
-Trade-offs: the browser downloads more (about 5.8 MiB compressed instead of 2.8 MiB for a plain Release publish) and every code change recompiles. After rebuilding, **close every PianoMapper tab and reopen it**; the offline service worker keeps serving the previous build to a plain reload.
+Trade-offs: the browser downloads more (about 5.8 MiB compressed instead of 2.8 MiB for a plain Release publish, 26 MiB instead of 8.9 MiB unpacked) and every code change recompiles. After rebuilding, **close every PianoMapper tab and reopen it**; the offline service worker keeps serving the previous build to a plain reload.
 
 ## Environment variables
 
@@ -47,7 +50,9 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | --- | --- | --- |
 | `ConnectionStrings__PianoMapper` | Use this PostgreSQL connection instead of the compose one. Skips the Docker check and `docker compose up`. | `make`: from `appsettings.Development.json`. `make run-release`: the compose database on port 5434. |
 | `Omr__AudiverisExecutable` | Path to the Audiveris launcher. | `audiveris` on `PATH`, else `.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris` |
-| `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognition](../README.md#alternate-image-recognition-optional). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
+| `Omr__TimeoutSeconds` | How long one Audiveris recognition, or rendering a PDF's pages for AI review, may take. | `180` |
+| `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and the PDFBox class path that render PDF pages for AI review. Without both, AI review of a PDF reports unavailable and keeps the original. | Set by `make` when AI review is enabled (step 5 above), otherwise unset |
+| `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognizer](#alternate-image-recognizer-oemer). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
 | `ASPNETCORE_URLS` | Address of the published server. Only `make run-release` reads it. | `http://localhost:5080` |
 | `AiScoreReview__Enabled` | Turns the optional AI image review on. | `false` |
@@ -70,7 +75,7 @@ export AiScoreReview__Model='openai/gpt-6.1-sol'
 export AiScoreReview__Enabled=true
 ```
 
-A variable that is already set when `make` starts wins over the file, so `AiScoreReview__Enabled=false make` runs one session without AI review. Remove or rename the file to stop loading it. Running `./scripts/publish-aot.sh --run` directly does not load it. See [AI image review](../README.md#ai-image-review-optional-experimental) for what the feature sends, costs and stores.
+A variable that is already set when `make` starts wins over the file, so `AiScoreReview__Enabled=false make` runs one session without AI review. Remove or rename the file to stop loading it. Running `./scripts/publish-aot.sh --run` directly does not load it. See [AI image review](ai-image-review.md) for what the feature sends, costs and stores.
 
 Arguments are not forwarded by `make`. To pass extra arguments to the app, call the script directly: `./scripts/run-web.sh <args>` forwards them to `dotnet run`, and `./scripts/publish-aot.sh --run <args>` forwards them to the published server.
 
@@ -82,7 +87,36 @@ Arguments are not forwarded by `make`. To pass extra arguments to the app, call 
 - **Remove the AOT build output**: delete `PianoMapper.Server/bin/Release/net10.0/publish-aot/` and the `obj/aot/` folder inside each project (about 230 MiB of intermediates).
 - **Run without Docker**: point `ConnectionStrings__PianoMapper` at any PostgreSQL you have, then `make`.
 
+## Alternate image recognizer (oemer)
+
+When Audiveris can't read an image, the app can offer [oemer](https://github.com/BreezeWhite/oemer), a Python recognizer that runs as a separate process on the server. None of its Python stack is part of the .NET build or the AOT release build. It stays off until you install it:
+
+```bash
+scripts/install-oemer.sh                                   # creates .tools/oemer/venv with pinned dependencies and models
+Omr__OemerExecutable=$PWD/.tools/oemer/venv/bin/oemer make # make finds that copy on its own, so the variable is optional there
+```
+
+The script needs [`uv`](https://docs.astral.sh/uv/), which fetches Python 3.13 if missing, and about 650 MiB of disk. The pins in `scripts/oemer-requirements.txt` matter: oemer 0.1.8 runs only with `onnxruntime` 1.20.1 on CPU and `opencv-python-headless` 4.11.0.86 on Python 3.13. The script installs them with `--no-deps` so oemer's own `onnxruntime-gpu` requirement stays out. It downloads the two ONNX models (about 105 MiB) once and verifies their checksums. Without the install, the app answers that the alternate recognizer is not set up.
+
+`Omr__OemerTimeoutSeconds` bounds one run (default 600 seconds). What the recognizer does and misses: [user guide](user-guide.md#alternate-recognizer).
+
+## Publishing by hand
+
+Publish the standalone PWA when MusicXML import is enough:
+
+```bash
+dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release
+```
+
+Serve `PianoMapper.Web/bin/Release/net10.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA has no server process for Audiveris or PostgreSQL, so it imports MusicXML only and keeps practice history in browser storage. The first visit must be online so the service worker can cache the app shell.
+
+For saved scores and image recognition, publish the server instead and set `ConnectionStrings__PianoMapper` before starting it:
+
+```bash
+dotnet publish PianoMapper.Server/PianoMapper.Server.csproj --configuration Release
+```
+
 ## Related
 
-- [README quick start](../README.md#-quick-start) and [AOT-compiled release build](../README.md#aot-compiled-release-build).
+- [README quick start](../README.md#-quick-start).
 - [Remote access](remote-access.md) for running the app on another machine.

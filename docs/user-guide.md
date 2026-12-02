@@ -1,0 +1,164 @@
+# PianoMapper user guide
+
+The details behind the [README](../README.md): how exercises judge timing, what score import supports, and how fingering works.
+
+## Note-reading exercises
+
+The exercise panel starts with plain reading and adds rhythm, timing, and duration as you go. MIDI is optional: the on-screen piano and the computer-key layout answer every exercise.
+
+- **Patterns:** random, melodic, or fixed-interval.
+- **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions).
+- **Rhythm:** fixed or varied.
+
+After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional guided path picks the next exercise from your progress history.
+
+Names, fingering, next-key highlighting, and coach hints give answers away, so each one is opt-in during a run.
+
+## Timing
+
+Timed exercises have an adjustable tempo, a beat indicator, and an optional continuing click.
+
+- **Wait for me:** nothing counts or clicks until you play. Your first correct key sets the beat grid at that note's written position, so reading time never counts as lateness, and the click starts on that grid. The exercise waits at each note for the right key.
+- **Play along:** counts in one measure, keeps time, and records missed or extra notes.
+
+A timing gauge above the staff pulses with the click, counts the beat, and shows how far off the beat your latest notes landed.
+
+How PianoMapper judges a key:
+
+- The click never moves once it starts. The grading anchor owns it for the whole run, so changing controls can't re-phase it mid-exercise.
+- Each key is judged against the nearest matching position within a main beat, at most half a beat early or late, keeping the note's written subdivision.
+- In 6/8 the main beat is a dotted quarter. The indicator counts two beats per bar with three eighth-note subdivisions each, and both main beats get visual and audible emphasis.
+- A key that lands a whole number of main beats away from the previous key (a held note cut short, a skipped beat, a pause) is a wrong beat. The note turns early/late orange and counts as a timing mistake, and the gauge, status line, and review say "a beat late" or "2 beats early".
+- If you stay a whole beat behind, PianoMapper marks it once, where you slipped. Playing on the wrong subdivision counts as a timing error on every note.
+
+Score playback can share the same click anchor.
+
+With the **FP-10** sound source selected, the metronome click goes to the keyboard as short high notes (with the same accents as the computer click) instead of the computer speakers.
+
+## Scores
+
+### Formats
+
+- **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works in both browser clients and the desktop app.
+- **JPEG, PNG, and PDF** need the hosted app, which converts them with Audiveris. See [Image and PDF import](#image-and-pdf-import).
+
+The browser rejects files over 10 MiB before parsing or recognition.
+
+### What MusicXML import covers
+
+Import takes one two-staff part or two single-staff piano parts. Playback and grading use sounding pitch; the staff shows written position, including supported octave-shift brackets.
+
+The grand staff draws dotted values through 64th notes, tuplets, chords, beam groups, key signatures, ties, rests, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, accidental marks, slurs, arpeggios, and glissando/slide.
+
+Import fails with a readable error on more than two staves in total, grace notes, tempo or time-signature changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation-only content it accepts but can't show as warnings.
+
+### Repeats and endings
+
+PianoMapper draws repeat signs and ending brackets as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Play repeats** to play the selected range straight through.
+
+- PianoMapper follows a repeated section only when its start and last backward repeat are inside the selected range.
+- Segno, coda, D.C., D.S., and Fine jumps are not followed. The desktop client plays straight through.
+- If you pick another meter, repeats and endings stay only when every one of them still lands on a barline. Otherwise none is drawn or followed, and saving keeps the score in its own meter so you lose none.
+
+### Practicing a score
+
+Choose a measure range and pick both staves, treble, or bass for playback and practice. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
+
+- **Pitch & order** note checking starts at once and waits for the right notes without judging timing.
+- **Repeat selected measures when complete** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
+
+### Display options
+
+Both live under **Notation** and reset on reload.
+
+- **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
+- **Note lengths** (off by default, scores only) draw a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades.
+
+### Saved scores
+
+The hosted app keeps a PostgreSQL library: save, update, load, rename, and delete. Renaming changes the title and keeps the saved time.
+
+Every saved score downloads as `.mxl`. A score saved by [AI image review](ai-image-review.md) downloads the normalized file as imported; every other score is written out as MusicXML from its current state.
+
+## Image and PDF import
+
+The hosted app converts JPEG, PNG, and PDF files with Audiveris into the same score format as MusicXML. A PDF becomes one score covering every page. Import fails when Audiveris can't read the PDF (a password-protected one, for example) or splits it into several scores because a page between them has no readable music.
+
+Recognition is approximate. Check pitches, rhythm, and fingering before you rely on playback or grading.
+
+### Alternate recognizer
+
+When Audiveris can't read an image, for example because it misses a staff, the app offers **Try alternate recognizer (slower, less precise)**. It runs [oemer](https://github.com/BreezeWhite/oemer) on the server. You start it yourself; it never replaces an Audiveris result, and it takes images only, not PDFs. Setup: [docs/make.md](make.md#alternate-image-recognizer-oemer).
+
+- A run takes minutes on a CPU: about three for a five-system page on 16 cores.
+- The server repairs oemer's MusicXML before import and lists measures whose notes don't fill their bar as "may be misread" under **Simplified on import**. It can't catch every error, such as a whole note read as a whole rest.
+- oemer reads one grand-staff part, ignores octave-shift lines, dynamics, and pedal marks, and sometimes splits or misreads rests and rhythms. Treat its result as a draft.
+
+### AI review
+
+The hosted app can send an image or PDF import to an OpenRouter vision model for corrections. See [AI image review](ai-image-review.md).
+
+## Fingering
+
+### Editing
+
+Turn on **Edit fingering** under **Notation** to change single notes.
+
+- **Regenerate all fingerings** writes deterministic, ergonomic suggestions for every note, keeps the score's right- and left-hand assignments, and clears your locks.
+- **Lock fingering** keeps a corrected number for the loaded score; the note list marks locked notes. Loading another score drops the locks.
+- **Regenerate preserving locked fingerings** rewrites only the unlocked notes.
+- **Fingering alternatives** offers up to two other coherent options after a regeneration. Picking one swaps its numbers in. Nothing is saved until you save the score.
+
+The generator doesn't move notes between hands, roll chords, assume pedal, or make silent finger substitutions.
+
+### Reach profile
+
+**Fingering reach profile** (under **Notation**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings.
+
+- The default for both hands is 6.5 comfortable and 9 maximum (a tenth, C4–E5). C4–D5 is eight spacings and shows as an upper-reach reference, not a measured comfort value.
+- Other finger pairs keep generic limits of 5 comfortable and 7 maximum (an octave) and never exceed your 1–5 span.
+- The maximum is a hard limit for keys held together, including notes sustained from earlier. Going past the comfortable span only adds cost. Leaps with a released hand stay possible.
+- A key struck again while still held keeps the finger already on it.
+- If no fingering fits the profile, regeneration names the measure and note and leaves the score unchanged.
+- Spans saved by an earlier version stay as saved.
+
+Imported scores, new note-reading exercises, and **Retry missed notes** all use the same profile.
+
+## Input and sound
+
+### Browser
+
+- **Audio** holds **Connect MIDI piano** and device status. MIDI input reads velocity and note-on/note-off.
+- **Free play** turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
+- **Notation** sets the notation focus and holds the notation and fingering options.
+
+The browser listener belongs to the focused play surface and leaves form editing and browser navigation keys alone.
+
+The metronome has tap tempo, several sounds, and groupings for common irregular meters.
+
+### Desktop
+
+The desktop client has a computer-key piano with octave controls, OpenAL synthesis, an oscilloscope, a spectrum view, and a scrolling piano roll (Tab).
+
+### Offline and remote use
+
+Install the standalone browser client as a PWA. After its first online load, the app shell starts offline. The service worker never caches the music files you open.
+
+MIDI, rendering, and audio run in the browser connected to the piano, even when the server runs on another machine. See [remote access](remote-access.md).
+
+## Progress
+
+The browser stores finished note-reading sessions first, so the Progress panel and guided path load at once and work offline. The hosted app also saves them to PostgreSQL, so your history survives clearing the browser. The standalone PWA keeps them in browser storage alone, and the exercise generator keeps working when storage is unavailable.
+
+- With the server unreachable, the panel says progress is **not synced** and keeps saving to the browser. The next sync uploads what was missed.
+- If the browser blocks local storage, history lives in memory and on the server.
+- **Clear history** deletes the server copy too, but a browser that still holds older sessions uploads them again on its next sync. Clear it on every device you've used.
+
+Sync details and routes: [docs/http-api.md](http-api.md).
+
+## Known limits
+
+- Unbeamed tuplets play at the right length but have no numeral; beamed tuplets get one.
+- Timed exercises use the audio clock and don't compensate for output latency yet. A high-latency device can make an on-beat player look a little late.
+- Web MIDI depends on browser support, permission, and a secure context (HTTPS or localhost). The sustain pedal is ignored; duration checking ends at note-off.
+- There are no accounts and no mobile layout. The server keeps one shared progress history, not one per learner.
