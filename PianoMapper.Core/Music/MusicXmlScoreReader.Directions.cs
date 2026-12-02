@@ -215,7 +215,7 @@ public sealed partial class MusicXmlScoreReader
         return text.ToString();
     }
 
-    private static string GetBeatUnitGlyph(string beatUnit) => beatUnit switch
+    internal static string GetBeatUnitGlyph(string beatUnit) => beatUnit switch
     {
         "whole" => "𝅝",
         "half" => "𝅗𝅥",
@@ -298,7 +298,7 @@ public sealed partial class MusicXmlScoreReader
         }
     }
 
-    private static string GetAlterSymbol(int semitones) => semitones switch
+    internal static string GetAlterSymbol(int semitones) => semitones switch
     {
         -2 => "𝄫",
         -1 => "♭",

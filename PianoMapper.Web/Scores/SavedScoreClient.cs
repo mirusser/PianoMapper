@@ -47,6 +47,15 @@ internal sealed class SavedScoreClient(HttpClient httpClient)
         return await ReadDetailsAsync(response, cancellationToken);
     }
 
+    internal async Task RenameAsync(Guid id, string title, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PutAsJsonAsync(
+            SavedScoreApiRoutes.Title(id),
+            new SavedScoreTitle(title),
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     internal async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.DeleteAsync(

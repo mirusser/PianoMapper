@@ -68,6 +68,21 @@
                                        aria-label="Download source MusicXML for @savedScore.Title"
                                        title="Download the MusicXML saved at import">Download .mxl</a>
                                 }
+                                else
+                                {
+                                    <a class="button-quiet saved-score-download"
+                                       href="@SavedScoreApiRoutes.Export(savedScore.Id)"
+                                       download
+                                       aria-label="Download MusicXML for @savedScore.Title"
+                                       title="Download this score as MusicXML">Download .mxl</a>
+                                }
+                                <button class="saved-score-rename"
+                                        type="button"
+                                        @onclick="() => RenameAsync(savedScore)"
+                                        disabled="@isBusy"
+                                        aria-label="Rename @savedScore.Title">
+                                    Rename
+                                </button>
                                 <button class="button-danger"
                                         type="button"
                                         @onclick="() => DeleteAsync(savedScore)"
@@ -135,6 +150,9 @@
 
     [Parameter]
     public EventCallback<Guid> ScoreDeleted { get; set; }
+
+    [Parameter]
+    public EventCallback<SavedScoreSummary> ScoreRenamed { get; set; }
 
     protected override Task OnInitializedAsync() => LoadPageAsync();
 
@@ -237,6 +255,40 @@
         {
             isBusy = false;
             isLoadingScore = false;
+        }
+    }
+
+    internal async Task RenameAsync(SavedScoreSummary savedScore)
+    {
+        string? title = (await JS.InvokeAsync<string?>("prompt", $"Rename {savedScore.Title} to:", savedScore.Title))?.Trim();
+        if (title is null || title == savedScore.Title)
+        {
+            return;
+        }
+
+        if (title.Length == 0)
+        {
+            status = "A saved score needs a title.";
+            return;
+        }
+
+        isBusy = true;
+        status = null;
+        try
+        {
+            await Client.RenameAsync(savedScore.Id, title);
+            await ScoreRenamed.InvokeAsync(savedScore with { Title = title });
+            await LoadPageAsync();
+            status ??= $"Renamed {savedScore.Title} to {title}.";
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or NotSupportedException)
+        {
+            status = $"Could not rename saved score: {exception.Message}";
+        }
+        finally
+        {
+            isBusy = false;
         }
     }
 

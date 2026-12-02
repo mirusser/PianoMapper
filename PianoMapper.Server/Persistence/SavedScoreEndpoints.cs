@@ -10,8 +10,10 @@ internal static class SavedScoreEndpoints
         endpoints.MapGet(SavedScoreApiRoutes.Collection, ListAsync);
         endpoints.MapGet($"{SavedScoreApiRoutes.Collection}/{{id:guid}}", FindAsync);
         endpoints.MapGet($"{SavedScoreApiRoutes.Collection}/{{id:guid}}/source", FindSourceAsync);
+        endpoints.MapGet($"{SavedScoreApiRoutes.Collection}/{{id:guid}}/export", ExportAsync);
         endpoints.MapPost(SavedScoreApiRoutes.Collection, CreateAsync);
         endpoints.MapPut($"{SavedScoreApiRoutes.Collection}/{{id:guid}}", UpdateAsync);
+        endpoints.MapPut($"{SavedScoreApiRoutes.Collection}/{{id:guid}}/title", RenameAsync);
         endpoints.MapDelete($"{SavedScoreApiRoutes.Collection}/{{id:guid}}", DeleteAsync);
         return endpoints;
     }
@@ -50,6 +52,20 @@ internal static class SavedScoreEndpoints
         return artifact is null
             ? Results.NotFound()
             : Results.File(artifact.Content, ScoreImageApi.CompressedMusicXmlMediaType, DownloadName(artifact.Title));
+    }
+
+    private static async Task<IResult> ExportAsync(
+        Guid id,
+        SavedScoreRepository repository,
+        CancellationToken cancellationToken)
+    {
+        SavedScoreDetails? savedScore = await repository.FindAsync(id, cancellationToken).ConfigureAwait(false);
+        return savedScore is null
+            ? Results.NotFound()
+            : Results.File(
+                new MusicXmlScoreWriter().Write(savedScore.Score),
+                ScoreImageApi.CompressedMusicXmlMediaType,
+                DownloadName(savedScore.Score.Title));
     }
 
     private static string DownloadName(string title)
@@ -96,6 +112,16 @@ internal static class SavedScoreEndpoints
     {
         var savedScore = await repository.UpdateAsync(id, score, cancellationToken).ConfigureAwait(false);
         return savedScore is null ? Results.NotFound() : Results.Ok(savedScore);
+    }
+
+    private static async Task<IResult> RenameAsync(
+        Guid id,
+        SavedScoreTitle title,
+        SavedScoreRepository repository,
+        CancellationToken cancellationToken)
+    {
+        bool wasRenamed = await repository.RenameAsync(id, title.Title, cancellationToken).ConfigureAwait(false);
+        return wasRenamed ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> DeleteAsync(

@@ -50,7 +50,8 @@
                                        CurrentSavedScoreId="@loadedSavedScoreId"
                                        ScoreLoaded="HandleSavedScoreLoadedAsync"
                                        ScoreSaved="HandleSavedScoreSaved"
-                                       ScoreDeleted="HandleSavedScoreDeleted" />
+                                       ScoreDeleted="HandleSavedScoreDeleted"
+                                       ScoreRenamed="HandleSavedScoreRenamed" />
                 </div>
                 @if (loadedScore is not null && selectedScore is not null)
                 {
@@ -1636,6 +1637,19 @@
         }
     }
 
+    // The open score takes the new title too, so the next "Save changes" does not put the old one back. The selected
+    // range keeps its instance, which playback caches are keyed on; the playback status names the loaded score instead.
+    private void HandleSavedScoreRenamed(SavedScoreSummary savedScore)
+    {
+        if (loadedSavedScoreId != savedScore.Id)
+        {
+            return;
+        }
+
+        importedScore = importedScore is null ? null : importedScore with { Title = savedScore.Title };
+        loadedScore = loadedScore is null ? null : loadedScore with { Title = savedScore.Title };
+    }
+
     private async Task HandleScoreUnloadedAsync()
     {
         ExitFingeringEditMode();
@@ -1856,9 +1870,11 @@
         RefreshCanvasScene(await AudioSession.GetCurrentTimeAsync());
         playbackTicker.Start(TickScorePlaybackAsync, CanvasRefreshInterval);
         string verb = isResume ? "Resumed" : "Playing";
+        // The loaded score's title, which a rename updates; the played range keeps the one it was selected with.
+        string title = loadedScore?.Title ?? score.Title;
         audioStatus = playScoreWithClick
-            ? $"{verb} {score.Title}, {SelectedMeasureRangeLabel}, with click."
-            : $"{verb} {score.Title}, {SelectedMeasureRangeLabel}.";
+            ? $"{verb} {title}, {SelectedMeasureRangeLabel}, with click."
+            : $"{verb} {title}, {SelectedMeasureRangeLabel}.";
     }
 
     private async Task PrepareScorePlaybackPagesAsync(ScorePerformance performance, bool shouldPaintAhead)

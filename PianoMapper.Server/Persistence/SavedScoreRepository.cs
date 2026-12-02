@@ -46,6 +46,13 @@ internal sealed class SavedScoreRepository(PostgresDatabase database)
         RETURNING created_at, updated_at;
         """;
 
+    // A rename is not a save of the music, so the score keeps its updated_at and its place in the list.
+    private const string RenameScoreSql = """
+        UPDATE scores
+        SET title = @title
+        WHERE id = @id;
+        """;
+
     private const string DeleteScoreSql = """
         DELETE FROM scores
         WHERE id = @id;
@@ -143,6 +150,18 @@ internal sealed class SavedScoreRepository(PostgresDatabase database)
             score,
             reader.GetFieldValue<DateTimeOffset>(0),
             reader.GetFieldValue<DateTimeOffset>(1));
+    }
+
+    internal async Task<bool> RenameAsync(Guid id, string title, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+
+        NpgsqlDataSource dataSource = await database.GetDataSourceAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = dataSource.CreateCommand(RenameScoreSql);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("title", NpgsqlDbType.Text, title);
+        int renamedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return renamedRows == 1;
     }
 
     internal async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)

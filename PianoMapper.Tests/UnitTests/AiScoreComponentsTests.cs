@@ -48,7 +48,7 @@ public sealed class AiScoreComponentsTests
     }
 
     [Fact]
-    public async Task SavedScoreLibrary_SourceFiles_OnlyOffersDownloadsForRecordsWithArtifacts()
+    public async Task SavedScoreLibrary_EveryRecord_OffersItsSourceFileOrAnExportAndARename()
     {
         Guid withSource = Guid.NewGuid();
         Guid withoutSource = Guid.NewGuid();
@@ -63,8 +63,14 @@ public sealed class AiScoreComponentsTests
             (await renderer.RenderComponentAsync<SavedScoreLibrary>()).ToHtmlString());
 
         Assert.Contains(SavedScoreApiRoutes.Source(withSource), html, StringComparison.Ordinal);
+        Assert.DoesNotContain(SavedScoreApiRoutes.Export(withSource), html, StringComparison.Ordinal);
+        Assert.Contains(SavedScoreApiRoutes.Export(withoutSource), html, StringComparison.Ordinal);
         Assert.DoesNotContain(SavedScoreApiRoutes.Source(withoutSource), html, StringComparison.Ordinal);
         Assert.Contains("Download source MusicXML for Original", html, StringComparison.Ordinal);
+        Assert.Contains("Download MusicXML for Older score", html, StringComparison.Ordinal);
+        Assert.True(
+            html.IndexOf("Rename Older score", StringComparison.Ordinal) is var rename and > 0 &&
+            rename < html.IndexOf("Delete Older score", StringComparison.Ordinal));
     }
 
     private static ServiceProvider CreateServices(

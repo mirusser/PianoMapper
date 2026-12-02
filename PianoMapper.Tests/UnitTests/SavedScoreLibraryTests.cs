@@ -18,6 +18,8 @@ public sealed class SavedScoreLibraryTests
     private static readonly TimeSignature fourFour = new(4, new NoteValue(4));
     private static readonly TimeSignature threeFour = new(3, new NoteValue(4));
     private static readonly TimeSignature twoFour = new(2, new NoteValue(4));
+    private static readonly SavedScoreSummary original =
+        new(Guid.NewGuid(), "Original", 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 
     [Theory]
     [InlineData(true)]
@@ -49,6 +51,75 @@ public sealed class SavedScoreLibraryTests
         Assert.Equal(twoFour, saved.TimeSignature);
         Assert.Equal(shown.Measures.Count, saved.Measures.Count);
         Assert.Contains("Saved Repeats.", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameAsync_NewTitleEntered_RenamesTheScoreAndTellsThePage()
+    {
+        var rename = await RenameAsync("  Minuet in G  ");
+
+        Assert.Equal("Original", rename.PromptDefault);
+        Assert.Equal((SavedScoreApiRoutes.Title(original.Id), "Minuet in G"), Assert.Single(rename.Requests));
+        Assert.Equal(original with { Title = "Minuet in G" }, rename.Renamed);
+        Assert.Contains("Renamed Original to Minuet in G.", rename.Html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Original", null)]
+    [InlineData("   ", "A saved score needs a title.")]
+    public async Task RenameAsync_CancelledUnchangedOrBlank_RenamesNothing(string? answer, string? expectedStatus)
+    {
+        var rename = await RenameAsync(answer);
+
+        Assert.Empty(rename.Requests);
+        Assert.Null(rename.Renamed);
+        if (expectedStatus is null)
+        {
+            Assert.DoesNotContain("role=\"status\"", rename.Html, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(expectedStatus, rename.Html, StringComparison.Ordinal);
+        }
+    }
+
+    private sealed record RenameOutcome(
+        string? PromptDefault,
+        IReadOnlyList<(string Path, string Title)> Requests,
+        SavedScoreSummary? Renamed,
+        string Html);
+
+    private static async Task<RenameOutcome> RenameAsync(string? answer)
+    {
+        var handler = new RenamingHandler();
+        var js = new PromptJsRuntime(answer);
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }))
+            .AddSingleton<IJSRuntime>(js)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        SavedScoreSummary? renamed = null;
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            SavedScoreLibrary? library = null;
+            LibraryHost? host = null;
+            var root = await renderer.RenderComponentAsync<LibraryHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                // A score parameter is never assumed unchanged, so the host's render below reaches the library.
+                [nameof(LibraryHost.Shown)] = RepeatScore(),
+                [nameof(LibraryHost.Captured)] = (Action<LibraryHost, SavedScoreLibrary>)((capturedHost, capturedLibrary) =>
+                    (host, library) = (capturedHost, capturedLibrary)),
+                [nameof(LibraryHost.Renamed)] = (Action<SavedScoreSummary>)(summary => renamed = summary),
+            }));
+            await library!.RenameAsync(original);
+            host!.Render();
+            return root.ToHtmlString();
+        });
+
+        return new RenameOutcome(js.PromptDefault, handler.Requests, renamed, html);
     }
 
     // Three 4/4 measures; the repeat starts at beat 4 and the ending at beat 8, neither of them a barline in 3/4.
@@ -123,6 +194,9 @@ public sealed class SavedScoreLibraryTests
         [Parameter]
         public Action<LibraryHost, SavedScoreLibrary>? Captured { get; set; }
 
+        [Parameter]
+        public Action<SavedScoreSummary>? Renamed { get; set; }
+
         public void Render() => StateHasChanged();
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
@@ -131,7 +205,11 @@ public sealed class SavedScoreLibraryTests
             builder.AddComponentParameter(1, nameof(SavedScoreLibrary.ImportedScore), Imported);
             builder.AddComponentParameter(2, nameof(SavedScoreLibrary.CurrentScore), Shown);
             builder.AddComponentParameter(3, nameof(SavedScoreLibrary.CurrentSavedScoreId), SavedScoreId);
-            builder.AddComponentReferenceCapture(4, library => Captured?.Invoke(this, (SavedScoreLibrary)library));
+            builder.AddComponentParameter(
+                4,
+                nameof(SavedScoreLibrary.ScoreRenamed),
+                EventCallback.Factory.Create<SavedScoreSummary>(this, summary => Renamed?.Invoke(summary)));
+            builder.AddComponentReferenceCapture(5, library => Captured?.Invoke(this, (SavedScoreLibrary)library));
             builder.CloseComponent();
         }
     }
@@ -156,6 +234,43 @@ public sealed class SavedScoreLibraryTests
                 Content = JsonContent.Create(
                     new SavedScoreDetails(Guid.NewGuid(), Saved!, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)),
             };
+        }
+    }
+
+    // Lists the one saved score and accepts every rename.
+    private sealed class RenamingHandler : HttpMessageHandler
+    {
+        public List<(string Path, string Title)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new SavedScorePage([original], 1)),
+                };
+            }
+
+            var body = await request.Content!.ReadFromJsonAsync<SavedScoreTitle>(cancellationToken);
+            Requests.Add((request.RequestUri!.AbsolutePath, body!.Title));
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+    }
+
+    // Answers the browser's prompt() with a fixed text, or null for Cancel.
+    private sealed class PromptJsRuntime(string? answer) : IJSRuntime
+    {
+        public string? PromptDefault { get; private set; }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            Assert.Equal("prompt", identifier);
+            PromptDefault = args?[1] as string;
+            return ValueTask.FromResult((TValue)(object?)answer!);
         }
     }
 
