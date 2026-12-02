@@ -648,6 +648,7 @@
                      ScoreOverlay="@scoreOverlay"
                      SecondaryScoreOverlay="@secondaryScoreOverlay"
                      ScoreCursor="@scoreCursorState"
+                     ReservedPrimaryRowFitScale="@(ScorePlaybackSession.IsActive ? playbackScoreRowFitScale : 1)"
                      LiveGrandStaffCursor="@liveGrandStaffCursorState"
                      SecondaryLiveGrandStaffCursor="@secondaryLiveGrandStaffCursorState"
                      SecondaryScoreCursor="@secondaryScoreCursorState"
@@ -717,6 +718,7 @@
     private const int MaximumFingeringAlternatives = 3;
     private const int MinimumTempoBeatsPerMinute = 30;
     private const int MaximumTempoBeatsPerMinute = 300;
+    private const int ScorePagesToPaintAhead = 2;
     private const int StrictToleranceMilliseconds = 30;
     private const int NormalToleranceMilliseconds = 60;
     private const int RelaxedToleranceMilliseconds = 100;
@@ -724,6 +726,10 @@
     private static readonly TimeSpan BrowserSchedulingLead = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan CanvasRefreshInterval = TimeSpan.FromMilliseconds(16);
     private static readonly TimeSpan AutoNextRefreshInterval = TimeSpan.FromMilliseconds(250);
+    // The idle warm-up of score pages lets a load or a changed setting finish rendering first, then lets the browser handle
+    // input and draw a due frame after each page it builds or sends.
+    private static readonly TimeSpan ScorePageWarmUpDelay = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan ScorePageWarmUpPause = TimeSpan.FromMilliseconds(1);
     private static readonly IReadOnlyList<ManualMetronomeGroupingOption> FiveEightGroupings =
     [
         new("2+3", "2 + 3", [2, 3]),
@@ -746,6 +752,11 @@
     private readonly BrowserComputerPianoState computerPianoState;
     private readonly GrandStaffSceneCache upperGrandStaffSceneCache = new();
     private readonly GrandStaffSceneCache lowerGrandStaffSceneCache = new();
+    private readonly Dictionary<int, GrandStaffSceneCache> playbackScorePageCaches = [];
+    private double playbackScoreRowFitScale = 1;
+    private CancellationTokenSource? scorePageWarmUp;
+    private (ScorePerformance Performance, int VisibleMeasureCount, bool ShowNoteLabels, bool ShowFingerings, bool ShowLengthBars)?
+        warmedScorePages;
     private readonly NoteReadingSession noteReadingSession = new();
     private readonly SightReadingExerciseCoordinator sightReadingExerciseCoordinator;
     private ProgressViews progressViews = ProgressViews.Empty;
@@ -775,7 +786,7 @@
     private Score? loadedScore;
     private Score? selectedScore;
     // What is played of selectedScore. Only what sounds or is graded uses it: what is drawn, edited, addressed or saved is the
-    // written score (selectedScore, loadedScore, importedScore). Both change only through SetSelectedScore.
+    // written score (selectedScore, loadedScore, importedScore). Selection changes go through SetSelectedScoreAsync.
     private ScorePerformance? scorePerformance;
     private ScorePageVisits? scorePageVisits;
     private bool hasSelectedRepeats;
@@ -1248,6 +1259,7 @@
     {
         if (!firstRender)
         {
+            StartScorePageWarmUp();
             return;
         }
 
@@ -1553,7 +1565,7 @@
         loadedScore = score;
         selectedFirstMeasure = 0;
         selectedLastMeasure = Math.Max(0, score.Measures.Count - 1);
-        SetSelectedScore(score.Measures.Count == 0
+        await SetSelectedScoreAsync(score.Measures.Count == 0
             ? score
             : ScoreMeasureRange.Create(score, selectedFirstMeasure, selectedLastMeasure));
         ResetNoteReadingSession();
@@ -1618,7 +1630,7 @@
         fingeringGenerationStatus = null;
         importedScore = null;
         loadedScore = null;
-        SetSelectedScore(null);
+        await SetSelectedScoreAsync(null);
         loadedSavedScoreId = null;
         ResetNoteReadingSession();
         selectedFirstMeasure = 0;
@@ -1676,7 +1688,7 @@
         selectedFirstMeasure = firstMeasure;
         selectedLastMeasure = lastMeasure;
         selectedScoreNoteAddress = null;
-        SetSelectedScore(ScoreMeasureRange.Create(score, firstMeasure, lastMeasure));
+        await SetSelectedScoreAsync(ScoreMeasureRange.Create(score, firstMeasure, lastMeasure));
         ResetNoteReadingSession();
         ResetScoreWindowPair();
         TimeSpan currentTime = AudioSession.IsInitialized
@@ -1686,10 +1698,17 @@
         audioStatus = $"Selected {SelectedMeasureRangeLabel} of {score.Title}.";
     }
 
-    private void SetSelectedScore(Score? score)
+    private async ValueTask SetSelectedScoreAsync(Score? score)
     {
+        CancelScorePageWarmUp();
         selectedScore = score;
+        playbackScorePageCaches.Clear();
+        playbackScoreRowFitScale = 1;
         RebuildScorePerformance();
+        if (pianoCanvas is not null)
+        {
+            await pianoCanvas.ClearPreparedScorePagesAsync();
+        }
     }
 
     private void RebuildScorePerformance()
@@ -1766,11 +1785,13 @@
 
     private async Task PlayScoreAsync(bool isResume)
     {
-        if (scorePerformance?.Played is not { } score || !AudioSession.IsInitialized)
+        if (scorePerformance is not { } performance || !AudioSession.IsInitialized)
         {
             return;
         }
 
+        Score score = performance.Played;
+        CancelScorePageWarmUp();
         ExitFingeringEditMode();
         await DiscardSightReadingExerciseAsync();
         await AbortPracticeAsync(updateStatus: false);
@@ -1782,10 +1803,27 @@
             await StopMetronomeAsync();
         }
 
+        if (!ReferenceEquals(scorePerformance, performance))
+        {
+            return;
+        }
+
         if (!isResume)
         {
+            if (ScorePlaybackSession.IsActive)
+            {
+                await ScorePlaybackSession.StopAsync();
+            }
+
             ResetNoteReadingSession();
             ResetScoreWindowPair();
+            UpdateScoreWindowPairFromCursor(0, performance);
+        }
+
+        await PrepareScorePlaybackPagesAsync(performance, shouldPaintAhead: !isResume);
+        if (!ReferenceEquals(scorePerformance, performance))
+        {
+            return;
         }
 
         keyboardPlaybackPulseTracker.Reset();
@@ -1805,6 +1843,142 @@
         audioStatus = playScoreWithClick
             ? $"{verb} {score.Title}, {SelectedMeasureRangeLabel}, with click."
             : $"{verb} {score.Title}, {SelectedMeasureRangeLabel}.";
+    }
+
+    private async Task PrepareScorePlaybackPagesAsync(ScorePerformance performance, bool shouldPaintAhead)
+    {
+        playbackScoreRowFitScale = await PrepareScorePagesAsync(performance, shouldPaintAhead, CancellationToken.None) ?? 1;
+    }
+
+    /// <summary>
+    /// Builds every written page and sends it to the browser before playback needs it, so neither a refill during playback
+    /// nor a repeat visit builds or sends one. Pages built and sent before are reused. Returns the smallest vertical fit of
+    /// the pages, or null when the score, its page size or the view changed first. A cancellable run is the idle warm-up,
+    /// which gives the browser its turn after every page it builds or sends.
+    /// </summary>
+    private async Task<double?> PrepareScorePagesAsync(
+        ScorePerformance performance,
+        bool shouldPaintAhead,
+        CancellationToken cancellationToken)
+    {
+        bool isWarmUp = cancellationToken.CanBeCanceled;
+        int measuresPerPage = visibleMeasureCount;
+        bool IsStillWanted() =>
+            !showPianoRoll && ReferenceEquals(scorePerformance, performance) && visibleMeasureCount == measuresPerPage &&
+            (!isWarmUp || IsScorePageWarmUpIdle);
+
+        Score score = performance.Written;
+        int pageCount = ScoreGrandStaffWindowPair.GetPageCount(score.Measures.Count, measuresPerPage);
+        double fitScale = 1;
+        for (int pageIndex = 0; pageIndex < pageCount; pageIndex++)
+        {
+            if (!IsStillWanted())
+            {
+                return null;
+            }
+
+            int firstMeasure = pageIndex * measuresPerPage;
+            if (!playbackScorePageCaches.TryGetValue(firstMeasure, out GrandStaffSceneCache? cache))
+            {
+                cache = firstMeasure == scoreWindowPair?.UpperFirstMeasure
+                    ? upperGrandStaffSceneCache
+                    : firstMeasure == scoreWindowPair?.LowerFirstMeasure
+                        ? lowerGrandStaffSceneCache
+                        : new GrandStaffSceneCache();
+                playbackScorePageCaches.Add(firstMeasure, cache);
+            }
+
+            GrandStaffScene page = BuildScoreRow(cache, score, firstMeasure).Scene;
+            fitScale = Math.Min(fitScale, page.VerticalFitScale);
+            if (pianoCanvas is null || pianoCanvas.IsScorePagePrepared(pageIndex, page))
+            {
+                continue;
+            }
+
+            if (isWarmUp)
+            {
+                await Task.Delay(ScorePageWarmUpPause, cancellationToken);
+                if (!IsStillWanted())
+                {
+                    return null;
+                }
+            }
+
+            await pianoCanvas.PrepareScorePageAsync(pageIndex, page);
+            if (isWarmUp)
+            {
+                await Task.Delay(ScorePageWarmUpPause, cancellationToken);
+            }
+        }
+
+        if (pianoCanvas is not null && IsStillWanted())
+        {
+            // The first two pages are already on screen. Paint the first distinct replacement pages in play order.
+            int[] lookAheadPageIndices = shouldPaintAhead
+                ? performance.WrittenMeasures
+                    .Select(measureIndex => measureIndex / measuresPerPage)
+                    .Distinct()
+                    .Skip(2)
+                    .Take(ScorePagesToPaintAhead)
+                    .ToArray()
+                : [];
+            await pianoCanvas.PrepareScorePagesAsync(pageCount, lookAheadPageIndices);
+        }
+
+        return fitScale;
+    }
+
+    private bool IsScorePageWarmUpIdle =>
+        !ScorePlaybackSession.IsActive &&
+        practiceCoordinator.State != PracticeSessionState.Running &&
+        sightReadingExerciseCoordinator.Score is null;
+
+    /// <summary>
+    /// A long score takes most of a second to build and send, page by page, so the first Play after a score is chosen or
+    /// its page settings change would wait for that. While nothing plays the pages are prepared here instead, a page at a
+    /// time, and that Play is as quick as a restart. Play still finishes whatever is left.
+    /// </summary>
+    private void StartScorePageWarmUp()
+    {
+        if (showPianoRoll || pianoCanvas is null || scorePerformance is not { } performance || !IsScorePageWarmUpIdle)
+        {
+            return;
+        }
+
+        var pages = (performance, visibleMeasureCount, EffectiveShowNoteLabels, EffectiveShowFingerings, EffectiveShowLengthBars);
+        if (warmedScorePages == pages)
+        {
+            return;
+        }
+
+        CancelScorePageWarmUp();
+        warmedScorePages = pages;
+        scorePageWarmUp = new CancellationTokenSource();
+        _ = WarmUpScorePagesAsync(performance, scorePageWarmUp.Token);
+    }
+
+    private async Task WarmUpScorePagesAsync(ScorePerformance performance, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(ScorePageWarmUpDelay, cancellationToken);
+            if (await PrepareScorePagesAsync(performance, shouldPaintAhead: true, cancellationToken) is null)
+            {
+                // Interrupted by playback, practice or a changed view: warm up again once the page is idle.
+                warmedScorePages = null;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer warm-up, Play, or another score took over.
+        }
+    }
+
+    private void CancelScorePageWarmUp()
+    {
+        scorePageWarmUp?.Cancel();
+        scorePageWarmUp?.Dispose();
+        scorePageWarmUp = null;
     }
 
     private async Task PlayRandomMeasureAsync()
@@ -2673,7 +2847,7 @@
                 selectedLastMeasure,
                 previousMeasureCount,
                 loadedScore.Measures.Count);
-            SetSelectedScore(loadedScore.Measures.Count == 0
+            await SetSelectedScoreAsync(loadedScore.Measures.Count == 0
                 ? loadedScore
                 : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure));
             // The page on screen may be past the end of the re-barred piece.
@@ -2764,11 +2938,16 @@
     private Task SelectVisibleMeasureCountAsync(ChangeEventArgs eventArgs)
     {
         int oldFirstMeasure = scoreWindowPair?.UpperFirstMeasure ?? 0;
+        int previousVisibleMeasureCount = visibleMeasureCount;
         visibleMeasureCount = ParseClampedInteger(
             eventArgs,
             visibleMeasureCount,
             MinimumVisibleMeasureCount,
             MaximumVisibleMeasureCount);
+        if (visibleMeasureCount != previousVisibleMeasureCount)
+        {
+            playbackScorePageCaches.Clear();
+        }
 
         if (selectedScore is { Measures.Count: > 0 } score)
         {
@@ -3005,7 +3184,7 @@
     {
         importedScore = editedScore;
         loadedScore = ScoreTiming.Apply(importedScore, displayTimeSignature, displayTempo);
-        SetSelectedScore(loadedScore.Measures.Count == 0
+        await SetSelectedScoreAsync(loadedScore.Measures.Count == 0
             ? loadedScore
             : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure));
         ResetNoteReadingSession();
@@ -3208,6 +3387,7 @@
     public async ValueTask DisposeAsync()
     {
         ProgressStore.Changed -= OnProgressChanged;
+        CancelScorePageWarmUp();
         await visualizationTicker.StopAsync();
         await autoNextTicker.StopAsync();
         await AbortPracticeAsync(updateStatus: false);
@@ -3513,24 +3693,29 @@
         TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync(cancellationToken);
 
         double? cursorBeats = ScorePlaybackSession.GetCursorBeats(currentTime);
+        ScoreGrandStaffWindowPair.State? previousWindow = scoreWindowPair;
         bool scoreWindowChanged = !showPianoRoll && cursorBeats.HasValue
             && UpdateScoreWindowPairFromCursor(cursorBeats.Value, scorePerformance);
 
-        bool shouldRender = showPianoRoll || scoreWindowChanged;
-        // The score cursor advances in canvas.js from the Web Audio clock. Avoid re-rendering Blazor
-        // on every 16 ms tick when neither the visible score page nor the keyboard state changed.
-        if (shouldRender)
+        if (showPianoRoll || scoreWindowChanged)
         {
-            shouldRender = RefreshCanvasScene(currentTime);
-        }
-        else
-        {
-            shouldRender = RefreshKeyboardState(currentTime);
-        }
+            if (ScorePlaybackSession.IsActive && scoreWindowChanged && previousWindow is { } previous &&
+                scoreWindowPair is { } next && pianoCanvas is not null &&
+                (previous.UpperFirstMeasure != next.UpperFirstMeasure ||
+                    previous.LowerFirstMeasure != next.LowerFirstMeasure))
+            {
+                await pianoCanvas.WaitForScoreCursorFrameAsync(cancellationToken);
+            }
 
-        if (shouldRender)
+            // Repeat visits may swap the row labels while both canvases keep their existing notation.
+            if (RefreshCanvasScene(currentTime) || scoreWindowChanged)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        else if (RefreshKeyboardState(currentTime) && pianoCanvas is not null)
         {
-            await InvokeAsync(StateHasChanged);
+            await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
         }
 
         IReadOnlyList<int> newPitches = keyboardPlaybackPulseTracker.GetNewPitches(
@@ -3878,9 +4063,6 @@
                 : null;
         }
 
-        // Written rests and ties are shown for imported and generated scores alike.
-        const bool drawRests = true;
-        const bool drawTies = true;
         // Review marks are the exercise's own, drawn once it has finished (null while it is active or for an imported
         // score), and never mixed into the live verdict colors above.
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = sightReadingExerciseCoordinator.BuildReviewMarks();
@@ -3901,27 +4083,23 @@
         double? overlayCursorBeats = practiceCoordinator.State == PracticeSessionState.Running
             ? null
             : effectiveCursorBeats;
-        GrandStaffScoreRenderState upperRenderState = upperGrandStaffSceneCache.BuildScoreRenderState(
+        GrandStaffScoreRenderState upperRenderState = BuildScoreRow(
+            GetScorePageCache(notationScore, upperFirstMeasure, upperGrandStaffSceneCache),
             notationScore,
             upperFirstMeasure,
             overlayCursorBeats,
             effectiveVerdicts,
             upperPerformedNotes,
             performedNoteBeats,
-            EffectiveShowNoteLabels,
-            EffectiveShowFingerings,
             expectedNotes,
-            visibleMeasureCount,
-            drawRests,
-            drawTies,
-            reviewMarks,
-            EffectiveShowLengthBars);
+            reviewMarks);
         canvasScene = upperRenderState.Scene;
         scoreOverlay = PreserveScoreOverlayReference(scoreOverlay, upperRenderState.Overlay);
         GrandStaffStaticScoreParts? lowerStaticParts = null;
         if (scoreWindowPair?.LowerFirstMeasure is { } lowerFirstMeasure)
         {
-            GrandStaffScoreRenderState lowerRenderState = lowerGrandStaffSceneCache.BuildScoreRenderState(
+            GrandStaffScoreRenderState lowerRenderState = BuildScoreRow(
+                GetScorePageCache(notationScore, lowerFirstMeasure, lowerGrandStaffSceneCache),
                 notationScore,
                 lowerFirstMeasure,
                 overlayCursorBeats,
@@ -3932,14 +4110,8 @@
                     ScoreGrandStaffWindowPair.PhysicalRow.Lower,
                     performedNotesToInclude),
                 performedNoteBeats,
-                EffectiveShowNoteLabels,
-                EffectiveShowFingerings,
                 expectedNotes,
-                visibleMeasureCount,
-                drawRests,
-                drawTies,
-                reviewMarks,
-                EffectiveShowLengthBars);
+                reviewMarks);
             secondaryCanvasScene = lowerRenderState.Scene;
             secondaryScoreOverlay = PreserveScoreOverlayReference(secondaryScoreOverlay, lowerRenderState.Overlay);
             lowerStaticParts = lowerRenderState.StaticParts;
@@ -3953,6 +4125,37 @@
         UpdateScoreCursorStates(notationScore, upperRenderState.StaticParts, lowerStaticParts);
         return HasCanvasRenderStateChanged();
     }
+
+    private GrandStaffSceneCache GetScorePageCache(Score score, int firstMeasure, GrandStaffSceneCache rowCache) =>
+        ReferenceEquals(score, selectedScore) && playbackScorePageCaches.TryGetValue(firstMeasure, out GrandStaffSceneCache? cache)
+            ? cache
+            : rowCache;
+
+    private GrandStaffScoreRenderState BuildScoreRow(
+        GrandStaffSceneCache cache,
+        Score score,
+        int firstMeasure,
+        double? cursorBeats = null,
+        IReadOnlyDictionary<ScoreNote, Verdict>? verdicts = null,
+        IReadOnlyList<PerformedNote>? performedNotes = null,
+        double? performedNoteBeats = null,
+        IReadOnlySet<ScoreNote>? expectedNotes = null,
+        IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null) =>
+        cache.BuildScoreRenderState(
+            score,
+            firstMeasure,
+            cursorBeats,
+            verdicts,
+            performedNotes,
+            performedNoteBeats,
+            EffectiveShowNoteLabels,
+            EffectiveShowFingerings,
+            expectedNotes,
+            visibleMeasureCount,
+            drawRests: true,
+            drawTies: true,
+            reviewMarks: reviewMarks,
+            showLengthBars: EffectiveShowLengthBars);
 
     private static GrandStaffScoreOverlay PreserveScoreOverlayReference(
         GrandStaffScoreOverlay? current,

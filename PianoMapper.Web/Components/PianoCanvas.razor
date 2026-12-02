@@ -325,6 +325,9 @@
     private bool isFrequencySpectrumVisible;
     private bool isKeyboardVisible;
     private bool isLightMode = true;
+    // The written pages the browser holds, by page index, and each page's index: either row shows a held page by index.
+    private readonly Dictionary<int, IPianoCanvasScene> preparedScorePages = [];
+    private readonly Dictionary<IPianoCanvasScene, int> preparedScorePageIndices = new(ReferenceEqualityComparer.Instance);
 
     internal bool IsKeyboardVisible => isKeyboardVisible;
 
@@ -341,6 +344,46 @@
         isKeyboardVisible && fullPianoKeyboard is not null
             ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
             : Task.CompletedTask;
+
+    internal ValueTask WaitForScoreCursorFrameAsync(CancellationToken cancellationToken) =>
+        module is null ? ValueTask.CompletedTask : module.InvokeVoidAsync("afterScoreCursorFrame", cancellationToken);
+
+    internal bool IsScorePagePrepared(int pageIndex, GrandStaffScene page) =>
+        preparedScorePages.TryGetValue(pageIndex, out IPianoCanvasScene? prepared) && ReferenceEquals(prepared, page);
+
+    /// <summary>Sends one written page to the browser, unless it already holds this page at this index.</summary>
+    internal ValueTask PrepareScorePageAsync(int pageIndex, GrandStaffScene page)
+    {
+        if (module is null || IsScorePagePrepared(pageIndex, page))
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (preparedScorePages.Remove(pageIndex, out IPianoCanvasScene? replaced))
+        {
+            preparedScorePageIndices.Remove(replaced);
+        }
+
+        preparedScorePages.Add(pageIndex, page);
+        preparedScorePageIndices[page] = pageIndex;
+        return module.InvokeVoidAsync("prepareScorePage", canvas, secondaryCanvas, pageIndex, page);
+    }
+
+    /// <summary>Forgets the pages past <paramref name="pageCount"/> and paints the look-ahead pages off screen.</summary>
+    internal ValueTask PrepareScorePagesAsync(int pageCount, IReadOnlyList<int> lookAheadPageIndices)
+    {
+        foreach ((int pageIndex, IPianoCanvasScene page) in preparedScorePages.Where(pair => pair.Key >= pageCount).ToArray())
+        {
+            preparedScorePages.Remove(pageIndex);
+            preparedScorePageIndices.Remove(page);
+        }
+
+        return module is null
+            ? ValueTask.CompletedTask
+            : module.InvokeVoidAsync("prepareScorePages", canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode);
+    }
+
+    internal ValueTask ClearPreparedScorePagesAsync() => PrepareScorePagesAsync(pageCount: 0, []);
 
     [Parameter, EditorRequired]
     public IPianoCanvasScene Scene { get; set; } = new GrandStaffScene([], [], []);
@@ -374,6 +417,9 @@
 
     [Parameter]
     public ScoreCursorPlaybackState? ScoreCursor { get; set; }
+
+    [Parameter]
+    public double ReservedPrimaryRowFitScale { get; set; } = 1;
 
     [Parameter]
     public LiveGrandStaffCursorState? LiveGrandStaffCursor { get; set; }
@@ -436,6 +482,7 @@
     private bool lastPushedIsLightMode;
     private bool lastPushedSecondaryIsLightMode;
     private double lastPushedPrimaryVerticalFitScale = double.NaN;
+    private double lastPushedReservedPrimaryRowFitScale = 1;
     private double lastPushedSecondaryVerticalFitScale = double.NaN;
 
     // The imported score and the live grand staff both draw two stacked rows; they share the row layout and its CSS.
@@ -498,25 +545,13 @@
         }
 
         double primaryVerticalFitScale = GetGrandStaffVerticalFitScale(Scene);
-        if (primaryVerticalFitScale != lastPushedPrimaryVerticalFitScale)
+        double reservedFitScale = UsesRowLayout ? ReservedPrimaryRowFitScale : 1;
+        if (primaryVerticalFitScale != lastPushedPrimaryVerticalFitScale ||
+            reservedFitScale != lastPushedReservedPrimaryRowFitScale)
         {
-            await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", canvas, primaryVerticalFitScale);
+            await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", canvas, primaryVerticalFitScale, reservedFitScale);
             lastPushedPrimaryVerticalFitScale = primaryVerticalFitScale;
-        }
-
-        // Update the JS-side cursor state before render() so its draw() call already reflects
-        // the current cursor, instead of drawing one stale frame first.
-        if (ScoreCursor != lastPushedScoreCursor)
-        {
-            lastPushedScoreCursor = ScoreCursor;
-            if (ScoreCursor is null)
-            {
-                await module!.InvokeVoidAsync("stopScoreCursor", canvas);
-            }
-            else
-            {
-                await module!.InvokeVoidAsync("startScoreCursor", canvas, ScoreCursor);
-            }
+            lastPushedReservedPrimaryRowFitScale = reservedFitScale;
         }
 
         if (LiveGrandStaffCursor != lastPushedLiveGrandStaffCursor)
@@ -534,22 +569,25 @@
 
         ScoreNoteAddress? effectiveSelectedScoreNote = CanSelectScoreNotes ? SelectedScoreNote : null;
 
-        // Live feedback uses indices into the static scene and must travel with it when the window changes.
+        // Feedback indices and cursor coordinates both belong to the scene drawn in this update.
         if (!ReferenceEquals(Scene, lastPushedScene) || isLightMode != lastPushedIsLightMode)
         {
             IPianoCanvasScene scene = Scene;
             GrandStaffScoreOverlay? overlay = ScoreOverlay;
+            ScoreCursorPlaybackState? cursor = ScoreCursor;
             await module!.InvokeVoidAsync(
                 "render",
                 canvas,
-                scene,
+                GetSceneForRendering(scene, cursor),
                 isWaveformVisible,
                 isFrequencySpectrumVisible,
                 effectiveSelectedScoreNote,
                 isLightMode,
-                overlay);
+                overlay,
+                cursor);
             lastPushedScene = scene;
             lastPushedScoreOverlay = overlay;
+            lastPushedScoreCursor = cursor;
             lastPushedSelectedScoreNote = effectiveSelectedScoreNote;
             lastPushedIsWaveformVisible = isWaveformVisible;
             lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
@@ -561,6 +599,12 @@
             GrandStaffScoreOverlay? overlay = ScoreOverlay;
             await module!.InvokeVoidAsync("updateScoreOverlay", canvas, overlay);
             lastPushedScoreOverlay = overlay;
+        }
+
+        if (ScoreCursor != lastPushedScoreCursor)
+        {
+            lastPushedScoreCursor = ScoreCursor;
+            await PushScoreCursorAsync(canvas, lastPushedScoreCursor);
         }
 
         if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
@@ -614,19 +658,6 @@
             lastPushedSecondaryVerticalFitScale = secondaryVerticalFitScale;
         }
 
-        if (SecondaryScoreCursor != lastPushedSecondaryScoreCursor)
-        {
-            lastPushedSecondaryScoreCursor = SecondaryScoreCursor;
-            if (SecondaryScoreCursor is null)
-            {
-                await module!.InvokeVoidAsync("stopScoreCursor", secondaryCanvas);
-            }
-            else
-            {
-                await module!.InvokeVoidAsync("startScoreCursor", secondaryCanvas, SecondaryScoreCursor);
-            }
-        }
-
         if (SecondaryLiveGrandStaffCursor != lastPushedSecondaryLiveGrandStaffCursor)
         {
             lastPushedSecondaryLiveGrandStaffCursor = SecondaryLiveGrandStaffCursor;
@@ -648,17 +679,20 @@
         {
             IPianoCanvasScene scene = SecondaryScene!;
             GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
+            ScoreCursorPlaybackState? cursor = SecondaryScoreCursor;
             await module!.InvokeVoidAsync(
                 "render",
                 secondaryCanvas,
-                scene,
+                GetSceneForRendering(scene, cursor),
                 false,
                 false,
                 effectiveSelectedScoreNote,
                 isLightMode,
-                overlay);
+                overlay,
+                cursor);
             lastPushedSecondaryScene = scene;
             lastPushedSecondaryScoreOverlay = overlay;
+            lastPushedSecondaryScoreCursor = cursor;
             lastPushedSecondarySelectedScoreNote = effectiveSelectedScoreNote;
             lastPushedSecondaryIsLightMode = isLightMode;
         }
@@ -669,6 +703,12 @@
             lastPushedSecondaryScoreOverlay = overlay;
         }
 
+        if (SecondaryScoreCursor != lastPushedSecondaryScoreCursor)
+        {
+            lastPushedSecondaryScoreCursor = SecondaryScoreCursor;
+            await PushScoreCursorAsync(secondaryCanvas, lastPushedSecondaryScoreCursor);
+        }
+
         if (effectiveSelectedScoreNote != lastPushedSecondarySelectedScoreNote)
         {
             await module!.InvokeVoidAsync("updateScoreSelection", secondaryCanvas, effectiveSelectedScoreNote);
@@ -676,6 +716,14 @@
         }
 
     }
+
+    private ValueTask PushScoreCursorAsync(ElementReference scoreCanvas, ScoreCursorPlaybackState? cursor) =>
+        cursor is null
+            ? module!.InvokeVoidAsync("stopScoreCursor", scoreCanvas)
+            : module!.InvokeVoidAsync("startScoreCursor", scoreCanvas, cursor);
+
+    private object GetSceneForRendering(IPianoCanvasScene scene, ScoreCursorPlaybackState? cursor) =>
+        cursor is not null && preparedScorePageIndices.TryGetValue(scene, out int pageIndex) ? pageIndex : scene;
 
     private Task SelectPrimaryScoreNoteAsync(MouseEventArgs eventArgs) =>
         SelectScoreNoteAsync(canvas, eventArgs);

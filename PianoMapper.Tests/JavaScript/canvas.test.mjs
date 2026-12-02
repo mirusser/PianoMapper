@@ -15,6 +15,8 @@ import {
     mapAbsoluteBeatToScoreX,
     mapScoreNotationBeatToX,
     octaveShiftLineKind,
+    prepareScorePage,
+    prepareScorePages,
     render,
     repeatBackwardLineKind,
     repeatBothLineKind,
@@ -73,6 +75,22 @@ test("vertical fit expands a live canvas without reducing its drawable staff spa
     assert.equal(canvas.style.height, "444px");
     setGrandStaffVerticalFitScale(canvas, 1);
     assert.equal(canvas.style.height, "");
+});
+
+test("the upper row reserves playback space while individual score canvases keep their fitted heights", () => {
+    const canvas = new FakeCanvas();
+    canvas.parentElement = { style: {} };
+
+    setGrandStaffVerticalFitScale(canvas, 0.8, 0.5);
+    assert.equal(canvas.style.height, "291px");
+    assert.equal(canvas.parentElement.style.minHeight, "444px");
+
+    setGrandStaffVerticalFitScale(canvas, 1, 0.5);
+    assert.equal(canvas.style.height, "");
+    assert.equal(canvas.parentElement.style.minHeight, "444px");
+
+    setGrandStaffVerticalFitScale(canvas, 1);
+    assert.equal(canvas.parentElement.style.minHeight, "");
 });
 
 class FakeCanvasContext {
@@ -261,8 +279,9 @@ class FakeCanvasContext {
         }
     }
 
-    drawImage() {
+    drawImage(source) {
         this.drawImageCalls++;
+        this.lastDrawImageSource = source;
     }
 }
 
@@ -395,6 +414,84 @@ function createEditableScoreScene(notes) {
         bands: [],
     };
 }
+
+test("the first replacement reuses its prepared bitmap on either score row", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const scene = { ...createEditableScoreScene([]), verticalFitScale: 1 };
+    try {
+        prepareScorePage(upperCanvas, lowerCanvas, 0, scene);
+        prepareScorePages(upperCanvas, lowerCanvas, 1, [0], true);
+        const preparedLayer = harness.scoreLayers.at(-1);
+        const strokes = preparedLayer.context.strokeCalls;
+
+        render(upperCanvas, 0, false, false, null, true);
+        render(lowerCanvas, 0, false, false, null, true);
+        assert.equal(upperCanvas.context.lastDrawImageSource, preparedLayer);
+        assert.equal(lowerCanvas.context.lastDrawImageSource, preparedLayer);
+        assert.equal(preparedLayer.context.strokeCalls, strokes);
+
+        // A different theme or viewport must paint with the current settings.
+        render(upperCanvas, 0, false, false, null, false);
+        assert.notEqual(upperCanvas.context.lastDrawImageSource, preparedLayer);
+        lowerCanvas.clientWidth = 720;
+        render(lowerCanvas, 0, false, false, null, true);
+        assert.notEqual(lowerCanvas.context.lastDrawImageSource, preparedLayer);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("practice feedback leaves prepared score pages clean for later visits", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const note = { x: 0, y: 0, isFilled: true };
+    const scene = { ...createEditableScoreScene([note]), verticalFitScale: 1 };
+    try {
+        prepareScorePage(upperCanvas, lowerCanvas, 0, scene);
+        prepareScorePages(upperCanvas, lowerCanvas, 1, [0], true);
+        const preparedLayer = harness.scoreLayers.at(-1);
+
+        render(upperCanvas, 0, false, false, null, true, {
+            feedback: [{ noteIndex: 0, isActive: true, verdict: 0 }],
+        });
+        assert.notEqual(upperCanvas.context.lastDrawImageSource, preparedLayer);
+        assert.equal(note.isActive, undefined);
+        render(lowerCanvas, 0, false, false, null, true);
+        assert.equal(lowerCanvas.context.lastDrawImageSource, preparedLayer);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("replacing one prepared page keeps the other pages and their painted layers", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const first = { ...createEditableScoreScene([]), verticalFitScale: 1 };
+    const second = { ...createEditableScoreScene([]), verticalFitScale: 1 };
+    const address = { measureIndex: 5, noteIndex: 0 };
+    const replacement = { ...createEditableScoreScene([{ x: 0, y: 0, address }]), verticalFitScale: 1 };
+    try {
+        prepareScorePage(upperCanvas, lowerCanvas, 0, first);
+        prepareScorePage(upperCanvas, lowerCanvas, 1, second);
+        prepareScorePages(upperCanvas, lowerCanvas, 2, [0, 1], true);
+        const [firstLayer, secondLayer] = harness.scoreLayers.slice(-2);
+
+        prepareScorePage(upperCanvas, lowerCanvas, 1, replacement);
+        prepareScorePages(upperCanvas, lowerCanvas, 2, [], true);
+
+        render(upperCanvas, 0, false, false, null, true);
+        assert.equal(upperCanvas.context.lastDrawImageSource, firstLayer);
+        render(lowerCanvas, 1, false, false, null, true);
+        assert.notEqual(lowerCanvas.context.lastDrawImageSource, secondLayer);
+        assert.deepEqual(hitTestScoreNote(lowerCanvas, 320, 120), address);
+    } finally {
+        await harness.dispose();
+    }
+});
 
 test("light score mode renders static notation black and active notes high contrast", async () => {
     const harness = await createScoreCursorHarness(0);
@@ -551,6 +648,7 @@ test("a paused score cursor stays at its beat while the audio clock moves on", a
 
         startScoreCursor(canvas, { ...cursor, pausedBeats: 2 });
         assert.equal(canvas.context.lineSegments.length, 1);
+        assert.equal(harness.animationFrames.length, 0);
     } finally {
         await harness.dispose();
     }
@@ -756,6 +854,147 @@ test("a jump back to the other row moves the cursor there and only there", async
         startScoreCursor(lowerCanvas, { ...cursor, firstVisibleMeasure: 5 });
 
         assert.deepEqual(drawn(), [1, 0]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("both score rows use the same audio time during a frame at a row handoff", async () => {
+    const harness = await createScoreCursorHarness(19.9);
+    const upperCursor = { style: {} };
+    const lowerCursor = { style: {} };
+    const upperCanvas = harness.createCanvas(upperCursor);
+    const lowerCanvas = harness.createCanvas(lowerCursor);
+    const cursor = {
+        ...repeatedCursor,
+        completionSeconds: 60,
+        segments: [
+            { playedStartBeat: 0, writtenStartBeat: 0 },
+            { playedStartBeat: 40, writtenStartBeat: 0 },
+        ],
+    };
+    const visible = () => [upperCursor, lowerCursor].map(element => element.style.display === "block");
+
+    try {
+        startScoreCursor(upperCanvas, { ...cursor, firstVisibleMeasure: 0 });
+        startScoreCursor(lowerCanvas, { ...cursor, firstVisibleMeasure: 5 });
+
+        // The audio thread may advance while the browser is running callbacks for one display frame.
+        harness.animationFrames.shift().callback(100);
+        harness.audioContext.currentTime = 20;
+        harness.animationFrames.shift().callback(100);
+        assert.deepEqual(visible(), [true, false]);
+
+        harness.animationFrames.shift().callback(117);
+        harness.animationFrames.shift().callback(117);
+        assert.deepEqual(visible(), [false, true]);
+
+        harness.audioContext.currentTime = 39.9;
+        harness.animationFrames.shift().callback(200);
+        harness.audioContext.currentTime = 40;
+        harness.animationFrames.shift().callback(200);
+        assert.deepEqual(visible(), [false, true]);
+
+        harness.animationFrames.shift().callback(217);
+        harness.animationFrames.shift().callback(217);
+        assert.deepEqual(visible(), [true, false]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+function getCursorOverlayX(cursorOverlay) {
+    return Number(/translate3d\(([-0-9.]+)px/.exec(cursorOverlay.style.transform)[1]);
+}
+
+const evenCursor = {
+    anchorSeconds: 0,
+    beatsPerMinute: 60,
+    beatsPerMeasure: 4,
+    firstVisibleMeasure: 0,
+    completionSeconds: 20,
+    cursorY0: -0.5,
+    cursorY1: 0.5,
+    visibleMeasureCount: 5,
+};
+
+test("the score cursor moves evenly while the audio clock advances a block at a time", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursorOverlay = { style: {} };
+    const canvas = harness.createCanvas(cursorOverlay);
+    const frameMilliseconds = 1000 / 60;
+    // Firefox moves currentTime on once per audio block: here every 10 ms, while frames come every 16.7 ms.
+    const blockSeconds = 0.01;
+
+    try {
+        startScoreCursor(canvas, evenCursor);
+        const positions = [];
+        let audioSeconds;
+        for (let frame = 0; frame < 12; frame++) {
+            audioSeconds = 1 + (frame * frameMilliseconds / 1000);
+            harness.audioContext.currentTime = Math.floor(audioSeconds / blockSeconds) * blockSeconds;
+            harness.animationFrames.shift().callback(5000 + (frame * frameMilliseconds));
+            positions.push(getCursorOverlayX(cursorOverlay));
+        }
+
+        const steps = positions.slice(1).map((x, index) => x - positions[index]);
+        assert.ok(steps.every(step => step > 0));
+        assert.ok(Math.max(...steps) - Math.min(...steps) < 0.01, `uneven steps: ${steps.join(", ")}`);
+
+        // The last frame stands where the unrounded clock puts the cursor.
+        harness.audioContext.currentTime = audioSeconds;
+        startScoreCursor(canvas, { ...evenCursor });
+        assert.ok(Math.abs(getCursorOverlayX(cursorOverlay) - positions.at(-1)) < 0.01);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("the score cursor follows an audio clock that falls behind the frames", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursorOverlay = { style: {} };
+    const canvas = harness.createCanvas(cursorOverlay);
+
+    try {
+        startScoreCursor(canvas, evenCursor);
+        for (let frame = 0; frame < 5; frame++) {
+            harness.audioContext.currentTime = 1 + (frame * 0.016);
+            harness.animationFrames.shift().callback(9000 + (frame * 16));
+        }
+
+        // An audio glitch: the output stalled, so the audio clock is now 0.3 s behind where the frames would put it.
+        harness.audioContext.currentTime = 1.08 - 0.3;
+        harness.animationFrames.shift().callback(9080);
+        const afterGlitch = getCursorOverlayX(cursorOverlay);
+
+        startScoreCursor(canvas, { ...evenCursor });
+        assert.ok(Math.abs(getCursorOverlayX(cursorOverlay) - afterGlitch) < 0.01);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a replacement score scene draws with its new cursor in the same update", async () => {
+    const harness = await createScoreCursorHarness(20);
+    const cursorElement = { style: {} };
+    const canvas = harness.createCanvas(cursorElement);
+    const cursor = {
+        ...repeatedCursor,
+        firstVisibleMeasure: 5,
+        segments: [],
+    };
+
+    try {
+        startScoreCursor(canvas, { ...cursor, firstVisibleMeasure: 0 });
+        assert.equal(cursorElement.style.display, "none");
+        const previousDraws = canvas.context.drawImageCalls;
+
+        render(canvas, createEditableScoreScene([]), false, false, null, false, null, cursor);
+        assert.equal(canvas.context.drawImageCalls, previousDraws);
+
+        harness.animationFrames.shift().callback();
+        assert.equal(cursorElement.style.display, "block");
+        assert.equal(canvas.context.drawImageCalls, previousDraws + 1);
     } finally {
         await harness.dispose();
     }
@@ -1817,12 +2056,13 @@ test("grand staff drawing caches its static layer until the scene or size change
             resizeCallbacks[0]();
 
             assert.equal(canvas.context.strokeCalls, strokesAfterSceneRender);
-            assert.equal(canvas.context.drawImageCalls, blitsAfterSceneRender + 1);
+            assert.equal(canvas.context.drawImageCalls, blitsAfterSceneRender);
             assert.equal(scoreLayer.context.strokeCalls, scoreLayerStrokesAfterSceneRender);
 
             canvas.clientWidth = 800;
             resizeCallbacks[0]();
 
+            assert.equal(canvas.context.drawImageCalls, blitsAfterSceneRender + 1);
             assert.equal(scoreLayer.context.strokeCalls, scoreLayerStrokesAfterSceneRender + 1);
 
             render(canvas, {

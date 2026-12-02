@@ -2,6 +2,9 @@ import { getAnalyserNode, getCurrentTime, isAudioActive } from "./audio.js";
 import { grandStaffBraceAspect, grandStaffBraceOutline } from "./grand-staff-brace.js";
 
 const canvases = new Map();
+let scoreFrameTimestamp;
+let scoreFrameAudioTime;
+const scoreClockSamples = [];
 
 // Scene contract: every ordinal below is matched by hand against a C# enum, because this scene
 // object crosses the JS interop seam as plain numbers with no shared source of truth. Changing
@@ -56,6 +59,10 @@ export const verdictColors = [
 const scoreCursorX0 = -0.56;
 const scoreCursorX1 = 0.96;
 const defaultScoreCursorVisibleMeasureCount = 5;
+const scoreCursorFrameTimeoutMilliseconds = 100;
+const scoreClockWindowMilliseconds = 1000;
+const scoreClockMaximumLagMilliseconds = 100;
+const preparedScoreHeightTolerancePixels = 0.1;
 const canvasPadding = 18;
 const defaultStaffSpace = 11;
 const noteHeadWidthInStaffSpaces = 1.2;
@@ -284,6 +291,8 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         scoreLayerWidth: undefined,
         scoreLayerHeight: undefined,
         scoreLayerPixelRatio: undefined,
+        preparedScorePages: [],
+        preparedScorePage: undefined,
         scoreCursor: undefined,
         liveGrandStaffCursor: undefined,
         growingLiveNotesScene: undefined,
@@ -291,6 +300,7 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         scoreCursorElement,
         scoreCanvasWidth: undefined,
         scoreCanvasHeight: undefined,
+        scoreCanvasPixelRatio: undefined,
         scorePlaybackHighlightKey: undefined,
         canvasDrawRequested: false,
         scoreOverlay: undefined,
@@ -311,10 +321,17 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         isFrequencySpectrumVisible: false,
         isLightMode: false,
         verticalFitScale: 1,
+        reservedRowFitScale: 1,
     };
     state.resizeObserver = new ResizeObserver(() => {
-        applyGrandStaffVerticalFitScale(canvas, state.verticalFitScale);
-        draw(state);
+        applyGrandStaffVerticalFitScale(canvas, state.verticalFitScale, state.reservedRowFitScale);
+        const { width, height } = canvas.getBoundingClientRect();
+        // A page replacement may already have drawn at the new size before this observer runs.
+        if (width !== state.scoreCanvasWidth || height !== state.scoreCanvasHeight ||
+            (window.devicePixelRatio || 1) !== state.scoreCanvasPixelRatio ||
+            state.isWaveformVisible || state.isFrequencySpectrumVisible) {
+            draw(state);
+        }
     });
     state.resizeObserver.observe(canvas);
     if (waveformCanvas) {
@@ -327,13 +344,69 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
     draw(state);
 }
 
-export function render(canvas, scene, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay) {
+// A written page is sent once and kept for both rows, so a refill or a repeat visit sends only its index.
+export function prepareScorePage(canvas, secondaryCanvas, pageIndex, scene) {
+    const state = canvases.get(canvas);
+    const secondaryState = canvases.get(secondaryCanvas);
+    if (!state || !secondaryState) {
+        return;
+    }
+
+    secondaryState.preparedScorePages = state.preparedScorePages;
+    state.preparedScorePages[pageIndex] = { scene };
+}
+
+// Drops the pages past the score's end and paints the given pages off screen, ready for their first refill.
+export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode) {
+    const state = canvases.get(canvas);
+    const secondaryState = canvases.get(secondaryCanvas);
+    if (!state || !secondaryState) {
+        return;
+    }
+
+    state.preparedScorePages.length = Math.min(state.preparedScorePages.length, pageCount);
+    secondaryState.preparedScorePages = state.preparedScorePages;
+    if (lookAheadPageIndices.length === 0) {
+        return;
+    }
+    const { width, height } = canvas.getBoundingClientRect();
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    const pixelRatio = window.devicePixelRatio || 1;
+    const unfittedDrawableHeight = Math.max(0, height - 2 * canvasPadding) * state.verticalFitScale;
+    for (const index of lookAheadPageIndices) {
+        const page = state.preparedScorePages[index];
+        if (!page) {
+            continue;
+        }
+        const fittedHeight = unfittedDrawableHeight / page.scene.verticalFitScale + 2 * canvasPadding;
+        if (matchesPreparedScoreLayer(page.layer, width, fittedHeight, pixelRatio, isLightMode)) {
+            continue;
+        }
+
+        const bitmap = page.layer?.bitmap ?? document.createElement("canvas");
+        paintScoreLayer(bitmap, { scene: page.scene, isLightMode }, width, fittedHeight, pixelRatio);
+        page.layer = { bitmap, width, height: fittedHeight, pixelRatio, isLightMode };
+    }
+}
+
+export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay, scoreCursor) {
     const state = canvases.get(canvas);
     if (!state) {
         throw new Error("Canvas is not initialized.");
     }
 
+    state.preparedScorePage = typeof sceneOrPageIndex === "number"
+        ? state.preparedScorePages[sceneOrPageIndex]
+        : undefined;
+    const scene = state.preparedScorePage?.scene ?? sceneOrPageIndex;
+    const isScorePageReplacement = state.scoreCursor && scoreCursor &&
+        state.scoreCursor.firstVisibleMeasure !== scoreCursor.firstVisibleMeasure;
     state.scene = scene;
+    if (scoreCursor !== undefined) {
+        state.scoreCursor = scoreCursor ?? undefined;
+    }
     state.selectedScoreNoteAddress = selectedScoreNoteAddress;
     state.isWaveformVisible = isWaveformVisible;
     state.isFrequencySpectrumVisible = isFrequencySpectrumVisible;
@@ -346,29 +419,63 @@ export function render(canvas, scene, isWaveformVisible, isFrequencySpectrumVisi
     state.scoreFeedback = undefined;
     applyScoreFeedback(state, state.scoreOverlay?.feedback);
     state.scoreLayerDirty = true;
-    draw(state);
+    if (isScorePageReplacement) {
+        requestDraw(state);
+    } else {
+        draw(state);
+    }
 }
 
-// The scene is fitted into [-1, 1] so no notation can be clipped. For the live grand staff, make the canvas taller
-// by the reciprocal amount so that the fit gains room instead of making ledger-note staff spaces smaller on screen.
-export function setGrandStaffVerticalFitScale(canvas, verticalFitScale) {
+// Yield through a paint so the visible rows can hand off the cursor before Blazor builds the next page.
+export function afterScoreCursorFrame() {
+    if (document.hidden) {
+        return;
+    }
+
+    return new Promise(resolve => {
+        const frame = requestAnimationFrame(() => {
+            clearTimeout(timeout);
+            setTimeout(resolve, 0);
+        });
+        const timeout = setTimeout(() => {
+            cancelAnimationFrame(frame);
+            resolve();
+        }, scoreCursorFrameTimeoutMilliseconds);
+    });
+}
+
+// Expand the canvas by the reciprocal of its scene's fit to preserve staff spacing in pixels.
+export function setGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale = 1) {
     const state = canvases.get(canvas);
     if (state) {
         state.verticalFitScale = verticalFitScale;
+        state.reservedRowFitScale = reservedRowFitScale;
     }
 
-    applyGrandStaffVerticalFitScale(canvas, verticalFitScale);
+    applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale);
 }
 
-function applyGrandStaffVerticalFitScale(canvas, verticalFitScale) {
+function applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale) {
     canvas.style.removeProperty("height");
-    if (!Number.isFinite(verticalFitScale) || verticalFitScale <= 0 || verticalFitScale >= 1) {
+    const shouldExpandCanvas = Number.isFinite(verticalFitScale) && verticalFitScale > 0 && verticalFitScale < 1;
+    const shouldReserveRow = Number.isFinite(reservedRowFitScale) && reservedRowFitScale > 0 && reservedRowFitScale < 1;
+    const layerStyle = canvas.parentElement?.style;
+    if (!shouldReserveRow && layerStyle) {
+        layerStyle.minHeight = "";
+    }
+    if (!shouldExpandCanvas && !shouldReserveRow) {
         return;
     }
 
     const baselineHeight = canvas.getBoundingClientRect().height;
     const drawableHeight = Math.max(0, baselineHeight - (canvasPadding * 2));
-    canvas.style.height = `${(drawableHeight / verticalFitScale) + (canvasPadding * 2)}px`;
+    if (shouldExpandCanvas) {
+        canvas.style.height = `${(drawableHeight / verticalFitScale) + (canvasPadding * 2)}px`;
+    }
+    // Keep the following row in place while the upper canvas changes height during playback.
+    if (shouldReserveRow && layerStyle) {
+        layerStyle.minHeight = `${(drawableHeight / reservedRowFitScale) + (canvasPadding * 2)}px`;
+    }
 }
 
 export function updateScoreOverlay(canvas, overlay) {
@@ -394,7 +501,15 @@ function applyScoreFeedback(state, feedback = []) {
         return;
     }
 
-    // Keep the existing note objects so the measured text layout stays valid.
+    // Feedback belongs to this view. A prepared page can be shown again on either row with its original colors.
+    if (state.preparedScorePage) {
+        state.scene = {
+            ...state.scene,
+            notes: state.scene.notes.map(note => ({ ...note })),
+            glyphs: state.scene.glyphs.map(glyph => ({ ...glyph })),
+        };
+        state.preparedScorePage = undefined;
+    }
     const { notes, glyphs } = state.scene;
     for (const mark of previous) {
         const note = notes[mark.noteIndex];
@@ -567,6 +682,7 @@ function draw(state, knownScorePlaybackBeats = undefined, knownLiveGrandStaffPla
     const { context, width, height, pixelRatio } = surface;
     state.scoreCanvasWidth = width;
     state.scoreCanvasHeight = height;
+    state.scoreCanvasPixelRatio = pixelRatio;
     state.canvasDrawRequested = false;
 
     let scorePlaybackBeats;
@@ -690,6 +806,11 @@ function scoreNoteAddressesEqual(first, second) {
 }
 
 function prepareScoreLayer(state, width, height, pixelRatio) {
+    const preparedLayer = state.preparedScorePage?.layer;
+    if (matchesPreparedScoreLayer(preparedLayer, width, height, pixelRatio, state.isLightMode)) {
+        return preparedLayer.bitmap;
+    }
+
     const layer = state.scoreLayerCanvas;
     if (!state.scoreLayerDirty
         && state.scoreLayerWidth === width
@@ -698,18 +819,27 @@ function prepareScoreLayer(state, width, height, pixelRatio) {
         return layer;
     }
 
+    paintScoreLayer(layer, state, width, height, pixelRatio);
+    state.scoreLayerDirty = false;
+    state.scoreLayerWidth = width;
+    state.scoreLayerHeight = height;
+    state.scoreLayerPixelRatio = pixelRatio;
+    return layer;
+}
+
+function matchesPreparedScoreLayer(layer, width, height, pixelRatio, isLightMode) {
+    // Layout can round the fitted CSS height by a fraction of a pixel.
+    return layer?.width === width && Math.abs(layer.height - height) < preparedScoreHeightTolerancePixels &&
+        layer.pixelRatio === pixelRatio && layer.isLightMode === isLightMode;
+}
+
+function paintScoreLayer(layer, state, width, height, pixelRatio) {
     layer.width = Math.round(width * pixelRatio);
     layer.height = Math.round(height * pixelRatio);
     const context = layer.getContext("2d");
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, width, height);
     drawGrandStaff(context, state, width, height);
-
-    state.scoreLayerDirty = false;
-    state.scoreLayerWidth = width;
-    state.scoreLayerHeight = height;
-    state.scoreLayerPixelRatio = pixelRatio;
-    return layer;
 }
 
 function drawGrandStaff(context, state, width, height) {
@@ -1243,7 +1373,7 @@ function ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats)
     }
 
     const isAnalysisVisible = state.isWaveformVisible || state.isFrequencySpectrumVisible;
-    const shouldAnimate = Number.isFinite(scorePlaybackBeats)
+    const shouldAnimate = (Number.isFinite(scorePlaybackBeats) && typeof state.scoreCursor?.pausedBeats !== "number")
         || Number.isFinite(liveGrandStaffPlaybackBeats)
         || (isAnalysisVisible
             && (audioActive
@@ -1267,14 +1397,14 @@ function requestAnimationFrameForState(state) {
         return;
     }
 
-    state.animationFrame = requestAnimationFrame(() => {
+    state.animationFrame = requestAnimationFrame(frameTimestamp => {
         state.animationFrame = undefined;
-        drawAnimationFrame(state);
+        drawAnimationFrame(state, frameTimestamp);
     });
 }
 
-function drawAnimationFrame(state) {
-    const scorePlaybackBeats = getScorePlaybackBeats(state);
+function drawAnimationFrame(state, frameTimestamp) {
+    const scorePlaybackBeats = getScorePlaybackBeats(state, frameTimestamp);
     const liveGrandStaffPlaybackBeats = getLiveGrandStaffPlaybackBeats(state);
     const shouldRedrawCanvas = state.canvasDrawRequested ||
         !state.scoreCursorElement ||
@@ -1310,7 +1440,7 @@ function drawPianoRoll(context, scene, width, height) {
 
 // The beat of the notation that is playing. The audio clock gives the beat of what is played, where a repeated measure comes
 // again later: cursor.segments say where each run of it is in the notation (see ScorePerformance in C#).
-function getScorePlaybackBeats(state) {
+function getScorePlaybackBeats(state, frameTimestamp) {
     const cursor = state.scoreCursor;
     if (!cursor) {
         return undefined;
@@ -1323,7 +1453,7 @@ function getScorePlaybackBeats(state) {
 
     let currentTime;
     try {
-        currentTime = getCurrentTime();
+        currentTime = frameTimestamp === undefined ? getCurrentTime() : getScoreFrameAudioTime(frameTimestamp);
     } catch {
         return undefined;
     }
@@ -1333,6 +1463,41 @@ function getScorePlaybackBeats(state) {
     }
 
     return toWrittenBeats(cursor.segments, (currentTime - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute);
+}
+
+// Both rows must agree on which side of a repeat or page boundary this frame belongs to, so a frame is placed once.
+// Firefox moves currentTime on only once per audio block (11 or 21 ms here) while frames come every 16.7 ms, so placing
+// each frame at its own reading moves the cursor in uneven steps. A reading can only lag the audio, so the recent frame
+// with the smallest gap between its frame time and its reading saw the freshest clock: every frame is placed by that
+// gap. A reading further behind than a block can lag means the audio clock itself fell back, and the window starts over.
+function getScoreFrameAudioTime(frameTimestamp) {
+    if (scoreFrameTimestamp === frameTimestamp) {
+        return scoreFrameAudioTime;
+    }
+
+    const offset = frameTimestamp - (getCurrentTime() * 1000);
+    const isContinuous = frameTimestamp > scoreFrameTimestamp &&
+        frameTimestamp - scoreFrameTimestamp < scoreClockWindowMilliseconds;
+    if (!isContinuous || offset - getSmallestScoreClockOffset() > scoreClockMaximumLagMilliseconds) {
+        scoreClockSamples.length = 0;
+    }
+    while (scoreClockSamples.length > 0 &&
+        frameTimestamp - scoreClockSamples[0].frameTimestamp > scoreClockWindowMilliseconds) {
+        scoreClockSamples.shift();
+    }
+    scoreClockSamples.push({ frameTimestamp, offset });
+
+    scoreFrameTimestamp = frameTimestamp;
+    scoreFrameAudioTime = (frameTimestamp - getSmallestScoreClockOffset()) / 1000;
+    return scoreFrameAudioTime;
+}
+
+function getSmallestScoreClockOffset() {
+    let smallest = Number.POSITIVE_INFINITY;
+    for (const sample of scoreClockSamples) {
+        smallest = Math.min(smallest, sample.offset);
+    }
+    return smallest;
 }
 
 function toWrittenBeats(segments, playedBeats) {
