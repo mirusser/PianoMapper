@@ -345,6 +345,9 @@
             ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
             : Task.CompletedTask;
 
+    /// <summary>Completes once the first scene has been handed to the canvas and drawn.</summary>
+    internal Task FirstSceneRendered => firstSceneRendered.Task;
+
     internal ValueTask WaitForScoreCursorFrameAsync(CancellationToken cancellationToken) =>
         module is null ? ValueTask.CompletedTask : module.InvokeVoidAsync("afterScoreCursorFrame", cancellationToken);
 
@@ -487,6 +490,7 @@
     private bool lastPushedSecondaryIsLightMode;
     private bool lastPushedShowBeatLines;
     private bool lastPushedSecondaryShowBeatLines;
+    private readonly TaskCompletionSource firstSceneRendered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private double lastPushedPrimaryVerticalFitScale = double.NaN;
     private double lastPushedReservedPrimaryRowFitScale = 1;
     private double lastPushedSecondaryVerticalFitScale = double.NaN;
@@ -601,6 +605,7 @@
             lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
             lastPushedIsLightMode = isLightMode;
             lastPushedShowBeatLines = ShowBeatLines;
+            firstSceneRendered.TrySetResult();
         }
         else if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
             !ReferenceEquals(ScoreOverlay, lastPushedScoreOverlay))

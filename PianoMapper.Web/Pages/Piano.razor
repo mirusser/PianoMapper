@@ -1271,6 +1271,14 @@
             return;
         }
 
+        // Reading the stored practice history holds the page up for most of a second in the browser's .NET interpreter,
+        // so the grand staff is drawn and shown first.
+        if (pianoCanvas is not null)
+        {
+            await pianoCanvas.FirstSceneRendered;
+            await pianoCanvas.WaitForScoreCursorFrameAsync(CancellationToken.None);
+        }
+
         await ProgressStore.LoadAsync();
         ApplyFingeringProfile(await fingeringProfileStore.LoadAsync());
         RefreshProgressViews();
