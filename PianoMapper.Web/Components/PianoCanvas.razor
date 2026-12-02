@@ -271,7 +271,7 @@
             </div>
             <div>
                 <dt>Beat line</dt>
-                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there.</dd>
+                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there. Beside a repeat sign, a gray line marks where the measure's beats start or end, if there is room for it. Turn off Beat lines in Play &amp; notation to hide them.</dd>
             </div>
             <div>
                 <dt>Tie</dt>
@@ -380,7 +380,8 @@
 
         return module is null
             ? ValueTask.CompletedTask
-            : module.InvokeVoidAsync("prepareScorePages", canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode);
+            : module.InvokeVoidAsync(
+                "prepareScorePages", canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode, ShowBeatLines);
     }
 
     internal ValueTask ClearPreparedScorePagesAsync() => PrepareScorePagesAsync(pageCount: 0, []);
@@ -393,6 +394,9 @@
 
     [Parameter]
     public bool IsScoreView { get; set; }
+
+    [Parameter]
+    public bool ShowBeatLines { get; set; } = true;
 
     [Parameter]
     public bool CanResetScoreHighlights { get; set; }
@@ -481,6 +485,8 @@
     private bool lastPushedIsFrequencySpectrumVisible;
     private bool lastPushedIsLightMode;
     private bool lastPushedSecondaryIsLightMode;
+    private bool lastPushedShowBeatLines;
+    private bool lastPushedSecondaryShowBeatLines;
     private double lastPushedPrimaryVerticalFitScale = double.NaN;
     private double lastPushedReservedPrimaryRowFitScale = 1;
     private double lastPushedSecondaryVerticalFitScale = double.NaN;
@@ -570,7 +576,8 @@
         ScoreNoteAddress? effectiveSelectedScoreNote = CanSelectScoreNotes ? SelectedScoreNote : null;
 
         // Feedback indices and cursor coordinates both belong to the scene drawn in this update.
-        if (!ReferenceEquals(Scene, lastPushedScene) || isLightMode != lastPushedIsLightMode)
+        if (!ReferenceEquals(Scene, lastPushedScene) || isLightMode != lastPushedIsLightMode ||
+            ShowBeatLines != lastPushedShowBeatLines)
         {
             IPianoCanvasScene scene = Scene;
             GrandStaffScoreOverlay? overlay = ScoreOverlay;
@@ -584,7 +591,8 @@
                 effectiveSelectedScoreNote,
                 isLightMode,
                 overlay,
-                cursor);
+                cursor,
+                ShowBeatLines);
             lastPushedScene = scene;
             lastPushedScoreOverlay = overlay;
             lastPushedScoreCursor = cursor;
@@ -592,6 +600,7 @@
             lastPushedIsWaveformVisible = isWaveformVisible;
             lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
             lastPushedIsLightMode = isLightMode;
+            lastPushedShowBeatLines = ShowBeatLines;
         }
         else if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
             !ReferenceEquals(ScoreOverlay, lastPushedScoreOverlay))
@@ -675,7 +684,8 @@
         }
 
         if (!ReferenceEquals(SecondaryScene, lastPushedSecondaryScene) ||
-            isLightMode != lastPushedSecondaryIsLightMode)
+            isLightMode != lastPushedSecondaryIsLightMode ||
+            ShowBeatLines != lastPushedSecondaryShowBeatLines)
         {
             IPianoCanvasScene scene = SecondaryScene!;
             GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
@@ -689,12 +699,14 @@
                 effectiveSelectedScoreNote,
                 isLightMode,
                 overlay,
-                cursor);
+                cursor,
+                ShowBeatLines);
             lastPushedSecondaryScene = scene;
             lastPushedSecondaryScoreOverlay = overlay;
             lastPushedSecondaryScoreCursor = cursor;
             lastPushedSecondarySelectedScoreNote = effectiveSelectedScoreNote;
             lastPushedSecondaryIsLightMode = isLightMode;
+            lastPushedSecondaryShowBeatLines = ShowBeatLines;
         }
         else if (!ReferenceEquals(SecondaryScoreOverlay, lastPushedSecondaryScoreOverlay))
         {

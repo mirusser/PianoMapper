@@ -309,8 +309,9 @@ public sealed partial class GrandStaffSceneBuilderTests
     private const double HeadHalfWidthPixels = 0.6 * SignStaffSpacePixels;
     private const double OneSidedSignPixels = ((0.6 + 0.45 + 0.57) * SignStaffSpacePixels) + 1.5 + 2;
     private const double TwoSidedSignPixels = ((0.6 + (2 * (0.45 + 0.57))) * SignStaffSpacePixels) + (2 * (1.5 + 2));
-    // What a first head keeps from the sign, as little as reads well (the engraved score has 2.2).
-    private const double SignAirPixels = 0.8 * SignStaffSpacePixels;
+    // What a first head keeps from the sign: its axis starts at the sign's edge, so only the 2 px that a head always stands
+    // right of its own beat (0.0146 is half a head and 2 px). The engraved score has 2.2.
+    private const double SignAirPixels = (0.0146 * SignCanvasPixelsPerUnit) - HeadHalfWidthPixels;
     private const double SignPixelTolerance = 0.5;
 
     private static double SignPixelX(double sceneX) => 18 + ((sceneX + 1) * SignCanvasPixelsPerUnit);
@@ -564,13 +565,13 @@ public sealed partial class GrandStaffSceneBuilderTests
         var (_, _, notes, plainNotes) = SignedMeasure(
             RunNotes(denominator), before: null, after: GrandStaffLineKind.RepeatBackward);
 
-        // In a row of five the measure is from -0.256 to 0.048, where half of the sign (0.0176) and 0.009 of air end its axis.
+        // In a row of five the measure is from -0.256 to 0.048, where half of the sign (0.0176) ends its axis.
         Assert.Equal(denominator, notes.Length);
         for (int index = 0; index < denominator; index++)
         {
             double share = (double)index / denominator;
             Assert.Equal(-0.256 + 0.0146 + (share * 0.304), plainNotes[index].X, precision: 6);
-            Assert.Equal(-0.256 + 0.0146 + (share * (0.304 - 0.0176 - 0.009)), notes[index].X, precision: 6);
+            Assert.Equal(-0.256 + 0.0146 + (share * (0.304 - 0.0176)), notes[index].X, precision: 6);
         }
     }
 
@@ -590,7 +591,10 @@ public sealed partial class GrandStaffSceneBuilderTests
         double signLeft = SignSpan(scene.Lines.Single(IsRepeatSign)).Left;
         // A dot stands 0.4 staff space right of its head and is 4 px wide.
         double dotRight = SignPixelX(drawn[^1].X) + HeadHalfWidthPixels + (0.4 * SignStaffSpacePixels) + 4;
-        Assert.True(dotRight <= signLeft - 2, $"The dot ends {signLeft - dotRight:F1} px before the sign.");
+        // It keeps from the sign what a head beside it keeps.
+        Assert.True(
+            dotRight <= signLeft - SignAirPixels + SignPixelTolerance,
+            $"The dot ends {signLeft - dotRight:F1} px before the sign.");
         Assert.True(drawn[^1].X < plain[^1].X);
     }
 
@@ -623,7 +627,11 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.True(drawn[^1].FlagCount > 0 && drawn[^1].StemDirection == StemDirection.Up);
         // canvas.js: a flag bulges 0.6 staff space right of the stem, which stands at the head's right edge.
         double flagRight = SignPixelX(drawn[^1].X) + HeadHalfWidthPixels + (0.6 * SignStaffSpacePixels) + 1;
-        Assert.True(flagRight <= SignSpan(scene.Lines.Single(IsRepeatSign)).Left - 2);
+        // It keeps from the sign what a head beside it keeps.
+        double signLeft = SignSpan(scene.Lines.Single(IsRepeatSign)).Left;
+        Assert.True(
+            flagRight <= signLeft - SignAirPixels + SignPixelTolerance,
+            $"The flag ends {signLeft - flagRight:F1} px before the sign.");
     }
 
     /// <summary>

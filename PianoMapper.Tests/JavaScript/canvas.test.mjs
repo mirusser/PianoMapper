@@ -443,6 +443,27 @@ test("the first replacement reuses its prepared bitmap on either score row", asy
     }
 });
 
+test("a prepared page is reused only while beat lines are shown as they were when it was painted", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const scene = { ...createEditableScoreScene([]), verticalFitScale: 1 };
+    try {
+        prepareScorePage(upperCanvas, lowerCanvas, 0, scene);
+        prepareScorePages(upperCanvas, lowerCanvas, 1, [0], true, true);
+        const withLines = harness.scoreLayers.at(-1);
+        render(upperCanvas, 0, false, false, null, true, undefined, undefined, false);
+        assert.notEqual(upperCanvas.context.lastDrawImageSource, withLines);
+
+        prepareScorePages(upperCanvas, lowerCanvas, 1, [0], true, false);
+        const withoutLines = harness.scoreLayers.at(-1);
+        render(lowerCanvas, 0, false, false, null, true, undefined, undefined, false);
+        assert.equal(lowerCanvas.context.lastDrawImageSource, withoutLines);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("practice feedback leaves prepared score pages clean for later visits", async () => {
     const harness = await createScoreCursorHarness(0);
     const upperCanvas = harness.createCanvas();
@@ -1481,7 +1502,8 @@ function withCanvasMocks(callback, { width = 640, height = 240, onCreateElement 
     }
 }
 
-function renderGrandStaffScene(scene, width = 640, height = 240, metricsByText = undefined, isLightMode = false) {
+function renderGrandStaffScene(
+    scene, width = 640, height = 240, metricsByText = undefined, isLightMode = false, showBeatLines = true) {
     return withCanvasMocks(({ createdCanvases }) => {
         const canvas = new FakeCanvas();
         canvas.clientWidth = width;
@@ -1491,7 +1513,7 @@ function renderGrandStaffScene(scene, width = 640, height = 240, metricsByText =
             if (metricsByText) {
                 createdCanvases[0].context.metricsByText = metricsByText;
             }
-            render(canvas, scene, false, false, undefined, isLightMode);
+            render(canvas, scene, false, false, undefined, isLightMode, undefined, undefined, showBeatLines);
             return createdCanvases[0].context;
         } finally {
             dispose(canvas);
@@ -1621,6 +1643,46 @@ test("a forward repeat sign draws a heavy line, a thin line and two dots on each
         .forEach((y, index) => assertClose(rows[index], signPixelY(y), `dot row ${index}`));
     assertClose((sign.left + sign.right) / 2, signPixelX(0.1), "the sign's centre");
 });
+
+test("a score beat line within 3 px of a repeat sign is left out, so it never reads as part of the sign", () => {
+    // The sign at 0.1 reaches 0.0176 scene units (7.85 px) to each side on this canvas, as far as a measure's axis stops.
+    const reach = 0.0176;
+    const pixel = 1 / 446;
+    const scene = repeatSignScene(repeatForwardLineKind, 0.1);
+    const beatXs = [0.1 - reach, 0.1 + reach, 0.1 + reach + (2.5 * pixel), 0.1 + reach + (4 * pixel), 0.3];
+    scene.lines.push(...beatXs.map(x => ({ x0: x, y0: -0.5, x1: x, y1: 0.5, kind: beatLineKind })));
+
+    const drawn = renderGrandStaffScene(scene, 928).lineSegments
+        .filter(segment => segment.strokeStyle === "#334155")
+        .map(segment => segment.x);
+
+    assert.equal(drawn.length, 2);
+    assertClose(drawn[0], signPixelX(beatXs[3]), "the line 4 px from the sign");
+    assertClose(drawn[1], signPixelX(beatXs[4]), "the line far from the sign");
+});
+
+for (const [staff, shouldClipNotesAtClefs] of [["score", false], ["live", true]]) {
+    test(`a ${staff} staff leaves its beat lines out when they are turned off, and keeps its barlines`, () => {
+        const scene = {
+            kind: 0,
+            lines: [
+                { x0: 0, y0: -0.5, x1: 0, y1: 0.5, kind: beatLineKind },
+                { x0: 0.5, y0: -0.5, x1: 0.5, y1: 0.5, kind: barlineKind },
+            ],
+            glyphs: [],
+            notes: [],
+            shouldClipNotesAtClefs,
+        };
+        const beatLineSegments = showBeatLines => renderGrandStaffScene(scene, 640, 240, undefined, false, showBeatLines)
+            .lineSegments.filter(segment => segment.strokeStyle === "#334155").length;
+        const barlineSegments = showBeatLines => renderGrandStaffScene(scene, 640, 240, undefined, false, showBeatLines)
+            .lineSegments.filter(segment => segment.strokeStyle === "#64748b").length;
+
+        assert.equal(beatLineSegments(true), 1);
+        assert.equal(beatLineSegments(false), 0);
+        assert.equal(barlineSegments(false), 1);
+    });
+}
 
 test("a repeat sign's lines and dots keep their proportions on a taller canvas", () => {
     // 304 px: 134 px per scene unit, so a staff space is 9.8892 px.

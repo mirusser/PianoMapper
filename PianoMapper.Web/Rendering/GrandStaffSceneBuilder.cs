@@ -60,11 +60,10 @@ internal static class GrandStaffSceneBuilder
     // The least a note may sit from one on its staff that is, or has beside it, a displaced head, and from a drawn rest.
     private const double MinimumGapBesideSecond = (2 * NoteheadHalfWidth) + ChordNoteheadDisplacement;
     private const double MinimumGapBesideRest = (2 * NoteheadHalfWidth) + 0.001;
-    // What a measure's time axis keeps from a repeat sign, so that a first head stands 6 px from it (0.8 staff space) on the
-    // canvas above. In a row of twelve a sign at a measure's start and one at its end would take more of it than these
-    // shares; their neighbours then stand closer to them instead of on top of each other. The start gets more of it, because
-    // a new signature there leaves little area and still has to clear the sign.
-    private const double RepeatSignAxisGap = 0.009;
+    // A measure's time axis ends at a repeat sign's edge, so a first head keeps from it only the 2 px it stands right of its
+    // own beat on the canvas above. In a row of twelve a sign at a measure's start and one at its end would take more of it
+    // than these shares; their neighbours then stand closer to them instead of on top of each other. The start gets more of
+    // it, because a new signature there leaves little area and still has to clear the sign.
     private const double RepeatSignMaxStartFraction = 1.0 / 2;
     private const double RepeatSignMaxEndFraction = 1.0 / 3;
     // Extra room right of the opening barline for a row whose first note finishes a tie from the previous row, so the
@@ -439,9 +438,31 @@ internal static class GrandStaffSceneBuilder
                 isEndingBarline ? GrandStaffLineKind.FinalBarline : GrandStaffLineKind.Barline));
         }
 
-        foreach (ScoreNotationMeasureLayout layout in notationMeasureLayouts.Values)
+        foreach (var (measureIndex, layout) in notationMeasureLayouts)
         {
+            // A repeat sign stops the axis short of its barline, so a line there marks where the measure's time starts or
+            // ends. canvas.js leaves it out where it would stand against the sign.
+            bool hasSignAtStart = GrandStaffBarlineSigns.GetRepeatSign(
+                score, measureIndex, clampedMeasure, lastMeasureIndexExclusive) is not null;
+            bool hasSignAtEnd = GrandStaffBarlineSigns.GetRepeatSign(
+                score, measureIndex + 1, clampedMeasure, lastMeasureIndexExclusive) is not null;
+            var beats = new List<double>();
+            if (hasSignAtStart)
+            {
+                beats.Add(0);
+            }
+
             for (int beat = 1; beat < layout.LengthInBeats; beat++)
+            {
+                beats.Add(beat);
+            }
+
+            if (hasSignAtEnd)
+            {
+                beats.Add(layout.LengthInBeats);
+            }
+
+            foreach (double beat in beats)
             {
                 double x = layout.GetTimeX(beat);
                 lines.Add(new GrandStaffLine(x, barlineY0, x, barlineY1, GrandStaffLineKind.Beat));
@@ -1860,13 +1881,12 @@ internal static class GrandStaffSceneBuilder
         double startSignWidth = signBefore is null
             ? 0
             : Math.Min(
-                GrandStaffBarlineSigns.GetReachAfter(signBefore.Value, opensWindow: measureIndex == firstVisibleMeasure) +
-                    RepeatSignAxisGap,
+                GrandStaffBarlineSigns.GetReachAfter(signBefore.Value, opensWindow: measureIndex == firstVisibleMeasure),
                 availableWidth * RepeatSignMaxStartFraction);
         double endSignWidth = signAfter is null
             ? 0
             : Math.Min(
-                GrandStaffBarlineSigns.GetReachBefore(signAfter.Value, nextBarlineX, StaffX1) + RepeatSignAxisGap,
+                GrandStaffBarlineSigns.GetReachBefore(signAfter.Value, nextBarlineX, StaffX1),
                 (availableWidth - startSignWidth) * RepeatSignMaxEndFraction);
         double signatureStartX = barlineX + startSignWidth;
         double startX = signatureStartX + keyChangeWidth;

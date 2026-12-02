@@ -162,6 +162,8 @@ const repeatLineGapInStaffSpaces = 0.45;
 const repeatThinLineInStaffSpaces = 0.13;
 const repeatThinLineMinimumPixels = 1.5;
 const repeatThinLineToDotInStaffSpaces = 0.57;
+// A score beat line nearer than this to a repeat sign's ink is left out: against the sign it reads as another of its lines.
+const beatLineRepeatSignClearancePixels = 3;
 const staffLineCount = 5;
 // The bracket over a first or second ending, measured on the same score: the scene places its line, the hooks hang down
 // from it, and the label's digits stand between them, this far right of the left hook and under the line.
@@ -320,6 +322,7 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         isWaveformVisible: false,
         isFrequencySpectrumVisible: false,
         isLightMode: false,
+        showBeatLines: true,
         verticalFitScale: 1,
         reservedRowFitScale: 1,
     };
@@ -357,7 +360,7 @@ export function prepareScorePage(canvas, secondaryCanvas, pageIndex, scene) {
 }
 
 // Drops the pages past the score's end and paints the given pages off screen, ready for their first refill.
-export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode) {
+export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode, showBeatLines = true) {
     const state = canvases.get(canvas);
     const secondaryState = canvases.get(secondaryCanvas);
     if (!state || !secondaryState) {
@@ -381,17 +384,17 @@ export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadP
             continue;
         }
         const fittedHeight = unfittedDrawableHeight / page.scene.verticalFitScale + 2 * canvasPadding;
-        if (matchesPreparedScoreLayer(page.layer, width, fittedHeight, pixelRatio, isLightMode)) {
+        if (matchesPreparedScoreLayer(page.layer, width, fittedHeight, pixelRatio, isLightMode, showBeatLines)) {
             continue;
         }
 
         const bitmap = page.layer?.bitmap ?? document.createElement("canvas");
-        paintScoreLayer(bitmap, { scene: page.scene, isLightMode }, width, fittedHeight, pixelRatio);
-        page.layer = { bitmap, width, height: fittedHeight, pixelRatio, isLightMode };
+        paintScoreLayer(bitmap, { scene: page.scene, isLightMode, showBeatLines }, width, fittedHeight, pixelRatio);
+        page.layer = { bitmap, width, height: fittedHeight, pixelRatio, isLightMode, showBeatLines };
     }
 }
 
-export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay, scoreCursor) {
+export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay, scoreCursor, showBeatLines = true) {
     const state = canvases.get(canvas);
     if (!state) {
         throw new Error("Canvas is not initialized.");
@@ -415,6 +418,7 @@ export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencyS
         state.isLightMode = nextIsLightMode;
         state.scoreLayerDirty = true;
     }
+    state.showBeatLines = showBeatLines !== false;
     state.scoreOverlay = scene.kind === grandStaffSceneKind ? overlay : undefined;
     state.scoreFeedback = undefined;
     applyScoreFeedback(state, state.scoreOverlay?.feedback);
@@ -807,7 +811,7 @@ function scoreNoteAddressesEqual(first, second) {
 
 function prepareScoreLayer(state, width, height, pixelRatio) {
     const preparedLayer = state.preparedScorePage?.layer;
-    if (matchesPreparedScoreLayer(preparedLayer, width, height, pixelRatio, state.isLightMode)) {
+    if (matchesPreparedScoreLayer(preparedLayer, width, height, pixelRatio, state.isLightMode, state.showBeatLines)) {
         return preparedLayer.bitmap;
     }
 
@@ -827,10 +831,10 @@ function prepareScoreLayer(state, width, height, pixelRatio) {
     return layer;
 }
 
-function matchesPreparedScoreLayer(layer, width, height, pixelRatio, isLightMode) {
+function matchesPreparedScoreLayer(layer, width, height, pixelRatio, isLightMode, showBeatLines) {
     // Layout can round the fitted CSS height by a fraction of a pixel.
     return layer?.width === width && Math.abs(layer.height - height) < preparedScoreHeightTolerancePixels &&
-        layer.pixelRatio === pixelRatio && layer.isLightMode === isLightMode;
+        layer.pixelRatio === pixelRatio && layer.isLightMode === isLightMode && layer.showBeatLines === showBeatLines;
 }
 
 function paintScoreLayer(layer, state, width, height, pixelRatio) {
@@ -855,12 +859,12 @@ function drawGrandStaff(context, state, width, height) {
     }
     for (let index = 0; index < scene.lines.length; index += 1) {
         const line = scene.lines[index];
-        if (line.kind === ledgerLineKind) {
+        if (line.kind === ledgerLineKind || (line.kind === beatLineKind && !state.showBeatLines)) {
             continue;
         }
 
         if (line.kind === beatLineKind && !scene.shouldClipNotesAtClefs) {
-            index = drawScoreBeatLines(context, scene.lines, index, width, height, palette);
+            index = drawScoreBeatLines(context, scene, index, width, height, staffSpace, palette);
             continue;
         }
 
@@ -982,15 +986,21 @@ function drawLengthBars(context, bars, width, height, staffSpace, palette) {
 }
 
 // Score beat guides are consecutive in the scene. Stroke the run together on a static layer redraw.
-function drawScoreBeatLines(context, lines, index, width, height, palette) {
+function drawScoreBeatLines(context, scene, index, width, height, staffSpace, palette) {
+    const { lines } = scene;
+    const signs = lines.filter(isRepeatSign).map(line => getRepeatSignShape(line, scene, width, staffSpace));
+    const isBesideASign = x => signs.some(sign =>
+        x > sign.left - beatLineRepeatSignClearancePixels && x < sign.right + beatLineRepeatSignClearancePixels);
     context.strokeStyle = palette.beatLine;
     context.lineWidth = 1;
     context.beginPath();
     do {
         const line = lines[index];
         const x = mapX(line.x0, width);
-        context.moveTo(x, mapY(line.y0, height));
-        context.lineTo(x, mapY(line.y1, height));
+        if (!isBesideASign(x)) {
+            context.moveTo(x, mapY(line.y0, height));
+            context.lineTo(x, mapY(line.y1, height));
+        }
         index += 1;
     } while (lines[index]?.kind === beatLineKind);
     context.stroke();

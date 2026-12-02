@@ -272,6 +272,12 @@
                             </label>
                             <label class="control-checkbox">
                                 <input type="checkbox"
+                                       checked="@showBeatLines"
+                                       @onchange="SetShowBeatLines" />
+                                Beat lines
+                            </label>
+                            <label class="control-checkbox">
+                                <input type="checkbox"
                                        checked="@showFingerings"
                                        disabled="@(isFingeringEditing || IsSightReadingExerciseActive)"
                                        @onchange="SetShowFingeringsAsync" />
@@ -640,6 +646,7 @@
                      SecondaryScene="@secondaryCanvasScene"
                      SelectedOctave="@keyboardState.CurrentOctave"
                      IsScoreView="@(NotationScore is not null && !showPianoRoll)"
+                     ShowBeatLines="@showBeatLines"
                      CanResetScoreHighlights="@CanResetHighlights"
                      ResetScoreHighlights="ResetScoreHighlightsAsync"
                      CanSelectScoreNotes="@isFingeringEditing"
@@ -820,6 +827,7 @@
     private bool showSightReadingExercisePanel;
     private bool showSightReadingProgressPanel;
     private bool showNoteLabels = true;
+    private bool showBeatLines = true;
     private bool showFingerings = true;
     private bool showLengthBars;
     private bool showNextKeyHints;
@@ -2911,6 +2919,8 @@
         showNoteLabels = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
+
+    private void SetShowBeatLines(ChangeEventArgs eventArgs) => showBeatLines = eventArgs.Value is true;
 
     private Task SetShowFingeringsAsync(ChangeEventArgs eventArgs)
     {
