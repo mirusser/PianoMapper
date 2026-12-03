@@ -902,7 +902,7 @@
         ReviewMistakes = sightReadingExerciseCoordinator.ReviewMistakes,
         PlayAlongVerdictCounts = sightReadingExerciseCoordinator.PlayAlongVerdictCounts,
         IsActive = sightReadingExerciseCoordinator.IsActive,
-        IsComplete = sightReadingExerciseCoordinator.Phase != SightReadingExercisePhase.Active,
+        IsComplete = sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review,
         HasMissedPrompts = sightReadingExerciseCoordinator.HasMissedPrompts,
         RecommendedExerciseDescription = progressViews.RecommendedExerciseDescription,
         CanDrillWeakNotes = drillAvailability.IsAvailable,

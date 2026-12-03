@@ -529,7 +529,8 @@ select option {
     background: rgb(20 15 42 / 62%);
 }
 
-.manual-metronome-section {
+.manual-metronome-section,
+.exercise-session-section {
     border-color: #625384;
     background: linear-gradient(145deg, rgb(43 33 78 / 78%), rgb(20 15 42 / 72%));
 }
@@ -654,17 +655,6 @@ select option {
     color: #fff;
 }
 
-.control-column {
-    max-width: 42rem;
-    margin-inline: auto;
-    text-align: center;
-}
-
-.control-sections {
-    display: grid;
-    gap: 1.5rem;
-}
-
 .play-tools-layout {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
@@ -691,26 +681,6 @@ select option {
     max-width: calc((100% - 1.5rem) / 2);
 }
 
-.exercise-layout {
-    max-width: none;
-}
-
-.exercise-settings {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-    align-items: start;
-}
-
-.exercise-settings-secondary {
-    display: grid;
-    gap: 1.5rem;
-    align-content: start;
-}
-
-.exercise-playing-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding-top: 1.35rem;
-}
-
 .controls-centered {
     justify-content: center;
 }
@@ -731,19 +701,21 @@ select option {
     grid-column: 1 / -1;
 }
 
-.exercise-actions {
-    display: flex;
-    flex-wrap: wrap;
+/* Always two columns, so an odd last child spans a whole row instead of leaving a stray third column. */
+.control-grid-pairs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* One row of equal-width buttons, however many the row holds. */
+.exercise-action-row {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     gap: 0.45rem;
-    align-items: center;
-    justify-content: center;
-    margin-top: 1.5rem;
-    padding-top: 1.1rem;
-    border-top: 1px solid #51436c;
 }
 
 .exercise-progress {
-    margin: 0.9rem 0 0;
+    margin: 0.75rem 0 0;
     padding: 0.8rem 0.9rem;
     border: 1px solid #51436c;
     border-radius: 0.65rem;
@@ -787,7 +759,6 @@ select option {
     flex-wrap: wrap;
     gap: 0.6rem;
     align-items: center;
-    justify-content: center;
     margin: 0.6rem 0 0;
     color: #f7eafa;
     font-size: 0.9rem;
@@ -2079,8 +2050,12 @@ input[type="file"]::file-selector-button:hover {
         width: 100%;
     }
 
-    .exercise-playing-options {
+    .control-grid-pairs {
         grid-template-columns: 1fr;
+    }
+
+    .exercise-action-row {
+        grid-auto-flow: row;
     }
 
     .octave-controls {

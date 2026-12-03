@@ -6,127 +6,184 @@
             <button class="button-quiet" type="button" @onclick="Hide">Hide</button>
         </div>
     </div>
-    <div class="control-column exercise-layout">
-        <div class="control-sections exercise-settings">
-            <div role="group" aria-labelledby="sight-reading-setup-heading">
-                <span class="control-group-label" id="sight-reading-setup-heading">Setup</span>
-                <div class="control-grid">
-                    <label class="timing-field">
-                        <span>Staff</span>
-                        <select value="@Presentation.SelectedStaff" @onchange="SelectStaffAsync" disabled="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)">
-                            <option value="@Staff.Treble">Treble / right hand</option>
-                            <option value="@Staff.Bass">Bass / left hand</option>
-                        </select>
-                    </label>
+    <div class="section-pair">
+        <section class="section-box exercise-session-section" aria-labelledby="sight-reading-session-heading">
+            <span class="section-box-kicker" id="sight-reading-session-heading">Session</span>
+            <div class="exercise-action-row" role="group" aria-label="Start an exercise">
+                <button class="button-primary" type="button" @onclick="GenerateAsync">
+                    @(Presentation.IsComplete ? "Next exercise" : "Generate new exercise")
+                </button>
+                <button type="button"
+                        @onclick="StartRecommendedAsync"
+                        title="@Presentation.RecommendedExerciseDescription">
+                    Start recommended exercise
+                </button>
+            </div>
+            <p class="control-note">@Presentation.RecommendedExerciseDescription</p>
+            <div class="exercise-action-row" role="group" aria-label="Practice again">
+                <button type="button" @onclick="RetryAsync" disabled="@(!Presentation.IsActive)">
+                    Retry same notes
+                </button>
+                <button type="button" @onclick="RetryMissedAsync" disabled="@(!Presentation.HasMissedPrompts)">
+                    Retry missed notes
+                </button>
+                <button type="button"
+                        @onclick="DrillWeakNotesAsync"
+                        disabled="@(!Presentation.CanDrillWeakNotes)"
+                        title="@(Presentation.CanDrillWeakNotes ? "Practice the notes you miss most in this range" : Presentation.DrillUnavailableReason)">
+                    Drill my weak notes
+                </button>
+            </div>
+            @if (!Presentation.CanDrillWeakNotes && !string.IsNullOrEmpty(Presentation.DrillUnavailableReason))
+            {
+                <p class="control-note">Drill my weak notes: @Presentation.DrillUnavailableReason</p>
+            }
+            <button class="button-quiet" type="button" @onclick="EndAsync" disabled="@(!Presentation.IsActive)">
+                End exercise
+            </button>
+            <div role="group" aria-labelledby="sight-reading-finish-heading">
+                <span class="control-group-label" id="sight-reading-finish-heading">When finished</span>
+                <div class="control-grid control-grid-tiles">
                     <label class="control-checkbox">
                         <input type="checkbox"
-                               checked="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
-                               disabled="@Presentation.IsPitchSetupIgnored"
-                               @onchange="SelectIsGrandStaffAsync" />
-                        Grand staff (both hands)
+                               checked="@Presentation.AutoNext"
+                               @onchange="SelectAutoNextAsync" />
+                        Start the next exercise automatically after @AutoNextSeconds seconds
                     </label>
-                    <label class="control-checkbox">
-                        <input type="checkbox"
-                               checked="@Presentation.IsHandsTogether"
-                               disabled="@(!Presentation.IsHandsTogetherAvailable)"
-                               @onchange="SelectHandsTogetherAsync" />
-                        Hands together
-                    </label>
-                    <label class="timing-field">
-                        <span>Range</span>
-                        <select value="@Presentation.PresetId" @onchange="SelectPresetIdAsync" disabled="@Presentation.IsPitchSetupIgnored">
-                            @foreach (SightReadingPresetId presetOption in Enum.GetValues<SightReadingPresetId>())
-                            {
-                                <option value="@presetOption">@SightReadingLabels.PresetOption(presetOption)</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="timing-field">
-                        <span>Pattern</span>
-                        <select value="@Presentation.Motion" @onchange="SelectMotionAsync" disabled="@(!Presentation.IsMotionAvailable)">
-                            @foreach (SightReadingMotion motionOption in Enum.GetValues<SightReadingMotion>())
-                            {
-                                <option value="@motionOption">@SightReadingLabels.MotionOption(motionOption)</option>
-                            }
-                        </select>
-                    </label>
-                    @if (Presentation.Motion == SightReadingMotion.Intervallic)
-                    {
-                        <label class="timing-field">
-                            <span>Interval</span>
-                            <select value="@Presentation.IntervalSteps" @onchange="SelectIntervalStepsAsync">
-                                @for (int steps = SightReadingExerciseOptions.MinimumIntervalSteps; steps <= SightReadingExerciseOptions.MaximumIntervalSteps; steps++)
-                                {
-                                    <option value="@steps">@SightReadingLabels.IntervalSize(steps)</option>
-                                }
-                            </select>
-                        </label>
-                    }
-                    <label class="timing-field">
-                        <span>Length</span>
-                        <select value="@Presentation.PromptCountOption" @onchange="SelectPromptCountOptionAsync">
-                            @foreach (int promptCountChoice in SightReadingLabels.PromptCountChoices)
-                            {
-                                <option value="@promptCountChoice">@SightReadingLabels.PromptCountOption(promptCountChoice)</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="timing-field">
-                        <span>Rhythm</span>
-                        <select value="@Presentation.RhythmPreset" @onchange="SelectRhythmPresetAsync" disabled="@Presentation.IsRhythmPresetLocked">
-                            @foreach (SightReadingRhythmPreset rhythmOption in Enum.GetValues<SightReadingRhythmPreset>())
-                            {
-                                <option value="@rhythmOption">@SightReadingLabels.RhythmPresetOption(rhythmOption)</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="timing-field">
-                        <span>Mode</span>
-                        <select value="@Presentation.Mode" @onchange="SelectModeAsync">
-                            @foreach (NoteReadingMode modeOption in SightReadingLabels.LadderModes)
-                            {
-                                <option value="@modeOption">@SightReadingLabels.ModeOption(modeOption)</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="timing-field">
-                        <span>Pacing</span>
-                        <select value="@Presentation.Pacing" @onchange="SelectPacingAsync" disabled="@(!Presentation.IsPacingAvailable)">
-                            @foreach (ExercisePacing pacingOption in Enum.GetValues<ExercisePacing>())
-                            {
-                                <option value="@pacingOption">@SightReadingLabels.PacingOption(pacingOption)</option>
-                            }
-                        </select>
-                    </label>
-                    @if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
-                    {
-                        <label class="timing-field">
-                            <span>Tempo (@SightReadingLabels.TempoUnit(Presentation.RhythmPreset) per minute)</span>
-                            <input type="number"
-                                   min="@SightReadingExerciseOptions.MinimumTempoPulsesPerMinute"
-                                   max="@SightReadingExerciseOptions.MaximumTempoPulsesPerMinute"
-                                   step="1"
-                                   value="@Presentation.TempoPulsesPerMinute"
-                                   @onchange="SelectTempoAsync" />
-                        </label>
-                    }
                 </div>
-            <p class="control-note" role="status">
-                @if (Enum.IsDefined(Presentation.Mode) && Presentation.Mode != NoteReadingMode.Off)
+            </div>
+            <p class="control-note" role="status">@InputReadinessMessage</p>
+        </section>
+
+        <section class="section-box" aria-labelledby="sight-reading-setup-heading">
+            <span class="section-box-kicker" id="sight-reading-setup-heading">Notes</span>
+            <div class="control-grid control-grid-pairs">
+                <label class="timing-field">
+                    <span>Staff</span>
+                    <select value="@Presentation.SelectedStaff" @onchange="SelectStaffAsync" disabled="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)">
+                        <option value="@Staff.Treble">Treble / right hand</option>
+                        <option value="@Staff.Bass">Bass / left hand</option>
+                    </select>
+                </label>
+                <label class="timing-field">
+                    <span>Range</span>
+                    <select value="@Presentation.PresetId" @onchange="SelectPresetIdAsync" disabled="@Presentation.IsPitchSetupIgnored">
+                        @foreach (SightReadingPresetId presetOption in Enum.GetValues<SightReadingPresetId>())
+                        {
+                            <option value="@presetOption">@SightReadingLabels.PresetOption(presetOption)</option>
+                        }
+                    </select>
+                </label>
+                <label class="timing-field">
+                    <span>Pattern</span>
+                    <select value="@Presentation.Motion" @onchange="SelectMotionAsync" disabled="@(!Presentation.IsMotionAvailable)">
+                        @foreach (SightReadingMotion motionOption in Enum.GetValues<SightReadingMotion>())
+                        {
+                            <option value="@motionOption">@SightReadingLabels.MotionOption(motionOption)</option>
+                        }
+                    </select>
+                </label>
+                @if (Presentation.Motion == SightReadingMotion.Intervallic)
                 {
-                    <span>@SightReadingLabels.ModeDescription(Presentation.Mode)</span>
+                    <label class="timing-field">
+                        <span>Interval</span>
+                        <select value="@Presentation.IntervalSteps" @onchange="SelectIntervalStepsAsync">
+                            @for (int steps = SightReadingExerciseOptions.MinimumIntervalSteps; steps <= SightReadingExerciseOptions.MaximumIntervalSteps; steps++)
+                            {
+                                <option value="@steps">@SightReadingLabels.IntervalSize(steps)</option>
+                            }
+                        </select>
+                    </label>
                 }
+                <label class="timing-field">
+                    <span>Length</span>
+                    <select value="@Presentation.PromptCountOption" @onchange="SelectPromptCountOptionAsync">
+                        @foreach (int promptCountChoice in SightReadingLabels.PromptCountChoices)
+                        {
+                            <option value="@promptCountChoice">@SightReadingLabels.PromptCountOption(promptCountChoice)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="control-grid control-grid-pairs control-grid-tiles">
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
+                           disabled="@Presentation.IsPitchSetupIgnored"
+                           @onchange="SelectIsGrandStaffAsync" />
+                    Grand staff (both hands)
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@Presentation.IsHandsTogether"
+                           disabled="@(!Presentation.IsHandsTogetherAvailable)"
+                           @onchange="SelectHandsTogetherAsync" />
+                    Hands together
+                </label>
+            </div>
+            <p class="control-note" role="status">
                 @if (Presentation.IsPitchSetupIgnored)
                 {
-                    <span> Range, pattern and grand staff do not apply: this mode repeats one note on the middle line of the staff.</span>
+                    <span>Range, pattern and grand staff do not apply: this mode repeats one note on the middle line of the staff.</span>
                 }
                 else if (!Presentation.IsMotionAvailable)
                 {
-                    <span> Chord and accidental exercises pick their own notes, so the pattern does not apply.</span>
+                    <span>Chord and accidental exercises pick their own notes, so the pattern does not apply.</span>
                 }
                 @if (Presentation.IsGrandStaff && !Presentation.IsHandsTogetherAvailable && !Presentation.IsPitchSetupIgnored)
                 {
                     <span> Hands together plays both hands at once and is not available for chords.</span>
+                }
+            </p>
+        </section>
+
+        <section class="section-box" aria-labelledby="sight-reading-mode-heading">
+            <span class="section-box-kicker" id="sight-reading-mode-heading">Mode &amp; rhythm</span>
+            <div class="control-grid control-grid-pairs">
+                <label class="timing-field">
+                    <span>Mode</span>
+                    <select value="@Presentation.Mode" @onchange="SelectModeAsync">
+                        @foreach (NoteReadingMode modeOption in SightReadingLabels.LadderModes)
+                        {
+                            <option value="@modeOption">@SightReadingLabels.ModeOption(modeOption)</option>
+                        }
+                    </select>
+                </label>
+                <label class="timing-field">
+                    <span>Pacing</span>
+                    <select value="@Presentation.Pacing" @onchange="SelectPacingAsync" disabled="@(!Presentation.IsPacingAvailable)">
+                        @foreach (ExercisePacing pacingOption in Enum.GetValues<ExercisePacing>())
+                        {
+                            <option value="@pacingOption">@SightReadingLabels.PacingOption(pacingOption)</option>
+                        }
+                    </select>
+                </label>
+                <label class="timing-field">
+                    <span>Rhythm</span>
+                    <select value="@Presentation.RhythmPreset" @onchange="SelectRhythmPresetAsync" disabled="@Presentation.IsRhythmPresetLocked">
+                        @foreach (SightReadingRhythmPreset rhythmOption in Enum.GetValues<SightReadingRhythmPreset>())
+                        {
+                            <option value="@rhythmOption">@SightReadingLabels.RhythmPresetOption(rhythmOption)</option>
+                        }
+                    </select>
+                </label>
+                @if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
+                {
+                    <label class="timing-field">
+                        <span>Tempo (@SightReadingLabels.TempoUnit(Presentation.RhythmPreset) per minute)</span>
+                        <input type="number"
+                               min="@SightReadingExerciseOptions.MinimumTempoPulsesPerMinute"
+                               max="@SightReadingExerciseOptions.MaximumTempoPulsesPerMinute"
+                               step="1"
+                               value="@Presentation.TempoPulsesPerMinute"
+                               @onchange="SelectTempoAsync" />
+                    </label>
+                }
+            </div>
+            <p class="control-note" role="status">
+                @if (Enum.IsDefined(Presentation.Mode) && Presentation.Mode != NoteReadingMode.Off)
+                {
+                    <span>@SightReadingLabels.ModeDescription(Presentation.Mode)</span>
                 }
                 @if (Presentation.IsRhythmPresetLocked)
                 {
@@ -141,169 +198,123 @@
                     <span> The cursor keeps moving whether or not you play; skipped notes are marked missed.</span>
                 }
             </p>
+        </section>
+
+        <section class="section-box" aria-labelledby="sight-reading-reveal-heading">
+            <span class="section-box-kicker" id="sight-reading-reveal-heading">While playing</span>
+            <div class="control-grid control-grid-pairs control-grid-tiles">
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@Presentation.RevealNoteNamesWhileActive"
+                           @onchange="SelectRevealNoteNamesWhileActiveAsync" />
+                    Show note names
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@Presentation.RevealFingeringWhileActive"
+                           @onchange="SelectRevealFingeringWhileActiveAsync" />
+                    Show fingering
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@Presentation.RevealKeysWhileActive"
+                           @onchange="SelectRevealKeysWhileActiveAsync" />
+                    Highlight next keys
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@Presentation.CoachHints"
+                           disabled="@(Presentation.Pacing == ExercisePacing.PlayAlong)"
+                           @onchange="SelectCoachHintsAsync" />
+                    Coach hints
+                </label>
+                @if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
+                {
+                    <label class="control-checkbox">
+                        <input type="checkbox"
+                               checked="@Presentation.ClickWhilePlaying"
+                               disabled="@(!Presentation.CanChangeClickWhilePlaying)"
+                               @onchange="SelectClickWhilePlayingAsync" />
+                        Keep the click going while playing
+                    </label>
+                }
             </div>
-            <div class="exercise-settings-secondary">
-                <div role="group" aria-labelledby="sight-reading-reveal-heading">
-                    <span class="control-group-label" id="sight-reading-reveal-heading">While playing</span>
-                    <div class="control-grid control-grid-tiles exercise-playing-options">
-                        <label class="control-checkbox">
-                            <input type="checkbox"
-                                   checked="@Presentation.RevealNoteNamesWhileActive"
-                                   @onchange="SelectRevealNoteNamesWhileActiveAsync" />
-                            Show note names
-                        </label>
-                        <label class="control-checkbox">
-                            <input type="checkbox"
-                                   checked="@Presentation.RevealFingeringWhileActive"
-                                   @onchange="SelectRevealFingeringWhileActiveAsync" />
-                            Show fingering
-                        </label>
-                        <label class="control-checkbox">
-                            <input type="checkbox"
-                                   checked="@Presentation.RevealKeysWhileActive"
-                                   @onchange="SelectRevealKeysWhileActiveAsync" />
-                            Highlight next keys
-                        </label>
-                        <label class="control-checkbox">
-                            <input type="checkbox"
-                                   checked="@Presentation.CoachHints"
-                                   disabled="@(Presentation.Pacing == ExercisePacing.PlayAlong)"
-                                   @onchange="SelectCoachHintsAsync" />
-                            Coach hints
-                        </label>
-                        @if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
-                        {
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@Presentation.ClickWhilePlaying"
-                                       disabled="@(!Presentation.CanChangeClickWhilePlaying)"
-                                       @onchange="SelectClickWhilePlayingAsync" />
-                                Keep the click going while playing
-                            </label>
-                        }
-                    </div>
-                </div>
-                <div role="group" aria-labelledby="sight-reading-finish-heading">
-                    <span class="control-group-label" id="sight-reading-finish-heading">When finished</span>
-                    <div class="control-grid control-grid-tiles">
-                        <label class="control-checkbox">
-                            <input type="checkbox"
-                                   checked="@Presentation.AutoNext"
-                                   @onchange="SelectAutoNextAsync" />
-                            Start the next exercise automatically after @AutoNextSeconds seconds
-                        </label>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="exercise-actions" role="group" aria-label="Exercise session controls">
-            <button class="button-primary" type="button" @onclick="GenerateAsync">
-                @(Presentation.IsComplete ? "Next exercise" : "Generate new exercise")
-            </button>
-            <button type="button"
-                    @onclick="StartRecommendedAsync"
-                    title="@Presentation.RecommendedExerciseDescription">
-                Start recommended exercise
-            </button>
-            <button type="button" @onclick="RetryAsync" disabled="@(!Presentation.IsActive)">
-                Retry same notes
-            </button>
-            <button type="button" @onclick="RetryMissedAsync" disabled="@(!Presentation.HasMissedPrompts)">
-                Retry missed notes
-            </button>
-            <button type="button"
-                    @onclick="DrillWeakNotesAsync"
-                    disabled="@(!Presentation.CanDrillWeakNotes)"
-                    title="@(Presentation.CanDrillWeakNotes ? "Practice the notes you miss most in this range" : Presentation.DrillUnavailableReason)">
-                Drill my weak notes
-            </button>
-            <button class="button-quiet" type="button" @onclick="EndAsync" disabled="@(!Presentation.IsActive)">
-                End exercise
-            </button>
-        </div>
-        <p class="control-note">@Presentation.RecommendedExerciseDescription</p>
-        @if (!Presentation.CanDrillWeakNotes && !string.IsNullOrEmpty(Presentation.DrillUnavailableReason))
-        {
-            <p class="control-note">Drill my weak notes: @Presentation.DrillUnavailableReason</p>
-        }
-        @if (Presentation.IsActive)
-        {
-            <section class="exercise-progress" aria-label="Exercise progress">
-                <p class="exercise-progress-summary" role="status">
-                @if (Presentation.IsComplete)
-                {
-                    <span>
-                        Complete: @Presentation.FirstTryCorrectCount of @Presentation.CompletedPromptCount first-try correct
-                        (@Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%),
-                        @Presentation.WrongAttemptCount mistake(s), @Presentation.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed.
-                        @if (ShowsTimingBreakdown)
-                        {
-                            <text> (@TimingBreakdown)</text>
-                        }
-                        @if (Presentation.PlayAlongVerdictCounts is not null)
-                        {
-                            <text> Run: @SightReadingLabels.DescribeVerdictCounts(Presentation.PlayAlongVerdictCounts).</text>
-                        }
-                    </span>
-                }
-                else if (Presentation.RunPacing == ExercisePacing.PlayAlong)
-                {
-                    <span>Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount entrances have passed.</span>
-                }
-                else
-                {
-                    <span>
-                        Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount notes ·
-                        @Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)% first-try accuracy ·
-                        @Presentation.WrongAttemptCount mistake(s)
-                        @if (ShowsTimingBreakdown)
-                        {
-                            <text> · @TimingBreakdown</text>
-                        }
-                    </span>
-                }
-                </p>
-                @if (Presentation.ReviewMistakes is { Lines.Count: > 0 } reviewMistakes)
-                {
-                    <div class="exercise-progress-review" aria-labelledby="exercise-review-heading">
-                        <h3 id="exercise-review-heading">Mistakes to look at</h3>
-                        <ul class="exercise-review-list">
-                            @foreach (ExerciseReviewLine reviewLine in reviewMistakes.Lines)
-                            {
-                                <li>@ExerciseReviewBuilder.Describe(reviewLine)</li>
-                            }
-                        </ul>
-                        @if (reviewMistakes.MoreCount > 0)
-                        {
-                            <p class="control-note">and @reviewMistakes.MoreCount more</p>
-                        }
-                    </div>
-                }
-            </section>
-        }
-        @if (Presentation.AutoNextSecondsRemaining is not null)
-        {
-            <p class="exercise-inline-actions">
-                <span>The countdown is shown on the grand staff.</span>
-                <button class="button-quiet" type="button" @onclick="CancelAutoNextAsync">Stay here</button>
-            </p>
-        }
-        @if (Presentation.IsComplete && Presentation.ScorePageCount > MeasureRowsOnScreen)
-        {
-            <div class="exercise-inline-actions" role="group" aria-label="Review the exercise page by page">
-                <button type="button" @onclick="ShowPreviousMeasuresAsync" disabled="@(!Presentation.CanShowPreviousMeasures)">
-                    Previous measures <kbd>[</kbd>
-                </button>
-                <button type="button" @onclick="ShowNextMeasuresAsync" disabled="@(!Presentation.CanShowNextMeasures)">
-                    Next measures <kbd>]</kbd>
-                </button>
-            </div>
-        }
-        <p class="control-note" role="status">
-            @InputReadinessMessage
-            @HiddenAnswersMessage
-        </p>
+            <p class="control-note" role="status">@HiddenAnswersMessage</p>
+        </section>
     </div>
+    @if (Presentation.IsActive)
+    {
+        <section class="exercise-progress" aria-label="Exercise progress">
+            <p class="exercise-progress-summary" role="status">
+            @if (Presentation.IsComplete)
+            {
+                <span>
+                    Complete: @Presentation.FirstTryCorrectCount of @Presentation.CompletedPromptCount first-try correct
+                    (@Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%),
+                    @Presentation.WrongAttemptCount mistake(s), @Presentation.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed.
+                    @if (ShowsTimingBreakdown)
+                    {
+                        <text> (@TimingBreakdown)</text>
+                    }
+                    @if (Presentation.PlayAlongVerdictCounts is not null)
+                    {
+                        <text> Run: @SightReadingLabels.DescribeVerdictCounts(Presentation.PlayAlongVerdictCounts).</text>
+                    }
+                </span>
+            }
+            else if (Presentation.RunPacing == ExercisePacing.PlayAlong)
+            {
+                <span>Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount entrances have passed.</span>
+            }
+            else
+            {
+                <span>
+                    Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount notes ·
+                    @Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)% first-try accuracy ·
+                    @Presentation.WrongAttemptCount mistake(s)
+                    @if (ShowsTimingBreakdown)
+                    {
+                        <text> · @TimingBreakdown</text>
+                    }
+                </span>
+            }
+            </p>
+            @if (Presentation.ReviewMistakes is { Lines.Count: > 0 } reviewMistakes)
+            {
+                <div class="exercise-progress-review" aria-labelledby="exercise-review-heading">
+                    <h3 id="exercise-review-heading">Mistakes to look at</h3>
+                    <ul class="exercise-review-list">
+                        @foreach (ExerciseReviewLine reviewLine in reviewMistakes.Lines)
+                        {
+                            <li>@ExerciseReviewBuilder.Describe(reviewLine)</li>
+                        }
+                    </ul>
+                    @if (reviewMistakes.MoreCount > 0)
+                    {
+                        <p class="control-note">and @reviewMistakes.MoreCount more</p>
+                    }
+                </div>
+            }
+        </section>
+    }
+    @if (Presentation.AutoNextSecondsRemaining is not null)
+    {
+        <p class="exercise-inline-actions">
+            <span>The countdown is shown on the grand staff.</span>
+            <button class="button-quiet" type="button" @onclick="CancelAutoNextAsync">Stay here</button>
+        </p>
+    }
+    @if (Presentation.IsComplete && Presentation.ScorePageCount > MeasureRowsOnScreen)
+    {
+        <div class="exercise-inline-actions" role="group" aria-label="Review the exercise page by page">
+            <button type="button" @onclick="ShowPreviousMeasuresAsync" disabled="@(!Presentation.CanShowPreviousMeasures)">
+                Previous measures <kbd>[</kbd>
+            </button>
+            <button type="button" @onclick="ShowNextMeasuresAsync" disabled="@(!Presentation.CanShowNextMeasures)">
+                Next measures <kbd>]</kbd>
+            </button>
+        </div>
+    }
 </section>
 
 @code {
