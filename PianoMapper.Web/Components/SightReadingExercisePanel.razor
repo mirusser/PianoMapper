@@ -9,7 +9,7 @@
     <div class="section-pair">
         <section class="section-box exercise-session-section" aria-labelledby="sight-reading-session-heading">
             <span class="section-box-kicker" id="sight-reading-session-heading">Session</span>
-            <div class="exercise-action-row" role="group" aria-label="Start an exercise">
+            <div class="button-row" role="group" aria-label="Start an exercise">
                 <button class="button-primary" type="button" @onclick="GenerateAsync">
                     @(Presentation.IsComplete ? "Next exercise" : "Generate new exercise")
                 </button>
@@ -20,7 +20,7 @@
                 </button>
             </div>
             <p class="control-note">@Presentation.RecommendedExerciseDescription</p>
-            <div class="exercise-action-row" role="group" aria-label="Practice again">
+            <div class="button-row" role="group" aria-label="Practice again">
                 <button type="button" @onclick="RetryAsync" disabled="@(!Presentation.IsActive)">
                     Retry same notes
                 </button>

@@ -176,10 +176,10 @@
                 <summary class="control-card-heading">
                     <h2 id="play-controls-heading">Free play</h2>
                 </summary>
-                <div class="play-card-layout">
-                    <div role="group" aria-labelledby="play-tools-heading">
-                        <span class="control-group-label" id="play-tools-heading">Actions</span>
-                        <div class="controls">
+                <div class="section-pair">
+                    <section class="section-box" aria-labelledby="play-tools-heading">
+                        <span class="section-box-kicker" id="play-tools-heading">Actions</span>
+                        <div class="button-row">
                             <button type="button" @onclick="ClearNotesAsync" disabled="@(!AudioSession.IsInitialized)">
                                 Clear notes @if (!computerPianoState.IsEnabled) { <kbd>C</kbd> }
                             </button>
@@ -191,23 +191,23 @@
                         {
                             <p class="control-note">C and M play notes while computer-key playing is on. Use these buttons or turn it off to use the shortcuts.</p>
                         }
-                    </div>
+                    </section>
 
-                    <div role="group" aria-labelledby="audio-midi-heading">
-                        <span class="control-group-label" id="audio-midi-heading">Audio &amp; MIDI options</span>
-                        <div class="controls">
+                    <section class="section-box" aria-labelledby="audio-midi-heading">
+                        <span class="section-box-kicker" id="audio-midi-heading">Audio &amp; MIDI options</span>
+                        <div class="button-row">
                             <button type="button" @onclick="PlayTestNoteAsync" disabled="@(!AudioSession.IsInitialized || testNoteIsActive)">
                                 Play test note
                             </button>
                             <button type="button" @onclick="StopTestNoteAsync" disabled="@(!testNoteIsActive)">Stop test note</button>
-                            <button class="button-quiet" type="button" @onclick="ShowTimingAsync" disabled="@(!AudioSession.IsInitialized)">
-                                Show input latency
-                            </button>
                         </div>
-                    </div>
+                        <button class="button-quiet" type="button" @onclick="ShowTimingAsync" disabled="@(!AudioSession.IsInitialized)">
+                            Show input latency
+                        </button>
+                    </section>
 
-                    <div class="play-card-full-row" role="group" aria-labelledby="computer-piano-heading">
-                        <span class="control-group-label" id="computer-piano-heading">Computer keyboard</span>
+                    <section class="section-box play-card-full-row" aria-labelledby="computer-piano-heading">
+                        <span class="section-box-kicker" id="computer-piano-heading">Computer keyboard</span>
                         <div class="control-grid">
                             <label class="control-checkbox">
                                 <input type="checkbox"
@@ -222,7 +222,7 @@
                             White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
                             Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
                         </p>
-                    </div>
+                    </section>
                 </div>
             </details>
 

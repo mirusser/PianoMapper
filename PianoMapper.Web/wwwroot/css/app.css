@@ -666,19 +666,13 @@ select option {
     min-width: 0;
 }
 
-.play-card-layout {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem;
-    align-items: start;
-}
-
 .play-card-full-row {
     grid-column: 1 / -1;
 }
 
+/* The lone tile is one column of a two-column grid, like the tiles in the boxes above. */
 .play-card-full-row .control-grid {
-    max-width: calc((100% - 1.5rem) / 2);
+    max-width: calc((100% - 0.75rem) / 2);
 }
 
 .controls-centered {
@@ -707,7 +701,7 @@ select option {
 }
 
 /* One row of equal-width buttons, however many the row holds. */
-.exercise-action-row {
+.button-row {
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
@@ -1946,7 +1940,6 @@ input[type="file"]::file-selector-button:hover {
     }
 
     .timing-metronome-layout,
-    .play-card-layout,
     .section-pair {
         grid-template-columns: 1fr;
     }
@@ -2054,7 +2047,7 @@ input[type="file"]::file-selector-button:hover {
         grid-template-columns: 1fr;
     }
 
-    .exercise-action-row {
+    .button-row {
         grid-auto-flow: row;
     }
 
