@@ -1679,7 +1679,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         double renderedStaffSpace = staffLines[1].Y0 - staffLines[0].Y0;
         double expectedKeySignatureHeight = 2 * renderedStaffSpace;
         double expectedTimeSignatureHeight = 2 * renderedStaffSpace;
-        double expectedTimeSignatureX = keySignatureGlyphs.Max(glyph => glyph.X) + 0.08;
+        double expectedTimeSignatureX = keySignatureGlyphs.Max(glyph => glyph.X) + 0.03;
 
         Assert.Equal(4, keySignatureGlyphs.Length);
         Assert.All(keySignatureGlyphs, glyph =>
@@ -2250,9 +2250,9 @@ public sealed partial class GrandStaffSceneBuilderTests
             .ToArray();
         double finalBoundaryX = GrandStaffLayout.GetScoreBarlineXs(0, score.Measures.Count)[^1];
         Assert.Equal(2, scene.Notes.Count);
-        // Half a head and 2 px of air, and for the second one also its flag, which a down stem has on its left.
+        // Half a head and 2 px of air for both: a flag is drawn right of its stem, so a down stem's flag stays over its head.
         Assert.Equal([StemDirection.Up, StemDirection.Down], scene.Notes.Select(note => note.StemDirection));
-        double[] expectedClearances = [0.0146, 0.0241];
+        double[] expectedClearances = [0.0146, 0.0146];
         Assert.All(scene.Notes.Zip(expectedClearances), item =>
         {
             double precedingBarlineX = barlineXs.Where(x => x <= item.First.X).Max();
@@ -2351,6 +2351,50 @@ public sealed partial class GrandStaffSceneBuilderTests
             .Max(line => line.X0);
         Assert.Equal(GrandStaffLayout.ScoreX0, openingBarlineX);
         Assert.Equal(0.05, openingBarlineX - timeSignatureX, precision: 6);
+    }
+
+    [Fact]
+    public void BuildScore_OpeningArea_EndsHalfAsFarFromTheStaffStartAsItUsedTo()
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(CreateScore(measureCount: 1), firstVisibleMeasure: 0);
+
+        // The clef, key and time signature area ran 0.36 of scene X (163 px on the 240 px score canvas) before the first
+        // measure; the user asked for about half of that.
+        double staffStartX = scene.Lines.First(line => line.Kind == GrandStaffLineKind.Staff).X0;
+        Assert.Equal(0.18, GrandStaffLayout.ScoreX0 - staffStartX, precision: 6);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-3)]
+    public void BuildScore_ThreeAccidentalKey_KeepsTheFullKeySignatureSpacing(int keyFifths)
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes([], keyFifths: keyFifths), firstVisibleMeasure: 0);
+
+        double[] xs = [.. KeySignatureGlyphs(scene).Select(glyph => glyph.X).Distinct().Order()];
+        Assert.Equal(3, xs.Length);
+        Assert.All(xs.Zip(xs.Skip(1)), pair => Assert.Equal(0.025, pair.Second - pair.First, precision: 6));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(-7)]
+    public void BuildScore_KeyTooWideForTheOpeningArea_SqueezesItSoTheTimeSignatureEndsBeforeTheFirstMeasure(int keyFifths)
+    {
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes([], keyFifths: keyFifths), firstVisibleMeasure: 0);
+
+        double[] xs = [.. KeySignatureGlyphs(scene).Select(glyph => glyph.X).Distinct().Order()];
+        double clefX = scene.Glyphs.First(glyph => glyph.Kind == GrandStaffGlyphKind.Clef).X;
+        double timeSignatureX = scene.Glyphs.First(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature).X;
+        Assert.Equal(Math.Abs(keyFifths), xs.Length);
+        Assert.True(xs[0] > clefX);
+        double spacing = xs[1] - xs[0];
+        Assert.True(spacing < 0.025);
+        Assert.All(xs.Zip(xs.Skip(1)), pair => Assert.Equal(spacing, pair.Second - pair.First, precision: 6));
+        // The time signature's 5 px half width plus 4 px of air, on the 240 px score canvas (451 px per scene-X unit).
+        Assert.InRange(timeSignatureX, xs[^1], GrandStaffLayout.ScoreX0 - 0.02 + 1e-9);
     }
 
     [Fact]
@@ -2909,7 +2953,8 @@ public sealed partial class GrandStaffSceneBuilderTests
             .Where(line =>
                 (line.Kind is GrandStaffLineKind.Barline or GrandStaffLineKind.FinalBarline) &&
                 line.X0 > staffRightEdge - 0.02 &&
-                line.X0 <= staffRightEdge)
+                // The last barline is the float sum ScoreX0 + (ScoreX1 - ScoreX0), which can land 4e-8 past the edge.
+                line.X0 <= staffRightEdge + 1e-6)
             .ToArray();
         Assert.Equal(expectedRightEdgeBarlineCount, endingBarlines.Length);
         if (expectedRightEdgeBarlineCount == 2)
@@ -3634,7 +3679,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         var rest = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Rest);
         Assert.Equal("𝄻", rest.Text);
         Assert.Equal(0, rest.Dots);
-        Assert.InRange(rest.X, 0.18, 0.22);
+        double measureCentreX = (GrandStaffLayout.ScoreX0 + GrandStaffLayout.ScoreX1) / 2.0;
+        Assert.InRange(rest.X, measureCentreX - 0.02, measureCentreX + 0.02);
     }
 
     private static ScoreNote TiedNote(Pitch pitch, int measureIndex, double beatOffset, bool tiesToNext, NoteValue? value = null) =>

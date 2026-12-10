@@ -87,12 +87,12 @@ test("verdict colors array has one entry per Verdict ordinal, in order", () => {
 });
 
 test("score cursor X mapping mirrors GrandStaffLayout.ScoreX0/ScoreX1/VisibleMeasureCount", () => {
-    // These three literals (-0.56, 0.96, 5) are canvas.js's own copy of
+    // These three literals (-0.74, 0.96, 5) are canvas.js's own copy of
     // PianoMapper.Core/Rendering/GrandStaffLayout.cs's ScoreX0/ScoreX1/VisibleMeasureCount,
     // duplicated so the score-playback cursor can animate off the Web Audio clock without a
     // per-frame interop round trip (see the comment above scoreCursorX0 in canvas.js). If Core's
     // constants change, these expected values must change with them.
     const beatsPerMeasure = 4;
-    assert.ok(Math.abs(mapAbsoluteBeatToScoreX(0, beatsPerMeasure, 0) - -0.56) < 1e-9);
+    assert.ok(Math.abs(mapAbsoluteBeatToScoreX(0, beatsPerMeasure, 0) - -0.74) < 1e-9);
     assert.ok(Math.abs(mapAbsoluteBeatToScoreX(20, beatsPerMeasure, 0) - 0.96) < 1e-9);
 });

@@ -8,7 +8,9 @@ public static class GrandStaffLayout
 
     public const float DiatonicStep = 0.045f;
     public const float MiddleCY = (PianoRollLayout.BandY0 + PianoRollLayout.BandY1) / 2f;
-    public const float ScoreX0 = -0.56f;
+    // The first measure starts here: left of it are the clef, the key signature and the time signature, which took twice
+    // this room (0.36) until it was halved; mostly empty space, since that room grows with the canvas width and they do not.
+    public const float ScoreX0 = -0.74f;
     public const float ScoreX1 = 0.96f;
     public const int DefaultVisibleMeasureCount = 5;
 

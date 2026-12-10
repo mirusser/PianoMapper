@@ -278,8 +278,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.All(scene.Notes.Take(2), note => Assert.Equal(scene.Notes[2].X, note.DotLimitX));
     }
 
-    // A narrow row whose measure starts with the flag of a down stem: its room pushes the dotted note towards the note after
-    // it, and three quarters of their even gap (what any two heads keep) would leave the dot no place between them.
+    // A narrow row, where three quarters of the even gap between the dotted note and the note after it (what any two heads
+    // keep) would leave the dot no place between them.
     [Theory]
     [InlineData(NoteLetter.G, 4, true)] // the dotted note's own pitch
     [InlineData(NoteLetter.B, 4, true)] // half a space above its dot
@@ -288,29 +288,31 @@ public sealed partial class GrandStaffSceneBuilderTests
         NoteLetter nextLetter, int nextOctave, bool keepsRoom)
     {
         var scene = GrandStaffSceneBuilder.BuildScore(
-            ScoreWithNotes(CrowdedMeasure(StemDown(DottedEighth(NoteLetter.G, 4)), At(nextLetter, nextOctave, 0.75))),
+            ScoreWithNotes(CrowdedMeasure(DottedEighth(NoteLetter.G, 4), At(nextLetter, nextOctave, 0.75))),
             firstVisibleMeasure: 0,
-            visibleMeasureCount: 10);
+            visibleMeasureCount: 11);
 
         Assert.Equal(keepsRoom, scene.Notes[1].X - scene.Notes[0].X > 0.0269);
     }
 
     // The other notes of a very narrow measure need what is left, so the dotted one is held to its own part of the time.
     [Theory]
-    [InlineData(8)]
-    [InlineData(10)]
+    [InlineData(11)]
     [InlineData(12)]
     public void BuildScore_CrowdedNarrowMeasure_GivesADottedNoteNoMoreThanItsShareOfTheMeasure(int visibleMeasureCount)
     {
         var parts = GrandStaffSceneBuilder.BuildStaticScoreParts(
-            ScoreWithNotes(CrowdedMeasure(StemDown(DottedEighth(NoteLetter.G, 4)), At(NoteLetter.G, 4, 0.75))),
+            ScoreWithNotes(CrowdedMeasure(DottedEighth(NoteLetter.G, 4), At(NoteLetter.G, 4, 0.75))),
             firstVisibleMeasure: 0,
             visibleMeasureCount: visibleMeasureCount);
 
-        double measureWidth = 1.52 / visibleMeasureCount;
+        double measureWidth = (GrandStaffLayout.ScoreX1 - GrandStaffLayout.ScoreX0) / visibleMeasureCount;
         double share = measureWidth * 0.75 / 4;
         Assert.Equal(Math.Min(0.027, share), parts.Notes[1].X - parts.Notes[0].X, tolerance: 0.00001);
-        Assert.InRange(parts.Notes.Max(note => note.X), -0.56, -0.56 + measureWidth - 0.0146 + 1e-6);
+        Assert.InRange(
+            parts.Notes.Max(note => note.X),
+            GrandStaffLayout.ScoreX0,
+            GrandStaffLayout.ScoreX0 + measureWidth - 0.0146 + 1e-6);
     }
 
     [Theory]
@@ -337,8 +339,6 @@ public sealed partial class GrandStaffSceneBuilderTests
             new ScoreNote(new Pitch(NoteLetter.E, 0, 2), new NoteValue(16), 0, index / 4.0, Staff.Bass)),
     ];
 
-    private static ScoreNote StemDown(ScoreNote note) => note with { StemDirection = ScoreStemDirection.Down };
-
     private static ScoreNote DottedEighth(NoteLetter letter, int octave) =>
         new(new Pitch(letter, 0, octave), new NoteValue(8, dots: 1), 0, 0, Staff.Treble);
 
@@ -349,14 +349,15 @@ public sealed partial class GrandStaffSceneBuilderTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void BuildScore_MeasureStartingWithAHeadLeftOfItsStem_KeepsThatHeadAsFarFromTheBarlineAsAnyFirstHead(int measureIndex)
+    public void BuildScore_MeasureStartingWithAHeadLeftOfItsStem_KeepsThatHeadAtLeastAsFarFromTheBarlineAsAnyFirstHead(
+        int measureIndex)
     {
         var plain = BuildTwoMeasures(measureIndex, Chord(ScoreStemDirection.Down, isBeamed: false, NoteLetter.C, NoteLetter.E));
         var second = BuildTwoMeasures(measureIndex, Chord(ScoreStemDirection.Down, isBeamed: false, NoteLetter.C, NoteLetter.D));
 
         double FirstHeadX(GrandStaffScene scene) =>
             scene.Notes.Where(note => note.Address!.Value.MeasureIndex == measureIndex).Min(note => note.X);
-        Assert.Equal(FirstHeadX(plain), FirstHeadX(second), precision: 5);
+        Assert.True(FirstHeadX(second) >= FirstHeadX(plain) - 1e-5);
         // Only that measure makes room: the other one is where it was.
         Assert.Equal(
             plain.Notes.Where(note => note.Address!.Value.MeasureIndex != measureIndex).Select(note => note.X),

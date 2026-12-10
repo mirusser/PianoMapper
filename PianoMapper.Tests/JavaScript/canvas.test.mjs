@@ -6,6 +6,7 @@ import {
     barlineKind,
     beatLineKind,
     braceLineKind,
+    cursorLineKind,
     dispose,
     finalBarlineKind,
     glissandoLineKind,
@@ -813,7 +814,8 @@ test("score cursor goes back with a repeat on the same page and carries on from 
     const played = await drawScoreCursorXs(repeatedCursor, [0, 5.5, 7.75, 8, 9.25, 15.75, 16, 20.5]);
     const written = await drawScoreCursorXs(linearCursor, [0, 5.5, 7.75, 0, 1.25, 7.75, 8, 12.5]);
 
-    assert.deepEqual(played, written);
+    // The same X reached through a repeat and directly can differ in the last bit of the float.
+    assert.deepEqual(played.map(x => x.toFixed(9)), written.map(x => x.toFixed(9)));
     assert.ok(segments.length > 0 && played.every(Number.isFinite));
 });
 
@@ -1130,8 +1132,10 @@ test("score cursor animation moves the overlay without repainting the canvas", a
 
         assert.equal(canvas.context.drawImageCalls, drawImageCalls);
         assert.equal(cursorOverlay.style.display, "block");
-        assert.equal(cursorOverlay.style.height, "102px");
-        assert.equal(cursorOverlay.style.transform, "translate3d(293.33px, 69px, 0)");
+        // The staff spans 69 to 171 px; the cursor reaches 8 px past it at both ends.
+        assert.equal(cursorOverlay.style.height, "118px");
+        assert.match(cursorOverlay.style.transform, /^translate3d\(.*px, 61px, 0\)$/);
+        assert.ok(Math.abs(Number.parseFloat(cursorOverlay.style.transform.slice(12)) - 255.9575) < 1e-9);
 
         stopScoreCursor(canvas);
 
@@ -1139,6 +1143,20 @@ test("score cursor animation moves the overlay without repainting the canvas", a
     } finally {
         await harness.dispose();
     }
+});
+
+test("a cursor line drawn on the canvas reaches 8 px past the outer staff lines it spans", () => {
+    const context = renderGrandStaffScene({
+        kind: 0,
+        lines: [{ x0: 0, y0: -0.5, x1: 0, y1: 0.5, kind: cursorLineKind }],
+        glyphs: [],
+        notes: [],
+        beams: [],
+        shouldClipNotesAtClefs: false,
+    });
+
+    const cursor = context.lineSegments.find(segment => segment.strokeStyle === "#fb7185");
+    assert.deepEqual([Math.min(cursor.y, cursor.y1), Math.max(cursor.y, cursor.y1)], [61, 179]);
 });
 
 test("live grand-staff cursor moves the overlay without repainting the canvas", async () => {
@@ -1163,9 +1181,9 @@ test("live grand-staff cursor moves the overlay without repainting the canvas", 
 
         assert.equal(canvas.context.drawImageCalls, drawImageCalls);
         assert.equal(cursorOverlay.style.display, "block");
-        assert.equal(cursorOverlay.style.height, "102px");
-        assert.match(cursorOverlay.style.transform, /^translate3d\(.*px, 69px, 0\)$/);
-        assert.ok(Math.abs(Number.parseFloat(cursorOverlay.style.transform.slice(12)) - 178.57) < 1e-9);
+        assert.equal(cursorOverlay.style.height, "118px");
+        assert.match(cursorOverlay.style.transform, /^translate3d\(.*px, 61px, 0\)$/);
+        assert.ok(Math.abs(Number.parseFloat(cursorOverlay.style.transform.slice(12)) - 127.6075) < 1e-9);
 
         harness.audioContext.currentTime = 20;
         harness.animationFrames.shift().callback();
@@ -1750,8 +1768,8 @@ test("a sign that ends one section and starts the next has dots and a thin line 
 });
 
 test("a repeat sign that opens a row starts at the opening barline, clear of the time signature before it", () => {
-    // A row's opening barline is at GrandStaffLayout.ScoreX0, a float that arrives as -0.5600000023841858.
-    for (const x of [-0.56, -0.5600000023841858]) {
+    // A row's opening barline is at GrandStaffLayout.ScoreX0, a float that arrives as -0.7400000095367432.
+    for (const x of [-0.74, -0.7400000095367432]) {
         const sign = drawnRepeatSign(renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, x), 928));
 
         assertClose(sign.left, signPixelX(x), `the left edge of the sign at ${x}`);
@@ -2844,11 +2862,15 @@ test("grand staff eighth and sixteenth flags begin at the stem end", () => {
     for (const stemDirection of [0, 1]) {
         for (const flagCount of [1, 2]) {
             const context = renderShortNote(flagCount, stemDirection);
-            const stem = context.lineSegments.at(-1);
+            // The stem, then each flag: a filled outline that starts on the stem and runs along its right side.
+            const [stem, ...flagSegments] = context.lineSegments.slice(
+                context.lineSegments.findIndex(segment => segment.x === segment.x1));
+            const flagStarts = new Set(flagSegments.map(segment => `${segment.x},${segment.y}`));
 
-            assert.equal(context.curveCalls.length, flagCount);
-            assert.equal(context.curveCalls[0].x, stem.x);
-            assert.equal(context.curveCalls[0].y, stem.y1);
+            assert.equal(flagStarts.size, flagCount);
+            assert.equal(flagSegments[0].x, stem.x);
+            assert.equal(flagSegments[0].y, stem.y1);
+            assert.ok(flagSegments.every(segment => segment.x1 >= stem.x));
         }
     }
 });
@@ -3432,10 +3454,11 @@ test("grand staff draws clipped full ties and edge stubs behind noteheads", () =
         beams: [],
         ties: [
             scoreTie({ x0: -0.2, y0: 0, x1: 0.2, y1: 0 }),
-            scoreTie({ x0: -0.56, y0: 0, x1: -0.5, y1: 0, curveDirection: 0, isActive: true, startInsetInStaffSpaces: 0 }),
+            scoreTie({ x0: -0.74, y0: 0, x1: -0.68, y1: 0, curveDirection: 0, isActive: true, startInsetInStaffSpaces: 0 }),
         ],
         shouldClipNotesAtClefs: true,
-    });
+    // A clef as wide as a real one at this size, so the notes are clipped where the first measure starts, not after it.
+    }, 640, 240, { "𝄞": { actualBoundingBoxAscent: 80, actualBoundingBoxDescent: 20, actualBoundingBoxRight: 10, width: 20 } });
 
     assert.equal(context.filledPathCalls.length, 2);
     const [fullTie, incomingStub] = context.filledPathCalls;
@@ -3450,11 +3473,11 @@ test("grand staff draws clipped full ties and edge stubs behind noteheads", () =
     assert.ok(incomingStub.bezierCurves[0].controlY1 < incomingStub.start.y);
     assert.ok(incomingStub.bezierCurves[0].x1 > incomingStub.start.x);
     assert.ok(Math.abs(incomingStub.start.y - (120 - staffSpace * 0.7)) < 1e-9);
-    assert.ok(incomingStub.bezierCurves[0].x1 < 18 + ((-0.5 + 1) / 2) * 604);
+    assert.ok(incomingStub.bezierCurves[0].x1 < 18 + ((-0.68 + 1) / 2) * 604);
     assert.equal(fullTie.fillStyle, "#f8fafc");
     assert.equal(incomingStub.fillStyle, "#22d3ee");
     assert.ok(context.filledPathCalls.every(path => path.clipCalls > 0));
-    assert.ok(Math.abs(context.rectCalls[0][0] - (18 + (0.44 / 2) * 604)) < 1e-9);
+    assert.ok(Math.abs(context.rectCalls[0][0] - (18 + (0.26 / 2) * 604)) < 1e-9);
     assert.ok(
         context.operations.findIndex(operation => operation.kind === "filledPath")
         < context.operations.findIndex(operation => operation.kind === "ellipse"));

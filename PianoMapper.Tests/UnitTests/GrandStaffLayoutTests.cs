@@ -387,7 +387,7 @@ public sealed class GrandStaffLayoutTests
 
         // Beat 5 in 4/4 time is measure 1, beat offset 1 (1.25 measures into a 5-measure window):
         // ScoreX0 + (1.25 / 5) * (ScoreX1 - ScoreX0).
-        Assert.Equal(-0.18f, cursorX, 5);
+        Assert.Equal(-0.315f, cursorX, 5);
     }
 
     [Fact]

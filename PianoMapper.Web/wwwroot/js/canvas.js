@@ -1,6 +1,7 @@
 import { getAnalyserNode, getCurrentTime, isAudioActive } from "./audio.js";
 import { toAudioTime } from "./audio-clock.js";
 import { grandStaffBraceAspect, grandStaffBraceOutline } from "./grand-staff-brace.js";
+import { noteFlagLengthInStaffSpaces, noteFlagOutline } from "./grand-staff-flag.js";
 
 const canvases = new Map();
 let scoreFrameTimestamp;
@@ -55,9 +56,12 @@ export const verdictColors = [
 // parameter below, so a user-configured count never drifts out of sync with this file the way a
 // second hardcoded copy would. defaultScoreCursorVisibleMeasureCount is only a defensive fallback
 // for a stale cached module that predates this field.
-const scoreCursorX0 = -0.56;
+const scoreCursorX0 = -0.74;
 const scoreCursorX1 = 0.96;
 const defaultScoreCursorVisibleMeasureCount = 5;
+// The red playback cursor reaches this far above the treble staff and below the bass staff, so it stands out from the
+// barlines, which end on the outer staff lines.
+const cursorOverhangPixels = 8;
 const scoreCursorFrameTimeoutMilliseconds = 100;
 const preparedScoreHeightTolerancePixels = 0.1;
 const canvasPadding = 18;
@@ -70,10 +74,11 @@ const noteHeadRotationRadians = -Math.PI / 8;
 // when a vertical line starts at the unrotated horizontal radius rather than at the oval's ink.
 const stemAttachmentOverlapInStaffSpaces = 0.04;
 const stemLengthInStaffSpaces = 3;
-const flagControlWidthInStaffSpaces = 1.2;
-const flagControlHeightInStaffSpaces = 0.5;
-const flagHeightInStaffSpaces = 1.15;
-const flagSpacingInStaffSpaces = 0.45;
+// The flags of a sixteenth (and shorter) stack this far apart, as in an engraved sixteenth note, each shortened so the stack
+// ends where an eighth's flag ends. Only four flags (a 64th) would leave each less than the shortest length, and they stack
+// closer instead.
+const flagSpacingInStaffSpaces = 0.7;
+const flagShortestLengthInStaffSpaces = 0.9;
 // A dotted note's dot, as in the engraved reference score: this far from its head (and from an up stem, which stands on the
 // head's right edge), and this big, but never so small that it is lost on a short canvas.
 const dotClearanceInStaffSpaces = 0.4;
@@ -1780,8 +1785,8 @@ function updateScoreCursorOverlay(state, scorePlaybackBeats) {
     const y0 = mapY(cursor.cursorY0, height);
     const y1 = mapY(cursor.cursorY1, height);
     cursorElement.style.display = "block";
-    cursorElement.style.height = `${Math.abs(y1 - y0)}px`;
-    cursorElement.style.transform = `translate3d(${x - 1}px, ${Math.min(y0, y1)}px, 0)`;
+    cursorElement.style.height = `${Math.abs(y1 - y0) + (2 * cursorOverhangPixels)}px`;
+    cursorElement.style.transform = `translate3d(${x - 1}px, ${Math.min(y0, y1) - cursorOverhangPixels}px, 0)`;
 }
 
 function updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats) {
@@ -1819,8 +1824,8 @@ function updateLiveGrandStaffCursorOverlay(state, liveGrandStaffPlaybackBeats) {
     const y0 = mapY(cursor.cursorY0, height);
     const y1 = mapY(cursor.cursorY1, height);
     cursorElement.style.display = "block";
-    cursorElement.style.height = `${Math.abs(y1 - y0)}px`;
-    cursorElement.style.transform = `translate3d(${x - 1}px, ${Math.min(y0, y1)}px, 0)`;
+    cursorElement.style.height = `${Math.abs(y1 - y0) + (2 * cursorOverhangPixels)}px`;
+    cursorElement.style.transform = `translate3d(${x - 1}px, ${Math.min(y0, y1) - cursorOverhangPixels}px, 0)`;
 }
 
 function hideScoreCursorOverlay(state) {
@@ -2266,9 +2271,14 @@ function drawLine(context, line, width, height, staffSpace, palette = darkGrandS
             staffSpace * octaveShiftDashGapInStaffSpaces,
         ]);
     }
+    let y0 = mapY(line.y0, height);
+    let y1 = mapY(line.y1, height);
+    if (line.kind === cursorLineKind) {
+        [y0, y1] = [Math.min(y0, y1) - cursorOverhangPixels, Math.max(y0, y1) + cursorOverhangPixels];
+    }
     context.beginPath();
-    context.moveTo(x0, mapY(line.y0, height));
-    context.lineTo(x1, mapY(line.y1, height));
+    context.moveTo(x0, y0);
+    context.lineTo(x1, y1);
     context.stroke();
     if (line.kind === octaveShiftLineKind) {
         context.setLineDash([]);
@@ -2588,20 +2598,7 @@ function drawNoteBody(
         context.stroke();
     }
 
-    const flagXDirection = stemGoesUp ? 1 : -1;
-    const flagYDirection = stemGoesUp ? 1 : -1;
-    for (let flagIndex = 0; flagIndex < note.flagCount; flagIndex++) {
-        const flagStartY = stemEndY
-            + (flagIndex * staffSpace * flagSpacingInStaffSpaces * flagYDirection);
-        context.beginPath();
-        context.moveTo(stemX, flagStartY);
-        context.quadraticCurveTo(
-            stemX + (staffSpace * flagControlWidthInStaffSpaces * flagXDirection),
-            flagStartY + (staffSpace * flagControlHeightInStaffSpaces * flagYDirection),
-            stemX,
-            flagStartY + (staffSpace * flagHeightInStaffSpaces * flagYDirection));
-        context.stroke();
-    }
+    drawNoteFlags(context, stemX, stemEndY, stemGoesUp, note.flagCount, staffSpace);
 
     if (note.hasDot) {
         let dotRadius = Math.max(dotMinimumRadiusPixels, staffSpace * dotRadiusInStaffSpaces);
@@ -2667,6 +2664,36 @@ function getStemAttachmentOffset(noteHeadRadiusX, noteHeadRadiusY, staffSpace) {
         ((cosine * cosine) / (noteHeadRadiusX * noteHeadRadiusX)) +
         ((sine * sine) / (noteHeadRadiusY * noteHeadRadiusY)));
     return Math.max(0, rotatedVerticalRadius - (staffSpace * stemAttachmentOverlapInStaffSpaces));
+}
+
+// A note's flags, filled from the traced outline right of its stem whichever way the stem points, as engraved: an up stem's
+// hang from its top, a down stem's are mirrored and rise from its bottom. The last one ends where an eighth's flag ends,
+// clear of the head.
+function drawNoteFlags(context, stemX, stemEndY, stemGoesUp, flagCount, staffSpace) {
+    // The stem was just stroked with the current line width, so this is its right edge.
+    const flagLeftX = stemX + (context.lineWidth / 2);
+    const directionY = stemGoesUp ? 1 : -1;
+    const spacing = flagCount > 1
+        ? Math.min(
+            flagSpacingInStaffSpaces,
+            (noteFlagLengthInStaffSpaces - flagShortestLengthInStaffSpaces) / (flagCount - 1))
+        : 0;
+    const lengthScale = (noteFlagLengthInStaffSpaces - ((flagCount - 1) * spacing)) / noteFlagLengthInStaffSpaces;
+    const scaleY = staffSpace * lengthScale * directionY;
+    for (let flagIndex = 0; flagIndex < flagCount; flagIndex++) {
+        const flagStartY = stemEndY + (flagIndex * staffSpace * spacing * directionY);
+        context.beginPath();
+        // Closing the outline through the stem's centre line leaves no seam between the stem and its flag.
+        context.moveTo(stemX, flagStartY);
+        for (let index = 0; index < noteFlagOutline.length; index += 2) {
+            context.lineTo(
+                flagLeftX + (noteFlagOutline[index] * staffSpace),
+                flagStartY + (noteFlagOutline[index + 1] * scaleY));
+        }
+        context.lineTo(stemX, flagStartY + (noteFlagOutline[noteFlagOutline.length - 1] * scaleY));
+        context.closePath();
+        context.fill();
+    }
 }
 
 function drawBeam(context, beam, width, height, staffSpace, palette = darkGrandStaffPalette) {

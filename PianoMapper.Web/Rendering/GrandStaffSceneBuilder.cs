@@ -16,19 +16,25 @@ internal static class GrandStaffSceneBuilder
     private const double StaffX0 = -0.92;
     private const double StaffX1 = 0.96;
     private const double EndingBarlineGap = 0.012;
-    private const double ClefX = -0.87;
-    private const double KeySignatureX0 = -0.78;
+    // The opening area left of GrandStaffLayout.ScoreX0, measured on the 240 px score canvas (451 px per scene-X unit):
+    // the clef's ink starts 8 px after the staff, a key signature's first accidental 5 px after the clef's ink, and a time
+    // signature after a key 13.5 px past the last accidental's centre (its 3.5 px half, 5 px of air, its own 5 px half).
+    private const double ClefX = -0.885;
+    private const double KeySignatureX0 = -0.845;
     private const double KeySignatureXSpacing = 0.025;
-    private const double TimeSignatureGapAfterKeySignature = 0.08;
+    private const double TimeSignatureGapAfterKeySignature = 0.03;
     // A key change inside the system: its first glyph sits this far right of the barline, and the notes start this much
     // after its last one. A change is capped at this fraction of a measure's width (glyph spacing shrinks to fit), so a
     // seven-accidental change with naturals cannot leave a measure no room for its notes.
     private const double KeyChangeLeftMargin = 0.012;
     private const double KeyChangeRightGap = 0.02;
     private const double KeyChangeMaxMeasureFraction = 0.45;
-    private const double TimeSignatureX = -0.59;
+    private const double TimeSignatureX = GrandStaffLayout.ScoreX0 - 0.03;
     // A score's time signature after no key signature. Its opening barline is at ScoreX0, 0.05 after it.
     private const double ScoreTimeSignatureX = TimeSignatureX - 0.02;
+    // The furthest right a time signature after a key signature may stand: its 5 px half width and 4 px of air before the
+    // opening barline. Up to three accidentals fit at KeySignatureXSpacing; more are drawn closer together to stay left of it.
+    private const double OpeningTimeSignatureMaxX = GrandStaffLayout.ScoreX0 - 0.02;
     private const double MeasureEdgeNoteClearance = 0.02;
     // Extra room after the barline for a measure whose first onset prints an accidental: the glyph sits about
     // AccidentalHorizontalOffset left of its notehead and is itself roughly 0.018 wide, so with only
@@ -49,14 +55,12 @@ internal static class GrandStaffSceneBuilder
     // leaves at least 1.2 px of air for a sharp and more for a flat. MinimumGapBeforeAccidentalNote above includes it, since
     // the spacing does not know which way a note's stem will point.
     private const double StemDownAccidentalExtraOffset = 0.005;
-    // What a note draws right of its own centre: half its head, and past that its dot, or the flag of an up stem. Measured on
-    // a real 928 x 240 canvas (446 px per scene-X unit).
+    // What a note draws right of its own centre: half its head, and past that its dot, or the flag of an up stem (6.6 px: the
+    // stem 0.51 staff space right of the centre, its 1 px half width, and the flag's 0.83 staff space). Measured on a real
+    // 928 x 240 canvas (446 px per scene-X unit).
     private const double NoteheadHalfWidth = 0.0101;
     private const double DotReachPastNotehead = 0.0157;
-    private const double FlagReachPastNotehead = 0.0117;
-    // How much further from the barline than any first head one stands whose flag hangs on its left, from a down stem. That
-    // flag reaches 9.4 px left of the head's centre on the canvas above, and this puts the centre 10.75 px from the barline.
-    private const double LeadingFlagClearance = 0.0095;
+    private const double FlagReachPastNotehead = 0.0148;
     // The least a note may sit from one on its staff that is, or has beside it, a displaced head, and from a drawn rest.
     private const double MinimumGapBesideSecond = (2 * NoteheadHalfWidth) + ChordNoteheadDisplacement;
     private const double MinimumGapBesideRest = (2 * NoteheadHalfWidth) + 0.001;
@@ -1939,7 +1943,7 @@ internal static class GrandStaffSceneBuilder
             .Concat(rests.Select(rest => rest.BeatOffset))
             .DefaultIfEmpty(0)
             .Max();
-        double startRoom = GetStartRoom(measureNotes, keyFifths, startsWithAnArrivingTie, beamOverrides, chordOverrides);
+        double startRoom = GetStartRoom(measureNotes, keyFifths, startsWithAnArrivingTie, chordOverrides);
         // The thin line of the final double barline stands inside the last measure, where the last head may not stand on it.
         bool endsWithAFinalBarline = signAfter is null && measureIndex == score.Measures.Count - 1;
         double endRoom = Math.Max(
@@ -1967,15 +1971,14 @@ internal static class GrandStaffSceneBuilder
     }
 
     /// <summary>
-    /// How much further right than any first head a measure's first one has to stand: for an accidental, an arriving tie, a
-    /// head left of its stem (that head then stands where a first head always stands, clear of the barline) and the flag of
-    /// a down stem.
+    /// How much further right than any first head a measure's first one has to stand: for an accidental, an arriving tie and a
+    /// head left of its stem (that head then stands where a first head always stands, clear of the barline). A flag needs no
+    /// room here: it is drawn right of its stem, and a down stem's flag stays over its own head.
     /// </summary>
     private static double GetStartRoom(
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> measureNotes,
         int keyFifths,
         bool startsWithAnArrivingTie,
-        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides)
     {
         var firstNotes = measureNotes.Where(item => item.Note.BeatOffset == 0).ToArray();
@@ -1984,12 +1987,7 @@ internal static class GrandStaffSceneBuilder
             (firstNotes.Any(item => chordOverrides.TryGetValue(item.Note, out var chordOverride) && chordOverride.XOffset < 0)
                 ? ChordNoteheadDisplacement
                 : 0);
-        bool hasFlagOnItsLeft = firstNotes.Any(item =>
-            GetDrawnFlagCount(item.Note, item.Layout, beamOverrides, chordOverrides) > 0 &&
-            GetDrawnStemDirection(item.Note, item.Layout, beamOverrides, chordOverrides) == StemDirection.Down);
-        return hasFlagOnItsLeft
-            ? room + LeadingFlagClearance
-            : room > 0 ? room + MeasureEdgeNoteClearance - ScoreHeadPlacement.Inset : 0;
+        return room > 0 ? room + MeasureEdgeNoteClearance - ScoreHeadPlacement.Inset : 0;
     }
 
     /// <summary>How far right of one head a measure's last onset draws: a displaced head, and its dot or flag.</summary>
@@ -2988,15 +2986,23 @@ internal static class GrandStaffSceneBuilder
         int keyFifths = firstVisibleMeasure < keyFifthsByMeasure.Count
             ? keyFifthsByMeasure[firstVisibleMeasure]
             : score.KeyFifths;
-        AddKeySignatureGlyphs(glyphs, keyFifths);
         int accidentalCount = Math.Abs(keyFifths);
+        double spacing = GetOpeningKeySignatureSpacing(accidentalCount);
+        AddKeySignatureGlyphs(glyphs, keyFifths, spacing);
         double timeSignatureX = accidentalCount == 0
             ? ScoreTimeSignatureX
             : KeySignatureX0
-                + ((accidentalCount - 1) * KeySignatureXSpacing)
+                + ((accidentalCount - 1) * spacing)
                 + TimeSignatureGapAfterKeySignature;
         AddTimeSignatureGlyphs(glyphs, score.TimeSignature, timeSignatureX);
     }
+
+    private static double GetOpeningKeySignatureSpacing(int accidentalCount) =>
+        accidentalCount <= 1
+            ? KeySignatureXSpacing
+            : Math.Min(
+                KeySignatureXSpacing,
+                (OpeningTimeSignatureMaxX - TimeSignatureGapAfterKeySignature - KeySignatureX0) / (accidentalCount - 1));
 
     /// <summary>
     /// How much room (scene-X) the key change that starts <paramref name="measureIndex"/> takes at that measure's left
@@ -3084,12 +3090,12 @@ internal static class GrandStaffSceneBuilder
         return glyphs;
     }
 
-    private static void AddKeySignatureGlyphs(ICollection<GrandStaffGlyph> glyphs, int keyFifths)
+    private static void AddKeySignatureGlyphs(ICollection<GrandStaffGlyph> glyphs, int keyFifths, double spacing)
     {
         bool isSharp = keyFifths > 0;
         for (int index = 0; index < Math.Abs(keyFifths); index++)
         {
-            AddKeySignatureAccidental(glyphs, isSharp ? "♯" : "♭", isSharp, index, KeySignatureX0 + (index * KeySignatureXSpacing));
+            AddKeySignatureAccidental(glyphs, isSharp ? "♯" : "♭", isSharp, index, KeySignatureX0 + (index * spacing));
         }
     }
 

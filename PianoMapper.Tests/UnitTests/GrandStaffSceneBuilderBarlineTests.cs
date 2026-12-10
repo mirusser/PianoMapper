@@ -516,9 +516,10 @@ public sealed partial class GrandStaffSceneBuilderTests
     [Theory]
     [InlineData(NoteLetter.F, 4, true)]
     [InlineData(NoteLetter.D, 5, false)]
-    public void BuildScore_LastNoteHasNoFlagOnItsRight_MovesOnlyAsFarAsItsHeadLacks(NoteLetter letter, int octave, bool isBeamed)
+    public void BuildScore_LastNoteHasNoFlagPastItsHead_MovesOnlyAsFarAsItsHeadLacks(NoteLetter letter, int octave, bool isBeamed)
     {
-        // A beamed note draws no flag, and the flag of a down stem hangs on the left.
+        // A beamed note draws no flag, and the flag of a down stem (canvas.js: 0.51 staff space left of the head's centre, 1 px
+        // of stem, then 0.83 staff space of flag) ends 0.32 staff space and 1 px right of the centre, inside the head's 0.6.
         ScoreNote[] notes =
         [
             .. RunNotes(16).Select(note => note with
@@ -565,13 +566,13 @@ public sealed partial class GrandStaffSceneBuilderTests
         var (_, _, notes, plainNotes) = SignedMeasure(
             RunNotes(denominator), before: null, after: GrandStaffLineKind.RepeatBackward);
 
-        // In a row of five the measure is from -0.256 to 0.048, where half of the sign (0.0176) ends its axis.
+        // In a row of five the measure is from -0.40 to -0.06, where half of the sign (0.0176) ends its axis.
         Assert.Equal(denominator, notes.Length);
         for (int index = 0; index < denominator; index++)
         {
             double share = (double)index / denominator;
-            Assert.Equal(-0.256 + 0.0146 + (share * 0.304), plainNotes[index].X, precision: 6);
-            Assert.Equal(-0.256 + 0.0146 + (share * (0.304 - 0.0176)), notes[index].X, precision: 6);
+            Assert.Equal(-0.40 + 0.0146 + (share * 0.34), plainNotes[index].X, precision: 6);
+            Assert.Equal(-0.40 + 0.0146 + (share * (0.34 - 0.0176)), notes[index].X, precision: 6);
         }
     }
 
@@ -625,8 +626,9 @@ public sealed partial class GrandStaffSceneBuilderTests
         var (scene, _, drawn, _) = SignedMeasure(notes, before: null, after: GrandStaffLineKind.RepeatBackward);
 
         Assert.True(drawn[^1].FlagCount > 0 && drawn[^1].StemDirection == StemDirection.Up);
-        // canvas.js: a flag bulges 0.6 staff space right of the stem, which stands at the head's right edge.
-        double flagRight = SignPixelX(drawn[^1].X) + HeadHalfWidthPixels + (0.6 * SignStaffSpacePixels) + 1;
+        // canvas.js: the stem stands 0.51 staff space right of the head's centre and is 2 px wide, and the flag reaches 0.83
+        // staff space past its right edge.
+        double flagRight = SignPixelX(drawn[^1].X) + (0.51 * SignStaffSpacePixels) + 1 + (0.83 * SignStaffSpacePixels);
         // It keeps from the sign what a head beside it keeps.
         double signLeft = SignSpan(scene.Lines.Single(IsRepeatSign)).Left;
         Assert.True(
