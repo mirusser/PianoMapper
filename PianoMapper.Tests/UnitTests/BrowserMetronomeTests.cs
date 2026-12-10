@@ -156,6 +156,7 @@ public sealed class BrowserMetronomeTests
             IReadOnlyList<int> groupStartBeatIndices,
             double volume,
             MetronomeTimbre timbre,
+            int? beatCount = null,
             CancellationToken cancellationToken = default)
         {
             StartCount++;

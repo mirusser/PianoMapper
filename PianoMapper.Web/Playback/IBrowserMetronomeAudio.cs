@@ -13,6 +13,7 @@ internal interface IBrowserMetronomeAudio
         IReadOnlyList<int> groupStartBeatIndices,
         double volume,
         MetronomeTimbre timbre,
+        int? beatCount = null,
         CancellationToken cancellationToken = default);
 
     ValueTask SetMetronomeSoundAsync(

@@ -94,6 +94,53 @@ public static class Grader
         return new GradingResult(gradedEvents, new GradingSummary(accuracy, counts));
     }
 
+    /// <summary>
+    /// When a key still held in <paramref name="result"/> next crosses a hold limit, so its verdict changes from too short to
+    /// correct or from correct to too long; nothing else in a result changes while time passes. Null when no held key can
+    /// change; <paramref name="evaluationTime"/> itself when a key is due to change but the result does not show it yet.
+    /// </summary>
+    public static TimeSpan? GetNextHoldVerdictChange(
+        GradingResult result,
+        Tempo tempo,
+        TimeSpan evaluationTime,
+        GradingOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        options ??= new GradingOptions();
+        TimeSpan? next = null;
+        foreach (GradedEvent gradedEvent in result.Events)
+        {
+            if (gradedEvent is not { Expected: { } expected, Performed: { ReleaseTime: null } performed })
+            {
+                continue;
+            }
+
+            double? limitRatio = gradedEvent.Verdict switch
+            {
+                Verdict.TooShort => options.MinimumDurationRatio,
+                Verdict.Correct => options.MaximumDurationRatio,
+                _ => null,
+            };
+            if (limitRatio is not { } ratio)
+            {
+                continue;
+            }
+
+            TimeSpan change = performed.StartTime + MusicalTime.BeatsToDuration(expected.DurationBeats * ratio, tempo);
+            if (change < evaluationTime)
+            {
+                change = evaluationTime;
+            }
+
+            if (next is null || change < next)
+            {
+                next = change;
+            }
+        }
+
+        return next;
+    }
+
     private static int FindNearestCandidate(
         ScoreEvent expected,
         Tempo tempo,
@@ -118,6 +165,12 @@ public static class Grader
         long toleranceTicks = onsetTolerance.Ticks;
         long firstOnsetTicks = onsetTicks < long.MinValue + toleranceTicks ? long.MinValue : onsetTicks - toleranceTicks;
         long lastOnsetTicks = onsetTicks > long.MaxValue - toleranceTicks ? long.MaxValue : onsetTicks + toleranceTicks;
+        // A window that opens after the latest press holds none: most of a score while it is still being played.
+        if (performedByTime.Count == 0 || performedNotes[performedByTime[^1]].StartTime.Ticks < firstOnsetTicks)
+        {
+            return -1;
+        }
+
         int low = 0;
         int high = performedByTime.Count;
         while (low < high)

@@ -229,14 +229,15 @@ public sealed class WebAudioSessionTests
             6,
             [0, 3],
             1,
-            MetronomeTimbre.Sine);
+            MetronomeTimbre.Sine,
+            beatCount: 4);
         await session.SetMetronomeSoundAsync(0.3, MetronomeTimbre.Triangle);
         await session.StopMetronomeAsync();
 
         Assert.Contains("module:startMetronome", calls);
         Assert.Contains("module:setMetronomeSound", calls);
         Assert.Contains("module:stopMetronome", calls);
-        Assert.Equal([12.05, 0.5, 6, new[] { 0, 3 }, 1d, "sine"], module.Arguments["startMetronome"]);
+        Assert.Equal([12.05, 0.5, 6, new[] { 0, 3 }, 1d, "sine", 4], module.Arguments["startMetronome"]);
         Assert.Equal([0.3d, "triangle"], module.Arguments["setMetronomeSound"]);
     }
 

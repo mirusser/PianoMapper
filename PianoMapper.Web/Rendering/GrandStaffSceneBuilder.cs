@@ -252,8 +252,7 @@ internal static class GrandStaffSceneBuilder
         // on the treble staff no matter how low its pitch is — ledger lines below the staff are ordinary
         // treble notation, not "actually bass" — and symmetrically for a bass-only score. Scanning the whole
         // score (not just the visible window) keeps this decision stable as the visible measure range changes.
-        bool scoreUsesBothStaves = score.Measures.Any(measure => measure.Notes.Any(note => note.Staff == Staff.Treble)) &&
-            score.Measures.Any(measure => measure.Notes.Any(note => note.Staff == Staff.Bass));
+        bool scoreUsesBothStaves = UsesBothStaves(score);
         // GetScoreNoteLayout below culls any note whose MeasureIndex falls outside
         // [clampedMeasure, clampedMeasure + visibleMeasureCount), so only that range can ever
         // contribute a note — bound the loop to it instead of scanning the whole score, which
@@ -628,7 +627,8 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<GrandStaffSlur> slurs = BuildSlurs(visibleNotes, renderedNotes);
         IReadOnlyList<GrandStaffArpeggioMark> arpeggioMarks = BuildArpeggioMarks(visibleNotes, renderedNotes);
         lines.AddRange(BuildGlissandoLines(visibleNotes, renderedNotes));
-        AddOctaveShiftMarks(visibleNotes, renderedNotes, lines, glyphs);
+        var octaveShifts = new List<GrandStaffOctaveShift>();
+        AddOctaveShiftMarks(visibleNotes, renderedNotes, lines, glyphs, octaveShifts);
         IReadOnlyList<GrandStaffEndingBracket> endingBracketParts = endingBrackets.Length == 0
             ? []
             : BuildEndingBrackets(
@@ -660,6 +660,7 @@ internal static class GrandStaffSceneBuilder
             LengthBars = showLengthBars && notationMeasureLayouts.Count > 0
                 ? BuildScoreLengthBars()
                 : [],
+            OctaveShifts = octaveShifts,
         });
 
         IReadOnlyList<GrandStaffLengthBar> BuildScoreLengthBars()
@@ -694,6 +695,26 @@ internal static class GrandStaffSceneBuilder
             return GrandStaffLengthBars.Build(
                 score, timing, notationMeasureLayouts, clampedMeasure, lastMeasureIndexExclusive, GetNoteY);
         }
+    }
+
+    private static bool UsesBothStaves(Score score) =>
+        score.Measures.Any(measure => measure.Notes.Any(note => note.Staff == Staff.Treble)) &&
+        score.Measures.Any(measure => measure.Notes.Any(note => note.Staff == Staff.Bass));
+
+    /// <summary>The staff the head of <paramref name="note"/>, a note of <paramref name="score"/>, is drawn on.</summary>
+    internal static Staff GetNotationStaff(Score score, ScoreNote note)
+    {
+        ScoreMeasure measure = score.Measures[note.MeasureIndex];
+        Staff[] staves = GetScoreNotationStaves(measure, UsesBothStaves(score));
+        for (int index = 0; index < measure.Notes.Count; index++)
+        {
+            if (ReferenceEquals(measure.Notes[index], note))
+            {
+                return staves[index];
+            }
+        }
+
+        return GrandStaffLayout.GetLivePosition(GrandStaffLayout.GetNotatedPitch(note)).Staff;
     }
 
     private static Staff[] GetScoreNotationStaves(ScoreMeasure measure, bool scoreUsesBothStaves)
@@ -1230,7 +1251,8 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
         IReadOnlyList<GrandStaffNote> renderedNotes,
         ICollection<GrandStaffLine> lines,
-        ICollection<GrandStaffGlyph> glyphs)
+        ICollection<GrandStaffGlyph> glyphs,
+        ICollection<GrandStaffOctaveShift> octaveShifts)
     {
         foreach (Staff staff in Enum.GetValues<Staff>())
         {
@@ -1293,6 +1315,15 @@ internal static class GrandStaffSceneBuilder
                     startX,
                     y,
                     GrandStaffGlyphKind.OctaveShiftNumeral));
+                octaveShifts.Add(new GrandStaffOctaveShift(
+                    staff,
+                    shift,
+                    // A score's rendered notes always carry their written beats (BuildStaticScoreParts sets them).
+                    renderedNotes[firstNoteIndex].ScoreOnsetBeats ??
+                        throw new InvalidOperationException("A rendered score note has no onset beat."),
+                    Enumerable.Range(orderedIndex, runEnd - orderedIndex + 1)
+                        .Max(index => renderedNotes[orderedIndexes[index]].ScoreEndBeats ??
+                            throw new InvalidOperationException("A rendered score note has no end beat."))));
                 orderedIndex = runEnd + 1;
             }
         }
@@ -1675,7 +1706,8 @@ internal static class GrandStaffSceneBuilder
         double? performedNoteBeats = null,
         bool showNoteLabels = true,
         int visibleMeasureCount = GrandStaffLayout.DefaultVisibleMeasureCount,
-        bool drawTies = false)
+        bool drawTies = false,
+        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
         double? cursorX = GetVisibleScoreX(staticParts, cursorBeats, clampedMeasure, visibleMeasureCount);
@@ -1687,7 +1719,9 @@ internal static class GrandStaffSceneBuilder
             .Where(note => note.ReleaseTime is null)
             .ToArray() ?? [];
         bool canShowHeldNotes = !indicatorBeats.HasValue || indicatorX.HasValue;
-        if (!cursorX.HasValue && (!canShowHeldNotes || heldNotes.Length == 0))
+        IReadOnlyList<GrandStaffPlayedBar> playedBars = GrandStaffPlayedBars.Build(
+            playedBarSpans ?? [], score, staticParts, clampedMeasure, visibleMeasureCount);
+        if (!cursorX.HasValue && (!canShowHeldNotes || heldNotes.Length == 0) && playedBars.Count == 0)
         {
             return GrandStaffScoreOverlay.Empty;
         }
@@ -1736,7 +1770,10 @@ internal static class GrandStaffSceneBuilder
             ledgerLines = overlayLedgerLines;
         }
 
-        return new GrandStaffScoreOverlay(cursor, notes, ledgerLines);
+        return new GrandStaffScoreOverlay(cursor, notes, ledgerLines)
+        {
+            PlayedBars = playedBars,
+        };
     }
 
     internal static GrandStaffScene ComposeScore(
@@ -3210,7 +3247,7 @@ internal static class GrandStaffSceneBuilder
         supportedLiveNoteValues.MinBy(noteValue =>
             Math.Abs((MusicalTime.ToDuration(noteValue, timeSignature, tempo) - duration).Ticks));
 
-    private static string GetAccidentalGlyph(int alter) => alter switch
+    internal static string GetAccidentalGlyph(int alter) => alter switch
     {
         -2 => "𝄫",
         -1 => "♭",
@@ -3253,7 +3290,7 @@ internal static class GrandStaffSceneBuilder
             ? Enum.GetValues<TFlags>().Where(flag => value.HasFlag(flag))
             : [];
 
-    private static string GetAccidentalGlyph(ScoreAccidental accidental) => accidental switch
+    internal static string GetAccidentalGlyph(ScoreAccidental accidental) => accidental switch
     {
         ScoreAccidental.Natural => "♮",
         ScoreAccidental.Sharp => "♯",
@@ -3271,7 +3308,7 @@ internal static class GrandStaffSceneBuilder
             ? GetAccidentalGlyph(accidental)
             : GetScoreAccidentalGlyph(note.Pitch, keyFifths);
 
-    private static string? GetScoreAccidentalGlyph(Pitch pitch, int keyFifths)
+    internal static string? GetScoreAccidentalGlyph(Pitch pitch, int keyFifths)
     {
         var keyLetters = keyFifths >= 0 ? sharpKeyLetters : flatKeyLetters;
         int keyLetterIndex = Array.IndexOf(keyLetters, pitch.Letter);

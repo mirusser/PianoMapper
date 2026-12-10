@@ -153,6 +153,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         IReadOnlyList<int> groupStartBeatIndices,
         double volume,
         MetronomeTimbre timbre,
+        int? beatCount = null,
         CancellationToken cancellationToken = default) =>
         GetInitializedModule().InvokeVoidAsync(
             "startMetronome",
@@ -162,7 +163,8 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             beatsPerMeasure,
             groupStartBeatIndices,
             volume,
-            timbre.ToString().ToLowerInvariant());
+            timbre.ToString().ToLowerInvariant(),
+            beatCount);
 
     public ValueTask StopMetronomeAsync(CancellationToken cancellationToken = default) =>
         GetInitializedModule().InvokeVoidAsync("stopMetronome", cancellationToken);

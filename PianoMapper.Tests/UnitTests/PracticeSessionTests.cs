@@ -124,6 +124,58 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
+    public void SummarizeDueVerdicts_RunningWithNotesStillAhead_CountsOnlyDueNotesAndExtras()
+    {
+        var time = new FakeTimeProvider();
+        var session = new PracticeSession(CreateMelodyScore(), time);
+        session.Start(TimeSpan.Zero);
+        time.Advance(TimeSpan.FromMilliseconds(5500));
+        session.Update();
+        PerformedNote[] performed =
+        [
+            new()
+            {
+                Pitch = new Pitch(NoteLetter.C, 0, 4),
+                StartTime = TimeSpan.FromSeconds(4),
+                ReleaseTime = TimeSpan.FromSeconds(5),
+            },
+            new()
+            {
+                Pitch = new Pitch(NoteLetter.F, 1, 5),
+                StartTime = TimeSpan.FromSeconds(4.5),
+                ReleaseTime = TimeSpan.FromSeconds(4.6),
+            },
+        ];
+        GradingResult result = session.Grade(performed);
+
+        GradingSummary summary = session.SummarizeDueVerdicts(result);
+
+        // C4 and D4 are due 1.5 s after the anchor; E4 and G4 are still ahead and must not count as missed.
+        Assert.Equal(3, result.Summary.Counts[Verdict.Missed]);
+        Assert.Equal(1, summary.Counts[Verdict.Correct]);
+        Assert.Equal(1, summary.Counts[Verdict.Missed]);
+        Assert.Equal(1, summary.Counts[Verdict.Extra]);
+        Assert.Equal(50, summary.AccuracyPercent);
+    }
+
+    [Fact]
+    public void SummarizeDueVerdicts_Finished_CountsEveryNote()
+    {
+        var time = new FakeTimeProvider();
+        var session = new PracticeSession(CreateMelodyScore(), time);
+        session.Start(TimeSpan.Zero);
+        time.Advance(TimeSpan.FromSeconds(10));
+        session.Update();
+        GradingResult result = session.Grade([]);
+
+        GradingSummary summary = session.SummarizeDueVerdicts(result);
+
+        Assert.Equal(PracticeSessionState.Finished, session.State);
+        Assert.Equal(result.Summary.Counts, summary.Counts);
+        Assert.Equal(0, summary.AccuracyPercent);
+    }
+
+    [Fact]
     public void BuildVisibleVerdicts_TiedEvent_ColorsEverySourceNote()
     {
         var time = new FakeTimeProvider();

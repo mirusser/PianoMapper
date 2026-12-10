@@ -154,6 +154,18 @@ const lengthBarHeightInStaffSpaces = 1;
 const lengthBarStartHeightInStaffSpaces = 1.3;
 const lengthBarFrameWidth = 1;
 const lengthBarStartWidth = 1.5;
+// A key pressed in timed practice: a see-through band at its pitch from press to release on the time axis, thinner than a
+// length bar so the written bar and the heads still show, with a solid edge at each end where the key went down and up.
+// Keys a step apart (half a staff space) keep at least a clear pixel between their bars, so a bar is never taller than a
+// step less that pixel, and its edges are no taller than its band: taller edges ran into a neighbour's and read as one key.
+const playedBarHeightInStaffSpaces = 0.45;
+const playedBarNeighbourGapPixels = 1;
+const playedBarMinimumHeightPixels = 1;
+const playedBarEdgeWidth = 2;
+// A wrong key's sign stands before its press as a note's accidental does before its head, at the same size
+// (GrandStaffSceneBuilder.AccidentalHeightInStaffSpaces), its ink this far clear of the press edge.
+const playedBarAccidentalHeightInStaffSpaces = 2.6;
+const playedBarAccidentalGapPixels = 2;
 // A repeat sign, measured on the engraved reference score: a heavy line through both staves, a thin line beside it (never
 // thinner than a plain barline is drawn) on each side that repeats, and that side's dots next to each staff's middle line.
 const repeatHeavyLineInStaffSpaces = 0.6;
@@ -211,6 +223,12 @@ const darkGrandStaffPalette = {
     ],
     note: "#60a5fa",
     octaveShift: "#60a5fa",
+    // The color of what the learner presses (activeNote), see-through for the band.
+    playedBar: "#22d3ee",
+    playedBarBand: "rgba(34, 211, 238, 0.4)",
+    // A key other than its written note's (or one nobody wrote): the WrongPitch verdict color, see-through for the band.
+    wrongPlayedBar: "#f87171",
+    wrongPlayedBarBand: "rgba(248, 113, 113, 0.4)",
     reviewMarkStyles: darkReviewMarkStyles,
     scoreNoteSelection: "#38bdf8",
     scorePlaybackHighlight: "#a78bfa",
@@ -252,6 +270,10 @@ const lightGrandStaffPalette = {
     ],
     note: "#111827",
     octaveShift: "#111827",
+    playedBar: "#0369a1",
+    playedBarBand: "rgba(3, 105, 161, 0.35)",
+    wrongPlayedBar: "#b91c1c",
+    wrongPlayedBarBand: "rgba(185, 28, 28, 0.35)",
     reviewMarkStyles: lightReviewMarkStyles,
     scoreNoteSelection: "#0369a1",
     scorePlaybackHighlight: "#6d28d9",
@@ -298,6 +320,8 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         liveGrandStaffCursor: undefined,
         growingLiveNotesScene: undefined,
         growingLiveNotes: [],
+        growingPlayedBarsOverlay: undefined,
+        hasGrowingPlayedBars: false,
         scoreCursorElement,
         scoreCanvasWidth: undefined,
         scoreCanvasHeight: undefined,
@@ -716,7 +740,7 @@ function draw(state, knownScorePlaybackBeats = undefined, knownLiveGrandStaffPla
         staffSpace,
         palette);
     drawLedgerLines(context, scene, width, height, staffSpace, palette);
-    drawScoreOverlay(context, state.scoreOverlay, width, height, staffSpace, palette);
+    drawScoreOverlay(context, state.scoreOverlay, width, height, staffSpace, palette, scorePlaybackBeats);
     if (state.scoreCursorElement) {
         updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
     } else {
@@ -736,11 +760,12 @@ function getGrandStaffPalette(state) {
     return state.isLightMode ? lightGrandStaffPalette : darkGrandStaffPalette;
 }
 
-function drawScoreOverlay(context, overlay, width, height, staffSpace, palette) {
+function drawScoreOverlay(context, overlay, width, height, staffSpace, palette, scorePlaybackBeats) {
     if (!overlay) {
         return;
     }
 
+    drawPlayedBars(context, overlay.playedBars, width, height, staffSpace, palette, scorePlaybackBeats);
     if (overlay.cursor) {
         drawLine(context, overlay.cursor, width, height, staffSpace, palette);
     }
@@ -748,6 +773,105 @@ function drawScoreOverlay(context, overlay, width, height, staffSpace, palette) 
         drawNote(context, note, width, height, staffSpace, undefined, undefined, palette);
     }
     drawLedgerLines(context, { lines: overlay.ledgerLines ?? [] }, width, height, staffSpace, palette);
+}
+
+function drawPlayedBars(context, bars, width, height, staffSpace, palette, scorePlaybackBeats) {
+    if (!bars?.length) {
+        return;
+    }
+
+    const barHeight = Math.max(
+        playedBarMinimumHeightPixels,
+        Math.min(staffSpace * playedBarHeightInStaffSpaces, (staffSpace / 2) - playedBarNeighbourGapPixels));
+    for (const bar of bars) {
+        const color = bar.isWrongPitch ? palette.wrongPlayedBar : palette.playedBar;
+        const x0 = mapX(bar.x0, width);
+        const x1 = mapX(getPlayedBarEndX(bar, scorePlaybackBeats), width);
+        const y = mapY(bar.y, height);
+        context.fillStyle = bar.isWrongPitch ? palette.wrongPlayedBarBand : palette.playedBarBand;
+        context.fillRect(x0, y - barHeight / 2, Math.max(0, x1 - x0), barHeight);
+        context.fillStyle = color;
+        if (bar.hasStart) {
+            context.fillRect(x0 - playedBarEdgeWidth / 2, y - barHeight / 2, playedBarEdgeWidth, barHeight);
+        }
+        if (bar.hasEnd) {
+            context.fillRect(x1 - playedBarEdgeWidth / 2, y - barHeight / 2, playedBarEdgeWidth, barHeight);
+        }
+        drawPlayedBarLedgerLines(context, bar, x0, height, staffSpace, color);
+        drawPlayedBarAccidental(context, bar.accidental, x0, y, staffSpace, color);
+    }
+}
+
+// A key off the staff brings the ledger lines of its pitch, in the bar's colour so they read as part of the bar.
+function drawPlayedBarLedgerLines(context, bar, x0, height, staffSpace, color) {
+    if (!bar.ledgerLineYs?.length) {
+        return;
+    }
+
+    const halfWidth = staffSpace * ledgerLineWidthInStaffSpaces / 2;
+    context.strokeStyle = color;
+    context.lineWidth = 1.5;
+    context.beginPath();
+    for (const ledgerY of bar.ledgerLineYs) {
+        const y = mapY(ledgerY, height);
+        context.moveTo(x0 - halfWidth, y);
+        context.lineTo(x0 + halfWidth, y);
+    }
+    context.stroke();
+}
+
+// A wrong key whose line or space alone would read as another pitch brings its sign, in the note accidental's glyph and size,
+// placed from its measured ink so it ends just clear of the press edge on any canvas height.
+function drawPlayedBarAccidental(context, accidental, x0, y, staffSpace, color) {
+    if (!accidental) {
+        return;
+    }
+
+    const fontSize = getGlyphFontSize(
+        context, accidentalGlyphKind, accidental, staffSpace * playedBarAccidentalHeightInStaffSpaces);
+    context.font = getGlyphFont(accidentalGlyphKind, fontSize);
+    const metrics = context.measureText(accidental);
+    const inkRight = x0 - (playedBarEdgeWidth / 2) - playedBarAccidentalGapPixels;
+    context.fillStyle = color;
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+    context.fillText(
+        accidental,
+        inkRight - metrics.actualBoundingBoxRight,
+        y + ((metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2));
+}
+
+// A key still held arrives with the written beats its bar can grow over (to its barline) and grows to the cursor here, a frame
+// at a time, from the clock that moves the cursor, so holding a key costs no overlay rebuilt and sent from C# per tick. With no
+// clock (the run is over) it stands at its full length.
+function getPlayedBarEndX(bar, scorePlaybackBeats) {
+    if (!isGrowingPlayedBar(bar) || !Number.isFinite(scorePlaybackBeats)) {
+        return bar.x1;
+    }
+
+    const growBeats = bar.growEndBeat - bar.growStartBeat;
+    const progress = growBeats > 0
+        ? Math.min(1, Math.max(0, (scorePlaybackBeats - bar.growStartBeat) / growBeats))
+        : 1;
+    return bar.x0 + (bar.x1 - bar.x0) * progress;
+}
+
+function isGrowingPlayedBar(bar) {
+    return Number.isFinite(bar.growStartBeat) && Number.isFinite(bar.growEndBeat);
+}
+
+function hasGrowingPlayedBars(state, scorePlaybackBeats) {
+    if (!Number.isFinite(scorePlaybackBeats)) {
+        return false;
+    }
+
+    const overlay = state.scoreOverlay;
+    if (state.growingPlayedBarsOverlay !== overlay) {
+        state.growingPlayedBarsOverlay = overlay;
+        state.hasGrowingPlayedBars = (overlay?.playedBars ?? []).some(isGrowingPlayedBar);
+    }
+
+    return state.hasGrowingPlayedBars;
 }
 
 function drawScoreNoteSelection(context, state, scene, width, height, selectedAddress, staffSpace, palette) {
@@ -1414,7 +1538,8 @@ function drawAnimationFrame(state, frameTimestamp) {
         state.isWaveformVisible ||
         state.isFrequencySpectrumVisible ||
         hasScorePlaybackHighlightsChanged(state, scorePlaybackBeats) ||
-        hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats);
+        hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats) ||
+        hasGrowingPlayedBars(state, scorePlaybackBeats);
     if (shouldRedrawCanvas) {
         draw(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
         return;
@@ -2349,6 +2474,27 @@ function getGlyphFont(kind, fontSize) {
         : `${fontSize}px 'Noto Music', 'Bravura Text', serif`;
 }
 
+// The font size at which a glyph's ink is targetHeight pixels tall, from its ink measured at a reference size.
+function getGlyphFontSize(context, kind, text, targetHeight) {
+    const measurementFontSize = 100;
+    context.font = getGlyphFont(kind, measurementFontSize);
+    const measurement = context.measureText(text);
+    const measuredHeight = measurement.actualBoundingBoxAscent + measurement.actualBoundingBoxDescent;
+    // A visually "flat" character (a dash/underscore-shaped mark, centered near the
+    // baseline) measures a tiny actualBoundingBoxAscent+Descent relative to a normal
+    // letter/digit/musical-symbol glyph — dividing by that near-zero height below would
+    // blow the computed font size up by 10x+ and render as an oversized, overlapping blob
+    // (found by screenshot-verifying the tenuto articulation mark, an en dash "–", against
+    // the real running app — see docs/plans/notations-rendering.md). Floor the divisor at a
+    // fraction of the reference size so a flat glyph renders at a comparable scale to its
+    // neighbors instead of blowing up; every glyph kind already in use here (clef,
+    // accidental, signatures, fermata, tuplet numerals) measures well above this floor, so
+    // the clamp is a no-op for them.
+    // Whole and half rests are intentionally flat rectangles; retain their measured ink height.
+    const minimumMeasuredHeight = kind === restGlyphKind ? 1 : measurementFontSize * 0.2;
+    return measurementFontSize * targetHeight / Math.max(measuredHeight, minimumMeasuredHeight);
+}
+
 function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalette, staffSpace = defaultStaffSpace) {
     if (glyph.kind === accidentalGlyphKind) {
         context.fillStyle = Number.isInteger(glyph.verdict)
@@ -2361,24 +2507,7 @@ function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalett
     const x = mapX(glyph.x, width);
     const y = mapY(glyph.y, height);
     if (glyph.height > 0) {
-        const measurementFontSize = 100;
-        context.font = getGlyphFont(glyph.kind, measurementFontSize);
-        const measurement = context.measureText(glyph.text);
-        const measuredHeight = measurement.actualBoundingBoxAscent + measurement.actualBoundingBoxDescent;
-        // A visually "flat" character (a dash/underscore-shaped mark, centered near the
-        // baseline) measures a tiny actualBoundingBoxAscent+Descent relative to a normal
-        // letter/digit/musical-symbol glyph — dividing by that near-zero height below would
-        // blow the computed font size up by 10x+ and render as an oversized, overlapping blob
-        // (found by screenshot-verifying the tenuto articulation mark, an en dash "–", against
-        // the real running app — see docs/plans/notations-rendering.md). Floor the divisor at a
-        // fraction of the reference size so a flat glyph renders at a comparable scale to its
-        // neighbors instead of blowing up; every glyph kind already in use here (clef,
-        // accidental, signatures, fermata, tuplet numerals) measures well above this floor, so
-        // the clamp is a no-op for them.
-        // Whole and half rests are intentionally flat rectangles; retain their measured ink height.
-        const minimumMeasuredHeight = glyph.kind === restGlyphKind ? 1 : measurementFontSize * 0.2;
-        const targetHeight = mapHeight(glyph.height, height);
-        const fontSize = measurementFontSize * targetHeight / Math.max(measuredHeight, minimumMeasuredHeight);
+        const fontSize = getGlyphFontSize(context, glyph.kind, glyph.text, mapHeight(glyph.height, height));
         context.font = getGlyphFont(glyph.kind, fontSize);
 
         const metrics = context.measureText(glyph.text);

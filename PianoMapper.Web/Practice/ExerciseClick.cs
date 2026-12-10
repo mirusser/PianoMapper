@@ -22,11 +22,23 @@ internal sealed class ExerciseClick(BrowserMetronome metronome)
         startedGrid = metronome.Grid;
     }
 
-    /// <summary>Starts the click on an explicit audio-clock anchor, so it lines up with a run scheduled elsewhere.</summary>
-    internal async ValueTask StartAsync(Score score, TimeSpan anchor, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Starts the click on an explicit audio-clock anchor, so it lines up with a run scheduled elsewhere; with
+    /// <paramref name="beatCount"/> it clicks only that many beats, such as a count-in.
+    /// </summary>
+    internal async ValueTask StartAsync(
+        Score score,
+        TimeSpan anchor,
+        int? beatCount = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(score);
-        await metronome.StartAsync(score.TimeSignature, score.Tempo, anchor, cancellationToken);
+        await metronome.StartAsync(
+            score.TimeSignature,
+            score.Tempo,
+            anchor,
+            cancellationToken,
+            new MetronomeOptions { BeatCount = beatCount });
         startedGrid = metronome.Grid;
     }
 

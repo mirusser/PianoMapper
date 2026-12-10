@@ -66,13 +66,14 @@ Choose a measure range and pick both staves, treble, or bass for playback and pr
 
 - **Pitch & order** note checking starts at once and waits for the right notes without judging timing.
 - **Repeat selected measures when complete** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
+- During timed practice each key you press draws a see-through bar at its pitch, from when you pressed it to when you let go, on the same time axis as the beat lines. A held key's bar grows with the cursor. Timed practice always shows the note length bars, whatever **Note lengths** is set to. Compare the solid edges with the written note's length bar, not its head: heads are not on the time axis, so a key pressed right on beat 1 starts at the barline, left of its head. A key played for a written note is blue and sits at that note's height. Any other key is red and sits at its own pitch, with red ledger lines when it is off the staff. When its line or space alone would read as another pitch, a sharp, flat, or natural sign stands before the press. The bars stay after the run until you start again or abort.
 
 ### Display options
 
 Both live under **Notation** and reset on reload.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
-- **Note lengths** (off by default, scores only) draw a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades.
+- **Note lengths** (off by default, scores only) draw a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. Timed practice shows them even when this is off.
 
 ### Saved scores
 

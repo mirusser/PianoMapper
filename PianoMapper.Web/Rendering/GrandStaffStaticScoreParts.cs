@@ -24,4 +24,7 @@ internal readonly record struct GrandStaffStaticScoreParts(
     GrandStaffVerticalFit VerticalFit)
 {
     internal IReadOnlyList<GrandStaffLengthBar> LengthBars { get; init; } = [];
+
+    /// <summary>The octave-shift lines of the row, which a key nobody wrote reads under too.</summary>
+    internal IReadOnlyList<GrandStaffOctaveShift> OctaveShifts { get; init; } = [];
 }

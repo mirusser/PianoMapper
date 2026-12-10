@@ -44,6 +44,11 @@
                 {
                     <span><span class="legend-mark legend-mark-length"></span>Note length</span>
                 }
+                @if (ScoreOverlay is { PlayedBars.Count: > 0 } || SecondaryScoreOverlay is { PlayedBars.Count: > 0 })
+                {
+                    <span><span class="legend-mark legend-mark-played"></span>Pressed by you</span>
+                    <span><span class="legend-mark legend-mark-played legend-mark-played-wrong"></span>Pressed, wrong key</span>
+                }
                 <span><span class="legend-mark legend-mark-correct"></span>Correct</span>
                 <span><span class="legend-mark legend-mark-wrong-pitch"></span>Wrong pitch</span>
                 <span><span class="legend-mark legend-mark-timing"></span>Early / late</span>
@@ -280,8 +285,19 @@
             <div>
                 <dt>Note length bar</dt>
                 <dd>
-                    Turn on Note lengths for a loaded score to see how long to hold each key. A tie continues the same
-                    bar. A pitch keeps its color across octaves, and repeated strikes of the same key alternate shades.
+                    Turn on Note lengths for a loaded score to see how long to hold each key; timed practice always shows
+                    them. A tie continues the same bar. A pitch keeps its color across octaves, and repeated strikes of the
+                    same key alternate shades.
+                </dd>
+            </div>
+            <div>
+                <dt>Played bar</dt>
+                <dd>
+                    In timed practice each key you press is a see-through blue bar at its pitch, from press to release, on
+                    the beat lines' time axis. Compare its solid edges with the written note's length bar, not its head:
+                    a head stands right of the beat it starts on, so a key pressed right on time starts left of it. A key
+                    other than the written note's is red, with a sharp, flat, or natural sign before the press when its
+                    line or space alone would read as another pitch.
                 </dd>
             </div>
             <div>

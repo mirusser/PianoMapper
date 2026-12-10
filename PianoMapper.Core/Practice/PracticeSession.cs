@@ -13,6 +13,9 @@ public sealed class PracticeSession
     private readonly TimeSpan countInDuration;
     private readonly TimeSpan performanceDuration;
     private readonly TimeSpan maximumPerformanceDuration;
+    // How long after the anchor each expected note's verdict is due, in the order of expectedEvents. That order is by onset,
+    // so these only grow, and the verdicts due at any time are the ones at the start.
+    private readonly TimeSpan[] verdictDueOffsets;
 
     private long startTimestamp;
     private TimeSpan clockOrigin;
@@ -33,6 +36,7 @@ public sealed class PracticeSession
             : expectedEvents.Max(scoreEvent => scoreEvent.OnsetBeats +
                 (scoreEvent.DurationBeats * this.gradingOptions.MaximumDurationRatio));
         maximumPerformanceDuration = MusicalTime.BeatsToDuration(maximumDurationBeats, score.Tempo);
+        verdictDueOffsets = [.. expectedEvents.Select(GetVerdictDueOffset)];
     }
 
     public PracticeSessionState State { get; private set; } = PracticeSessionState.Idle;
@@ -106,6 +110,10 @@ public sealed class PracticeSession
             gradingOptions);
     }
 
+    /// <summary>When a key held in <paramref name="result"/> next changes its verdict; see <see cref="Grader.GetNextHoldVerdictChange"/>.</summary>
+    public TimeSpan? GetNextHoldVerdictChange(GradingResult result) =>
+        Grader.GetNextHoldVerdictChange(result, score.Tempo, CurrentTime, gradingOptions);
+
     public IReadOnlyList<PerformedNote> GetSessionNotes(IReadOnlyList<PerformedNote> performedNotes)
     {
         ArgumentNullException.ThrowIfNull(performedNotes);
@@ -116,8 +124,22 @@ public sealed class PracticeSession
     }
 
     public bool IsVerdictDue(ScoreEvent expected) =>
-        State == PracticeSessionState.Finished ||
-        CurrentTime >= PracticeAnchor + MusicalTime.BeatsToDuration(expected.OnsetBeats, score.Tempo) + gradingOptions.OnsetTolerance;
+        State == PracticeSessionState.Finished || CurrentTime >= PracticeAnchor + GetVerdictDueOffset(expected);
+
+    /// <summary>
+    /// When the next expected note that is not due yet becomes due (see <see cref="IsVerdictDue"/>), so the verdicts to show
+    /// stay the same until then; null when none is left.
+    /// </summary>
+    public TimeSpan? GetNextVerdictDueTime()
+    {
+        if (State == PracticeSessionState.Finished)
+        {
+            return null;
+        }
+
+        int index = GetDueVerdictCount();
+        return index < verdictDueOffsets.Length ? PracticeAnchor + verdictDueOffsets[index] : null;
+    }
 
     /// <summary>The number of score entrances whose onset window has closed, for live play-along progress.</summary>
     public int DuePromptCount => ScoreDerivation.GroupByOnset(expectedEvents)
@@ -153,9 +175,16 @@ public sealed class PracticeSession
     {
         ArgumentNullException.ThrowIfNull(result);
         var verdicts = new Dictionary<ScoreNote, Verdict>();
-        foreach (var gradedEvent in result.Events)
+        int dueVerdictCount = State == PracticeSessionState.Finished ? expectedEvents.Count : GetDueVerdictCount();
+        for (int index = 0; index < result.Events.Count; index++)
         {
-            if (gradedEvent.Expected is not { } expected || !IsVerdictDue(expected))
+            GradedEvent gradedEvent = result.Events[index];
+            if (gradedEvent.Expected is not { } expected)
+            {
+                continue;
+            }
+
+            if (!IsDue(index, expected, dueVerdictCount))
             {
                 continue;
             }
@@ -169,9 +198,70 @@ public sealed class PracticeSession
         return verdicts;
     }
 
+    /// <summary>
+    /// The verdict counts and accuracy of the expected notes whose verdicts are due (the ones <see cref="BuildVisibleVerdicts"/>
+    /// shows) and of every extra key, so the notes still ahead in a running practice do not count as missed.
+    /// </summary>
+    public GradingSummary SummarizeDueVerdicts(GradingResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var counts = Enum.GetValues<Verdict>().ToDictionary(verdict => verdict, _ => 0);
+        int dueVerdictCount = State == PracticeSessionState.Finished ? expectedEvents.Count : GetDueVerdictCount();
+        int dueExpectedCount = 0;
+        for (int index = 0; index < result.Events.Count; index++)
+        {
+            GradedEvent gradedEvent = result.Events[index];
+            if (gradedEvent.Expected is { } expected)
+            {
+                if (!IsDue(index, expected, dueVerdictCount))
+                {
+                    continue;
+                }
+
+                dueExpectedCount++;
+            }
+
+            counts[gradedEvent.Verdict]++;
+        }
+
+        double accuracy = dueExpectedCount == 0 ? 100.0 : 100.0 * counts[Verdict.Correct] / dueExpectedCount;
+        return new GradingSummary(accuracy, counts);
+    }
+
     public void Abort()
     {
         State = PracticeSessionState.Idle;
+    }
+
+    // Grade lists the expected notes first, in their order, so a note's place tells whether it is due.
+    private bool IsDue(int resultIndex, ScoreEvent expected, int dueVerdictCount) =>
+        resultIndex < expectedEvents.Count && ReferenceEquals(expected, expectedEvents[resultIndex])
+            ? resultIndex < dueVerdictCount
+            : IsVerdictDue(expected);
+
+    private TimeSpan GetVerdictDueOffset(ScoreEvent expected) =>
+        MusicalTime.BeatsToDuration(expected.OnsetBeats, score.Tempo) + gradingOptions.OnsetTolerance;
+
+    // The number of expected notes, from the first, whose verdicts are due: the first offset not reached yet.
+    private int GetDueVerdictCount()
+    {
+        TimeSpan elapsed = CurrentTime - PracticeAnchor;
+        int low = 0;
+        int high = verdictDueOffsets.Length;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (verdictDueOffsets[middle] <= elapsed)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
     }
 
     private TimeSpan GetElapsedTime() =>

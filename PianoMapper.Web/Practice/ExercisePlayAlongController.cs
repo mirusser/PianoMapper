@@ -60,7 +60,7 @@ internal sealed class ExercisePlayAlongController(
         await practice.StartAsync(score, gradingOptions, cancellationToken);
         TimeSpan runStart = practice.PracticeAnchor -
             MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
-        await click.StartAsync(score, runStart, cancellationToken);
+        await click.StartAsync(score, runStart, cancellationToken: cancellationToken);
     }
 
     /// <summary>

@@ -48,11 +48,11 @@
             <span>Practice: @State</span>
         }
     </p>
-    @if (Result is not null)
+    @if (Summary is not null)
     {
-        <p>Accuracy: @Result.Summary.AccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%</p>
+        <p>Accuracy: @Summary.AccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%</p>
         <ul>
-            @foreach (var (verdict, count) in Result.Summary.Counts.Where(item => item.Value > 0))
+            @foreach (var (verdict, count) in Summary.Counts.Where(item => item.Value > 0))
             {
                 <li>@SightReadingLabels.Verdict(verdict): @count</li>
             }
@@ -105,7 +105,7 @@
     public PracticeSessionState State { get; set; }
 
     [Parameter]
-    public GradingResult? Result { get; set; }
+    public GradingSummary? Summary { get; set; }
 
     [Parameter]
     public int CountInTicksDue { get; set; }

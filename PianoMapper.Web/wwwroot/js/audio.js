@@ -38,6 +38,7 @@ let metronomeGroupStartBeatIndices = [0];
 let metronomeVolume = 1;
 let metronomeTimbre = "sine";
 let nextMetronomeBeatIndex;
+let metronomeBeatCount = null;
 
 const attackSeconds = 0.012;
 const releaseSeconds = 0.08;
@@ -51,6 +52,10 @@ const metronomeStartGraceSeconds = 0.05;
 // A click sent to the FP-10 is handed to the MIDI port this long before it is due: late enough that stopping the
 // metronome still cancels it, early enough that the port's own timestamp, not this page's timers, sets the beat.
 const metronomeMidiLeadMilliseconds = 40;
+// A note for the FP-10 is handed to the MIDI port only this long before it is due, with its exact timestamp. Firefox
+// cannot take back a message once it is on the port (MIDIOutput.clear() and close() drop nothing), so a score handed over
+// in full kept playing on the FP-10 after Stop.
+const externalMidiLeadSeconds = 0.1;
 const metronomeMidiDownbeatVelocity = 100;
 const metronomeDownbeatPeakGain = 0.55;
 const harmonics = [
@@ -274,6 +279,10 @@ export function stopScore() {
             return;
         }
 
+        for (const note of scheduledScoreNotes.values()) {
+            silenceExternalMidiNote(note);
+        }
+
         scheduledScoreNotes.clear();
         clearMidiOutput();
         return;
@@ -292,7 +301,8 @@ export function startMetronome(
     beatsPerMeasure,
     groupStartBeatIndices = [0],
     volume = 1,
-    timbre = "sine") {
+    timbre = "sine",
+    beatCount = null) {
     ensureReady();
     stopMetronome();
 
@@ -312,6 +322,7 @@ export function startMetronome(
 
     metronomeVolume = Math.min(1, Math.max(0, volume));
     metronomeTimbre = timbre === "triangle" ? "triangle" : "sine";
+    metronomeBeatCount = Number.isInteger(beatCount) ? beatCount : null;
     nextMetronomeBeatIndex = Math.max(
         0,
         Math.ceil((audioContext.currentTime - metronomeStartGraceSeconds - anchorSeconds) / secondsPerBeat));
@@ -362,7 +373,8 @@ function scheduleMetronomeClicks(lateGraceSeconds = 0) {
     const scheduleUntil = audioContext.currentTime + metronomeLookaheadSeconds;
     while (true) {
         const clickTime = metronomeAnchorSeconds + (nextMetronomeBeatIndex * metronomeSecondsPerBeat);
-        if (clickTime > scheduleUntil) {
+        if (clickTime > scheduleUntil ||
+            (metronomeBeatCount !== null && nextMetronomeBeatIndex >= metronomeBeatCount)) {
             return;
         }
 
@@ -530,18 +542,57 @@ function createNote(noteId, frequency, velocity, startTime) {
 }
 
 function createExternalMidiNote(noteId, frequency, velocity, startTime) {
-    const wasSent = !noteId.startsWith("midi:");
-    const midiNumber = frequencyToMidiNumber(frequency);
-    if (wasSent) {
-        sendMidiNoteOn(midiNumber, velocity, toPerformanceTimestamp(startTime));
+    const note = {
+        isExternalMidi: true,
+        midiNumber: frequencyToMidiNumber(frequency),
+        startTime,
+        wasSent: !noteId.startsWith("midi:"),
+        noteOnTimestamp: undefined,
+        sendTimers: new Set(),
+    };
+    if (note.wasSent) {
+        // Timed now, with the rest of the score, so every note keeps its place against the others whatever the audio
+        // clock reads when it is handed over: Firefox steps that clock by 10-21 ms.
+        const noteOnTimestamp = toPerformanceTimestamp(startTime);
+        sendToExternalMidiWhenDue(note, startTime, () => {
+            note.noteOnTimestamp = noteOnTimestamp;
+            sendMidiNoteOn(note.midiNumber, velocity, noteOnTimestamp);
+        });
     }
 
-    return {
-        isExternalMidi: true,
-        midiNumber,
-        startTime,
-        wasSent,
+    return note;
+}
+
+function sendToExternalMidiWhenDue(note, timeSeconds, send) {
+    const sendIfConnected = () => {
+        if (hasMidiOutput()) {
+            send();
+        }
     };
+    const delayMilliseconds = (timeSeconds - externalMidiLeadSeconds - audioContext.currentTime) * 1000;
+    if (delayMilliseconds <= 0) {
+        sendIfConnected();
+        return;
+    }
+
+    const timer = window.setTimeout(() => {
+        note.sendTimers.delete(timer);
+        sendIfConnected();
+    }, delayMilliseconds);
+    note.sendTimers.add(timer);
+}
+
+// Cancels what has not been handed to the FP-10 yet. A note-on already on the port cannot be taken back, so that note is
+// ended 1 ms after it starts (at once, if it already sounds).
+function silenceExternalMidiNote(note) {
+    for (const timer of note.sendTimers) {
+        window.clearTimeout(timer);
+    }
+
+    note.sendTimers.clear();
+    if (note.noteOnTimestamp !== undefined && hasMidiOutput()) {
+        sendMidiNoteOff(note.midiNumber, note.noteOnTimestamp + 1);
+    }
 }
 
 function createSynthNote(frequency, startTime) {
@@ -749,8 +800,9 @@ function releaseNodes(note, releaseTimeSeconds, onDisconnected) {
 }
 
 function releaseExternalMidiNote(note, releaseTimeSeconds, onDisconnected) {
-    if (note.wasSent && hasMidiOutput()) {
-        sendMidiNoteOff(note.midiNumber, toPerformanceTimestamp(releaseTimeSeconds));
+    if (note.wasSent) {
+        const noteOffTimestamp = toPerformanceTimestamp(releaseTimeSeconds);
+        sendToExternalMidiWhenDue(note, releaseTimeSeconds, () => sendMidiNoteOff(note.midiNumber, noteOffTimestamp));
     }
 
     window.setTimeout(

@@ -152,7 +152,7 @@
                         <section class="section-box" aria-labelledby="score-practice-heading">
                             <span class="section-box-kicker" id="score-practice-heading">Practice</span>
                             <PracticePanel State="@practiceCoordinator.State"
-                                           Result="@practiceCoordinator.Result"
+                                           Summary="@practiceCoordinator.Summary"
                                            CountInTicksDue="@practiceCoordinator.CountInTicksDue"
                                            TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
                                            CanStart="@AudioSession.IsInitialized"
@@ -1029,7 +1029,19 @@
         ? sightReadingExerciseCoordinator.RevealFingeringWhileActive
         : showFingerings;
 
-    private bool EffectiveShowLengthBars => showLengthBars && !IsSightReadingExerciseActive;
+    private bool EffectiveShowLengthBars =>
+        ShowsLengthBars(showLengthBars, IsSightReadingExerciseActive, practiceCoordinator.State);
+
+    /// <summary>
+    /// Written note lengths show when the Note lengths box is ticked, and in timed practice of a score whatever it says, as
+    /// the played bars are compared with them: from the count-in, so they do not appear (and the page redraw) right on beat
+    /// 1, until the run is restarted or aborted. A note-reading exercise never shows them.
+    /// </summary>
+    internal static bool ShowsLengthBars(
+        bool isNoteLengthsChecked,
+        bool isSightReadingExerciseActive,
+        PracticeSessionState practiceState) =>
+        !isSightReadingExerciseActive && (isNoteLengthsChecked || practiceState != PracticeSessionState.Idle);
 
     /// <summary>
     /// Same idea as <see cref="EffectiveShowNoteLabels"/>, for the next-key hint on the 88-key piano: it stays off
@@ -2497,7 +2509,8 @@
         await practiceCoordinator.StartAsync(score, new GradingOptions { OnTimeTolerance = onTimeTolerance });
         TimeSpan countInStart = practiceCoordinator.PracticeAnchor -
             MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
-        await ExerciseClick.StartAsync(score, countInStart);
+        // Only the count-in clicks: a click for beat 1 of the run would already be on the FP-10 when the run stops it.
+        await ExerciseClick.StartAsync(score, countInStart, beatCount: score.TimeSignature.Numerator);
     }
 
     private async Task AbortPracticeFromControlAsync()
@@ -4037,7 +4050,11 @@
         // Review marks are the exercise's own, drawn once it has finished (null while it is active or for an imported
         // score), and never mixed into the live verdict colors above.
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = sightReadingExerciseCoordinator.BuildReviewMarks();
-        var performedNotes = noteTimeline.Snapshot(currentTime);
+        // Timed practice of a score draws every key pressed so far as a played bar, in place of the held-note marker.
+        IReadOnlyList<PlayedBarSpan>? playedBarSpans = hasTimedPracticeFeedback && !IsSightReadingExerciseActive
+            ? practiceCoordinator.GetPlayedBarSpans(notationPerformance ?? ScorePerformance.CreateLinear(notationScore))
+            : null;
+        IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null ? noteTimeline.Snapshot(currentTime) : [];
         IReadOnlySet<PerformedNote>? performedNotesToInclude = isIdleNoteCheckingActive
             ? wrongScoreInputNotes
             : null;
@@ -4063,7 +4080,8 @@
             upperPerformedNotes,
             performedNoteBeats,
             expectedNotes,
-            reviewMarks);
+            reviewMarks,
+            playedBarSpans);
         canvasScene = upperRenderState.Scene;
         scoreOverlay = PreserveScoreOverlayReference(scoreOverlay, upperRenderState.Overlay);
         GrandStaffStaticScoreParts? lowerStaticParts = null;
@@ -4082,7 +4100,8 @@
                     performedNotesToInclude),
                 performedNoteBeats,
                 expectedNotes,
-                reviewMarks);
+                reviewMarks,
+                playedBarSpans);
             secondaryCanvasScene = lowerRenderState.Scene;
             secondaryScoreOverlay = PreserveScoreOverlayReference(secondaryScoreOverlay, lowerRenderState.Overlay);
             lowerStaticParts = lowerRenderState.StaticParts;
@@ -4111,7 +4130,8 @@
         IReadOnlyList<PerformedNote>? performedNotes = null,
         double? performedNoteBeats = null,
         IReadOnlySet<ScoreNote>? expectedNotes = null,
-        IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null) =>
+        IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
+        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null) =>
         cache.BuildScoreRenderState(
             score,
             firstMeasure,
@@ -4126,7 +4146,8 @@
             drawRests: true,
             drawTies: true,
             reviewMarks: reviewMarks,
-            showLengthBars: EffectiveShowLengthBars);
+            showLengthBars: EffectiveShowLengthBars,
+            playedBarSpans: playedBarSpans);
 
     private static GrandStaffScoreOverlay PreserveScoreOverlayReference(
         GrandStaffScoreOverlay? current,
@@ -4216,6 +4237,7 @@
         Equals(left.Cursor, right.Cursor) &&
         left.Notes.SequenceEqual(right.Notes) &&
         left.LedgerLines.SequenceEqual(right.LedgerLines) &&
+        left.PlayedBars.SequenceEqual(right.PlayedBars) &&
         (ReferenceEquals(left.Feedback, right.Feedback) || left.Feedback.SequenceEqual(right.Feedback)));
 
     internal static IReadOnlyList<PerformedNote> GetPerformedNotesForScoreRow(

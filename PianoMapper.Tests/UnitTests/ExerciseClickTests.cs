@@ -39,6 +39,21 @@ public sealed class ExerciseClickTests
     }
 
     [Fact]
+    public async Task StartAsync_BeatCount_ClicksOnlyThatManyBeats()
+    {
+        var audio = new FakeMetronomeAudio();
+        var click = new ExerciseClick(new BrowserMetronome(audio));
+
+        await click.StartAsync(
+            CreateScore(new TimeSignature(3, new NoteValue(4)), new Tempo(90)),
+            TimeSpan.FromSeconds(42.5),
+            beatCount: 3);
+
+        Assert.True(click.IsRunning);
+        Assert.Equal(3, audio.BeatCount);
+    }
+
+    [Fact]
     public async Task IsRunning_ManualMetronomeStartedOverTheClick_IsFalse()
     {
         var metronome = new BrowserMetronome(new FakeMetronomeAudio());
@@ -117,6 +132,8 @@ public sealed class ExerciseClickTests
 
         internal int? BeatsPerMeasure { get; private set; }
 
+        internal int? BeatCount { get; private set; }
+
         internal int StopCount { get; private set; }
 
         public ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default) =>
@@ -129,10 +146,12 @@ public sealed class ExerciseClickTests
             IReadOnlyList<int> groupStartBeatIndices,
             double volume,
             MetronomeTimbre timbre,
+            int? beatCount = null,
             CancellationToken cancellationToken = default)
         {
             BeatDuration = beatDuration;
             BeatsPerMeasure = beatsPerMeasure;
+            BeatCount = beatCount;
             return ValueTask.CompletedTask;
         }
 

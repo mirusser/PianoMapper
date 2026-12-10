@@ -311,6 +311,60 @@ public sealed class PianoTests
     }
 
     [Fact]
+    public void ScoreOverlaysEqual_PlayedBars_ComparesThemByValue()
+    {
+        GrandStaffScoreOverlay Overlay(double x1) =>
+            new(null, [], []) { PlayedBars = [new GrandStaffPlayedBar(0, x1, 0, HasStart: true, HasEnd: true)] };
+
+        Assert.True(Piano.ScoreOverlaysEqual(Overlay(0.2), Overlay(0.2)));
+        Assert.False(Piano.ScoreOverlaysEqual(Overlay(0.2), Overlay(0.3)));
+    }
+
+    [Theory]
+    [InlineData(false, false, PracticeSessionState.Idle, false)]
+    [InlineData(true, false, PracticeSessionState.Idle, true)]
+    // Timed practice compares the played bars with the written lengths, so it shows them whatever the box says, from the
+    // count-in (so they do not appear, and the page redraw with them, right on beat 1) until the run is restarted or aborted.
+    [InlineData(false, false, PracticeSessionState.CountingIn, true)]
+    [InlineData(false, false, PracticeSessionState.Running, true)]
+    [InlineData(false, false, PracticeSessionState.Finished, true)]
+    // A note-reading exercise never shows them.
+    [InlineData(true, true, PracticeSessionState.Idle, false)]
+    [InlineData(false, true, PracticeSessionState.Running, false)]
+    public void ShowsLengthBars_NoteLengthsBoxExerciseAndTimedPractice_ShowsThemInTimedPracticeOfAScore(
+        bool isNoteLengthsChecked,
+        bool isSightReadingExerciseActive,
+        PracticeSessionState practiceState,
+        bool expected)
+    {
+        Assert.Equal(expected, Piano.ShowsLengthBars(isNoteLengthsChecked, isSightReadingExerciseActive, practiceState));
+    }
+
+    [Fact]
+    public void ScoreOverlaysEqual_OverlayRebuiltWithWrongAndExtraKeys_StaysEqual()
+    {
+        var c4 = new Pitch(NoteLetter.C, 0, 4);
+        var score = new Score(
+            "played bars",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [new ScoreMeasure([new ScoreNote(c4, new NoteValue(1), 0, 0, Staff.Treble)], [])]);
+        GrandStaffStaticScoreParts parts = GrandStaffSceneBuilder.BuildStaticScoreParts(score, firstVisibleMeasure: 0);
+        // A C♯4 graded against the written C4 stands on middle C's ledger line; a C6 nobody wrote, on two above the staff.
+        PlayedBarSpan[] spans =
+        [
+            new(new Pitch(NoteLetter.C, 1, 4), 0, 0, 1, HasStart: true, HasEnd: true, IsHeld: false, score.Measures[0].Notes[0]),
+            new(new Pitch(NoteLetter.C, 0, 6), 0, 2, 3, HasStart: true, HasEnd: true, IsHeld: false, WrittenNote: null),
+        ];
+        GrandStaffScoreOverlay Build() =>
+            GrandStaffSceneBuilder.BuildScoreOverlay(parts, score, firstVisibleMeasure: 0, cursorBeats: null, playedBarSpans: spans);
+
+        // The page rebuilds the overlay on every tick; an equal one must be recognised, or every tick redraws the page.
+        Assert.True(Piano.ScoreOverlaysEqual(Build(), Build()));
+    }
+
+    [Fact]
     public void SeparateLiveGrandStaffCursor_CursorLinePresent_ProjectsCursorAndRemovesItFromScene()
     {
         var scene = new GrandStaffScene(

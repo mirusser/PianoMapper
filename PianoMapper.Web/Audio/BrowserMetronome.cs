@@ -43,6 +43,7 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             accentPattern.GroupStartBeatIndices,
             options.Volume,
             options.Timbre,
+            options.BeatCount,
             cancellationToken);
         Grid = grid;
     }

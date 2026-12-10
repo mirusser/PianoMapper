@@ -83,6 +83,7 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
         outputs: new Map([[output.id, output]]),
         onstatechange: null,
     };
+    const timers = createFakeTimers();
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -103,9 +104,8 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
         value: {
             AudioContext: FakeAudioContext,
             clearInterval() {},
-            setTimeout() {
-                return 1;
-            },
+            clearTimeout: timers.clear,
+            setTimeout: timers.set,
         },
     });
 
@@ -115,10 +115,12 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
 
         await noteOn("midi:roland-input:0:69", 440, 2, 100, 76);
         noteOff("midi:roland-input:0:69", 2.1);
+        timers.runAll();
         assert.deepEqual(sent, []);
 
         await noteOn("test-note", 440, 2.2, null, 96);
         noteOff("test-note", 2.5);
+        timers.runAll();
 
         assert.deepEqual(sent.map(message => message.data), [
             [0x93, 69, 96],
@@ -137,18 +139,11 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
             },
         ]);
         await clear(2.1);
+        timers.runAll();
 
         assert.deepEqual(sent.map(message => message.data), [
             [0x93, 60, 84],
             [0x83, 60, 0],
-        ]);
-
-        stopScore();
-
-        assert.deepEqual(sent.map(message => message.data), [
-            [0x93, 60, 84],
-            [0x83, 60, 0],
-            [0xb3, 123, 0],
         ]);
     } finally {
         await disposeAudio();
@@ -157,6 +152,67 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
         restoreProperty("navigator", originalNavigator);
         restoreProperty("window", originalWindow);
     }
+});
+
+test("a score is handed to the FP-10 note by note shortly before each is due, not in full", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: 261.625565, velocity: 84, startTimeSeconds: 2.05, durationSeconds: 0.5 },
+            { noteId: "score-1", frequency: 293.664768, velocity: 84, startTimeSeconds: 3, durationSeconds: 0.5 },
+        ]);
+
+        // Only the note due within the lead is on the port; the rest waits for its timer.
+        assert.deepEqual(sent.map(message => message.data), [[0x93, 60, 84]]);
+
+        timers.runAll();
+
+        assert.deepEqual(sent.map(message => message.data).sort(), [
+            [0x83, 60, 0],
+            [0x83, 62, 0],
+            [0x93, 60, 84],
+            [0x93, 62, 84],
+        ].sort());
+        stopScore();
+    });
+});
+
+test("FP-10 score notes keep their spacing when the audio clock reads differently by the time they are handed over", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: 261.625565, velocity: 84, startTimeSeconds: 2.05, durationSeconds: 0.5 },
+            { noteId: "score-1", frequency: 293.664768, velocity: 84, startTimeSeconds: 3, durationSeconds: 0.5 },
+        ]);
+
+        // Firefox steps currentTime by whole audio blocks; a note timed when it is handed over would move with it.
+        lastCreatedAudioContext.currentTime = 2.937;
+        timers.runAll();
+
+        const noteOns = sent.filter(message => message.data[0] === 0x93);
+        assert.ok(Math.abs(noteOns[1].timestamp - noteOns[0].timestamp - 950) < 1);
+        stopScore();
+    });
+});
+
+test("stopping a score cancels FP-10 notes not handed over yet and ends a handed-over one right after it starts", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: 261.625565, velocity: 84, startTimeSeconds: 2.05, durationSeconds: 0.5 },
+            { noteId: "score-1", frequency: 293.664768, velocity: 84, startTimeSeconds: 3, durationSeconds: 0.5 },
+        ]);
+        const noteOnTimestamp = sent[0].timestamp;
+
+        stopScore();
+        timers.runAll();
+
+        // Firefox cannot take back a message once it is on the port (MIDIOutput.clear() drops nothing), so the C4 already
+        // handed over is ended 1 ms after it starts, and D4 is never sent.
+        assert.deepEqual(sent.map(message => message.data), [
+            [0x93, 60, 84],
+            [0x83, 60, 0],
+            [0xb3, 123, 0],
+        ]);
+        assert.equal(sent[1].timestamp, noteOnTimestamp + 1);
+    });
 });
 
 test("metronome pulse marks every beat indicator on the page and clears them together", async () => {
@@ -491,6 +547,18 @@ test("FP-10 metronome click velocity follows the metronome volume and volume zer
         stopMetronome();
 
         assert.deepEqual(sent, []);
+    });
+});
+
+test("a metronome given a beat count clicks only those beats, so a count-in sends nothing on beat 1 of the run", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        startMetronome(2, 0.01, 4, [0], 1, "sine", 4);
+        timers.runAll();
+
+        assert.deepEqual(
+            sent.filter(message => message.data[0] === 0x93).map(message => message.data[1]),
+            [93, 88, 88, 88]);
+        stopMetronome();
     });
 });
 

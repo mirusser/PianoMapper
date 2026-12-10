@@ -64,7 +64,7 @@ public static class PerformanceMarkMapper
     }
 
     /// <summary>For each written measure the played measure whose verdicts it shows, or -1 for none yet.</summary>
-    private static int[] GetShownPlayedMeasures(ScorePerformance performance, double playedBeats)
+    internal static int[] GetShownPlayedMeasures(ScorePerformance performance, double playedBeats)
     {
         var shown = new int[performance.Written.Measures.Count];
         Array.Fill(shown, -1);

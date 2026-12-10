@@ -22,6 +22,7 @@ import {
     repeatBothLineKind,
     repeatForwardLineKind,
     setGrandStaffVerticalFitScale,
+    staffLineKind,
     startLiveGrandStaffCursor,
     startScoreCursor,
     stopLiveGrandStaffCursor,
@@ -2207,6 +2208,183 @@ test("score overlay updates share the queued playback frame", async () => {
         harness.animationFrames.shift().callback();
 
         assert.ok(canvas.context.lineSegments.some(segment => segment.x === 320));
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a played bar draws a translucent band between solid edges at its press and release", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+
+    try {
+        render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] });
+        updateScoreOverlay(canvas, {
+            notes: [],
+            ledgerLines: [],
+            playedBars: [{ x0: -0.5, x1: 0, y: 0, hasStart: true, hasEnd: true }],
+        });
+        harness.animationFrames.shift().callback();
+
+        // 640 x 240 canvas with no staff lines: an 11 px staff space, x -0.5 at 169 px, x 0 at 320 px, y 0 at 120 px. The
+        // band is a step (half a staff space) less a pixel tall, 4.5 px, and its edges are as tall.
+        const band = canvas.context.fillRects.find(rectangle => rectangle.fillStyle === "rgba(34, 211, 238, 0.4)");
+        assert.deepEqual(band.args.map(value => Math.round(value * 100) / 100), [169, 117.75, 151, 4.5]);
+        const edges = canvas.context.fillRects.filter(rectangle => rectangle.fillStyle === "#22d3ee");
+        assert.deepEqual(edges.map(edge => edge.args[0] + (edge.args[2] / 2)), [169, 320]);
+        assert.ok(edges.every(edge => Math.abs(edge.args[3] - 4.5) < 1e-9));
+    } finally {
+        await harness.dispose();
+    }
+});
+
+for (const staffSpace of [7.5, 11, 30]) {
+    test(`played bars a step apart keep a clear pixel between them with a ${staffSpace} px staff space`, async () => {
+        const harness = await createScoreCursorHarness(0);
+        const canvas = harness.createCanvas();
+        // On a 240 px canvas a scene unit is 102 px tall; two staff lines this far apart set the staff space.
+        const staffLineGap = staffSpace / 102;
+        const staffLines = [0, staffLineGap].map(y => ({ x0: -1, y0: y, x1: 1, y1: y, kind: staffLineKind }));
+        const step = staffLineGap / 2;
+
+        try {
+            render(canvas, { kind: 0, lines: staffLines, glyphs: [], notes: [] });
+            updateScoreOverlay(canvas, {
+                notes: [],
+                ledgerLines: [],
+                playedBars: [0, step].map(y => ({ x0: -0.5, x1: 0, y, hasStart: true, hasEnd: true })),
+            });
+            harness.animationFrames.shift().callback();
+
+            const playedRects = canvas.context.fillRects.filter(
+                rectangle => ["rgba(34, 211, 238, 0.4)", "#22d3ee"].includes(rectangle.fillStyle));
+            // The lower bar is centred on 120 px, the upper one a step (half a staff space) above it.
+            const isLower = rectangle => rectangle.args[1] + (rectangle.args[3] / 2) > 120 - (staffSpace / 4);
+            const lowerBarTop = Math.min(...playedRects.filter(isLower).map(r => r.args[1]));
+            const upperBarBottom = Math.max(...playedRects.filter(r => !isLower(r)).map(r => r.args[1] + r.args[3]));
+            assert.ok(lowerBarTop - upperBarBottom >= 1 - 1e-9, `${lowerBarTop - upperBarBottom} px between the bars`);
+            const band = playedRects.find(rectangle => rectangle.fillStyle === "rgba(34, 211, 238, 0.4)");
+            assert.ok(band.args[3] <= staffSpace * 0.45 + 1e-9, "never taller than 0.45 staff space");
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
+for (const [mode, isLightMode, solid, band] of [
+    ["dark", false, "#f87171", "rgba(248, 113, 113, 0.4)"],
+    ["light", true, "#b91c1c", "rgba(185, 28, 28, 0.35)"],
+]) {
+    test(`a wrong key's played bar, edges, band and ledger lines, takes the ${mode} wrong-pitch colour`, async () => {
+        const harness = await createScoreCursorHarness(0);
+        const canvas = harness.createCanvas();
+
+        try {
+            render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] }, false, false, undefined, isLightMode);
+            updateScoreOverlay(canvas, {
+                notes: [],
+                ledgerLines: [],
+                playedBars: [{ x0: -0.5, x1: 0, y: 0, hasStart: true, hasEnd: true, ledgerLineYs: [0], isWrongPitch: true }],
+            });
+            harness.animationFrames.shift().callback();
+
+            assert.equal(canvas.context.fillRects.filter(rectangle => rectangle.fillStyle === band).length, 1);
+            assert.equal(canvas.context.fillRects.filter(rectangle => rectangle.fillStyle === solid).length, 2);
+            assert.equal(canvas.context.lineSegments.filter(segment => segment.strokeStyle === solid).length, 1);
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
+test("a played bar's accidental stands just before its press, at a note accidental's size and in the bar's colour", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+
+    try {
+        render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] });
+        updateScoreOverlay(canvas, {
+            notes: [],
+            ledgerLines: [],
+            playedBars: [{ x0: -0.5, x1: 0, y: 0, hasStart: true, hasEnd: true, isWrongPitch: true, accidental: "♯" }],
+        });
+        harness.animationFrames.shift().callback();
+
+        const sign = canvas.context.fillTextCalls.find(call => call.args[0] === "♯");
+        assert.equal(sign.fillStyle, "#f87171");
+        // A note accidental is 2.6 staff spaces tall: 28.6 px with an 11 px staff space (the fake measures 100 px of ink at
+        // 100 px). Its ink (50 px right of where it is drawn here) ends 2 px before the press edge's left side at 168 px.
+        assert.ok(Math.abs(Number.parseFloat(sign.font) - 28.6) < 1e-9, sign.font);
+        assert.equal(sign.textAlign, "left");
+        assert.equal(sign.args[1] + 50, 166);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a played bar draws its own ledger lines in its colour, centred on its press", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+
+    try {
+        render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] });
+        updateScoreOverlay(canvas, {
+            notes: [],
+            ledgerLines: [],
+            playedBars: [{ x0: -0.5, x1: 0, y: 0, hasStart: true, hasEnd: true, ledgerLineYs: [0, 0.1] }],
+        });
+        harness.animationFrames.shift().callback();
+
+        // An 11 px staff space: a ledger line is two staff spaces wide, centred on the press at 169 px.
+        const ledgers = canvas.context.lineSegments.filter(segment => segment.strokeStyle === "#22d3ee");
+        assert.equal(ledgers.length, 2);
+        assert.ok(ledgers.every(segment => segment.x === 158 && segment.x1 === 180));
+        assert.equal(ledgers[0].y, 120);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a held played bar grows with the score cursor and stops at its barline", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const canvas = harness.createCanvas({ style: {} });
+    const cursor = {
+        anchorSeconds: 0,
+        beatsPerMinute: 60,
+        beatsPerMeasure: 4,
+        firstVisibleMeasure: 0,
+        completionSeconds: 10,
+        cursorY0: -0.5,
+        cursorY1: 0.5,
+        visibleMeasureCount: 1,
+    };
+    const bandStyle = "rgba(34, 211, 238, 0.4)";
+    const bandEnd = () => {
+        const band = canvas.context.fillRects.findLast(rectangle => rectangle.fillStyle === bandStyle);
+        return band.args[0] + band.args[2];
+    };
+
+    try {
+        render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] });
+        startScoreCursor(canvas, cursor);
+        updateScoreOverlay(canvas, {
+            notes: [],
+            ledgerLines: [],
+            playedBars: [{ x0: -0.5, x1: 0.5, y: 0, hasStart: true, hasEnd: false, growStartBeat: 0.5, growEndBeat: 2.5 }],
+        });
+        harness.animationFrames.shift().callback();
+        assert.equal(bandEnd(), 244.5);
+
+        const drawImageCalls = canvas.context.drawImageCalls;
+        harness.audioContext.currentTime = 1.5;
+        harness.animationFrames.shift().callback();
+        assert.equal(canvas.context.drawImageCalls, drawImageCalls + 1);
+        assert.equal(bandEnd(), 320);
+
+        harness.audioContext.currentTime = 3;
+        harness.animationFrames.shift().callback();
+        assert.equal(bandEnd(), 471);
+        assert.equal(canvas.context.fillRects.filter(rectangle => rectangle.fillStyle === "#22d3ee").at(-1).args[0], 168);
     } finally {
         await harness.dispose();
     }
