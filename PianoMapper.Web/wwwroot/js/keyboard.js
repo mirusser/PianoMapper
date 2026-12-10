@@ -1,3 +1,5 @@
+import { toAudioTime } from "./audio-clock.js";
+
 let attachedKeyboard;
 
 export function attach(element, dotNetReference, handledCodes) {
@@ -29,8 +31,8 @@ export function attach(element, dotNetReference, handledCodes) {
             return;
         }
 
-        const timestamp = performance.now();
-        queueMicrotask(() => invoke(dotNetReference, "HandleFocusLostAsync", timestamp));
+        const eventAudioTimeSeconds = toAudioTime(performance.now());
+        queueMicrotask(() => invoke(dotNetReference, "HandleFocusLostAsync", eventAudioTimeSeconds));
     };
     const visibilityChanged = () => {
         if (document.hidden) {
@@ -62,7 +64,7 @@ function createKeyboardEvent(event) {
     return {
         code: event.code,
         isRepeat: event.repeat,
-        eventTimestampMilliseconds: event.timeStamp,
+        eventAudioTimeSeconds: toAudioTime(event.timeStamp),
     };
 }
 

@@ -81,7 +81,7 @@ public sealed class PianoInputLatencyTests
             identifier switch
             {
                 "import" => ValueTask.FromResult((TValue)(object)this),
-                "initialize" => ValueTask.FromResult((TValue)(object)new AudioClockAnchor(0, 0)),
+                "initialize" => ValueTask.FromResult((TValue)(object)new AudioClockAnchor(0)),
                 "noteOn" => new ValueTask<TValue>(WaitForAudioAsync<TValue>()),
                 _ => ValueTask.FromResult(default(TValue)!),
             };

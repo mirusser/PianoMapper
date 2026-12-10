@@ -30,6 +30,23 @@
             </select>
         </label>
         <label class="control-checkbox">
+            <input type="checkbox"
+                   checked="@PlayOtherStaff"
+                   disabled="@(!CanPlayOtherStaff)"
+                   @onchange="SetPlayOtherStaffAsync" />
+            Play the other staff in timed practice
+        </label>
+        <label class="timing-field">
+            <span>Other staff volume</span>
+            <select value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
+                    @onchange="SetOtherStaffVolumeAsync"
+                    disabled="@(!CanPlayOtherStaff || !PlayOtherStaff)">
+                <option value="0.3">Quiet</option>
+                <option value="0.6">Medium</option>
+                <option value="1">Full</option>
+            </select>
+        </label>
+        <label class="control-checkbox">
             <input type="checkbox" checked="@RepeatPassage" @onchange="SetRepeatPassageAsync" />
             Repeat selected measures when complete
         </label>
@@ -72,6 +89,13 @@
         </p>
         <p>Staff selection applies to both timed practice and note checking. Repeating restarts the selected
             measures when all checked notes are correct, or after a timed run with no errors.</p>
+        <p>
+            With one staff selected, <strong>Play the other staff in timed practice</strong> plays the staff you are not
+            practicing from beat 1, in time with the run and with the selected sound, as loud as
+            <strong>Other staff volume</strong> says. Only your staff is graded. Note checking never plays it.
+        </p>
+        <p>When a timed run has finished, pressing any key on your MIDI piano starts it again, as <strong>T</strong>
+            does. That key is not played or graded.</p>
         <dl class="music-term-grid practice-term-grid">
             <div>
                 <dt>Correct</dt>
@@ -132,6 +156,16 @@
     public Staff? SelectedStaff { get; set; }
 
     [Parameter]
+    public bool PlayOtherStaff { get; set; }
+
+    /// <summary>Medium: the other staff accompanies, so it plays under the learner's own keys.</summary>
+    internal const double DefaultOtherStaffVolume = 0.6;
+
+    /// <summary>How loud the other staff plays, from 0 to 1.</summary>
+    [Parameter]
+    public double OtherStaffVolume { get; set; } = DefaultOtherStaffVolume;
+
+    [Parameter]
     public bool RepeatPassage { get; set; }
 
     [Parameter]
@@ -147,6 +181,15 @@
     public EventCallback<Staff?> SelectedStaffChanged { get; set; }
 
     [Parameter]
+    public EventCallback<bool> PlayOtherStaffChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<double> OtherStaffVolumeChanged { get; set; }
+
+    // Only one staff can be practised against the other, and not while the staff is locked.
+    private bool CanPlayOtherStaff => CanChangeStaff && SelectedStaff is not null;
+
+    [Parameter]
     public EventCallback<bool> RepeatPassageChanged { get; set; }
 
     private Task SetIdleNoteReadingModeAsync(ChangeEventArgs eventArgs) =>
@@ -158,6 +201,14 @@
         SelectedStaffChanged.InvokeAsync(Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
             ? staff
             : null);
+
+    private Task SetPlayOtherStaffAsync(ChangeEventArgs eventArgs) =>
+        PlayOtherStaffChanged.InvokeAsync(eventArgs.Value is true);
+
+    private Task SetOtherStaffVolumeAsync(ChangeEventArgs eventArgs) =>
+        double.TryParse(eventArgs.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double volume)
+            ? OtherStaffVolumeChanged.InvokeAsync(Math.Clamp(volume, 0, 1))
+            : Task.CompletedTask;
 
     private Task SetRepeatPassageAsync(ChangeEventArgs eventArgs) =>
         RepeatPassageChanged.InvokeAsync(eventArgs.Value is true);

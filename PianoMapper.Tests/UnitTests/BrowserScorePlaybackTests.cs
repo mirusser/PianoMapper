@@ -429,6 +429,7 @@ public sealed class BrowserScorePlaybackTests
 
         public ValueTask ScheduleScoreAsync(
             IReadOnlyList<BrowserScoreAudioEvent> events,
+            double volume = 1,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("Score playback schedules ahead of the audio clock instead.");
 

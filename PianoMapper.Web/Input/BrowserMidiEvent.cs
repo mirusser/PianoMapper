@@ -10,5 +10,6 @@ public sealed class BrowserMidiEvent
 
     public bool IsNoteOn { get; init; }
 
-    public double EventTimestampMilliseconds { get; init; }
+    /// <summary>When it happened on the audio clock, in seconds; null while no audio runs.</summary>
+    public double? EventAudioTimeSeconds { get; init; }
 }

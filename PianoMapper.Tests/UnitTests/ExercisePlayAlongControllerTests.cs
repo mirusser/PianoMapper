@@ -600,6 +600,7 @@ public sealed class ExercisePlayAlongControllerTests
 
         public ValueTask ScheduleScoreAsync(
             IReadOnlyList<BrowserScoreAudioEvent> events,
+            double volume = 1,
             CancellationToken cancellationToken = default)
         {
             ScheduledEvents = events;

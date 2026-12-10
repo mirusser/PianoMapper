@@ -44,6 +44,7 @@ test("audio initialization falls back to PC piano when the saved FP-10 output is
         value: {
             AudioContext: FakeAudioContext,
             clearInterval() {},
+            setInterval: () => 1,
             setTimeout() {
                 return 1;
             },
@@ -105,6 +106,7 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
             AudioContext: FakeAudioContext,
             clearInterval() {},
             clearTimeout: timers.clear,
+            setInterval: () => 1,
             setTimeout: timers.set,
         },
     });
@@ -113,12 +115,12 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
         await connect({ invokeMethodAsync: () => Promise.resolve() });
         await initialize();
 
-        await noteOn("midi:roland-input:0:69", 440, 2, 100, 76);
+        await noteOn("midi:roland-input:0:69", 440, 2, true, 76);
         noteOff("midi:roland-input:0:69", 2.1);
         timers.runAll();
         assert.deepEqual(sent, []);
 
-        await noteOn("test-note", 440, 2.2, null, 96);
+        await noteOn("test-note", 440, 2.2, false, 96);
         noteOff("test-note", 2.5);
         timers.runAll();
 
@@ -533,6 +535,22 @@ test("metronome clicks play on the FP-10 as short notes, not through the PC spea
     });
 });
 
+test("a quieter score plays on the FP-10 with its velocity scaled by its volume, never below 1", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: 261.625565, velocity: 80, volume: 0.3, startTimeSeconds: 2.05, durationSeconds: 0.5 },
+            { noteId: "score-1", frequency: 293.664768, velocity: 2, volume: 0.1, startTimeSeconds: 2.06, durationSeconds: 0.5 },
+        ]);
+        timers.runAll();
+
+        assert.deepEqual(sent.filter(message => message.data[0] === 0x93).map(message => message.data), [
+            [0x93, 60, 24],
+            [0x93, 62, 1],
+        ]);
+        stopScore();
+    });
+});
+
 test("FP-10 metronome click velocity follows the metronome volume and volume zero stays silent", async () => {
     await withExternalMidiMetronome(async ({ sent, timers }) => {
         startMetronome(2, 0.5, 4, [0], 0.5);
@@ -547,6 +565,27 @@ test("FP-10 metronome click velocity follows the metronome volume and volume zer
         stopMetronome();
 
         assert.deepEqual(sent, []);
+    });
+});
+
+test("FP-10 clicks keep their beat when the audio clock reads behind by the time they are handed over", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        const scheduledAt = performance.now();
+        startMetronome(2.05, 0.05, 4, [0], 1, "sine", 4);
+
+        // Firefox refreshes currentTime only between tasks and in 10-21 ms steps: right after a busy restart the first
+        // click's timer saw it 30-40 ms behind, which put that click as far behind the rest of the count-in.
+        lastCreatedAudioContext.currentTime = 1.97;
+        timers.runAll();
+
+        const noteOns = sent.filter(message => message.data[0] === 0x93);
+        assert.equal(noteOns.length, 4);
+        noteOns.forEach((message, beat) => {
+            const expected = scheduledAt + 50 + (beat * 50);
+            assert.ok(
+                Math.abs(message.timestamp - expected) < 10,
+                `click ${beat + 1} at ${message.timestamp - scheduledAt} ms, expected ${expected - scheduledAt} ms`);
+        });
     });
 });
 

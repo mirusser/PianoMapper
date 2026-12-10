@@ -4,8 +4,12 @@ internal interface IBrowserScoreAudio
 {
     ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Schedules events at their start times on the audio clock, at <paramref name="volume"/> from 0 (silent) to 1 (full).
+    /// </summary>
     ValueTask ScheduleScoreAsync(
         IReadOnlyList<BrowserScoreAudioEvent> events,
+        double volume = 1,
         CancellationToken cancellationToken = default);
 
     /// <summary>

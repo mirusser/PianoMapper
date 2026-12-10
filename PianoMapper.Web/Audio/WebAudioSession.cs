@@ -50,18 +50,13 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         ArgumentOutOfRangeException.ThrowIfLessThan(velocity, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(velocity, 127);
 
-        var initializedModule = GetInitializedModule();
-        double? eventPerformanceTimeMilliseconds = shouldMeasureLatency
-            ? anchor!.PerformanceTimeMilliseconds +
-                ((startTime.TotalSeconds - anchor.AudioTimeSeconds) * 1000)
-            : null;
-        return initializedModule.InvokeVoidAsync(
+        return GetInitializedModule().InvokeVoidAsync(
             "noteOn",
             cancellationToken,
             noteId,
             pitch.Frequency,
             startTime.TotalSeconds,
-            eventPerformanceTimeMilliseconds,
+            shouldMeasureLatency,
             velocity);
     }
 
@@ -128,8 +123,16 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
 
     public ValueTask ScheduleScoreAsync(
         IReadOnlyList<BrowserScoreAudioEvent> events,
-        CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync("scheduleScore", cancellationToken, [CreateScoreCommands(events)]);
+        double volume = 1,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(volume);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(volume, 1);
+        return GetInitializedModule().InvokeVoidAsync(
+            "scheduleScore",
+            cancellationToken,
+            [CreateScoreCommands(events, volume)]);
+    }
 
     public async ValueTask<TimeSpan> ScheduleScoreAheadAsync(
         IReadOnlyList<BrowserScoreAudioEvent> events,
@@ -190,12 +193,13 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         await module.DisposeAsync();
     }
 
-    private static object[] CreateScoreCommands(IReadOnlyList<BrowserScoreAudioEvent> events) =>
+    private static object[] CreateScoreCommands(IReadOnlyList<BrowserScoreAudioEvent> events, double volume) =>
         events.Select(scoreEvent => (object)new
         {
             scoreEvent.NoteId,
             scoreEvent.Frequency,
             Velocity = DefaultNoteVelocity,
+            Volume = volume,
             StartTimeSeconds = scoreEvent.StartTime.TotalSeconds,
             DurationSeconds = scoreEvent.Duration.TotalSeconds,
         }).ToArray();

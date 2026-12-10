@@ -10,16 +10,17 @@ import {
     sendMidiNoteOff,
     sendMidiNoteOn,
 } from "../../PianoMapper.Web/wwwroot/js/midi.js";
+import { withAudioClock } from "./fake-audio-clock.mjs";
 
 test("parseNoteMessage note on preserves piano pitch velocity channel and timestamp", () => {
-    const message = parseNoteMessage("roland", new Uint8Array([0x92, 60, 103]), 125.5);
+    const message = parseNoteMessage("roland", new Uint8Array([0x92, 60, 103]), 4.125);
 
     assert.deepEqual(message, {
         noteId: "midi:roland:2:60",
         midiNumber: 60,
         velocity: 103,
         isNoteOn: true,
-        eventTimestampMilliseconds: 125.5,
+        eventAudioTimeSeconds: 4.125,
     });
 });
 
@@ -71,9 +72,14 @@ test("connect attaches the Roland input and reports later disconnection", async 
             inputNames: ["Roland Digital Piano"],
             outputName: null,
         });
-        input.onmidimessage({ data: new Uint8Array([0x90, 69, 88]), timeStamp: 250 });
+        // The audio clock reads 5 s at page time 1000 ms, so page time 250 ms is 4.25 s on it.
+        await withAudioClock(
+            1000,
+            5,
+            () => input.onmidimessage({ data: new Uint8Array([0x90, 69, 88]), timeStamp: 250 }));
         assert.equal(calls[0].methodName, "HandleMidiMessageAsync");
         assert.equal(calls[0].argument.midiNumber, 69);
+        assert.equal(calls[0].argument.eventAudioTimeSeconds, 4.25);
 
         input.state = "disconnected";
         access.onstatechange();

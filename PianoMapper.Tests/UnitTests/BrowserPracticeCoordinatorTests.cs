@@ -64,6 +64,72 @@ public sealed class BrowserPracticeCoordinatorTests
     }
 
     [Fact]
+    public async Task PlayAccompanimentAsync_CountingIn_SchedulesTheOtherStaffFromTheFirstBeat()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
+        Score score = CreateTwoStaffScore();
+        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+
+        await coordinator.PlayAccompanimentAsync(score, Staff.Bass);
+
+        // The first beat is the 50 ms scheduling lead and a 4/4 count-in at 120 BPM (2 s) after 10 s; a beat lasts 0.5 s.
+        Assert.Equal(
+            new[]
+            {
+                (new Pitch(NoteLetter.C, 0, 3).Frequency, TimeSpan.FromSeconds(12.05), TimeSpan.FromSeconds(1)),
+                (new Pitch(NoteLetter.G, 0, 2).Frequency, TimeSpan.FromSeconds(13.05), TimeSpan.FromSeconds(0.5)),
+                (new Pitch(NoteLetter.C, 0, 3).Frequency, TimeSpan.FromSeconds(14.55), TimeSpan.FromSeconds(0.5)),
+            },
+            audio.ScheduledEvents.Select(scheduledEvent =>
+                (scheduledEvent.Frequency, scheduledEvent.StartTime, scheduledEvent.Duration)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.3)]
+    public async Task PlayAccompanimentAsync_Volume_SchedulesTheOtherStaffAtThatVolume(double volume)
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
+        Score score = CreateTwoStaffScore();
+        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+
+        await coordinator.PlayAccompanimentAsync(score, Staff.Bass, volume);
+
+        Assert.Equal(volume, audio.ScheduledVolume);
+    }
+
+    [Fact]
+    public async Task PlayAccompanimentAsync_RunAbortedFirst_SchedulesNothing()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
+        Score score = CreateTwoStaffScore();
+        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+        await coordinator.AbortAsync();
+
+        await coordinator.PlayAccompanimentAsync(score, Staff.Bass);
+
+        Assert.Empty(audio.ScheduledEvents);
+    }
+
+    [Fact]
+    public async Task AbortAsync_AccompanimentPlaying_StopsTheScoreAudio()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
+        Score score = CreateTwoStaffScore();
+        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Bass));
+        await coordinator.PlayAccompanimentAsync(score, Staff.Treble);
+        int stopCount = audio.StopCount;
+
+        await coordinator.AbortAsync();
+
+        Assert.Equal(stopCount + 1, audio.StopCount);
+    }
+
+    [Fact]
     public async Task UpdateAsync_RunningWithCorrectNote_ReturnsCorrectGrading()
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
@@ -423,6 +489,29 @@ public sealed class BrowserPracticeCoordinatorTests
                     []),
             ]);
 
+    // Treble C5 and E5 on the first beats of two measures; bass C3 (half) and G2 under the first, C3 on beat 2 of the second.
+    private static Score CreateTwoStaffScore() =>
+        new(
+            "two staves",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [
+                new ScoreMeasure(
+                    [
+                        new ScoreNote(new Pitch(NoteLetter.C, 0, 5), new NoteValue(4), 0, 0, Staff.Treble),
+                        new ScoreNote(new Pitch(NoteLetter.C, 0, 3), new NoteValue(2), 0, 0, Staff.Bass),
+                        new ScoreNote(new Pitch(NoteLetter.G, 0, 2), new NoteValue(4), 0, 2, Staff.Bass),
+                    ],
+                    []),
+                new ScoreMeasure(
+                    [
+                        new ScoreNote(new Pitch(NoteLetter.E, 0, 5), new NoteValue(4), 1, 0, Staff.Treble),
+                        new ScoreNote(new Pitch(NoteLetter.C, 0, 3), new NoteValue(4), 1, 1, Staff.Bass),
+                    ],
+                    []),
+            ]);
+
     private sealed class FakePracticeAudio(TimeSpan currentTime) : IBrowserScoreAudio
     {
         internal TimeSpan CurrentTime { get; set; } = currentTime;
@@ -434,11 +523,15 @@ public sealed class BrowserPracticeCoordinatorTests
         public ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(CurrentTime);
 
+        internal double? ScheduledVolume { get; private set; }
+
         public ValueTask ScheduleScoreAsync(
             IReadOnlyList<BrowserScoreAudioEvent> events,
+            double volume = 1,
             CancellationToken cancellationToken = default)
         {
             ScheduledEvents = events;
+            ScheduledVolume = volume;
             return ValueTask.CompletedTask;
         }
 

@@ -30,6 +30,20 @@ public sealed class ScorePracticeSelectionTests
     }
 
     [Theory]
+    [InlineData(Staff.Treble, true, Staff.Bass)]
+    [InlineData(Staff.Bass, true, Staff.Treble)]
+    [InlineData(null, true, null)]
+    [InlineData(Staff.Treble, false, null)]
+    [InlineData(Staff.Bass, false, null)]
+    public void GetAccompanimentStaff_PracticeStaffAndChoice_IsTheOtherStaffOnlyWhenOneIsPractised(
+        Staff? practiceStaff,
+        bool playOtherStaff,
+        Staff? expected)
+    {
+        Assert.Equal(expected, ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherStaff));
+    }
+
+    [Theory]
     [InlineData(1, 0, true)]
     [InlineData(1, 1, false)]
     [InlineData(0, 0, false)]

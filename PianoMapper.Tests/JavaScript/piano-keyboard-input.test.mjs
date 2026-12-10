@@ -7,6 +7,7 @@ import {
     pulseNotes,
     updateNotes,
 } from "../../PianoMapper.Web/wwwroot/js/piano-keyboard-input.js";
+import { withAudioClock } from "./fake-audio-clock.mjs";
 
 test("repeated note pulses restart on the same highlighted key without changing its state", () => {
     const animations = [];
@@ -119,20 +120,24 @@ function createEvent(overrides) {
     return { pointerId: 1, clientX: 0, clientY: 0, timeStamp: 0, preventDefault() { }, ...overrides };
 }
 
-test("pointerdown on a key starts a note and captures the pointer", () => {
+test("pointerdown on a key starts a note at its audio-clock time and captures the pointer", async () => {
     const container = new FakeContainer();
     const dotNetReference = new FakeDotNetReference();
     attach(container, dotNetReference);
     const keyElement = new FakeKeyElement("C4");
 
-    container.dispatch("pointerdown", createEvent({ pointerId: 5, target: keyElement, timeStamp: 100 }));
+    // The audio clock reads 5 s at page time 1000 ms, so page time 100 ms is 4.1 s on it.
+    await withAudioClock(
+        1000,
+        5,
+        () => container.dispatch("pointerdown", createEvent({ pointerId: 5, target: keyElement, timeStamp: 100 })));
 
     assert.deepEqual(container.capturedPointerIds, [5]);
     assert.equal(dotNetReference.calls.length, 1);
     assert.equal(dotNetReference.calls[0].methodName, "HandlePointerNoteOnAsync");
     assert.equal(dotNetReference.calls[0].argument.pointerId, "5");
     assert.equal(dotNetReference.calls[0].argument.pitch, "C4");
-    assert.equal(dotNetReference.calls[0].argument.eventTimestampMilliseconds, 100);
+    assert.equal(dotNetReference.calls[0].argument.eventAudioTimeSeconds, 4.1);
     dispose();
 });
 
@@ -148,18 +153,21 @@ test("pointerdown outside any key does nothing", () => {
     dispose();
 });
 
-test("pointerup releases a started note exactly once", () => {
+test("pointerup releases a started note exactly once, at its audio-clock time", async () => {
     const container = new FakeContainer();
     const dotNetReference = new FakeDotNetReference();
     attach(container, dotNetReference);
     container.dispatch("pointerdown", createEvent({ pointerId: 1, target: new FakeKeyElement("C4") }));
 
-    container.dispatch("pointerup", createEvent({ pointerId: 1, timeStamp: 200 }));
+    await withAudioClock(
+        1000,
+        5,
+        () => container.dispatch("pointerup", createEvent({ pointerId: 1, timeStamp: 200 })));
 
     assert.equal(dotNetReference.calls.length, 2);
     assert.equal(dotNetReference.calls[1].methodName, "HandlePointerNoteOffAsync");
     assert.equal(dotNetReference.calls[1].argument.pointerId, "1");
-    assert.equal(dotNetReference.calls[1].argument.eventTimestampMilliseconds, 200);
+    assert.equal(dotNetReference.calls[1].argument.eventAudioTimeSeconds, 4.2);
     dispose();
 });
 

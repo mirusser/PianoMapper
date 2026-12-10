@@ -5,6 +5,7 @@ import {
     attach,
     dispose,
 } from "../../PianoMapper.Web/wwwroot/js/keyboard.js";
+import { withAudioClock } from "./fake-audio-clock.mjs";
 
 class FakeElement {
     listeners = new Map();
@@ -76,7 +77,7 @@ test("handled shortcuts from non-editable inputs reach the play surface", () => 
     }
 });
 
-test("keyup for a handled code invokes HandleKeyUpAsync and prevents default", () => {
+test("keyup for a handled code invokes HandleKeyUpAsync at its audio-clock time and prevents default", async () => {
     const originalDocument = globalThis.document;
     const originalInputElement = globalThis.HTMLInputElement;
     const originalTextAreaElement = globalThis.HTMLTextAreaElement;
@@ -97,19 +98,20 @@ test("keyup for a handled code invokes HandleKeyUpAsync and prevents default", (
         attach(playSurface, dotNetReference, ["KeyZ"]);
         let wasPrevented = false;
 
-        playSurface.listeners.get("keyup")({
+        // The audio clock reads 5 s at page time 1000 ms, so page time 250 ms is 4.25 s on it.
+        await withAudioClock(1000, 5, () => playSurface.listeners.get("keyup")({
             target: {},
             code: "KeyZ",
             timeStamp: 250,
             preventDefault() {
                 wasPrevented = true;
             },
-        });
+        }));
 
         assert.equal(calls.length, 1);
         assert.equal(calls[0].methodName, "HandleKeyUpAsync");
         assert.equal(calls[0].argument.code, "KeyZ");
-        assert.equal(calls[0].argument.eventTimestampMilliseconds, 250);
+        assert.equal(calls[0].argument.eventAudioTimeSeconds, 4.25);
         assert.equal(wasPrevented, true);
         dispose();
     } finally {
@@ -117,6 +119,30 @@ test("keyup for a handled code invokes HandleKeyUpAsync and prevents default", (
         restoreGlobal("HTMLInputElement", originalInputElement);
         restoreGlobal("HTMLTextAreaElement", originalTextAreaElement);
         restoreGlobal("HTMLSelectElement", originalSelectElement);
+    }
+});
+
+test("losing focus releases keys at the audio-clock time it happened", async () => {
+    const originalDocument = globalThis.document;
+    globalThis.document = new FakeElement();
+    try {
+        const playSurface = new FakeElement();
+        const calls = [];
+        const dotNetReference = {
+            invokeMethodAsync(methodName, argument) {
+                calls.push({ methodName, argument });
+                return Promise.resolve();
+            },
+        };
+        attach(playSurface, dotNetReference, ["KeyZ"]);
+
+        await withAudioClock(1000, 5, () => playSurface.listeners.get("focusout")({ relatedTarget: null }));
+        await Promise.resolve();
+
+        assert.deepEqual(calls, [{ methodName: "HandleFocusLostAsync", argument: 5 }]);
+        dispose();
+    } finally {
+        restoreGlobal("document", originalDocument);
     }
 });
 

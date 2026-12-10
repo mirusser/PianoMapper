@@ -314,6 +314,10 @@ async function createScoreCursorHarness(currentTime) {
     const originalResizeObserver = globalThis.ResizeObserver;
     const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
     const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
+    const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
+    // Audio starts a minute before the tests' frames, whose fake audio clock stands still between them: each frame is
+    // placed by the readings taken at frames.
+    const pageClock = { now: -60_000 };
     const animationFrames = [];
     const cancelledFrames = [];
     const scoreLayers = [];
@@ -341,7 +345,14 @@ async function createScoreCursorHarness(currentTime) {
         }
     }
 
-    globalThis.window = { devicePixelRatio: 1, AudioContext: FakeAudioContext };
+    globalThis.window = {
+        devicePixelRatio: 1,
+        AudioContext: FakeAudioContext,
+        setInterval: () => 1,
+        clearInterval() { },
+    };
+    // A frame's time is on the page clock, as a browser's is.
+    Object.defineProperty(globalThis, "performance", { configurable: true, value: { now: () => pageClock.now } });
     globalThis.document = {
         cookie: "pianomapper-sound-source=synth",
         createElement() {
@@ -362,7 +373,13 @@ async function createScoreCursorHarness(currentTime) {
     };
     globalThis.requestAnimationFrame = callback => {
         const id = nextAnimationFrame++;
-        animationFrames.push({ id, callback });
+        animationFrames.push({
+            id,
+            callback: frameTimestamp => {
+                pageClock.now = frameTimestamp ?? pageClock.now;
+                callback(frameTimestamp);
+            },
+        });
         return id;
     };
     globalThis.cancelAnimationFrame = id => cancelledFrames.push(id);
@@ -397,6 +414,7 @@ async function createScoreCursorHarness(currentTime) {
             globalThis.ResizeObserver = originalResizeObserver;
             globalThis.requestAnimationFrame = originalRequestAnimationFrame;
             globalThis.cancelAnimationFrame = originalCancelAnimationFrame;
+            Object.defineProperty(globalThis, "performance", originalPerformance);
         },
     };
 }

@@ -1,3 +1,5 @@
+import { toAudioTime } from "./audio-clock.js";
+
 let midiAccess;
 let dotNetReference;
 const attachedInputs = new Map();
@@ -137,13 +139,13 @@ export function getMidiOutputName() {
 }
 
 function handleMidiMessage(input, event) {
-    const message = parseNoteMessage(input.id, event.data, event.timeStamp);
+    const message = parseNoteMessage(input.id, event.data, toAudioTime(event.timeStamp));
     if (message) {
         invoke("HandleMidiMessageAsync", message);
     }
 }
 
-export function parseNoteMessage(inputId, data, eventTimestampMilliseconds) {
+export function parseNoteMessage(inputId, data, eventAudioTimeSeconds) {
     if (!data || data.length < 3) {
         return null;
     }
@@ -162,7 +164,7 @@ export function parseNoteMessage(inputId, data, eventTimestampMilliseconds) {
         midiNumber,
         velocity,
         isNoteOn: messageType === 0x90 && velocity > 0,
-        eventTimestampMilliseconds,
+        eventAudioTimeSeconds,
     };
 }
 

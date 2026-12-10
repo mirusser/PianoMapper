@@ -12,7 +12,7 @@ public sealed class WebAudioSessionTests
     public async Task InitializeAsync_FirstCall_ImportsModuleBeforeInitializingAudio()
     {
         var calls = new List<string>();
-        var expectedAnchor = new AudioClockAnchor(1250, 4.5);
+        var expectedAnchor = new AudioClockAnchor(4.5);
         var module = new RecordingJsModule(calls, expectedAnchor);
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
@@ -34,7 +34,7 @@ public sealed class WebAudioSessionTests
         var calls = new List<string>();
         var module = new RecordingJsModule(
             calls,
-            new AudioClockAnchor(1000, 2),
+            new AudioClockAnchor(2),
             canStartWithoutUserGesture: browserAllowsStart);
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
@@ -52,7 +52,7 @@ public sealed class WebAudioSessionTests
     public async Task InitializeAsync_AfterStartCheck_ReusesTheImportedModule()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.CanStartWithoutUserGestureAsync();
@@ -67,7 +67,7 @@ public sealed class WebAudioSessionTests
     public async Task NoteCommands_ReplayedNoteThenClear_PreserveCommandOrder()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         var pitch = new Pitch(NoteLetter.C, 0, 4);
@@ -90,11 +90,31 @@ public sealed class WebAudioSessionTests
             calls.Take(6));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartNoteAsync_ShouldMeasureLatency_IsPassedToTheBrowser(bool shouldMeasureLatency)
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        var runtime = new RecordingJsRuntime(calls, module);
+        await using var session = new WebAudioSession(runtime);
+        await session.InitializeAsync();
+
+        await session.StartNoteAsync(
+            "KeyA",
+            new Pitch(NoteLetter.A, 0, 4),
+            TimeSpan.FromSeconds(2.5),
+            shouldMeasureLatency);
+
+        Assert.Equal(shouldMeasureLatency, module.Arguments["noteOn"]![3]);
+    }
+
     [Fact]
     public async Task SoundSourceCommands_PianoMode_UseDefaultVelocityForNotesAndScore()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         var pitch = new Pitch(NoteLetter.A, 0, 4);
@@ -122,7 +142,7 @@ public sealed class WebAudioSessionTests
         string expectedSourceName)
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2), savedSource);
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2), savedSource);
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.InitializeAsync();
@@ -138,7 +158,7 @@ public sealed class WebAudioSessionTests
     public async Task SetSoundSourceAsync_ExternalMidi_UsesBrowserContractValue()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.InitializeAsync();
@@ -152,7 +172,7 @@ public sealed class WebAudioSessionTests
     public async Task GetSchedulingLatencyAsync_InitializedSession_RequestsOneSummary()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.InitializeAsync();
@@ -166,7 +186,7 @@ public sealed class WebAudioSessionTests
     public async Task ScoreCommands_InitializedSession_QueryClockThenScheduleAndStopBatch()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.InitializeAsync();
@@ -188,11 +208,48 @@ public sealed class WebAudioSessionTests
         Assert.Equal(2, scheduleBatch.Length);
     }
 
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(0.3, 0.3)]
+    public async Task ScheduleScoreAsync_Volume_SendsItWithEveryEvent(double? volume, double expected)
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        var runtime = new RecordingJsRuntime(calls, module);
+        await using var session = new WebAudioSession(runtime);
+        await session.InitializeAsync();
+        BrowserScoreAudioEvent[] events =
+        [
+            new("score-0", 440, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(0.5)),
+            new("score-1", 660, TimeSpan.FromSeconds(3.5), TimeSpan.FromSeconds(0.25)),
+        ];
+
+        await (volume is { } quieter ? session.ScheduleScoreAsync(events, quieter) : session.ScheduleScoreAsync(events));
+
+        var scheduleBatch = Assert.IsAssignableFrom<Array>(Assert.Single(module.Arguments["scheduleScore"]!));
+        Assert.All(scheduleBatch.Cast<dynamic>(), command => Assert.Equal(expected, (double)command.Volume));
+    }
+
+    [Theory]
+    [InlineData(-0.1)]
+    [InlineData(1.1)]
+    public async Task ScheduleScoreAsync_VolumeOutsideZeroToOne_Throws(double volume)
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        var runtime = new RecordingJsRuntime(calls, module);
+        await using var session = new WebAudioSession(runtime);
+        await session.InitializeAsync();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => session.ScheduleScoreAsync([], volume).AsTask());
+        Assert.False(module.Arguments.ContainsKey("scheduleScore"));
+    }
+
     [Fact]
     public async Task ScheduleScoreAheadAsync_InitializedSession_PassesOffsetsAndLeadAndReturnsThePickedAnchor()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.InitializeAsync();
@@ -218,7 +275,7 @@ public sealed class WebAudioSessionTests
     public async Task MetronomeCommands_InitializedSession_StartsStopsAndChangesSound()
     {
         var calls = new List<string>();
-        var module = new RecordingJsModule(calls, new AudioClockAnchor(1000, 2));
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
         await session.InitializeAsync();

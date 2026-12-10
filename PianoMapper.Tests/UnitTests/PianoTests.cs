@@ -340,6 +340,83 @@ public sealed class PianoTests
         Assert.Equal(expected, Piano.ShowsLengthBars(isNoteLengthsChecked, isSightReadingExerciseActive, practiceState));
     }
 
+    [Theory]
+    [InlineData(true, 64, PracticeSessionState.Finished, false, false, true)]
+    // Only a press restarts: not a release, nor the note-on with velocity 0 that some pianos send for one.
+    [InlineData(false, 0, PracticeSessionState.Finished, false, false, false)]
+    [InlineData(true, 0, PracticeSessionState.Finished, false, false, false)]
+    // Before a run finishes the key is played in it, and with no run it is played as usual.
+    [InlineData(true, 64, PracticeSessionState.CountingIn, false, false, false)]
+    [InlineData(true, 64, PracticeSessionState.Running, false, false, false)]
+    [InlineData(true, 64, PracticeSessionState.Idle, false, false, false)]
+    // A note-reading exercise's play-along finishes in the same state but has its own retry.
+    [InlineData(true, 64, PracticeSessionState.Finished, true, false, false)]
+    // The other keys of a chord whose first key started the restart belong to it, whatever state the run is in by then.
+    [InlineData(true, 64, PracticeSessionState.CountingIn, false, true, true)]
+    [InlineData(false, 0, PracticeSessionState.CountingIn, false, true, false)]
+    public void IsPracticeRestartPress_MidiEventAndPracticeState_RestartsOnlyAFinishedTimedRunOfAScore(
+        bool isNoteOn,
+        int velocity,
+        PracticeSessionState practiceState,
+        bool isSightReadingExerciseActive,
+        bool isRestartingPractice,
+        bool expected)
+    {
+        var midiEvent = new BrowserMidiEvent
+        {
+            NoteId = "midi:fp-10:0:60",
+            MidiNumber = 60,
+            Velocity = velocity,
+            IsNoteOn = isNoteOn,
+        };
+
+        Assert.Equal(
+            expected,
+            Piano.IsPracticeRestartPress(midiEvent, practiceState, isSightReadingExerciseActive, isRestartingPractice));
+    }
+
+    [Theory]
+    [InlineData(null, "80", 4, 80)]
+    [InlineData("3", null, 3, 100)]
+    [InlineData("3", "80", 3, 80)]
+    // Clamped as the fields clamp what they commit.
+    [InlineData(null, "500", 4, 300)]
+    [InlineData("20", null, 12, 100)]
+    public void GetTypedTiming_TypedFieldsChangeTheTiming_ReturnsTheTypedTiming(
+        string? typedMeterNumeratorText,
+        string? typedTempoText,
+        int expectedNumerator,
+        int expectedBeatsPerMinute)
+    {
+        var quarter = new NoteValue(4);
+
+        var typedTiming = Piano.GetTypedTiming(
+            typedMeterNumeratorText,
+            typedTempoText,
+            new TimeSignature(4, quarter),
+            new Tempo(100));
+
+        Assert.Equal(
+            (new TimeSignature(expectedNumerator, quarter), new Tempo(expectedBeatsPerMinute)),
+            typedTiming);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("4", "100")]
+    // A cleared field commits the timing already in use.
+    [InlineData("", "")]
+    public void GetTypedTiming_NothingTypedChangesTheTiming_ReturnsNull(string? typedMeterNumeratorText, string? typedTempoText)
+    {
+        var typedTiming = Piano.GetTypedTiming(
+            typedMeterNumeratorText,
+            typedTempoText,
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(100));
+
+        Assert.Null(typedTiming);
+    }
+
     [Fact]
     public void ScoreOverlaysEqual_OverlayRebuiltWithWrongAndExtraKeys_StaysEqual()
     {

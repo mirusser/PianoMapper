@@ -76,6 +76,37 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
         Summary = null;
     }
 
+    /// <summary>
+    /// Plays the notes of <paramref name="staff"/> in <paramref name="score"/> along with the run started last, from its
+    /// first beat on the run's clock and as score playback sounds them, at <paramref name="volume"/> from 0 to 1. They are
+    /// not graded, and they stop when the run is aborted or started again.
+    /// </summary>
+    internal ValueTask PlayAccompanimentAsync(
+        Score score,
+        Staff staff,
+        double volume = 1,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        // The learner can abort while the run's click is still being started, before this is asked for.
+        if (!IsActive)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        BrowserScoreAudioEvent[] events =
+        [
+            .. ScorePlayback.CreateSchedule(score, PracticeAnchor)
+                .Where(scheduledEvent => scheduledEvent.Event.Staff == staff)
+                .Select((scheduledEvent, index) => new BrowserScoreAudioEvent(
+                    $"accompaniment-{index}",
+                    scheduledEvent.Event.Pitch.Frequency,
+                    scheduledEvent.DueTime,
+                    scheduledEvent.Duration)),
+        ];
+        return audio.ScheduleScoreAsync(events, volume, cancellationToken);
+    }
+
     internal async ValueTask UpdateAsync(CancellationToken cancellationToken = default)
     {
         if (session is null || State == PracticeSessionState.Idle)

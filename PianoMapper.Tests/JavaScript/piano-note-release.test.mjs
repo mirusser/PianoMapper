@@ -23,7 +23,7 @@ test("a tap released while its piano samples are still loading sounds as a short
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const pending = noteOn("tap", 440, 2, null, slowVelocity);
+        const pending = noteOn("tap", 440, 2, false, slowVelocity);
         noteOff("tap", 2.1);
         context.currentTime = 2.4;
         layer.open();
@@ -42,7 +42,7 @@ test("a note released at the same instant it started while loading is still rele
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const pending = noteOn("tap", 440, 2, null, slowVelocity);
+        const pending = noteOn("tap", 440, 2, false, slowVelocity);
         noteOff("tap", 2);
         context.currentTime = 2.4;
         layer.open();
@@ -58,7 +58,7 @@ test("a note that is still held when its piano samples finish loading keeps soun
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const pending = noteOn("held", 440, 2, null, slowVelocity);
+        const pending = noteOn("held", 440, 2, false, slowVelocity);
         context.currentTime = 2.4;
         layer.open();
         await pending;
@@ -78,7 +78,7 @@ test("a note released while another pitch is loading does not release the loadin
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const pending = noteOn("a", 440, 2, null, slowVelocity);
+        const pending = noteOn("a", 440, 2, false, slowVelocity);
         noteOff("b", 2.1);
         context.currentTime = 2.4;
         layer.open();
@@ -93,9 +93,9 @@ test("note on, note off, then note on again while loading releases only the firs
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const first = noteOn("key", 440, 2, null, slowVelocity);
+        const first = noteOn("key", 440, 2, false, slowVelocity);
         noteOff("key", 2.03);
-        const second = noteOn("key", 440, 2.06, null, slowVelocity);
+        const second = noteOn("key", 440, 2.06, false, slowVelocity);
         context.currentTime = 2.3;
         layer.open();
         await Promise.all([first, second]);
@@ -118,8 +118,8 @@ test("retriggering a pitch that is still loading releases the first note at the 
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const first = noteOn("key", 440, 2, null, slowVelocity);
-        const second = noteOn("key", 440, 2.05, null, slowVelocity);
+        const first = noteOn("key", 440, 2, false, slowVelocity);
+        const second = noteOn("key", 440, 2.05, false, slowVelocity);
         context.currentTime = 2.3;
         layer.open();
         await Promise.all([first, second]);
@@ -141,10 +141,10 @@ test("a released note that finishes loading after a newer note of the same pitch
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const slowLayer = holdLayer(slowLayerSuffix);
 
-        const first = noteOn("key", 440, 2, null, slowVelocity);
+        const first = noteOn("key", 440, 2, false, slowVelocity);
         noteOff("key", 2.03);
         context.currentTime = 2.1;
-        await noteOn("key", 440, 2.06, null, fastVelocity);
+        await noteOn("key", 440, 2.06, false, fastVelocity);
         assert.equal(sources.length, 1);
         assert.equal(getActiveNoteCount(), 1);
 
@@ -169,7 +169,7 @@ test("clearing while a note is loading releases it when it is created", async ()
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
         const layer = holdLayer(slowLayerSuffix);
 
-        const pending = noteOn("key", 440, 2, null, slowVelocity);
+        const pending = noteOn("key", 440, 2, false, slowVelocity);
         clear(2.2);
         context.currentTime = 2.4;
         layer.open();
@@ -184,11 +184,11 @@ test("clearing while a note is loading releases it when it is created", async ()
 
 test("a failed sample load does not swallow a later note off for an earlier note of the same pitch", async () => {
     await withPianoAudio(async ({ sources, holdLayer }) => {
-        await noteOn("key", 440, 2, null);
+        await noteOn("key", 440, 2, false);
         assert.equal(getActiveNoteCount(), 1);
 
         const layer = holdLayer(slowLayerSuffix);
-        const failing = noteOn("key", 440, 2.5, null, slowVelocity);
+        const failing = noteOn("key", 440, 2.5, false, slowVelocity);
         layer.fail(new Error("offline"));
         await assert.rejects(failing, /offline/);
 
@@ -240,8 +240,8 @@ test("a score scheduled ahead is anchored on the audio clock of a fresh task and
         }
 
         // The packed events sound as the same frequencies and velocity would through noteOn.
-        await noteOn("reference-0", 440, 5, null, slowVelocity);
-        await noteOn("reference-1", 660, 5, null, slowVelocity);
+        await noteOn("reference-0", 440, 5, false, slowVelocity);
+        await noteOn("reference-1", 660, 5, false, slowVelocity);
         assert.deepEqual(sources[0].rates, sources[2].rates);
         assert.deepEqual(sources[1].rates, sources[3].rates);
     });
@@ -264,6 +264,28 @@ test("stopping a score cancels the cleanup timers its notes were given when they
     });
 });
 
+test("a quieter score note rises only to its volume and is released from there", async () => {
+    await withPianoAudio(async ({ context, gains }) => {
+        const gainCount = gains.length;
+        await scheduleScore([
+            { noteId: "score-0", frequency: 440, volume: 0.3, startTimeSeconds: 3, durationSeconds: 1 },
+        ]);
+        const envelope = gains[gainCount];
+
+        // The attack, then the release its end was scheduled with.
+        assert.equal(gains.length, gainCount + 1);
+        assertCloseTo(envelope.ramps[0][0], 0.3);
+
+        context.currentTime = 3.5;
+        stopScore();
+
+        // Like Firefox, the fake has no cancelAndHoldAtTime: the release holds the gain the note has reached, not full.
+        const [releaseGain, releaseTime] = envelope.values.at(-1);
+        assertCloseTo(releaseGain, 0.3);
+        assertCloseTo(releaseTime, 3.5);
+    });
+});
+
 function packScoreEvents(events) {
     return new Uint8Array(new Float64Array(events.flat()).buffer);
 }
@@ -276,13 +298,15 @@ function assertCloseTo(actual, expected) {
     assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${actual} to equal ${expected}`);
 }
 
-// Runs the test body against a Web Audio fake that records every buffer source's start and stop times, with a piano
-// sample fetch that a test can hold back per velocity layer to model a layer that is not loaded yet.
+// Runs the test body against a Web Audio fake that records every buffer source's start and stop times and every gain's
+// scheduled values, with a piano sample fetch that a test can hold back per velocity layer to model a layer that is not
+// loaded yet.
 async function withPianoAudio(body) {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
     const sources = [];
+    const gains = [];
     const gates = new Map();
     const pendingTimers = new Map();
     let nextTimerId = 1;
@@ -301,16 +325,20 @@ async function withPianoAudio(body) {
         }
 
         createGain() {
-            return {
-                connect() {},
-                disconnect() {},
-                gain: {
-                    value: 0,
-                    cancelScheduledValues() {},
-                    exponentialRampToValueAtTime() {},
-                    setValueAtTime() {},
+            const gain = {
+                value: 0,
+                ramps: [],
+                values: [],
+                cancelScheduledValues() {},
+                exponentialRampToValueAtTime(value, time) {
+                    gain.ramps.push([value, time]);
+                },
+                setValueAtTime(value, time) {
+                    gain.values.push([value, time]);
                 },
             };
+            gains.push(gain);
+            return { connect() {}, disconnect() {}, gain };
         }
 
         createBufferSource() {
@@ -376,6 +404,7 @@ async function withPianoAudio(body) {
                 return context;
             },
             sources,
+            gains,
             pendingTimers,
             holdLayer(suffix) {
                 const gate = {};

@@ -10,6 +10,7 @@ import {
     isSoundSource,
     readSoundSourcePreference,
 } from "./audio-preferences.js";
+import { attachAudioClock, detachAudioClock, toPageTime } from "./audio-clock.js";
 import {
     clearMidiOutput,
     hasMidiOutput,
@@ -43,6 +44,7 @@ let metronomeBeatCount = null;
 const attackSeconds = 0.012;
 const releaseSeconds = 0.08;
 const minimumEnvelopeGain = 0.0001;
+const fullVolume = 1;
 const metronomeLookaheadSeconds = 0.2;
 const metronomeSchedulerIntervalMilliseconds = 25;
 const metronomeClickDurationSeconds = 0.04;
@@ -120,8 +122,8 @@ export async function initialize() {
         ensureMidiOutputAvailable();
     }
 
+    attachAudioClock(audioContext);
     return {
-        performanceTimeMilliseconds: performance.now(),
         audioTimeSeconds: audioContext.currentTime,
     };
 }
@@ -130,7 +132,7 @@ export async function noteOn(
     noteId,
     frequency,
     startTimeSeconds,
-    eventPerformanceTimeMilliseconds,
+    shouldMeasureLatency,
     velocity = defaultPianoVelocity) {
     ensureReady();
     const pending = beginPendingNote(noteId, startTimeSeconds);
@@ -150,8 +152,8 @@ export async function noteOn(
         releaseNote(noteId, audioContext.currentTime);
     }
 
-    if (eventPerformanceTimeMilliseconds !== null) {
-        schedulingDelaysMilliseconds.push(Math.max(0, performance.now() - eventPerformanceTimeMilliseconds));
+    if (shouldMeasureLatency) {
+        schedulingDelaysMilliseconds.push(Math.max(0, performance.now() - toPageTime(startTimeSeconds)));
         if (schedulingDelaysMilliseconds.length > 500) {
             schedulingDelaysMilliseconds.shift();
         }
@@ -262,7 +264,8 @@ function createScoreNotes(events, anchorSeconds) {
             event.noteId,
             event.frequency,
             event.velocity ?? defaultPianoVelocity,
-            startTime);
+            startTime,
+            event.volume ?? fullVolume);
         scheduledScoreNotes.set(event.noteId, note);
         releaseNodes(note, startTime + event.durationSeconds, () => {
             if (scheduledScoreNotes.get(event.noteId) === note) {
@@ -443,10 +446,11 @@ function scheduleExternalMidiClick(click, startTime, frequency, peakGain) {
     }
 
     const midiNumber = frequencyToMidiNumber(frequency);
+    const noteOnTimestamp = toPageTime(startTime);
     click.midiSendTimer = window.setTimeout(() => {
         if (hasMidiOutput()) {
-            sendMidiNoteOn(midiNumber, velocity, toPerformanceTimestamp(startTime));
-            sendMidiNoteOff(midiNumber, toPerformanceTimestamp(startTime + metronomeClickDurationSeconds));
+            sendMidiNoteOn(midiNumber, velocity, noteOnTimestamp);
+            sendMidiNoteOff(midiNumber, noteOnTimestamp + (metronomeClickDurationSeconds * 1000));
         }
     }, Math.max(0, delayMilliseconds - metronomeMidiLeadMilliseconds));
     click.midiEndTimer = window.setTimeout(
@@ -529,16 +533,18 @@ function getMetronomeBeat(beatIndex) {
     };
 }
 
-function createNote(noteId, frequency, velocity, startTime) {
+// `volume` (0 to 1) scales how loud the note sounds, apart from how hard it is struck: the PC sounds keep the piano sample
+// of their velocity and lower their gain, and the FP-10, whose only loudness is velocity, gets a softer one.
+function createNote(noteId, frequency, velocity, startTime, volume = fullVolume) {
     if (soundSource === "piano") {
-        return createPianoNote(frequency, velocity, startTime);
+        return createPianoNote(frequency, velocity, startTime, volume);
     }
 
     if (soundSource === externalMidiSoundSource) {
-        return createExternalMidiNote(noteId, frequency, velocity, startTime);
+        return createExternalMidiNote(noteId, frequency, Math.max(1, Math.round(velocity * volume)), startTime);
     }
 
-    return createSynthNote(frequency, startTime);
+    return createSynthNote(frequency, startTime, volume);
 }
 
 function createExternalMidiNote(noteId, frequency, velocity, startTime) {
@@ -551,9 +557,7 @@ function createExternalMidiNote(noteId, frequency, velocity, startTime) {
         sendTimers: new Set(),
     };
     if (note.wasSent) {
-        // Timed now, with the rest of the score, so every note keeps its place against the others whatever the audio
-        // clock reads when it is handed over: Firefox steps that clock by 10-21 ms.
-        const noteOnTimestamp = toPerformanceTimestamp(startTime);
+        const noteOnTimestamp = toPageTime(startTime);
         sendToExternalMidiWhenDue(note, startTime, () => {
             note.noteOnTimestamp = noteOnTimestamp;
             sendMidiNoteOn(note.midiNumber, velocity, noteOnTimestamp);
@@ -595,8 +599,8 @@ function silenceExternalMidiNote(note) {
     }
 }
 
-function createSynthNote(frequency, startTime) {
-    const envelope = createNoteEnvelope(startTime);
+function createSynthNote(frequency, startTime, volume) {
+    const envelope = createNoteEnvelope(startTime, volume);
     const oscillators = harmonics.map(harmonic => {
         const oscillator = audioContext.createOscillator();
         const harmonicGain = audioContext.createGain();
@@ -612,6 +616,7 @@ function createSynthNote(frequency, startTime) {
     return {
         envelope,
         startTime,
+        peakGain: volume,
         stop: stopTime => oscillators.forEach(({ oscillator }) => oscillator.stop(stopTime)),
         disconnect: () => {
             for (const { oscillator, harmonicGain } of oscillators) {
@@ -622,14 +627,14 @@ function createSynthNote(frequency, startTime) {
     };
 }
 
-function createPianoNote(frequency, velocity, startTime) {
+function createPianoNote(frequency, velocity, startTime, volume) {
     const sample = selectPianoSample(frequency, velocity);
     const buffer = pianoBuffers.get(getPianoBufferKey(sample));
     if (!buffer) {
         throw new Error(`Piano sample ${sample.fileName} is not loaded.`);
     }
 
-    const envelope = createNoteEnvelope(startTime);
+    const envelope = createNoteEnvelope(startTime, volume);
     const source = audioContext.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.setValueAtTime(sample.playbackRate, startTime);
@@ -638,15 +643,16 @@ function createPianoNote(frequency, velocity, startTime) {
     return {
         envelope,
         startTime,
+        peakGain: volume,
         stop: stopTime => source.stop(stopTime),
         disconnect: () => source.disconnect(),
     };
 }
 
-function createNoteEnvelope(startTime) {
+function createNoteEnvelope(startTime, peakGain) {
     const envelope = audioContext.createGain();
     envelope.gain.setValueAtTime(minimumEnvelopeGain, startTime);
-    envelope.gain.exponentialRampToValueAtTime(1, startTime + attackSeconds);
+    envelope.gain.exponentialRampToValueAtTime(peakGain, startTime + attackSeconds);
     envelope.connect(masterGain);
     return envelope;
 }
@@ -708,6 +714,7 @@ export async function dispose() {
     stopMetronome();
     clear(audioContext.currentTime);
     stopScore();
+    detachAudioClock();
     await audioContext.close();
     audioContext = undefined;
     masterGain = undefined;
@@ -801,7 +808,7 @@ function releaseNodes(note, releaseTimeSeconds, onDisconnected) {
 
 function releaseExternalMidiNote(note, releaseTimeSeconds, onDisconnected) {
     if (note.wasSent) {
-        const noteOffTimestamp = toPerformanceTimestamp(releaseTimeSeconds);
+        const noteOffTimestamp = toPageTime(releaseTimeSeconds);
         sendToExternalMidiWhenDue(note, releaseTimeSeconds, () => sendMidiNoteOff(note.midiNumber, noteOffTimestamp));
     }
 
@@ -812,10 +819,6 @@ function releaseExternalMidiNote(note, releaseTimeSeconds, onDisconnected) {
 
 function frequencyToMidiNumber(frequency) {
     return Math.max(0, Math.min(127, Math.round(69 + (12 * Math.log2(frequency / 440)))));
-}
-
-function toPerformanceTimestamp(audioTimeSeconds) {
-    return performance.now() + (Math.max(0, audioTimeSeconds - audioContext.currentTime) * 1000);
 }
 
 function ensureMidiOutputAvailable() {
@@ -870,9 +873,9 @@ function getEnvelopeGainAtTime(note, timeSeconds) {
     }
 
     if (timeSeconds >= attackEndTime) {
-        return 1;
+        return note.peakGain;
     }
 
     const attackProgress = (timeSeconds - note.startTime) / attackSeconds;
-    return minimumEnvelopeGain * Math.pow(1 / minimumEnvelopeGain, attackProgress);
+    return minimumEnvelopeGain * Math.pow(note.peakGain / minimumEnvelopeGain, attackProgress);
 }

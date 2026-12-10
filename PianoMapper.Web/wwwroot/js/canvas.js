@@ -1,10 +1,10 @@
 import { getAnalyserNode, getCurrentTime, isAudioActive } from "./audio.js";
+import { toAudioTime } from "./audio-clock.js";
 import { grandStaffBraceAspect, grandStaffBraceOutline } from "./grand-staff-brace.js";
 
 const canvases = new Map();
 let scoreFrameTimestamp;
 let scoreFrameAudioTime;
-const scoreClockSamples = [];
 
 // Scene contract: every ordinal below is matched by hand against a C# enum, because this scene
 // object crosses the JS interop seam as plain numbers with no shared source of truth. Changing
@@ -59,8 +59,6 @@ const scoreCursorX0 = -0.56;
 const scoreCursorX1 = 0.96;
 const defaultScoreCursorVisibleMeasureCount = 5;
 const scoreCursorFrameTimeoutMilliseconds = 100;
-const scoreClockWindowMilliseconds = 1000;
-const scoreClockMaximumLagMilliseconds = 100;
 const preparedScoreHeightTolerancePixels = 0.1;
 const canvasPadding = 18;
 const defaultStaffSpace = 11;
@@ -1569,6 +1567,10 @@ function getScorePlaybackBeats(state, frameTimestamp) {
         return undefined;
     }
 
+    if (currentTime === null) {
+        return undefined;
+    }
+
     if (currentTime > cursor.completionSeconds) {
         return undefined;
     }
@@ -1577,38 +1579,15 @@ function getScorePlaybackBeats(state, frameTimestamp) {
 }
 
 // Both rows must agree on which side of a repeat or page boundary this frame belongs to, so a frame is placed once.
-// Firefox moves currentTime on only once per audio block (11 or 21 ms here) while frames come every 16.7 ms, so placing
-// each frame at its own reading moves the cursor in uneven steps. A reading can only lag the audio, so the recent frame
-// with the smallest gap between its frame time and its reading saw the freshest clock: every frame is placed by that
-// gap. A reading further behind than a block can lag means the audio clock itself fell back, and the window starts over.
+// Each frame is placed at its frame time on the audio clock: Firefox moves currentTime on only once per audio block
+// (11 or 21 ms) while frames come every 16.7 ms, so a frame placed at its own reading would move the cursor unevenly.
 function getScoreFrameAudioTime(frameTimestamp) {
-    if (scoreFrameTimestamp === frameTimestamp) {
-        return scoreFrameAudioTime;
+    if (scoreFrameTimestamp !== frameTimestamp) {
+        scoreFrameTimestamp = frameTimestamp;
+        scoreFrameAudioTime = toAudioTime(frameTimestamp);
     }
 
-    const offset = frameTimestamp - (getCurrentTime() * 1000);
-    const isContinuous = frameTimestamp > scoreFrameTimestamp &&
-        frameTimestamp - scoreFrameTimestamp < scoreClockWindowMilliseconds;
-    if (!isContinuous || offset - getSmallestScoreClockOffset() > scoreClockMaximumLagMilliseconds) {
-        scoreClockSamples.length = 0;
-    }
-    while (scoreClockSamples.length > 0 &&
-        frameTimestamp - scoreClockSamples[0].frameTimestamp > scoreClockWindowMilliseconds) {
-        scoreClockSamples.shift();
-    }
-    scoreClockSamples.push({ frameTimestamp, offset });
-
-    scoreFrameTimestamp = frameTimestamp;
-    scoreFrameAudioTime = (frameTimestamp - getSmallestScoreClockOffset()) / 1000;
     return scoreFrameAudioTime;
-}
-
-function getSmallestScoreClockOffset() {
-    let smallest = Number.POSITIVE_INFINITY;
-    for (const sample of scoreClockSamples) {
-        smallest = Math.min(smallest, sample.offset);
-    }
-    return smallest;
 }
 
 function toWrittenBeats(segments, playedBeats) {

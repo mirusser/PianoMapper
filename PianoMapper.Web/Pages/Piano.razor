@@ -161,11 +161,15 @@
                                            IsNoteCheckingActive="@IsIdleNoteCheckingActive"
                                            IdleNoteReadingMode="@idleNoteReadingMode"
                                            SelectedStaff="@practiceStaff"
+                                           PlayOtherStaff="@playOtherPracticeStaff"
+                                           OtherStaffVolume="@otherPracticeStaffVolume"
                                            RepeatPassage="@repeatPracticePassage"
                                            Start="StartPracticeAsync"
                                            Abort="AbortPracticeFromControlAsync"
                                            IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync"
                                            SelectedStaffChanged="SetPracticeStaffAsync"
+                                           PlayOtherStaffChanged="SetPlayOtherPracticeStaff"
+                                           OtherStaffVolumeChanged="SetOtherPracticeStaffVolume"
                                            RepeatPassageChanged="SetRepeatPracticePassage" />
                         </section>
                     </div>
@@ -481,6 +485,7 @@
                                    step="1"
                                    value="@displayTimeSignature.Numerator"
                                    disabled="@IsSightReadingExerciseActive"
+                                   @oninput="RememberTypedMeterNumerator"
                                    @onchange="SelectMeterNumeratorAsync" />
                         </label>
                         <label class="timing-field">
@@ -503,6 +508,7 @@
                                    step="1"
                                    value="@TempoBeatsPerMinuteText"
                                    disabled="@IsSightReadingExerciseActive"
+                                   @oninput="RememberTypedTempo"
                                    @onchange="SelectTempoAsync" />
                         </label>
                         <label class="timing-field">
@@ -807,6 +813,10 @@
     private Staff? practiceStaff;
     private Staff? playbackStaff;
     private bool repeatPracticePassage;
+    private bool playOtherPracticeStaff;
+    private double otherPracticeStaffVolume = PracticePanel.DefaultOtherStaffVolume;
+    // Set while a key on the connected piano restarts a finished timed run; see IsPracticeRestartPress.
+    private bool isRestartingPracticeFromKey;
     private int? lastTimedPracticeHintPromptCount;
     private ScoreGrandStaffWindowPair.State? scoreWindowPair;
     // Where the note-checking or practice-review cursor stood when the learner last paged the score by hand; null when
@@ -851,6 +861,9 @@
     private NoteReadingMode idleNoteReadingMode = NoteReadingMode.PitchAndOrder;
     private TimeSignature displayTimeSignature = new(4, new NoteValue(4));
     private Tempo displayTempo = new(120);
+    // What is typed into the Beats per measure and Tempo fields but not committed yet: see GetTypedTiming.
+    private string? typedMeterNumeratorText;
+    private string? typedTempoText;
     private (TimeSignature TimeSignature, Tempo Tempo)? timingBeforeSightReadingExercise;
     private TimeSpan onTimeTolerance = TimeSpan.FromMilliseconds(NormalToleranceMilliseconds);
 
@@ -2475,8 +2488,8 @@
             return;
         }
 
-        score = ScorePracticeSelection.FilterStaff(
-            GetNotationPerformance(score, scorePerformance)?.Played ?? score, practiceStaff);
+        Score playedScore = GetNotationPerformance(score, scorePerformance)?.Played ?? score;
+        score = ScorePracticeSelection.FilterStaff(playedScore, practiceStaff);
         if (!score.Measures.Any(measure => measure.Notes.Count > 0))
         {
             audioStatus = "No notes on the selected staff in these measures.";
@@ -2498,19 +2511,26 @@
         midiInputState.Clear(currentTime);
         await AudioSession.ClearAsync(currentTime);
         ResetNoteReadingSession();
-        await StartTimedPracticePassAsync(score);
+        await StartTimedPracticePassAsync(score, playedScore);
         practiceTicker.Start(TickPracticeAsync, CanvasRefreshInterval);
         RefreshCanvasScene(currentTime);
         audioStatus = "Practice count-in started.";
     }
 
-    private async Task StartTimedPracticePassAsync(Score score)
+    /// <param name="score">The practised staff of <paramref name="playedScore"/>, which is graded.</param>
+    /// <param name="playedScore">The selected measures as played, both staves.</param>
+    private async Task StartTimedPracticePassAsync(Score score, Score playedScore)
     {
         await practiceCoordinator.StartAsync(score, new GradingOptions { OnTimeTolerance = onTimeTolerance });
         TimeSpan countInStart = practiceCoordinator.PracticeAnchor -
             MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
         // Only the count-in clicks: a click for beat 1 of the run would already be on the FP-10 when the run stops it.
         await ExerciseClick.StartAsync(score, countInStart, beatCount: score.TimeSignature.Numerator);
+        // After the click, whose first beat is only the scheduling lead away: the other staff starts a measure later.
+        if (ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherPracticeStaff) is { } accompanimentStaff)
+        {
+            await practiceCoordinator.PlayAccompanimentAsync(playedScore, accompanimentStaff, otherPracticeStaffVolume);
+        }
     }
 
     private async Task AbortPracticeFromControlAsync()
@@ -2724,13 +2744,26 @@
         return ApplyInputCommandAsync(keyboardState.ChangeOctave(octave, GetAnchorTime()));
     }
 
+    private void RememberTypedMeterNumerator(ChangeEventArgs eventArgs) =>
+        typedMeterNumeratorText = eventArgs.Value?.ToString();
+
+    private void RememberTypedTempo(ChangeEventArgs eventArgs) =>
+        typedTempoText = eventArgs.Value?.ToString();
+
     private Task SelectMeterNumeratorAsync(ChangeEventArgs eventArgs)
     {
+        typedMeterNumeratorText = null;
         int numerator = ParseClampedInteger(
             eventArgs,
             displayTimeSignature.Numerator,
             MinimumMeterNumerator,
             MaximumMeterNumerator);
+        // Already in use when a key on the piano committed it: applying it again would stop the run that key started.
+        if (numerator == displayTimeSignature.Numerator)
+        {
+            return Task.CompletedTask;
+        }
+
         return ApplyTimingAsync(
             new TimeSignature(numerator, displayTimeSignature.BeatNoteValue),
             displayTempo);
@@ -2747,12 +2780,51 @@
     private Task SelectTempoAsync(ChangeEventArgs eventArgs)
     {
         manualTapTempoTracker.Reset();
+        typedTempoText = null;
         int beatsPerMinute = ParseClampedInteger(
             eventArgs,
             (int)displayTempo.BeatsPerMinute,
             MinimumTempoBeatsPerMinute,
             MaximumTempoBeatsPerMinute);
+        // Already in use when a key on the piano committed it: applying it again would stop the run that key started.
+        if (beatsPerMinute == displayTempo.BeatsPerMinute)
+        {
+            return Task.CompletedTask;
+        }
+
         return ApplyTimingAsync(displayTimeSignature, new Tempo(beatsPerMinute));
+    }
+
+    /// <summary>
+    /// The timing typed into the Beats per measure and Tempo fields, clamped as they clamp it, or null when it is the timing
+    /// already in use. A number field commits what is typed only when it loses focus or on Enter, and a key on the piano
+    /// restarts a finished run without taking the focus from it.
+    /// </summary>
+    internal static (TimeSignature TimeSignature, Tempo Tempo)? GetTypedTiming(
+        string? typedMeterNumeratorText,
+        string? typedTempoText,
+        TimeSignature timeSignature,
+        Tempo tempo)
+    {
+        TimeSignature typedTimeSignature = typedMeterNumeratorText is null
+            ? timeSignature
+            : new TimeSignature(
+                ParseClampedInteger(
+                    new ChangeEventArgs { Value = typedMeterNumeratorText },
+                    timeSignature.Numerator,
+                    MinimumMeterNumerator,
+                    MaximumMeterNumerator),
+                timeSignature.BeatNoteValue);
+        Tempo typedTempo = typedTempoText is null
+            ? tempo
+            : new Tempo(ParseClampedInteger(
+                new ChangeEventArgs { Value = typedTempoText },
+                (int)tempo.BeatsPerMinute,
+                MinimumTempoBeatsPerMinute,
+                MaximumTempoBeatsPerMinute));
+        return typedTimeSignature == timeSignature && typedTempo == tempo
+            ? null
+            : (typedTimeSignature, typedTempo);
     }
 
     private async Task SelectManualMetronomeVolume(ChangeEventArgs eventArgs)
@@ -3279,6 +3351,10 @@
 
     private void SetRepeatPracticePassage(bool repeat) => repeatPracticePassage = repeat;
 
+    private void SetPlayOtherPracticeStaff(bool play) => playOtherPracticeStaff = play;
+
+    private void SetOtherPracticeStaffVolume(double volume) => otherPracticeStaffVolume = volume;
+
     private async Task ResetScoreHighlightsAsync()
     {
         if (!CanResetHighlights)
@@ -3308,7 +3384,12 @@
     [JSInvokable]
     public Task HandleKeyDownAsync(BrowserKeyboardEvent keyboardEvent)
     {
-        TimeSpan eventTime = MapEventTime(keyboardEvent.EventTimestampMilliseconds);
+        if (keyboardEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds)
+        {
+            return Task.CompletedTask;
+        }
+
+        TimeSpan eventTime = TimeSpan.FromSeconds(eventAudioTimeSeconds);
 
         // The computer-piano toggle takes priority over control shortcuts for any code it maps (e.g. KeyC/KeyV/KeyM
         // are both shortcuts and piano notes) — that's the documented tradeoff of opting in. When disabled, or for
@@ -3330,21 +3411,81 @@
 
     [JSInvokable]
     public Task HandleKeyUpAsync(BrowserKeyboardEvent keyboardEvent) =>
-        ApplyInputCommandAsync(
-            computerPianoState.HandleKeyUp(keyboardEvent.Code, MapEventTime(keyboardEvent.EventTimestampMilliseconds)));
+        keyboardEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
+            ? ApplyInputCommandAsync(
+                computerPianoState.HandleKeyUp(keyboardEvent.Code, TimeSpan.FromSeconds(eventAudioTimeSeconds)))
+            : Task.CompletedTask;
 
     [JSInvokable]
-    public Task HandleMidiMessageAsync(BrowserMidiEvent midiEvent) =>
-        audioClockAnchor is null
-            ? Task.CompletedTask
-            : ApplyInputCommandAsync(
-                midiInputState.Handle(
-                    midiEvent,
-                    MapEventTime(midiEvent.EventTimestampMilliseconds)));
+    public Task HandleMidiMessageAsync(BrowserMidiEvent midiEvent)
+    {
+        if (audioClockAnchor is null || midiEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (IsPracticeRestartPress(
+            midiEvent,
+            practiceCoordinator.State,
+            IsSightReadingExerciseActive,
+            isRestartingPracticeFromKey))
+        {
+            return isRestartingPracticeFromKey ? Task.CompletedTask : RestartPracticeFromKeyAsync();
+        }
+
+        return ApplyInputCommandAsync(
+            midiInputState.Handle(midiEvent, TimeSpan.FromSeconds(eventAudioTimeSeconds)));
+    }
+
+    /// <summary>
+    /// Whether a key pressed on the connected piano starts a finished timed run of the score again, as T does, instead of
+    /// being played. A run finishes only once its last note's time has passed and every key is up, so the press cannot be
+    /// a late note of the piece. Keys pressed while that restart is being set up belong to the same press (the rest of a
+    /// chord) and are taken by it too, whatever state the run has reached by then. A note-reading exercise's play-along
+    /// has its own retry.
+    /// </summary>
+    internal static bool IsPracticeRestartPress(
+        BrowserMidiEvent midiEvent,
+        PracticeSessionState practiceState,
+        bool isSightReadingExerciseActive,
+        bool isRestartingPractice)
+    {
+        ArgumentNullException.ThrowIfNull(midiEvent);
+        // A note-on with velocity 0 is how some pianos send a release.
+        return midiEvent is { IsNoteOn: true, Velocity: > 0 } &&
+            (isRestartingPractice ||
+                (practiceState == PracticeSessionState.Finished && !isSightReadingExerciseActive));
+    }
+
+    // The key that restarts is never handed to the input, so neither it nor its release is played or graded.
+    private async Task RestartPracticeFromKeyAsync()
+    {
+        isRestartingPracticeFromKey = true;
+        try
+        {
+            if (GetTypedTiming(typedMeterNumeratorText, typedTempoText, displayTimeSignature, displayTempo) is
+                { } typedTiming)
+            {
+                typedMeterNumeratorText = null;
+                typedTempoText = null;
+                await ApplyTimingAsync(typedTiming.TimeSignature, typedTiming.Tempo);
+            }
+
+            await StartPracticeAsync();
+        }
+        finally
+        {
+            isRestartingPracticeFromKey = false;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
 
     private Task HandlePointerNoteOnAsync(BrowserPointerNoteOnEvent pointerEvent)
     {
-        if (audioClockAnchor is null || !Pitch.TryParse(pointerEvent.Pitch, out Pitch pitch))
+        if (audioClockAnchor is null ||
+            pointerEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds ||
+            !Pitch.TryParse(pointerEvent.Pitch, out Pitch pitch))
         {
             return Task.CompletedTask;
         }
@@ -3352,16 +3493,16 @@
         return ApplyInputCommandAsync(noteInputState.StartNote(
             $"pointer:{pointerEvent.PointerId}",
             pitch,
-            MapEventTime(pointerEvent.EventTimestampMilliseconds),
+            TimeSpan.FromSeconds(eventAudioTimeSeconds),
             WebAudioSession.DefaultNoteVelocity));
     }
 
     private Task HandlePointerNoteOffAsync(BrowserPointerNoteOffEvent pointerEvent) =>
-        audioClockAnchor is null
-            ? Task.CompletedTask
-            : ApplyInputCommandAsync(noteInputState.ReleaseNote(
+        audioClockAnchor is not null && pointerEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
+            ? ApplyInputCommandAsync(noteInputState.ReleaseNote(
                 $"pointer:{pointerEvent.PointerId}",
-                MapEventTime(pointerEvent.EventTimestampMilliseconds)));
+                TimeSpan.FromSeconds(eventAudioTimeSeconds)))
+            : Task.CompletedTask;
 
     [JSInvokable]
     public async Task HandleMidiConnectionChangedAsync(BrowserMidiConnectionStatus status)
@@ -3377,9 +3518,14 @@
     }
 
     [JSInvokable]
-    public async Task HandleFocusLostAsync(double eventTimestampMilliseconds)
+    public async Task HandleFocusLostAsync(double? eventAudioTimeSeconds)
     {
-        TimeSpan eventTime = MapEventTime(eventTimestampMilliseconds);
+        if (eventAudioTimeSeconds is not double audioTimeSeconds)
+        {
+            return;
+        }
+
+        TimeSpan eventTime = TimeSpan.FromSeconds(audioTimeSeconds);
 
         // Release computer-piano keys first: HandleKeyUpAsync never fires for a key that's still physically held
         // when focus/visibility is lost (no keyup event follows), so without this, BrowserComputerPianoState's own
@@ -3448,9 +3594,6 @@
 
     private TimeSpan GetAnchorTime() =>
         TimeSpan.FromSeconds(audioClockAnchor?.AudioTimeSeconds ?? 0);
-
-    private TimeSpan MapEventTime(double eventTimestampMilliseconds) =>
-        BrowserAudioClock.MapEventTimestamp(audioClockAnchor!, eventTimestampMilliseconds);
 
     private async Task AttachKeyboardAsync()
     {
@@ -3865,10 +4008,10 @@
         {
             if (repeatPracticePassage && ScorePracticeSelection.ShouldRepeatTimed(practiceCoordinator.Result))
             {
-                Score score = ScorePracticeSelection.FilterStaff(
-                    GetNotationPerformance(selectedScore, scorePerformance)?.Played ?? selectedScore, practiceStaff);
+                Score playedScore = GetNotationPerformance(selectedScore, scorePerformance)?.Played ?? selectedScore;
+                Score score = ScorePracticeSelection.FilterStaff(playedScore, practiceStaff);
                 ResetScoreWindowPair();
-                await StartTimedPracticePassAsync(score);
+                await StartTimedPracticePassAsync(score, playedScore);
                 await PulseTimedPracticeHintAsync(isRestart: true);
                 RefreshCanvasScene(practiceCoordinator.CurrentTime);
                 audioStatus = "Passage complete. Practice count-in started again.";

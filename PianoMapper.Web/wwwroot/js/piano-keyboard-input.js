@@ -1,3 +1,5 @@
+import { toAudioTime } from "./audio-clock.js";
+
 let attachedKeyboard;
 const activePointers = new Map();
 const keyboardNotes = new WeakMap();
@@ -124,7 +126,7 @@ function startPointerNote(pointerId, keyElement, dotNetReference, timeStamp) {
     invoke(dotNetReference, "HandlePointerNoteOnAsync", {
         pointerId: String(pointerId),
         pitch,
-        eventTimestampMilliseconds: timeStamp,
+        eventAudioTimeSeconds: toAudioTime(timeStamp),
     });
 }
 
@@ -136,7 +138,7 @@ function stopPointerNote(pointerId, dotNetReference, timeStamp) {
     activePointers.delete(pointerId);
     invoke(dotNetReference, "HandlePointerNoteOffAsync", {
         pointerId: String(pointerId),
-        eventTimestampMilliseconds: timeStamp,
+        eventAudioTimeSeconds: toAudioTime(timeStamp),
     });
 }
 

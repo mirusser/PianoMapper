@@ -15,6 +15,20 @@ internal static class ScorePracticeSelection
             })],
         };
 
+    /// <summary>
+    /// The staff the app plays along with a timed run, when the learner asks for the other staff: the one not practised,
+    /// and none when both staves are.
+    /// </summary>
+    internal static Staff? GetAccompanimentStaff(Staff? practiceStaff, bool playOtherStaff) =>
+        playOtherStaff
+            ? practiceStaff switch
+            {
+                Staff.Treble => Staff.Bass,
+                Staff.Bass => Staff.Treble,
+                _ => null,
+            }
+            : null;
+
     internal static bool ShouldRepeatTimed(GradingResult? result) =>
         result is not null &&
         result.Summary.Counts.GetValueOrDefault(Verdict.Correct) > 0 &&
