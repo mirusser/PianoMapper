@@ -38,15 +38,19 @@ export const reviewMarkPitch = 2; // ReviewMark.Pitch
 export const reviewMarkMissed = 3; // ReviewMark.Missed
 export const stemDirectionUp = 0; // PianoMapper.Rendering.StemDirection.Up (also used for GrandStaffTie.CurveDirection)
 // Index i must hold the color for PianoMapper.Core.Practice.Verdict's i-th ordinal.
+// Both palettes keep one color per meaning and one shared lightness and chroma per mode (picked in OKLCH): a bluish green
+// for a right key, a red for a wrong one and pink for one nobody wrote, an orange and a gold for the two kinds of timing
+// mistake, and gray for a note that was never played. The bluish green and the red also differ in lightness, so they
+// still differ for a reader without red-green vision.
 export const verdictColors = [
-    "#4ade80", // Correct
-    "#f87171", // WrongPitch
-    "#fb923c", // Early
-    "#fb923c", // Late
-    "#facc15", // TooShort
-    "#facc15", // TooLong
-    "#94a3b8", // Missed
-    "#f472b6", // Extra
+    "#5ed99e", // Correct
+    "#ea6a64", // WrongPitch
+    "#f2994e", // Early
+    "#f2994e", // Late
+    "#f2d76c", // TooShort
+    "#f2d76c", // TooLong
+    "#878c96", // Missed
+    "#ed8ec0", // Extra
 ];
 // Mirrors PianoMapper.Core/Rendering/GrandStaffLayout.cs's ScoreX0/ScoreX1 constants, so the
 // score-playback cursor can be positioned here every animation frame from the Web Audio clock,
@@ -103,17 +107,19 @@ const reviewMarkRestHalfWidthInGlyphHeights = 0.2;
 const reviewMarkStripGapPixels = 1.5;
 // The least gap kept when the head leaves no room for the preferred one.
 const reviewMarkStripHardGapPixels = 0.25;
-// Own colors and line styles, not verdictColors (D3): shape carries the meaning as well as color, so the marks still
-// read without telling orange from red. Clean notes have no entry on purpose, so no ring is drawn for them.
+// Own constants, never looked up in verdictColors (D3), but in the color of the verdict each mark sums up, so one color
+// keeps one meaning: early/late orange for timing, wrong-pitch red for pitch, missed gray for missed. Shape carries the
+// meaning as well as color (thick for pitch, dashed for missed), so the marks still read without telling orange from
+// red. Clean notes have no entry on purpose, so no ring is drawn for them.
 const darkReviewMarkStyles = new Map([
-    [reviewMarkTiming, { color: "#14b8a6", lineWidth: 2, dash: [] }],
-    [reviewMarkPitch, { color: "#e879f9", lineWidth: 3, dash: [] }],
-    [reviewMarkMissed, { color: "#d1d5db", lineWidth: 2, dash: [6, 4] }],
+    [reviewMarkTiming, { color: "#f2994e", lineWidth: 2, dash: [] }],
+    [reviewMarkPitch, { color: "#ea6a64", lineWidth: 3, dash: [] }],
+    [reviewMarkMissed, { color: "#878c96", lineWidth: 2, dash: [6, 4] }],
 ]);
 const lightReviewMarkStyles = new Map([
-    [reviewMarkTiming, { color: "#0f766e", lineWidth: 2, dash: [] }],
-    [reviewMarkPitch, { color: "#a21caf", lineWidth: 3, dash: [] }],
-    [reviewMarkMissed, { color: "#475569", lineWidth: 2, dash: [6, 4] }],
+    [reviewMarkTiming, { color: "#ca6719", lineWidth: 2, dash: [] }],
+    [reviewMarkPitch, { color: "#a21a1e", lineWidth: 3, dash: [] }],
+    [reviewMarkMissed, { color: "#6f757e", lineWidth: 2, dash: [6, 4] }],
 ]);
 // Note-name labels are 16 px text centred under their note. Two labels in one row that would touch are drawn smaller (see
 // getNoteLabelFitScales), never below this fraction of their size and keeping this much air between neighbours.
@@ -224,14 +230,15 @@ const darkGrandStaffPalette = {
         ["#45476f", "#33355b", "#8c91d7"], // A♯ / B♭
         ["#4e3559", "#3b2345", "#b184c4"], // B
     ],
-    note: "#60a5fa",
-    octaveShift: "#60a5fa",
+    // Notes are drawn in the notation's own ink, as in light mode, so that only notes that mean something are colored.
+    note: "#e2e8f0",
+    octaveShift: "#e2e8f0",
     // The color of what the learner presses (activeNote), see-through for the band.
     playedBar: "#22d3ee",
     playedBarBand: "rgba(34, 211, 238, 0.4)",
     // A key other than its written note's (or one nobody wrote): the WrongPitch verdict color, see-through for the band.
-    wrongPlayedBar: "#f87171",
-    wrongPlayedBarBand: "rgba(248, 113, 113, 0.4)",
+    wrongPlayedBar: "#ea6a64",
+    wrongPlayedBarBand: "rgba(234, 106, 100, 0.4)",
     reviewMarkStyles: darkReviewMarkStyles,
     scoreNoteSelection: "#38bdf8",
     scorePlaybackHighlight: "#a78bfa",
@@ -275,24 +282,25 @@ const lightGrandStaffPalette = {
     octaveShift: "#111827",
     playedBar: "#0369a1",
     playedBarBand: "rgba(3, 105, 161, 0.35)",
-    wrongPlayedBar: "#b91c1c",
-    wrongPlayedBarBand: "rgba(185, 28, 28, 0.35)",
+    wrongPlayedBar: "#a21a1e",
+    wrongPlayedBarBand: "rgba(162, 26, 30, 0.35)",
     reviewMarkStyles: lightReviewMarkStyles,
     scoreNoteSelection: "#0369a1",
-    scorePlaybackHighlight: "#6d28d9",
+    scorePlaybackHighlight: "#6c3faf",
     slur: "#111827",
     staffLine: "#111827",
     tie: "#000000",
     activeTie: "#0369a1",
+    // The same hues as verdictColors, darker for a white page.
     verdictColors: [
-        "#15803d", // Correct
-        "#b91c1c", // WrongPitch
-        "#c2410c", // Early
-        "#c2410c", // Late
-        "#a16207", // TooShort
-        "#a16207", // TooLong
-        "#475569", // Missed
-        "#a21caf", // Extra
+        "#007650", // Correct
+        "#a21a1e", // WrongPitch
+        "#ca6719", // Early
+        "#ca6719", // Late
+        "#816500", // TooShort
+        "#816500", // TooLong
+        "#6f757e", // Missed
+        "#911b6a", // Extra
     ],
 };
 

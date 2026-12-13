@@ -656,6 +656,8 @@
                      SecondaryScene="@secondaryCanvasScene"
                      SelectedOctave="@keyboardState.CurrentOctave"
                      IsScoreView="@(NotationScore is not null)"
+                     ShowsGradeColors="@CanShowGradeColors"
+                     ShowsReviewRings="@(sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review)"
                      ShowBeatLines="@showBeatLines"
                      CanResetScoreHighlights="@CanResetHighlights"
                      ResetScoreHighlights="ResetScoreHighlightsAsync"
@@ -1110,6 +1112,10 @@
         !isFingeringEditing &&
         practiceCoordinator.State == PracticeSessionState.Idle &&
         !ScorePlaybackSession.IsActive;
+
+    // The staff grades what is played while it checks notes or a timed run counts in, plays or has finished, never in
+    // plain playback.
+    private bool CanShowGradeColors => IsIdleNoteCheckingActive || practiceCoordinator.State != PracticeSessionState.Idle;
 
     private string SelectedScoreNoteAddressValue => selectedScoreNoteAddress is { } address
         ? FormatScoreNoteAddress(address)

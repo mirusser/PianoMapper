@@ -2308,8 +2308,8 @@ for (const staffSpace of [7.5, 11, 30]) {
 }
 
 for (const [mode, isLightMode, solid, band] of [
-    ["dark", false, "#f87171", "rgba(248, 113, 113, 0.4)"],
-    ["light", true, "#b91c1c", "rgba(185, 28, 28, 0.35)"],
+    ["dark", false, "#ea6a64", "rgba(234, 106, 100, 0.4)"],
+    ["light", true, "#a21a1e", "rgba(162, 26, 30, 0.35)"],
 ]) {
     test(`a wrong key's played bar, edges, band and ledger lines, takes the ${mode} wrong-pitch colour`, async () => {
         const harness = await createScoreCursorHarness(0);
@@ -2347,7 +2347,7 @@ test("a played bar's accidental stands just before its press, at a note accident
         harness.animationFrames.shift().callback();
 
         const sign = canvas.context.fillTextCalls.find(call => call.args[0] === "♯");
-        assert.equal(sign.fillStyle, "#f87171");
+        assert.equal(sign.fillStyle, "#ea6a64");
         // A note accidental is 2.6 staff spaces tall: 28.6 px with an 11 px staff space (the fake measures 100 px of ink at
         // 100 px). Its ink (50 px right of where it is drawn here) ends 2 px before the press edge's left side at 168 px.
         assert.ok(Math.abs(Number.parseFloat(sign.font) - 28.6) < 1e-9, sign.font);
@@ -2447,7 +2447,7 @@ test("practice feedback recolors the cached score and clears on reset", async ()
             ...overlay,
             feedback: [{ noteIndex: 0, accidentalGlyphIndex: 0, isActive: true }],
         });
-        assert.equal(accidentalColor(), "#60a5fa");
+        assert.equal(accidentalColor(), "#e2e8f0");
         harness.animationFrames.shift().callback();
         assert.equal(accidentalColor(), "#22d3ee");
         assert.ok(context.ellipseStyles.includes("#22d3ee"));
@@ -2455,7 +2455,7 @@ test("practice feedback recolors the cached score and clears on reset", async ()
 
         updateScoreOverlay(canvas, overlay);
         harness.animationFrames.shift().callback();
-        assert.equal(accidentalColor(), "#60a5fa");
+        assert.equal(accidentalColor(), "#e2e8f0");
         assert.equal(context.measureTextCalls, initialMeasurements);
     } finally {
         await harness.dispose();
@@ -2570,7 +2570,7 @@ test("grand staff clamps a flat glyph's computed font size instead of blowing it
             `of the normal glyph's (${normalFontSize}), not blow up unbounded`);
 });
 
-test("grand staff colors an accidental glyph to match its note, not clef white", () => {
+test("grand staff colors an accidental glyph to match its note", () => {
     const scoreContext = renderGrandStaffScene({
         kind: 0,
         lines: [],
@@ -2586,9 +2586,9 @@ test("grand staff colors an accidental glyph to match its note, not clef white",
     });
 
     assert.equal(scoreContext.fillTextCalls[0].fillStyle, "#e2e8f0"); // clef stays off-white
-    assert.equal(scoreContext.fillTextCalls[1].fillStyle, "#60a5fa"); // default note blue
+    assert.equal(scoreContext.fillTextCalls[1].fillStyle, "#e2e8f0"); // default note in the notation's own ink
     assert.equal(scoreContext.fillTextCalls[2].fillStyle, "#22d3ee"); // active note cyan
-    assert.equal(scoreContext.fillTextCalls[3].fillStyle, "#4ade80"); // Verdict.Correct
+    assert.equal(scoreContext.fillTextCalls[3].fillStyle, "#5ed99e"); // Verdict.Correct
 });
 
 test("grand staff verdict feedback colors keep each category distinct", () => {
@@ -2602,8 +2602,91 @@ test("grand staff verdict feedback colors keep each category distinct", () => {
     ];
 
     assert.equal(new Set(feedbackColors).size, feedbackColors.length);
-    assert.equal(verdictColors[7], "#f472b6");
+    assert.equal(verdictColors[7], "#ed8ec0");
 });
+
+// WCAG 2.2 contrast ratio and the CSS Color 4 Oklab distance (deltaEOK), to check the palettes as a reader sees them.
+function hexToLinearRgb(hex) {
+    return [1, 3, 5].map(index => {
+        const channel = Number.parseInt(hex.slice(index, index + 2), 16) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+}
+
+function contrastRatio(first, second) {
+    const luminance = hex => {
+        const [red, green, blue] = hexToLinearRgb(hex);
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
+function oklabDistance(firstLinear, secondLinear) {
+    const toOklab = ([red, green, blue]) => {
+        const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+        const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+        const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+        return [
+            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        ];
+    };
+    const [first, second] = [toOklab(firstLinear), toOklab(secondLinear)];
+    return Math.hypot(first[0] - second[0], first[1] - second[1], first[2] - second[2]);
+}
+
+// Deuteranopia (the most common color vision deficiency) at full severity: Machado, Oliveira and Fernandes (2009).
+function asDeuteranope([red, green, blue]) {
+    return [
+        [0.367322, 0.860646, -0.227968],
+        [0.280085, 0.672501, 0.047413],
+        [-0.011820, 0.042940, 0.968881],
+    ].map(row => Math.min(1, Math.max(0, row[0] * red + row[1] * green + row[2] * blue)));
+}
+
+for (const [mode, isLightMode, canvasBackground] of [["dark", false, "#0d0a1c"], ["light", true, "#ffffff"]]) {
+    test(`grand staff ${mode} note colors stand out from the canvas and from each other`, () => {
+        // One head per meaning in the legend. Late and Too long share Early's and Too short's colors. The next note is
+        // last because active heads are drawn after all the others.
+        const meanings = [
+            ["Other score note", {}],
+            ["Correct", { verdict: 0 }],
+            ["Wrong pitch", { verdict: 1 }],
+            ["Early / late", { verdict: 2 }],
+            ["Too short / long", { verdict: 4 }],
+            ["Missed", { verdict: 6 }],
+            ["Extra", { verdict: 7 }],
+            ["Next note", { isActive: true }],
+        ];
+        const context = renderGrandStaffScene(
+            reviewMarkScene(meanings.map(([, state], index) => ({ x: -0.7 + index * 0.2, y: 0, ...state }))),
+            640,
+            240,
+            undefined,
+            isLightMode);
+        const colors = context.ellipseStyles;
+        assert.equal(colors.length, meanings.length);
+
+        // WCAG 1.4.11: graphics that carry meaning keep at least 3:1 against what is around them.
+        meanings.forEach(([meaning], index) => assert.ok(
+            contrastRatio(colors[index], canvasBackground) >= 3,
+            `${meaning} ${colors[index]} on ${canvasBackground}`));
+        // Every meaning keeps its own clearly different color.
+        for (let first = 0; first < meanings.length; first++) {
+            for (let second = first + 1; second < meanings.length; second++) {
+                const distance = oklabDistance(hexToLinearRgb(colors[first]), hexToLinearRgb(colors[second]));
+                assert.ok(
+                    distance >= 0.1,
+                    `${meanings[first][0]} ${colors[first]} and ${meanings[second][0]} ${colors[second]}: ${distance}`);
+            }
+        }
+        // Right and wrong key still differ for a reader without green-red vision, by lightness and blue.
+        const [correct, wrongPitch] = [colors[1], colors[2]].map(color => asDeuteranope(hexToLinearRgb(color)));
+        assert.ok(oklabDistance(correct, wrongPitch) >= 0.06, `Correct and Wrong pitch as a deuteranope sees them`);
+    });
+}
 
 test("grand staff draws score beams", () => {
     const context = renderGrandStaffScene({
@@ -2667,7 +2750,7 @@ test("a partial beam without room for one staff space ends where its room ends",
     assert.deepEqual([hook.x1, hook.y1], [room.x1, room.y1]);
 });
 
-for (const [mode, isLightMode, noteColor] of [["dark", false, "#60a5fa"], ["light", true, "#111827"]]) {
+for (const [mode, isLightMode, noteColor] of [["dark", false, "#e2e8f0"], ["light", true, "#111827"]]) {
     test(`grand staff draws beams and hooks in a gray distinct from the ${mode} mode note color`, () => {
         const context = renderGrandStaffScene({
             kind: 0,
@@ -4024,6 +4107,20 @@ test("review marks never use the verdict channel", () => {
     ]));
 
     assert.equal(ringsOf(context).length, 1);
-    assert.equal(ringsOf(context)[0].strokeStyle, "#e879f9");
+    assert.equal(ringsOf(context)[0].strokeStyle, "#ea6a64");
     assert.notEqual(ringsOf(context)[0].strokeStyle, verdictColors[3]);
 });
+
+for (const [mode, isLightMode] of [["dark", false], ["light", true]]) {
+    test(`a ${mode} review ring takes the color of the verdict it sums up`, () => {
+        // One color keeps one meaning: a timing ring is the early/late color, a pitch ring the wrong-pitch color and a
+        // missed ring the missed color. The ring's shape (solid, thick, dashed) tells it apart from the head.
+        const context = renderGrandStaffScene(reviewMarkScene([
+            { x: -0.4, y: 0, verdict: 2, reviewMark: reviewMarkTiming, reviewMarkGroup: 0 },
+            { x: 0, y: 0, verdict: 1, reviewMark: reviewMarkPitch, reviewMarkGroup: 1 },
+            { x: 0.4, y: 0, verdict: 6, reviewMark: reviewMarkMissed, reviewMarkGroup: 2 },
+        ]), 640, 240, undefined, isLightMode);
+
+        assert.deepEqual(ringsOf(context).map(ring => ring.strokeStyle), context.ellipseStyles);
+    });
+}

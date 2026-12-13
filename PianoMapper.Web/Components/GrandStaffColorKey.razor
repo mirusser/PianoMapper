@@ -1,0 +1,82 @@
+@* What the grand staff's colors mean, listing only what the current view can draw. The review rings reuse the grade
+   colors, so their shapes tell them apart. *@
+<div id="grand-staff-color-key"
+     class="color-key @(IsLightMode ? "legend-light" : null)"
+     role="group"
+     aria-label="Grand staff color key">
+    <div class="color-key-section">
+        <span class="section-box-kicker">On the staff</span>
+        @if (IsScoreView)
+        {
+            <div class="legend" aria-label="Score note colors">
+                <span><span class="legend-mark legend-mark-expected"></span>Next note</span>
+                <span><span class="legend-mark legend-mark-score"></span>Other score note</span>
+                <span><span class="legend-mark legend-mark-playing"></span>Playing now</span>
+                @if (ShowsLengthBars)
+                {
+                    <span><span class="legend-mark legend-mark-length"></span>Note length</span>
+                }
+                @if (ShowsPlayedBars)
+                {
+                    <span><span class="legend-mark legend-mark-played"></span>Pressed by you</span>
+                    <span><span class="legend-mark legend-mark-played legend-mark-played-wrong"></span>Pressed, wrong key</span>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="legend" aria-label="Note colors">
+                <span><span class="legend-mark legend-mark-active"></span>Pressed by you</span>
+                <span><span class="legend-mark legend-mark-finished"></span>Released</span>
+            </div>
+        }
+    </div>
+    @if (IsScoreView && ShowsGrades)
+    {
+        @* Two columns: timing grades, then grades of the wrong or missing note. *@
+        <div class="color-key-section">
+            <span class="section-box-kicker">Grades</span>
+            <div class="legend" aria-label="Grade colors">
+                <span><span class="legend-mark legend-mark-correct"></span>Correct</span>
+                <span><span class="legend-mark legend-mark-timing"></span>Early / late</span>
+                <span><span class="legend-mark legend-mark-duration"></span>Too short / long</span>
+                <span><span class="legend-mark legend-mark-wrong-pitch"></span>Wrong pitch</span>
+                <span><span class="legend-mark legend-mark-extra"></span>Extra</span>
+                <span><span class="legend-mark legend-mark-missed"></span>Missed</span>
+            </div>
+        </div>
+    }
+    @if (IsScoreView && ShowsReviewRings)
+    {
+        <div class="color-key-section">
+            <span class="section-box-kicker">Review rings</span>
+            <div class="legend" aria-label="Review ring colors">
+                <span><span class="legend-mark legend-mark-review-timing"></span>Timing</span>
+                <span><span class="legend-mark legend-mark-review-pitch"></span>Pitch</span>
+                <span><span class="legend-mark legend-mark-review-missed"></span>Missed</span>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public bool IsScoreView { get; set; }
+
+    [Parameter]
+    public bool IsLightMode { get; set; }
+
+    /// <summary>Whether the view can grade what is played: score checking, or a timed run.</summary>
+    [Parameter]
+    public bool ShowsGrades { get; set; }
+
+    /// <summary>Whether a finished exercise's review rings can be on the staff.</summary>
+    [Parameter]
+    public bool ShowsReviewRings { get; set; }
+
+    [Parameter]
+    public bool ShowsLengthBars { get; set; }
+
+    [Parameter]
+    public bool ShowsPlayedBars { get; set; }
+}

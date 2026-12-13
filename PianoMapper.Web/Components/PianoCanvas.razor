@@ -25,6 +25,12 @@
                                 Reset highlights
                             </button>
                         }
+                        <button class="button-quiet color-key-toggle"
+                                type="button"
+                                aria-expanded="@(isColorKeyOpen ? "true" : "false")"
+                                @onclick="ToggleColorKey">
+                            Color key
+                        </button>
                     </div>
                 </div>
             }
@@ -33,41 +39,16 @@
                 <span class="panel-context">@SceneContext</span>
             }
         </div>
-        @if (IsScoreView)
+        @if (isColorKeyOpen)
         {
-            <div class="legend @(isLightMode ? "legend-light" : null)" aria-label="Grand staff note color legend">
-                <span><span class="legend-mark legend-mark-expected"></span>Next note</span>
-                <span><span class="legend-mark legend-mark-score"></span>Other score note</span>
-                <span><span class="legend-mark legend-mark-playing"></span>Playing now</span>
-                @if (Scene is GrandStaffScene { LengthBars.Count: > 0 } ||
-                    SecondaryScene is GrandStaffScene { LengthBars.Count: > 0 })
-                {
-                    <span><span class="legend-mark legend-mark-length"></span>Note length</span>
-                }
-                @if (ScoreOverlay is { PlayedBars.Count: > 0 } || SecondaryScoreOverlay is { PlayedBars.Count: > 0 })
-                {
-                    <span><span class="legend-mark legend-mark-played"></span>Pressed by you</span>
-                    <span><span class="legend-mark legend-mark-played legend-mark-played-wrong"></span>Pressed, wrong key</span>
-                }
-                <span><span class="legend-mark legend-mark-correct"></span>Correct</span>
-                <span><span class="legend-mark legend-mark-wrong-pitch"></span>Wrong pitch</span>
-                <span><span class="legend-mark legend-mark-timing"></span>Early / late</span>
-                <span><span class="legend-mark legend-mark-duration"></span>Too short / long</span>
-                <span><span class="legend-mark legend-mark-missed"></span>Missed</span>
-                <span><span class="legend-mark legend-mark-extra"></span>Extra</span>
-            </div>
-            <div class="legend @(isLightMode ? "legend-light" : null)" aria-label="Grand staff review mark legend">
-                <span><span class="legend-mark legend-mark-review-timing"></span>Review ring: timing</span>
-                <span><span class="legend-mark legend-mark-review-pitch"></span>Review ring: pitch</span>
-                <span><span class="legend-mark legend-mark-review-missed"></span>Review ring: missed</span>
-            </div>
-        }
-        else
-        {
-            <div class="legend @(isLightMode && Scene.Kind == PianoCanvasSceneKind.GrandStaff ? "legend-light" : null)" aria-label="Note color legend">
-                <span><span class="legend-mark legend-mark-active"></span>Pressed by you</span>
-                <span><span class="legend-mark legend-mark-finished"></span>Released</span>
-            </div>
+            <GrandStaffColorKey IsScoreView="@IsScoreView"
+                                IsLightMode="@isLightMode"
+                                ShowsGrades="@ShowsGradeColors"
+                                ShowsReviewRings="@ShowsReviewRings"
+                                ShowsLengthBars="@(Scene is GrandStaffScene { LengthBars.Count: > 0 } ||
+                                                   SecondaryScene is GrandStaffScene { LengthBars.Count: > 0 })"
+                                ShowsPlayedBars="@(ScoreOverlay is { PlayedBars.Count: > 0 } ||
+                                                   SecondaryScoreOverlay is { PlayedBars.Count: > 0 })" />
         }
         <div class="piano-canvas-stack @(UsesRowLayout ? "piano-canvas-stack-score" : null)">
             @if (IsScoreView && PrimaryScoreRangeLabel is not null)
@@ -330,6 +311,8 @@
     private bool isFrequencySpectrumVisible;
     private bool isKeyboardVisible;
     private bool isLightMode = true;
+    // The color key starts closed on every visit; it is opened to look a color up.
+    private bool isColorKeyOpen;
     // The written pages the browser holds, by page index, and each page's index: either row shows a held page by index.
     private readonly Dictionary<int, IPianoCanvasScene> preparedScorePages = [];
     private readonly Dictionary<IPianoCanvasScene, int> preparedScorePageIndices = new(ReferenceEqualityComparer.Instance);
@@ -402,6 +385,14 @@
 
     [Parameter]
     public bool IsScoreView { get; set; }
+
+    /// <summary>Whether the staff can show grade colors now, so the color key lists them.</summary>
+    [Parameter]
+    public bool ShowsGradeColors { get; set; }
+
+    /// <summary>Whether a finished exercise's review rings can be on the staff, so the color key lists them.</summary>
+    [Parameter]
+    public bool ShowsReviewRings { get; set; }
 
     [Parameter]
     public bool ShowBeatLines { get; set; } = true;
@@ -764,6 +755,8 @@
     private void ToggleFrequencySpectrum() => isFrequencySpectrumVisible = !isFrequencySpectrumVisible;
 
     private void ToggleKeyboard() => isKeyboardVisible = !isKeyboardVisible;
+
+    private void ToggleColorKey() => isColorKeyOpen = !isColorKeyOpen;
 
     public async ValueTask DisposeAsync()
     {

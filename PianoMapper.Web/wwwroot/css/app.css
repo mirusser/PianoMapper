@@ -938,12 +938,12 @@ select option {
 }
 
 .verdict-correct {
-    color: #4ade80;
+    color: #5ed99e;
 }
 
 .verdict-early,
 .verdict-late {
-    color: #fb923c;
+    color: #f2994e;
 }
 
 .tempo-feedback-stats {
@@ -1366,6 +1366,58 @@ input[type="file"]::file-selector-button:hover {
     align-items: center;
 }
 
+/* The grand staff's color key, opened from its header button: its sections side by side, each a column-first table of
+   up to three rows, stacking when the panel is narrow. */
+.color-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2.5rem;
+    margin-top: 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border: 1px solid #51436c;
+    border-radius: 0.7rem;
+    background: rgb(27 21 52 / 65%);
+}
+
+.color-key-section {
+    display: grid;
+    gap: 0.4rem;
+    align-content: start;
+}
+
+.color-key .legend {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(3, auto);
+    gap: 0.35rem 1.25rem;
+    justify-content: start;
+    margin-bottom: 0;
+}
+
+/* A chevron like the learning disclosures': down when closed, up when open. */
+.color-key-toggle {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.color-key-toggle::after {
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-top: -0.2rem;
+    border-right: 2px solid #ff7bd5;
+    border-bottom: 2px solid #ff7bd5;
+    content: "";
+    transform: rotate(45deg);
+    transition: transform 120ms ease;
+}
+
+.color-key-toggle[aria-expanded="true"]::after {
+    margin-top: 0.2rem;
+    transform: rotate(225deg);
+}
+
 .legend-mark {
     width: 0.65rem;
     height: 0.65rem;
@@ -1377,7 +1429,7 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .legend-mark-finished {
-    background: #60a5fa;
+    background: #e2e8f0;
 }
 
 .legend-mark-expected {
@@ -1385,16 +1437,17 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .legend-mark-score {
-    background: #60a5fa;
+    background: #e2e8f0;
 }
 
+/* Length bars take their pitch's color: the C, F and A bars of canvas.js stand for all twelve. */
 .legend-mark-length {
     width: 1.1rem;
     height: 0.45rem;
     border: 1px solid #94a3b8;
     border-left-width: 2px;
     border-radius: 0;
-    background: #334155;
+    background: linear-gradient(90deg, #5e3136 0 34%, #234a2e 34% 67%, #264263 67%);
 }
 
 /* A played bar: a see-through band between solid edges, as canvas.js draws it. */
@@ -1409,8 +1462,8 @@ input[type="file"]::file-selector-button:hover {
 
 /* A wrong key's played bar, in the wrong-pitch color. */
 .legend-mark-played-wrong {
-    border-color: #f87171;
-    background: rgb(248 113 113 / 40%);
+    border-color: #ea6a64;
+    background: rgb(234 106 100 / 40%);
 }
 
 .legend-mark-playing {
@@ -1418,27 +1471,27 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .legend-mark-correct {
-    background: #4ade80;
+    background: #5ed99e;
 }
 
 .legend-mark-wrong-pitch {
-    background: #f87171;
+    background: #ea6a64;
 }
 
 .legend-mark-timing {
-    background: #fb923c;
+    background: #f2994e;
 }
 
 .legend-mark-duration {
-    background: #facc15;
+    background: #f2d76c;
 }
 
 .legend-mark-missed {
-    background: #94a3b8;
+    background: #878c96;
 }
 
 .legend-mark-extra {
-    background: #f472b6;
+    background: #ed8ec0;
 }
 
 .legend-mark-review-timing,
@@ -1448,22 +1501,25 @@ input[type="file"]::file-selector-button:hover {
     border: 0.14rem solid currentcolor;
 }
 
+/* A review ring is drawn in the color of the grade it sums up; its shape tells it apart. */
 .legend-mark-review-timing {
-    color: #14b8a6;
+    color: #f2994e;
 }
 
 .legend-mark-review-pitch {
-    color: #e879f9;
+    color: #ea6a64;
     border-width: 0.2rem;
 }
 
 .legend-mark-review-missed {
-    color: #d1d5db;
+    color: #878c96;
     border-style: dashed;
 }
 
-.legend-light {
-    color: #fff;
+/* In light mode the key keeps the app's purple card but shows the light staff's own colors. Each mark sits on a thin
+   rim of the staff's white paper, so dark marks such as the black score note stay visible on the purple. */
+.legend-light .legend-mark {
+    box-shadow: 0 0 0 2px #fff;
 }
 
 .legend-light .legend-mark-expected {
@@ -1480,17 +1536,18 @@ input[type="file"]::file-selector-button:hover {
 
 .legend-light .legend-mark-length {
     border-color: #64748b;
-    background: #e2e8f0;
+    background: linear-gradient(90deg, #ffd1d5 0 34%, #c4eecc 34% 67%, #c4e5ff 67%);
 }
 
+/* A played bar's see-through band is laid over the staff's white, not the card's purple. */
 .legend-light .legend-mark-played {
     border-color: #0369a1;
-    background: rgb(3 105 161 / 35%);
+    background: linear-gradient(rgb(3 105 161 / 35%) 0 0), #fff;
 }
 
 .legend-light .legend-mark-played-wrong {
-    border-color: #b91c1c;
-    background: rgb(185 28 28 / 35%);
+    border-color: #a21a1e;
+    background: linear-gradient(rgb(162 26 30 / 35%) 0 0), #fff;
 }
 
 .legend-light .legend-mark-finished {
@@ -1498,43 +1555,50 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .legend-light .legend-mark-playing {
-    background: #6d28d9;
+    background: #6c3faf;
 }
 
 .legend-light .legend-mark-correct {
-    background: #15803d;
+    background: #007650;
 }
 
 .legend-light .legend-mark-wrong-pitch {
-    background: #b91c1c;
+    background: #a21a1e;
 }
 
 .legend-light .legend-mark-timing {
-    background: #c2410c;
+    background: #ca6719;
 }
 
 .legend-light .legend-mark-duration {
-    background: #a16207;
+    background: #816500;
 }
 
 .legend-light .legend-mark-missed {
-    background: #475569;
+    background: #6f757e;
 }
 
 .legend-light .legend-mark-extra {
-    background: #a21caf;
+    background: #911b6a;
+}
+
+/* A review ring is drawn on the staff's white. */
+.legend-light .legend-mark-review-timing,
+.legend-light .legend-mark-review-pitch,
+.legend-light .legend-mark-review-missed {
+    background: #fff;
 }
 
 .legend-light .legend-mark-review-timing {
-    color: #0f766e;
+    color: #ca6719;
 }
 
 .legend-light .legend-mark-review-pitch {
-    color: #a21caf;
+    color: #a21a1e;
 }
 
 .legend-light .legend-mark-review-missed {
-    color: #475569;
+    color: #6f757e;
 }
 
 .piano-canvas,
@@ -1579,10 +1643,12 @@ input[type="file"]::file-selector-button:hover {
     border-color: #65e8f0;
 }
 
+/* The staff keeps clear of the header, or of the color key under it, which sits closer to its button. */
 .piano-canvas-stack {
     display: grid;
     gap: 0.8rem;
     position: relative;
+    margin-top: 1.25rem;
 }
 
 .score-auto-next-countdown {
@@ -2005,6 +2071,11 @@ input[type="file"]::file-selector-button:hover {
 @media (max-width: 32rem) {
     .score-file-picker .control-checkbox {
         flex-basis: 100%;
+    }
+
+    /* Light mode, Reset highlights and Color key do not fit one phone-width row. */
+    .staff-theme-actions {
+        flex-wrap: wrap;
     }
 
     .notation-card > summary,
