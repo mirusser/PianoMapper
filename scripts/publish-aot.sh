@@ -9,10 +9,10 @@ set -euo pipefail
 
 # Pinned SDK. To bump it, change the version and take the linux-x64 SDK archive's sha512 from
 # https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json.
-readonly dotnet_sdk_version="10.0.112"
+readonly dotnet_sdk_version="10.0.116"
 readonly dotnet_sdk_archive="dotnet-sdk-${dotnet_sdk_version}-linux-x64.tar.gz"
 readonly dotnet_sdk_url="https://builds.dotnet.microsoft.com/dotnet/Sdk/${dotnet_sdk_version}/${dotnet_sdk_archive}"
-readonly dotnet_sdk_sha512="1ac949dfd3929855e3a102a5b12f843967a784ad2d911dfcfff6abdf81a2e78bccf25ddc055547de02b36133bf792aaf97fcba8db8aa6b52ac2e018b86935d05"
+readonly dotnet_sdk_sha512="8b338a75393d4e3d1b0fbd9030dacfe6a4c6701c923f9734b92e8716bd44ca95dcf8c0e9278a4950b4295d51d2d1ce09009e9fbfdc5cbb3236f1e2a76b8f4e12"
 readonly workload_id="wasm-tools"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

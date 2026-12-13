@@ -39,7 +39,7 @@ With the **FP-10** sound source selected, the metronome click goes to the keyboa
 
 ### Formats
 
-- **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works in both browser clients and the desktop app.
+- **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works in both the hosted app and standalone PWA.
 - **JPEG, PNG, and PDF** need the hosted app, which converts them with Audiveris. See [Image and PDF import](#image-and-pdf-import).
 
 The browser rejects files over 10 MiB before parsing or recognition.
@@ -57,7 +57,7 @@ Import fails with a readable error on more than two staves in total, grace notes
 PianoMapper draws repeat signs and ending brackets as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Play repeats** to play the selected range straight through.
 
 - PianoMapper follows a repeated section only when its start and last backward repeat are inside the selected range.
-- Segno, coda, D.C., D.S., and Fine jumps are not followed. The desktop client plays straight through.
+- Segno, coda, D.C., D.S., and Fine jumps are not followed.
 - If you pick another meter, repeats and endings stay only when every one of them still lands on a barline. Otherwise none is drawn or followed, and saving keeps the score in its own meter so you lose none.
 
 ### Practicing a score
@@ -138,10 +138,6 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 The browser listener belongs to the focused play surface and leaves form editing and browser navigation keys alone.
 
 The metronome has tap tempo, several sounds, and groupings for common irregular meters.
-
-### Desktop
-
-The desktop client has a computer-key piano with octave controls, OpenAL synthesis, an oscilloscope, a spectrum view, and a scrolling piano roll (Tab).
 
 ### Offline and remote use
 

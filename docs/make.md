@@ -36,7 +36,7 @@ Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
 `make run-release` does steps 1 to 6 above, then runs `scripts/publish-aot.sh --run`:
 
-1. On first use, downloads a pinned .NET SDK 10.0.112 (about 230 MiB, checksum-verified) and the `wasm-tools` workload (about 250 MiB) into `.tools/`. About 1.7 GiB on disk. It exists because AOT needs the workload, and a root-owned system SDK cannot install it without `sudo`. Your `dotnet` on `PATH` is never touched.
+1. On first use, downloads a pinned .NET SDK 10.0.116 (about 230 MiB, checksum-verified) and the `wasm-tools` workload (about 250 MiB) into `.tools/`. About 1.7 GiB on disk. It exists because AOT needs the workload, and a root-owned system SDK cannot install it without `sudo`. Your `dotnet` on `PATH` is never touched.
 2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net10.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes; an unchanged relaunch takes seconds.
 3. Starts the published server in Production from that directory, on `http://localhost:5080`.
 
@@ -83,7 +83,7 @@ Arguments are not forwarded by `make`. To pass extra arguments to the app, call 
 
 - **Stop the app**: `Ctrl+C` in the terminal running `make`.
 - **Stop PostgreSQL**: `docker compose down`. The data volume is kept. `docker compose down --volumes` also deletes the stored progress and scores.
-- **Free the AOT toolchain**: `rm -rf .tools/dotnet-sdk-10.0.112`. It is downloaded again on the next `make run-release`.
+- **Free the AOT toolchain**: `rm -rf .tools/dotnet-sdk-10.0.116`. It is downloaded again on the next `make run-release`.
 - **Remove the AOT build output**: delete `PianoMapper.Server/bin/Release/net10.0/publish-aot/` and the `obj/aot/` folder inside each project (about 230 MiB of intermediates).
 - **Run without Docker**: point `ConnectionStrings__PianoMapper` at any PostgreSQL you have, then `make`.
 

@@ -17,7 +17,7 @@
 
 **Run `make`, open `http://localhost:5080`, select Enable audio, and load a score.**
 
-PianoMapper ships three clients on one engine (`PianoMapper.Core`): a browser app hosted by ASP.NET Core with sheet-music recognition and a saved-score library, the same browser app as a standalone PWA, and an OpenTK desktop app.
+PianoMapper is a browser app built on `PianoMapper.Core`. The ASP.NET Core host adds sheet-music recognition and a saved-score library; the app can also run as a standalone PWA.
 
 ### Why?
 
@@ -55,9 +55,8 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 | Use the full browser app **(recommended)** | `make` |
 | Use the full browser app, AOT-compiled | `make run-release` |
 | Try MusicXML in a standalone PWA (no server) | `dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj` |
-| Run the desktop app | `dotnet run --project PianoMapper/PianoMapper.csproj` |
 
-`make` starts PostgreSQL in Docker, installs Audiveris into `.tools/` on first run, and serves the app at `http://localhost:5080`. Targets, environment variables, and publishing: [docs/make.md](docs/make.md).
+`make` starts PostgreSQL in Docker, uses Audiveris from `PATH` or installs it into `.tools/` on first use, and serves the app at `http://localhost:5080`. Targets, environment variables, and publishing: [docs/make.md](docs/make.md).
 
 ### Your first session
 
@@ -67,12 +66,6 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 4. Load a score and press **Play**, or open the note-reading exercise and pick a mode.
 
 Web MIDI needs HTTPS or localhost. The on-screen piano and computer keys work without MIDI.
-
-To open a score in the desktop app at launch:
-
-```bash
-dotnet run --project PianoMapper/PianoMapper.csproj -- --score path/to/piece.musicxml
-```
 
 ## 🧠 Practice Modes
 
@@ -88,17 +81,15 @@ dotnet run --project PianoMapper/PianoMapper.csproj -- --score path/to/piece.mus
 
 ## 🎛️ Controls
 
-| Function | Desktop | Browser |
-| --- | --- | --- |
-| Play notes | `A W S E D F R J U K I L ;` | MIDI, on-screen piano, or `Z S X D C V G B H N J M , L .` |
-| Clear / abort practice | Space | `C` |
-| Change octave | Arrow Down / Up, or `1`–`8` | On-page controls |
-| Toggle staff / piano roll | Tab | n/a |
-| Play or restart score | `P` | `P` |
-| Previous / next measures | Page Up / Down | `[` / `]` |
-| Start / retry practice | Enter | `T` |
-| Random measure | `M` | `M` |
-| Exit | `Q` | Close the tab |
+| Function | Browser |
+| --- | --- |
+| Play notes | MIDI, on-screen piano, or `Z S X D C V G B H N J M , L .` |
+| Clear / abort practice | `C` |
+| Change octave | On-page controls |
+| Play or restart score | `P` |
+| Previous / next measures | `[` / `]` |
+| Start / retry practice | `T` |
+| Random measure | `M` |
 
 Turn on computer-key playing under **Free play**. While it's on, `C` and `M` play notes; their buttons still work.
 
@@ -106,8 +97,7 @@ Turn on computer-key playing under **Free play**. While it's on, `C` and `M` pla
 
 | Path | Needs |
 | --- | --- |
-| All clients | .NET SDK 10.0 |
-| Desktop | An OpenAL audio device and a display |
+| Development | .NET SDK 10.0 |
 | Browser | A current desktop browser with WebAssembly, Web Audio, and Canvas 2D; Web MIDI for a USB piano |
 | `make` | Bash, Make, Docker with the Compose plugin |
 | Automatic Audiveris install | Linux x86_64 with `curl`, `ar`, `sha256sum`, `tar`, `unzstd` |
@@ -136,12 +126,13 @@ dotnet build PianoMapper.slnx --configuration Release
 
 Without Docker, a bare `dotnet test` fails instead of skipping the database tests. Manual browser coverage lives in the [browser test matrix](docs/browser-test-matrix.md).
 
+The live AI evaluation is skipped unless explicitly enabled; running it incurs provider charges. See [AI image review](docs/ai-image-review.md) for its setup.
+
 ## 🧭 Project Map
 
 | Project | Purpose |
 | --- | --- |
 | `PianoMapper.Core` | Music model, MusicXML import, layout, timing, playback scheduling, grading |
-| `PianoMapper` | OpenTK/OpenAL desktop app |
 | `PianoMapper.Web` | Blazor WebAssembly PWA: Web MIDI, Web Audio, canvas UI |
 | `PianoMapper.Server` | ASP.NET Core host: Audiveris recognition, saved scores, progress |
 | `PianoMapper.Tests` | .NET unit and integration tests, plus JavaScript tests |
@@ -160,7 +151,7 @@ Without Docker, a bare `dotnet test` fails instead of skipping the database test
 > - MusicXML import takes one two-staff part or two single-staff parts. Grace notes, tempo or meter changes, and more than two staves fail with a readable error.
 > - Image and PDF recognition is approximate. Check pitches, rhythm, and fingering against the source before you practice.
 > - AI review is experimental, sends your image and score to OpenRouter, and each review costs OpenRouter credit.
-> - Playback ignores segno, coda, D.C., D.S., and Fine. The desktop client plays straight through.
+> - Playback ignores segno, coda, D.C., D.S., and Fine.
 > - Timed exercises don't compensate for audio output latency yet, and the sustain pedal is ignored.
 > - The hosted server keeps one shared progress history. There are no accounts and no mobile layout.
 
