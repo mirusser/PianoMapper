@@ -166,7 +166,7 @@ class FakeCanvasContext {
     beginPath() {
         this.pathStart = undefined;
         this.lastRoundRect = undefined;
-        this.currentPath = { bezierCurves: [], isClosed: false };
+        this.currentPath = { bezierCurves: [], isClosed: false, rects: [] };
     }
     moveTo(x, y) {
         this.pathStart = { x, y };
@@ -189,6 +189,7 @@ class FakeCanvasContext {
     }
     rect(...args) {
         this.rectCalls.push(args);
+        this.currentPath?.rects.push(args);
     }
     roundRect(x, y, width, height, radius) {
         const call = {
@@ -246,7 +247,11 @@ class FakeCanvasContext {
         }
     }
     fill() {
-        this.fillCalls.push({ fillStyle: this.fillStyle });
+        this.fillCalls.push({
+            fillStyle: this.fillStyle,
+            compositeOperation: this.globalCompositeOperation,
+            rects: this.currentPath?.rects ?? [],
+        });
         if (this.currentPath?.bezierCurves.length > 0) {
             const filledPath = {
                 ...this.currentPath,
@@ -1487,6 +1492,134 @@ test("score playback highlights a chord only inside its half-open beat interval"
     }
 });
 
+// A playing note's length bar is lit by a tint blended over the static layer: multiply darkens a light-mode bar and
+// screen lightens a dark-mode one, so the lines and notes painted over the bar keep their own ink.
+const lengthBarScene = (bars, notes = [{ scoreOnsetBeats: 1, scoreEndBeats: 2 }]) => ({
+    kind: 0,
+    lines: [],
+    glyphs: [],
+    notes: notes.map((note, index) => ({
+        x: mapScoreNotationBeatToX(note.scoreOnsetBeats, 4, 0),
+        y: 0.2 - (index * 0.1),
+        isActive: false,
+        isFilled: true,
+        ...note,
+    })),
+    lengthBars: bars.map((bar, index) => ({
+        x0: -0.6 + (index * 0.05),
+        x1: -0.56 + (index * 0.05),
+        y: 0.2,
+        hasStart: true,
+        hasEnd: true,
+        usesAlternateFill: false,
+        scoreOnsetBeats: 1,
+        scoreEndBeats: 2,
+        ...bar,
+    })),
+    beams: [],
+    shouldClipNotesAtClefs: false,
+});
+
+const playingCursor = {
+    anchorSeconds: 0,
+    beatsPerMinute: 60,
+    beatsPerMeasure: 4,
+    firstVisibleMeasure: 0,
+    completionSeconds: 5,
+    cursorY0: -0.5,
+    cursorY1: 0.5,
+    visibleMeasureCount: 5,
+};
+
+for (const [mode, isLightMode, operation, frames, tints] of [
+    ["dark", false, "screen", ["#d07d86", "#c38b4e"], ["#61151f", "#552100"]],
+    ["light", true, "multiply", ["#9e505a", "#935e1d"], ["#ea9caa", "#dbac59"]],
+]) {
+    test(`${mode} score playback lights a note's length bar only while the note plays`, async () => {
+        const harness = await createScoreCursorHarness(1);
+        const canvas = harness.createCanvas();
+
+        try {
+            render(canvas, lengthBarScene(
+                [
+                    { pitchClass: 0 },
+                    { pitchClass: 2, y: 0.1, scoreOnsetBeats: 2, scoreEndBeats: 3 },
+                ],
+                [{ scoreOnsetBeats: 1, scoreEndBeats: 2 }, { scoreOnsetBeats: 2, scoreEndBeats: 3 }]),
+            false, false, undefined, isLightMode);
+            startScoreCursor(canvas, playingCursor);
+            // A lit bar covers its static frame and start mark, as one path so the blend lands once where they overlap.
+            const staticRects = harness.scoreLayers.flatMap(layer => layer.context.fillRects);
+            const outline = frame => staticRects.filter(rect => rect.fillStyle === frame).map(rect => rect.args);
+            const lit = () => canvas.context.fillCalls
+                .filter(call => call.compositeOperation === operation)
+                .map(call => [call.fillStyle, call.rects]);
+
+            assert.deepEqual(lit(), [[tints[0], outline(frames[0])]]);
+            assert.notEqual(canvas.context.globalCompositeOperation, operation);
+
+            canvas.context.fillCalls.length = 0;
+            harness.audioContext.currentTime = 2;
+            harness.animationFrames.shift().callback();
+            assert.deepEqual(lit(), [[tints[1], outline(frames[1])]]);
+
+            canvas.context.fillCalls.length = 0;
+            harness.audioContext.currentTime = 3;
+            harness.animationFrames.shift().callback();
+            assert.deepEqual(lit(), []);
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
+// Notes on a lit bar keep 3:1. The "Playing now" head on its own lit bar is allowed less: the cursor runs through it and
+// its bar is lit, so it is marked three ways.
+for (const [mode, isLightMode, inks] of [
+    ["dark", false, { "Other score note": ["#e2e8f0", 3], "Playing now": ["#a78bfa", 1.9] }],
+    ["light", true, { "Other score note": ["#111827", 3], "Playing now": ["#6c3faf", 1.9] }],
+]) {
+    test(`${mode} lit length bars are more colorful, keep their hue and leave the notes on them readable`, async () => {
+        const harness = await createScoreCursorHarness(1);
+        const canvas = harness.createCanvas();
+        const bars = Array.from({ length: 24 }, (_, index) => ({ pitchClass: index % 12, usesAlternateFill: index >= 12 }));
+
+        try {
+            render(canvas, lengthBarScene(bars), false, false, undefined, isLightMode);
+            startScoreCursor(canvas, playingCursor);
+            const lit = canvas.context.fillCalls.filter(call => call.compositeOperation !== undefined);
+            assert.equal(lit.length, 24);
+            const operation = lit[0].compositeOperation;
+            // Each static bar is its frame, its 1.5 px start mark and then its fill.
+            const staticFills = harness.scoreLayers.flatMap(layer => layer.context.fillRects)
+                .filter((_, index, rects) => rects[index - 1]?.args[2] === 1.5)
+                .map(rect => rect.fillStyle);
+
+            assert.equal(staticFills.length, 24);
+            for (let index = 0; index < 24; index++) {
+                const resting = staticFills[index];
+                const playing = blendHex(operation, lit[index].fillStyle, resting);
+                const [restingLightness, restingChroma, restingHue] = toOklch(hexToLinearRgb(resting));
+                const [playingLightness, playingChroma, playingHue] = toOklch(hexToLinearRgb(playing));
+                const where = `${mode} bar ${index}: ${resting} -> ${playing}`;
+
+                // A clear change, away from the canvas (darker on light mode's white, lighter on dark mode's near-black),
+                // a little more colorful and in the same hue. Screen can only lighten, so dark bars gain less color.
+                assert.ok(oklabDistance(hexToLinearRgb(resting), hexToLinearRgb(playing)) >= 0.09, `${where} barely changes`);
+                assert.ok(isLightMode ? playingLightness <= restingLightness - 0.08 : playingLightness >= restingLightness + 0.08,
+                    `${where} does not stand out more from the canvas`);
+                assert.ok(playingChroma >= restingChroma + 0.02, `${where} is not more colorful`);
+                assert.ok(Math.abs(((playingHue - restingHue + 540) % 360) - 180) < 15, `${where} changes hue`);
+                for (const [meaning, [ink, minimum]] of Object.entries(inks)) {
+                    assert.ok(contrastRatio(ink, playing) >= minimum, `${where}: ${meaning} ${ink} is below ${minimum}:1`);
+                }
+            }
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
 function withCanvasMocks(callback, { width = 640, height = 240, onCreateElement } = {}) {
     const originalWindow = globalThis.window;
     const originalDocument = globalThis.document;
@@ -2635,6 +2768,32 @@ function oklabDistance(firstLinear, secondLinear) {
     };
     const [first, second] = [toOklab(firstLinear), toOklab(secondLinear)];
     return Math.hypot(first[0] - second[0], first[1] - second[1], first[2] - second[2]);
+}
+
+// Lightness, chroma and hue (degrees) in Oklch.
+function toOklch([red, green, blue]) {
+    const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+    const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+    const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+    const a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    const b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return [
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        Math.hypot(a, b),
+        ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360,
+    ];
+}
+
+// What a canvas shows when a tint is painted with a blending composite operation over an opaque color.
+function blendHex(operation, tint, base) {
+    const channels = hex => [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255);
+    const blend = {
+        multiply: (top, bottom) => top * bottom,
+        screen: (top, bottom) => 1 - ((1 - top) * (1 - bottom)),
+    }[operation];
+    const [tintChannels, baseChannels] = [channels(tint), channels(base)];
+    return `#${tintChannels.map((top, index) => Math.round(blend(top, baseChannels[index]) * 255)
+        .toString(16).padStart(2, "0")).join("")}`;
 }
 
 // Deuteranopia (the most common color vision deficiency) at full severity: Machado, Oliveira and Fernandes (2009).

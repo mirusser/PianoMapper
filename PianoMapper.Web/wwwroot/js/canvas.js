@@ -232,6 +232,14 @@ const darkGrandStaffPalette = {
     ],
     // Notes are drawn in the notation's own ink, as in light mode, so that only notes that mean something are colored.
     note: "#e2e8f0",
+    // A playing note's length bar: this tint, by pitch class, is screened over the bar, which lightens it to the bar's
+    // hue at Oklch lightness 0.5 and chroma 0.12 (or as close as screen allows). Screen keeps the white notes on the
+    // bar white. The "Playing now" violet falls to about 2:1 on a lit bar; the cursor through it marks it too.
+    playingLengthBarBlend: "screen",
+    playingLengthBarColors: [
+        "#61151f", "#530b00", "#552100", "#371d00", "#2a3500", "#003e13",
+        "#003321", "#003d4a", "#002a53", "#062f6d", "#1a1960", "#431c57",
+    ],
     octaveShift: "#e2e8f0",
     // The color of what the learner presses (activeNote), see-through for the band.
     playedBar: "#22d3ee",
@@ -264,6 +272,14 @@ const lightGrandStaffPalette = {
     glissando: "#111827",
     glyph: "#111827",
     ledgerLine: "#111827",
+    // A playing note's length bar: this tint, by pitch class, is multiplied over the bar, which darkens it to the bar's
+    // hue at Oklch lightness 0.72 and chroma 0.13. Multiply keeps the black notes on the bar black. The "Playing now"
+    // violet falls to about 2:1 on a lit bar; the cursor through it marks it too.
+    playingLengthBarBlend: "multiply",
+    playingLengthBarColors: [
+        "#ea9caa", "#e8ae8f", "#dbac59", "#d8c352", "#b5c164", "#7ec997",
+        "#2bd4c4", "#00c9d2", "#4ccee9", "#67c1ef", "#bbbef4", "#cea6dd",
+    ],
     lengthBarColors: [
         ["#ffd1d5", "#edb7bc", "#9e505a"], // C
         ["#ffc5b0", "#e4ab97", "#9e553b"], // C♯ / D♭
@@ -1084,33 +1100,76 @@ function drawGrandStaff(context, state, width, height) {
     }
 }
 
-function drawLengthBars(context, bars, width, height, staffSpace, palette) {
+// A length bar's frame, its taller start mark at a press's start, and the fill inset in the frame. Open ends have no
+// inset on that edge.
+function getLengthBarRectangles(bar, width, height, staffSpace) {
     const barHeight = staffSpace * lengthBarHeightInStaffSpaces;
     const startHeight = staffSpace * lengthBarStartHeightInStaffSpaces;
     const halfFrame = lengthBarFrameWidth / 2;
     const halfStart = lengthBarStartWidth / 2;
+    const x0 = mapX(bar.x0, width);
+    const x1 = mapX(bar.x1, width);
+    const y = mapY(bar.y, height);
+    const top = y - barHeight / 2;
+    const endInset = bar.hasEnd ? halfFrame : 0;
+    const startInset = bar.hasStart ? halfStart : 0;
+    const innerWidth = x1 - x0 - startInset - endInset;
+    return {
+        frame: [x0, top - halfFrame, x1 - x0 + endInset, barHeight + lengthBarFrameWidth],
+        start: bar.hasStart ? [x0 - halfStart, y - startHeight / 2, lengthBarStartWidth, startHeight] : undefined,
+        fill: innerWidth > 0 && barHeight > lengthBarFrameWidth
+            ? [x0 + startInset, top + halfFrame, innerWidth, barHeight - lengthBarFrameWidth]
+            : undefined,
+    };
+}
+
+function drawLengthBars(context, bars, width, height, staffSpace, palette) {
     for (const bar of bars) {
         const [fill, alternateFill, frame] = palette.lengthBarColors[bar.pitchClass] ?? palette.lengthBarColors[0];
-        const x0 = mapX(bar.x0, width);
-        const x1 = mapX(bar.x1, width);
-        const y = mapY(bar.y, height);
-        const top = y - barHeight / 2;
-        const endInset = bar.hasEnd ? halfFrame : 0;
-        const startInset = bar.hasStart ? halfStart : 0;
+        const rectangles = getLengthBarRectangles(bar, width, height, staffSpace);
 
-        // Paint the frame as a rectangle with an inset fill. Open ends have no inset on that edge.
         context.fillStyle = frame;
-        context.fillRect(x0, top - halfFrame, x1 - x0 + endInset, barHeight + lengthBarFrameWidth);
-        if (bar.hasStart) {
-            context.fillRect(x0 - halfStart, y - startHeight / 2, lengthBarStartWidth, startHeight);
+        context.fillRect(...rectangles.frame);
+        if (rectangles.start) {
+            context.fillRect(...rectangles.start);
         }
 
-        const innerWidth = x1 - x0 - startInset - endInset;
-        if (innerWidth > 0 && barHeight > lengthBarFrameWidth) {
+        if (rectangles.fill) {
             context.fillStyle = bar.usesAlternateFill ? alternateFill : fill;
-            context.fillRect(x0 + startInset, top + halfFrame, innerWidth, barHeight - lengthBarFrameWidth);
+            context.fillRect(...rectangles.fill);
         }
     }
+}
+
+// Lights the bars of the notes playing at the beat by blending the palette's tint over what the static layer drew
+// there, so the staff lines and notes on a bar keep their own ink. The frame and start mark are one path, filled once,
+// so the blend does not land twice where they overlap.
+function drawPlayingLengthBars(context, bars, width, height, scorePlaybackBeats, staffSpace, palette) {
+    const operation = context.globalCompositeOperation;
+    context.globalCompositeOperation = palette.playingLengthBarBlend;
+    for (const bar of bars) {
+        if (!isPlayingAt(bar, scorePlaybackBeats)) {
+            continue;
+        }
+
+        const rectangles = getLengthBarRectangles(bar, width, height, staffSpace);
+        context.fillStyle = palette.playingLengthBarColors[bar.pitchClass] ?? palette.playingLengthBarColors[0];
+        context.beginPath();
+        context.rect(...rectangles.frame);
+        if (rectangles.start) {
+            context.rect(...rectangles.start);
+        }
+        context.fill();
+    }
+    context.globalCompositeOperation = operation;
+}
+
+// Whether a note or its length bar sounds at the beat: from its onset up to, not including, its end.
+function isPlayingAt(item, beats) {
+    return Number.isFinite(item.scoreOnsetBeats)
+        && Number.isFinite(item.scoreEndBeats)
+        && beats >= item.scoreOnsetBeats
+        && beats < item.scoreEndBeats;
 }
 
 // Score beat guides are consecutive in the scene. Stroke the run together on a static layer redraw.
@@ -1680,13 +1739,14 @@ function drawScorePlaybackHighlights(context, scene, width, height, scorePlaybac
         return highlightKey;
     }
 
+    if (scene.lengthBars?.length) {
+        drawPlayingLengthBars(context, scene.lengthBars, width, height, scorePlaybackBeats, staffSpace, palette);
+    }
+
     const textFits = getTextFits(context, scene, width, height);
     for (let index = 0; index < scene.notes.length; index++) {
         const note = scene.notes[index];
-        if (Number.isFinite(note.scoreOnsetBeats)
-            && Number.isFinite(note.scoreEndBeats)
-            && scorePlaybackBeats >= note.scoreOnsetBeats
-            && scorePlaybackBeats < note.scoreEndBeats) {
+        if (isPlayingAt(note, scorePlaybackBeats)) {
             drawNote(
                 context,
                 note,
@@ -1715,10 +1775,7 @@ function getScorePlaybackHighlightKey(scene, scorePlaybackBeats) {
     let highlightKey;
     for (let index = 0; index < scene.notes.length; index++) {
         const note = scene.notes[index];
-        if (Number.isFinite(note.scoreOnsetBeats)
-            && Number.isFinite(note.scoreEndBeats)
-            && scorePlaybackBeats >= note.scoreOnsetBeats
-            && scorePlaybackBeats < note.scoreEndBeats) {
+        if (isPlayingAt(note, scorePlaybackBeats)) {
             highlightKey = highlightKey === undefined ? `${index}` : `${highlightKey},${index}`;
         }
     }

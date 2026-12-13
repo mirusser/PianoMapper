@@ -54,6 +54,12 @@ internal static class GrandStaffLengthBars
             }
 
             int pitchClass = ((midiNumber % SemitonesPerOctave) + SemitonesPerOctave) % SemitonesPerOctave;
+            // The tied notes of a press are one held key: in one measure they make one bar, with no joint between
+            // them, and every part of the press sounds from its attack to its release.
+            int previousBarIndex = -1;
+            int previousMeasure = -1;
+            double previousEnd = double.NaN;
+            double previousY = double.NaN;
             double noteStart = press.OnsetBeats;
             for (int index = 0; index < press.SourceNotes.Count; index++)
             {
@@ -85,14 +91,35 @@ internal static class GrandStaffLengthBars
                         }
 
                         ScoreNotationMeasureLayout layout = layouts[measure];
-                        bars.Add(new GrandStaffLengthBar(
-                            layout.GetTimeX(start - measureStart),
-                            layout.GetTimeX(end - measureStart),
-                            y,
-                            HasStart: index == 0 && start - noteStart <= BeatComparisonTolerance,
-                            HasEnd: index == press.SourceNotes.Count - 1 && noteEnd - end <= BeatComparisonTolerance,
-                            PitchClass: pitchClass,
-                            UsesAlternateFill: usesAlternateFill));
+                        bool hasEnd = index == press.SourceNotes.Count - 1 && noteEnd - end <= BeatComparisonTolerance;
+                        if (measure == previousMeasure &&
+                            y == previousY &&
+                            Math.Abs(start - previousEnd) <= BeatComparisonTolerance)
+                        {
+                            bars[previousBarIndex] = bars[previousBarIndex] with
+                            {
+                                X1 = layout.GetTimeX(end - measureStart),
+                                HasEnd = hasEnd,
+                            };
+                        }
+                        else
+                        {
+                            bars.Add(new GrandStaffLengthBar(
+                                layout.GetTimeX(start - measureStart),
+                                layout.GetTimeX(end - measureStart),
+                                y,
+                                HasStart: index == 0 && start - noteStart <= BeatComparisonTolerance,
+                                HasEnd: hasEnd,
+                                PitchClass: pitchClass,
+                                UsesAlternateFill: usesAlternateFill,
+                                ScoreOnsetBeats: press.OnsetBeats,
+                                ScoreEndBeats: pressEnd));
+                            previousBarIndex = bars.Count - 1;
+                        }
+
+                        previousMeasure = measure;
+                        previousEnd = end;
+                        previousY = y;
                     }
                 }
 

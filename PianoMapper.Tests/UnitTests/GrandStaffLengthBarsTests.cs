@@ -27,7 +27,7 @@ public sealed class GrandStaffLengthBarsTests
     }
 
     [Fact]
-    public void BuildScore_RepeatedKeyAcrossRows_AlternatesAttacksAndKeepsTiedSegmentsTogether()
+    public void BuildScore_RepeatedKeyAcrossRows_AlternatesAttacksAndDrawsATiedPressAsOneBar()
     {
         Score score = Create(
             new ScoreMeasure([Note(0, 3, 4)], []),
@@ -44,13 +44,12 @@ public sealed class GrandStaffLengthBarsTests
         var fullScore = GrandStaffSceneBuilder.BuildScore(score, 0, showLengthBars: true);
 
         Assert.False(Assert.Single(firstRow.LengthBars).UsesAlternateFill);
-        Assert.Equal([true, true, false, true, false], secondRow.LengthBars.Select(bar => bar.UsesAlternateFill));
+        Assert.Equal([true, false, true, false], secondRow.LengthBars.Select(bar => bar.UsesAlternateFill));
         Assert.Equal(
             fullScore.LengthBars.Skip(1).Select(bar => bar.UsesAlternateFill),
             secondRow.LengthBars.Select(bar => bar.UsesAlternateFill));
-        Assert.False(secondRow.LengthBars[0].HasEnd);
-        Assert.False(secondRow.LengthBars[1].HasStart);
-        Assert.True(secondRow.LengthBars[2].HasStart);
+        AssertSegment(score, 1, 1, secondRow.LengthBars[0], 0, 1, true, true, visibleMeasures: 1);
+        Assert.True(secondRow.LengthBars[1].HasStart);
     }
 
     [Fact]
@@ -99,11 +98,12 @@ public sealed class GrandStaffLengthBarsTests
             }
         }
 
-        for (int index = 0; index < right.Length; index++)
+        // The tied sixteenths at beats 2.75 and 3 are one press, so one bar.
+        (double Start, double End)[] presses = [(0, 0.5), (0.5, 1.5), (1.5, 2), (2, 2.75), (2.75, 3.25), (3.25, 3.75), (3.75, 4)];
+        Assert.Equal(presses.Length, rightBars.Length);
+        for (int index = 0; index < presses.Length; index++)
         {
-            ScoreNote note = right[index];
-            AssertSegment(score, 0, 0, rightBars[index], note.BeatOffset,
-                note.BeatOffset + MusicalTime.GetBeats(note.NoteValue, score.TimeSignature), index != 5, index != 4);
+            AssertSegment(score, 0, 0, rightBars[index], presses[index].Start, presses[index].End, true, true);
         }
     }
 
@@ -208,6 +208,30 @@ public sealed class GrandStaffLengthBarsTests
         Assert.Equal(without.Lines, with.Lines);
         Assert.Equal(without.Glyphs, with.Glyphs);
         Assert.Equal(with.Notes.Select(note => note.Y).Order(), with.LengthBars.Select(bar => bar.Y).Order());
+    }
+
+    [Fact]
+    public void BuildScore_TiedNotes_DrawOneBarPerMeasureThatSoundsForTheWholePress()
+    {
+        // Three tied C4s in measure 1 are one held key: one bar, with no joint between the written notes. The tie into
+        // measure 2 splits it only at the barline, and both parts sound from the first attack to the last release.
+        Score score = Create(
+            new ScoreMeasure([
+                Note(0, 0, 2),
+                Note(0, 2, 8) with { TiesToNext = true },
+                Note(0, 2.5, 8) with { TiesToNext = true },
+                Note(0, 3, 4) with { TiesToNext = true },
+            ], []),
+            new ScoreMeasure([Note(1, 0, 8), Note(1, 0.5, 8, letter: NoteLetter.E), Note(1, 1, 2, dots: 1)], []));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, 0, showLengthBars: true);
+
+        Assert.Equal(5, scene.LengthBars.Count);
+        AssertSegment(score, 0, 0, scene.LengthBars[1], 2, 4, true, false);
+        AssertSegment(score, 1, 0, scene.LengthBars[2], 0, 0.5, false, true);
+        Assert.Equal(
+            [(0, 2), (2, 4.5), (2, 4.5), (4.5, 5), (5, 8)],
+            scene.LengthBars.Select(bar => (bar.ScoreOnsetBeats, bar.ScoreEndBeats)));
     }
 
     private static void AssertSegment(
