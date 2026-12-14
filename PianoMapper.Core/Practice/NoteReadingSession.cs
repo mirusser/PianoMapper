@@ -20,6 +20,7 @@ public sealed class NoteReadingSession
     private readonly HashSet<int> matchedMidiNumbers = [];
     private readonly Dictionary<int, HoldAttempt> activeHolds = [];
     private readonly Dictionary<int, int> matchedEventMidiByPressedKey = [];
+    private readonly List<(int KeyMidiNumber, NoteReadingPress Press)> recentPresses = [];
     private IReadOnlyList<Step> steps = [];
     private readonly Dictionary<ScoreNote, Verdict> mutableVerdicts = [];
     private IReadOnlyDictionary<ScoreNote, Verdict> verdicts = new Dictionary<ScoreNote, Verdict>();
@@ -36,6 +37,7 @@ public sealed class NoteReadingSession
     private long? firstAttemptTimestamp;
     private TimeSpan completedElapsedTime;
     private int stepIndex;
+    private double? heldOnsetBeats;
     private int completedPromptCount;
     private TimeSpan? lastAttackCompletedAt;
 
@@ -63,12 +65,24 @@ public sealed class NoteReadingSession
         ? steps[stepIndex].OnsetBeats
         : null;
 
+    /// <summary>
+    /// Where the learner is: the prompt just played while a right key is still held, until the next key goes down, right or
+    /// wrong; otherwise the prompt to play (<see cref="CurrentOnsetBeats"/>).
+    /// </summary>
+    public double? ActiveOnsetBeats => heldOnsetBeats ?? CurrentOnsetBeats;
+
     /// <summary>The pitches still to be attacked in the current prompt, excluding notes held from earlier prompts.</summary>
     public IReadOnlyList<Pitch> CurrentPromptPitches => stepIndex < steps.Count
         ? [.. steps[stepIndex].Events
             .Where(scoreEvent => !matchedMidiNumbers.Contains(scoreEvent.Pitch.MidiNumber))
             .Select(scoreEvent => scoreEvent.Pitch).Distinct()]
         : [];
+
+    /// <summary>
+    /// The right keys held now, and those released since the latest right key went down, oldest first. Every mode records
+    /// them, graded holds or not, so the learner can be shown how long a key was held against its written length.
+    /// </summary>
+    public IReadOnlyList<NoteReadingPress> RecentPresses => [.. recentPresses.Select(item => item.Press)];
 
     public int PromptCount => steps.Count;
 
@@ -136,6 +150,8 @@ public sealed class NoteReadingSession
         PublishVerdicts();
         matchedMidiNumbers.Clear();
         matchedEventMidiByPressedKey.Clear();
+        recentPresses.Clear();
+        heldOnsetBeats = null;
         activeHolds.Clear();
         stepIndex = 0;
         completedPromptCount = 0;
@@ -157,6 +173,7 @@ public sealed class NoteReadingSession
     public CheckResult Check(Pitch pitch, TimeSpan eventTime)
     {
         firstAttemptTimestamp ??= timeProvider.GetTimestamp();
+        heldOnsetBeats = null;
 
         if (stepIndex >= steps.Count)
         {
@@ -196,6 +213,7 @@ public sealed class NoteReadingSession
         }
 
         step.IsAttempted = true;
+        RecordPress(pitch, matchingEvents, eventTime);
         RecordFirstCorrectAttack(step, eventTime);
         int matchedEventMidi = matchingEvents[0].Pitch.MidiNumber;
         matchedMidiNumbers.Add(matchedEventMidi);
@@ -245,6 +263,7 @@ public sealed class NoteReadingSession
         {
             step.AttackComplete = true;
             lastAttackCompletedAt = eventTime;
+            heldOnsetBeats = step.OnsetBeats;
             stepIndex++;
             matchedMidiNumbers.Clear();
             matchedEventMidiByPressedKey.Clear();
@@ -269,6 +288,7 @@ public sealed class NoteReadingSession
 
     public ReleaseResult Release(Pitch pitch, TimeSpan eventTime)
     {
+        RecordRelease(pitch, eventTime);
         if (!RequiresHoldValidation)
         {
             return ReleasePitchAndOrder(pitch);
@@ -333,6 +353,7 @@ public sealed class NoteReadingSession
 
     public void ReleaseAll(TimeSpan eventTime)
     {
+        RecordRelease(pitch: null, eventTime);
         if (!RequiresHoldValidation)
         {
             ReleaseAllPitchAndOrder();
@@ -406,6 +427,32 @@ public sealed class NoteReadingSession
         }
 
         return (deviation > timingTolerance ? Verdict.Late : Verdict.Correct, deviation, 0);
+    }
+
+    private void RecordPress(Pitch key, IReadOnlyList<ScoreEvent> matchedEvents, TimeSpan eventTime)
+    {
+        recentPresses.RemoveAll(item => item.Press.ReleasedAt.HasValue || item.KeyMidiNumber == key.MidiNumber);
+        // Voices that share a key are one press, held for the longest of them.
+        IReadOnlyList<ScoreNote> notes = matchedEvents.MaxBy(scoreEvent => scoreEvent.DurationBeats)!.SourceNotes;
+        recentPresses.Add((key.MidiNumber, new NoteReadingPress(notes, eventTime)));
+    }
+
+    /// <param name="pitch">The released key, or null for every key.</param>
+    private void RecordRelease(Pitch? pitch, TimeSpan eventTime)
+    {
+        for (int index = 0; index < recentPresses.Count; index++)
+        {
+            (int keyMidiNumber, NoteReadingPress press) = recentPresses[index];
+            if (press.ReleasedAt is null && (pitch is null || pitch.Value.MidiNumber == keyMidiNumber))
+            {
+                recentPresses[index] = (keyMidiNumber, press with { ReleasedAt = eventTime });
+            }
+        }
+
+        if (recentPresses.TrueForAll(item => item.Press.ReleasedAt.HasValue))
+        {
+            heldOnsetBeats = null;
+        }
     }
 
     private void RecordFirstCorrectAttack(Step step, TimeSpan eventTime)

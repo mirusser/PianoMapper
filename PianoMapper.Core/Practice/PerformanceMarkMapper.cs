@@ -42,6 +42,21 @@ public static class PerformanceMarkMapper
                 ReferenceEqualityComparer.Instance);
     }
 
+    /// <summary>The presses with the written notes of the played ones they hold.</summary>
+    public static IReadOnlyList<NoteReadingPress> MapPresses(
+        ScorePerformance performance,
+        IReadOnlyList<NoteReadingPress> presses)
+    {
+        ArgumentNullException.ThrowIfNull(performance);
+        ArgumentNullException.ThrowIfNull(presses);
+        return performance.IsLinear
+            ? presses
+            : [.. presses.Select(press => press with
+            {
+                Notes = [.. press.Notes.SelectMany(note => performance.GetWrittenNotes(note).Take(1))],
+            })];
+    }
+
     private static Dictionary<ScoreNote, Verdict> MapRunningVerdicts(
         ScorePerformance performance,
         IReadOnlyDictionary<ScoreNote, Verdict> playedVerdicts,

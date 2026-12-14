@@ -25,4 +25,10 @@ public sealed record ScoreCursorPlaybackState(
     /// beats, and everything else here is in written ones. Empty when both are the same.
     /// </summary>
     public IReadOnlyList<ScorePerformanceSegment> Segments { get; init; } = [];
+
+    /// <summary>
+    /// Whether the length bars of the notes playing fill up behind the cursor: the learner's choice of note lengths, which
+    /// timed practice shows without it.
+    /// </summary>
+    public bool FillsLengthBars { get; init; }
 }

@@ -170,6 +170,28 @@ public sealed class PerformanceMarkMapperTests
         Assert.DoesNotContain(repeated.Written.Measures[0].Notes[0] with { }, mapped);
     }
 
+    [Fact]
+    public void MapPresses_LinearPerformance_ReturnsTheInputItself()
+    {
+        ScorePerformance linear = Create("m m m");
+        IReadOnlyList<NoteReadingPress> presses =
+            [new NoteReadingPress([linear.Played.Measures[0].Notes[0]], TimeSpan.FromSeconds(1))];
+
+        Assert.Same(presses, PerformanceMarkMapper.MapPresses(linear, presses));
+    }
+
+    [Fact]
+    public void MapPresses_SecondPass_HoldsTheWrittenNoteForAsLong()
+    {
+        var press = new NoteReadingPress(
+            [GetPlayed(repeated, 2, 1)], TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+
+        NoteReadingPress mapped = Assert.Single(PerformanceMarkMapper.MapPresses(repeated, [press]));
+
+        Assert.Same(repeated.Written.Measures[0].Notes[1], Assert.Single(mapped.Notes));
+        Assert.Equal((press.PressedAt, press.ReleasedAt), (mapped.PressedAt, mapped.ReleasedAt));
+    }
+
     private static string ShowPasses(ScorePerformance performance, double playedBeats)
     {
         // The n-th time a written measure is played gets the n-th of these.

@@ -35,6 +35,8 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SetRevealKeys(bool Value) : SightReadingExerciseAction;
 
+    public sealed record SetShowNoteLengths(bool Value) : SightReadingExerciseAction;
+
     public sealed record SetClickWhilePlaying(bool Value) : SightReadingExerciseAction;
 
     public sealed record SetCoachHints(bool Value) : SightReadingExerciseAction;

@@ -2089,6 +2089,192 @@ public sealed class NoteReadingSessionTests
             () => session.Reset(score, (NoteReadingMode)6, TimeSpan.FromMilliseconds(60)));
     }
 
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.PitchAndRhythm)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
+    [InlineData(NoteReadingMode.RhythmOnly)]
+    public void RecentPresses_RightKeyInEveryMode_LastsFromPressUntilTheNextRightKeyAfterItsRelease(NoteReadingMode mode)
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, second]), mode, TimeSpan.FromMilliseconds(60));
+        Assert.Empty(session.RecentPresses);
+
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+        Assert.Equal([Press(first, TimeSpan.FromSeconds(10))], Presses(session));
+
+        session.Release(first.Pitch, TimeSpan.FromSeconds(10.3));
+        var released = Press(first, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10.3));
+        Assert.Equal([released], Presses(session));
+
+        session.Check(second.Pitch, TimeSpan.FromSeconds(11));
+        Assert.Equal([Press(second, TimeSpan.FromSeconds(11))], Presses(session));
+    }
+
+    [Fact]
+    public void RecentPresses_KeyStillHeldWhenTheNextIsPressed_KeepsBoth()
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, second]));
+
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+        session.Check(second.Pitch, TimeSpan.FromSeconds(11));
+        session.Release(first.Pitch, TimeSpan.FromSeconds(11.1));
+
+        Assert.Equal(
+            [
+                Press(first, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(11.1)),
+                Press(second, TimeSpan.FromSeconds(11)),
+            ],
+            Presses(session));
+    }
+
+    [Fact]
+    public void RecentPresses_WrongKey_IsNeitherAddedNorClearsTheRightOnes()
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        var wrongKey = new Pitch(NoteLetter.G, 0, 4);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, second]));
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+        session.Release(first.Pitch, TimeSpan.FromSeconds(10.3));
+
+        session.Check(wrongKey, TimeSpan.FromSeconds(11));
+        session.Release(wrongKey, TimeSpan.FromSeconds(11.5));
+
+        Assert.Equal(
+            [Press(first, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10.3))],
+            Presses(session));
+    }
+
+    [Fact]
+    public void RecentPresses_RhythmOnlyWithAnotherKey_HoldsTheWrittenNoteUntilThatKeyIsReleased()
+    {
+        var written = CreateNote(NoteLetter.B, measureIndex: 0, beatOffset: 0);
+        var pressedKey = new Pitch(NoteLetter.F, 0, 3);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([written]), NoteReadingMode.RhythmOnly, TimeSpan.FromMilliseconds(60));
+
+        session.Check(pressedKey, TimeSpan.FromSeconds(10));
+        session.Release(written.Pitch, TimeSpan.FromSeconds(10.2));
+        Assert.Null(Assert.Single(session.RecentPresses).ReleasedAt);
+
+        session.Release(pressedKey, TimeSpan.FromSeconds(10.4));
+        Assert.Equal(
+            [Press(written, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10.4))],
+            Presses(session));
+    }
+
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    public void RecentPresses_ReleaseAllThenReset_ReleasesEveryKeyThenForgetsThem(NoteReadingMode mode)
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        Score score = CreateScore([first, second]);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(score, mode, TimeSpan.FromMilliseconds(60));
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+        session.Check(second.Pitch, TimeSpan.FromSeconds(11));
+
+        session.ReleaseAll(TimeSpan.FromSeconds(12));
+        Assert.Equal(2, session.RecentPresses.Count);
+        Assert.All(session.RecentPresses, press => Assert.Equal(TimeSpan.FromSeconds(12), press.ReleasedAt));
+
+        session.Reset(score, mode, TimeSpan.FromMilliseconds(60));
+        Assert.Empty(session.RecentPresses);
+    }
+
+    [Fact]
+    public void RecentPresses_TiedNotes_AreOnePressOfThemAll()
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0) with { TiesToNext = true };
+        var second = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, second]));
+
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+
+        Assert.Equal([first, second], Assert.Single(session.RecentPresses).Notes);
+    }
+
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.PitchAndRhythm)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
+    [InlineData(NoteReadingMode.RhythmOnly)]
+    public void ActiveOnsetBeats_PromptPlayed_StaysOnItUntilItsLastKeyIsReleased(NoteReadingMode mode)
+    {
+        var lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        var next = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([lower, upper, next]), mode, TimeSpan.FromMilliseconds(60));
+        Assert.Equal(0, session.ActiveOnsetBeats);
+
+        session.Check(lower.Pitch, TimeSpan.FromSeconds(10));
+        session.Check(upper.Pitch, TimeSpan.FromSeconds(10));
+        Assert.Equal((0, 1), (session.ActiveOnsetBeats, session.CurrentOnsetBeats));
+
+        session.Release(lower.Pitch, TimeSpan.FromSeconds(10.4));
+        Assert.Equal(0, session.ActiveOnsetBeats);
+
+        session.Release(upper.Pitch, TimeSpan.FromSeconds(10.5));
+        Assert.Equal(1, session.ActiveOnsetBeats);
+    }
+
+    // Keys that overlap, and a wrong key, start the next prompt although the one before is still held.
+    [Theory]
+    [InlineData(NoteLetter.D)]
+    [InlineData(NoteLetter.G)]
+    public void ActiveOnsetBeats_NextKeyPressedWhileTheLastIsHeld_MovesOnAndDoesNotComeBack(NoteLetter nextKey)
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var lower = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        var upper = CreateNote(NoteLetter.F, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, lower, upper]));
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+
+        session.Check(new Pitch(nextKey, 0, 4), TimeSpan.FromSeconds(11));
+        Assert.Equal(1, session.ActiveOnsetBeats);
+
+        session.Release(new Pitch(nextKey, 0, 4), TimeSpan.FromSeconds(11.2));
+        Assert.Equal(1, session.ActiveOnsetBeats);
+    }
+
+    [Fact]
+    public void ActiveOnsetBeats_ReleaseAllOrReset_MovesOn()
+    {
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession(new FakeTimeProvider());
+        session.Reset(CreateScore([first, second]));
+        session.Check(first.Pitch, TimeSpan.FromSeconds(10));
+
+        session.ReleaseAll(TimeSpan.FromSeconds(11));
+        Assert.Equal(1, session.ActiveOnsetBeats);
+
+        session.Reset(CreateScore([first, second]));
+        session.Check(first.Pitch, TimeSpan.FromSeconds(12));
+        session.Reset(CreateScore([second]));
+        Assert.Equal(1, session.ActiveOnsetBeats);
+    }
+
+    private static (ScoreNote Note, TimeSpan PressedAt, TimeSpan? ReleasedAt) Press(
+        ScoreNote note, TimeSpan pressedAt, TimeSpan? releasedAt = null) => (note, pressedAt, releasedAt);
+
+    private static IEnumerable<(ScoreNote, TimeSpan, TimeSpan?)> Presses(NoteReadingSession session) =>
+        session.RecentPresses.Select(press => Press(Assert.Single(press.Notes), press.PressedAt, press.ReleasedAt));
+
     private static Score CreateCompoundScore(int onsetSpacing)
     {
         ScoreNote[] notes = Enumerable.Range(0, 4)

@@ -320,6 +320,16 @@ public sealed class PianoTests
         Assert.False(Piano.ScoreOverlaysEqual(Overlay(0.2), Overlay(0.3)));
     }
 
+    [Fact]
+    public void ScoreOverlaysEqual_LengthBarFills_ComparesThemByValue()
+    {
+        GrandStaffScoreOverlay Overlay(double? releasedSeconds) =>
+            new(null, [], []) { LengthBarFills = [new GrandStaffLengthBarFill(0, 10, 11, releasedSeconds)] };
+
+        Assert.True(Piano.ScoreOverlaysEqual(Overlay(null), Overlay(null)));
+        Assert.False(Piano.ScoreOverlaysEqual(Overlay(null), Overlay(10.5)));
+    }
+
     [Theory]
     [InlineData(false, false, PracticeSessionState.Idle, false)]
     [InlineData(true, false, PracticeSessionState.Idle, true)]
@@ -328,16 +338,18 @@ public sealed class PianoTests
     [InlineData(false, false, PracticeSessionState.CountingIn, true)]
     [InlineData(false, false, PracticeSessionState.Running, true)]
     [InlineData(false, false, PracticeSessionState.Finished, true)]
-    // A note-reading exercise never shows them.
-    [InlineData(true, true, PracticeSessionState.Idle, false)]
+    // They give the rhythm away, so a note-reading exercise shows them only when the learner asks for them, in play-along too.
+    [InlineData(true, true, PracticeSessionState.Idle, true)]
+    [InlineData(true, true, PracticeSessionState.Running, true)]
+    [InlineData(false, true, PracticeSessionState.Idle, false)]
     [InlineData(false, true, PracticeSessionState.Running, false)]
-    public void ShowsLengthBars_NoteLengthsBoxExerciseAndTimedPractice_ShowsThemInTimedPracticeOfAScore(
-        bool isNoteLengthsChecked,
+    public void ShowsLengthBars_LearnersChoiceExerciseAndTimedPractice_ForcesThemOnlyInTimedPracticeOfAScore(
+        bool areNoteLengthsChosen,
         bool isSightReadingExerciseActive,
         PracticeSessionState practiceState,
         bool expected)
     {
-        Assert.Equal(expected, Piano.ShowsLengthBars(isNoteLengthsChecked, isSightReadingExerciseActive, practiceState));
+        Assert.Equal(expected, Piano.ShowsLengthBars(areNoteLengthsChosen, isSightReadingExerciseActive, practiceState));
     }
 
     [Theory]

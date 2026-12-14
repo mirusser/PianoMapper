@@ -54,6 +54,8 @@ public sealed record SightReadingExercisePresentation
 
     public required bool RevealKeysWhileActive { get; init; }
 
+    public required bool ShowNoteLengths { get; init; }
+
     public required bool ClickWhilePlaying { get; init; }
 
     /// <summary>

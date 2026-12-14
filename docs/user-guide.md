@@ -12,7 +12,7 @@ The exercise panel starts with plain reading and adds rhythm, timing, and durati
 
 After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional guided path picks the next exercise from your progress history.
 
-Names, fingering, next-key highlighting, and coach hints give answers away, so each one is opt-in during a run.
+Names, fingering, next-key highlighting, note lengths, and coach hints give answers away, so each one is opt-in during a run. **Show note lengths** draws each note's length as a colored bar, in review too. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
 
 ## Timing
 
@@ -75,7 +75,7 @@ Choose a measure range and pick both staves, treble, or bass for playback and pr
 Both live under **Notation** and reset on reload.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
-- **Note lengths** (off by default, scores only) draw a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. Timed practice shows them even when this is off.
+- **Note lengths** (off by default, for scores; exercises have their own **Show note lengths**) draw a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. Note checking has no moving cursor, so a bar fills while you hold its key, as in a **Wait for me** exercise, on every pass of a repeat.
 
 ### Saved scores
 

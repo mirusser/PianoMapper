@@ -86,6 +86,30 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.True(coordinator.RevealKeysWhileActive);
     }
 
+    [Fact]
+    public void ShowNoteLengths_Initially_IsFalse()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.False(coordinator.ShowNoteLengths);
+    }
+
+    [Fact]
+    public void SetShowNoteLengths_PersistsAcrossGenerateRetryAndEnd()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetShowNoteLengths(true);
+
+        coordinator.Generate(new Random(1), Tolerance);
+        Assert.True(coordinator.ShowNoteLengths);
+
+        coordinator.Retry(Tolerance);
+        Assert.True(coordinator.ShowNoteLengths);
+
+        coordinator.End();
+        Assert.True(coordinator.ShowNoteLengths);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

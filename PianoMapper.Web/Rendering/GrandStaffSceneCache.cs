@@ -101,7 +101,8 @@ internal sealed class GrandStaffSceneCache
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
         bool showLengthBars = false,
-        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null)
+        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
+        IReadOnlyList<NoteReadingPress>? presses = null)
     {
         ArgumentNullException.ThrowIfNull(score);
 
@@ -157,7 +158,8 @@ internal sealed class GrandStaffSceneCache
             showNoteLabels,
             visibleMeasureCount,
             drawTies,
-            playedBarSpans);
+            playedBarSpans,
+            presses);
         return new GrandStaffScoreRenderState(
             cachedStaticScene!,
             cachedFeedback.Count == 0 ? overlay : overlay with { Feedback = cachedFeedback },

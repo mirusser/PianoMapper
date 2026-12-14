@@ -1711,7 +1711,8 @@ internal static class GrandStaffSceneBuilder
         bool showNoteLabels = true,
         int visibleMeasureCount = GrandStaffLayout.DefaultVisibleMeasureCount,
         bool drawTies = false,
-        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null)
+        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
+        IReadOnlyList<NoteReadingPress>? presses = null)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
         double? cursorX = GetVisibleScoreX(staticParts, cursorBeats, clampedMeasure, visibleMeasureCount);
@@ -1725,7 +1726,10 @@ internal static class GrandStaffSceneBuilder
         bool canShowHeldNotes = !indicatorBeats.HasValue || indicatorX.HasValue;
         IReadOnlyList<GrandStaffPlayedBar> playedBars = GrandStaffPlayedBars.Build(
             playedBarSpans ?? [], score, staticParts, clampedMeasure, visibleMeasureCount);
-        if (!cursorX.HasValue && (!canShowHeldNotes || heldNotes.Length == 0) && playedBars.Count == 0)
+        IReadOnlyList<GrandStaffLengthBarFill> lengthBarFills = GrandStaffLengthBarFills.Build(
+            presses ?? [], staticParts.LengthBars, score);
+        if (!cursorX.HasValue && (!canShowHeldNotes || heldNotes.Length == 0) &&
+            playedBars.Count == 0 && lengthBarFills.Count == 0)
         {
             return GrandStaffScoreOverlay.Empty;
         }
@@ -1777,6 +1781,7 @@ internal static class GrandStaffSceneBuilder
         return new GrandStaffScoreOverlay(cursor, notes, ledgerLines)
         {
             PlayedBars = playedBars,
+            LengthBarFills = lengthBarFills,
         };
     }
 

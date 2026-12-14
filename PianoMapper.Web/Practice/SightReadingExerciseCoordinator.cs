@@ -120,6 +120,12 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal bool RevealKeysWhileActive { get; private set; }
 
     /// <summary>
+    /// Opt-in like the reveals above, as the length bars behind the notes give the rhythm away, but it holds in review
+    /// too. A durable setting: Generate/Retry/RetryMissed/End do not reset it.
+    /// </summary>
+    internal bool ShowNoteLengths { get; private set; }
+
+    /// <summary>
     /// Keeps a click sounding through a timed exercise: from the first key in beat-graded grading (that key is beat
     /// one), and from the start in Pitch + hold (as a tempo reference). A durable exercise setting like the
     /// reveal flags, and on by default because a beginner needs the pulse; Generate/Retry/RetryMissed/End do not
@@ -443,6 +449,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal void SetRevealFingeringWhileActive(bool reveal) => RevealFingeringWhileActive = reveal;
 
     internal void SetRevealKeysWhileActive(bool reveal) => RevealKeysWhileActive = reveal;
+
+    internal void SetShowNoteLengths(bool show) => ShowNoteLengths = show;
 
     /// <summary>
     /// Generates a new exercise. <paramref name="mastery"/> is optional local mastery history — typically

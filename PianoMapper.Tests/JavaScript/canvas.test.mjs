@@ -98,6 +98,7 @@ test("the upper row reserves playback space while individual score canvases keep
 class FakeCanvasContext {
     strokeCalls = 0;
     drawImageCalls = 0;
+    drawImageArgs = [];
     ellipseCalls = [];
     ellipseStyles = [];
     arcCalls = [];
@@ -286,8 +287,9 @@ class FakeCanvasContext {
         }
     }
 
-    drawImage(source) {
+    drawImage(source, ...args) {
         this.drawImageCalls++;
+        this.drawImageArgs.push(args);
         this.lastDrawImageSource = source;
     }
 }
@@ -1551,8 +1553,9 @@ for (const [mode, isLightMode, operation, frames, tints] of [
             // A lit bar covers its static frame and start mark, as one path so the blend lands once where they overlap.
             const staticRects = harness.scoreLayers.flatMap(layer => layer.context.fillRects);
             const outline = frame => staticRects.filter(rect => rect.fillStyle === frame).map(rect => rect.args);
+            // The cursor has not reached either bar, so no part of them is filled yet.
             const lit = () => canvas.context.fillCalls
-                .filter(call => call.compositeOperation === operation)
+                .filter(call => call.compositeOperation === operation && call.rects.length > 0)
                 .map(call => [call.fillStyle, call.rects]);
 
             assert.deepEqual(lit(), [[tints[0], outline(frames[0])]]);
@@ -1573,8 +1576,296 @@ for (const [mode, isLightMode, operation, frames, tints] of [
     });
 }
 
+// One measure across the row: beat 1 stands at 224.87 px, beat 1.25 at 256.96, beat 1.5 at 289.04 and beat 2 at 353.21.
+const oneMeasureCursor = { ...playingCursor, visibleMeasureCount: 1 };
+const oneMeasureBar = { pitchClass: 0, x0: mapScoreNotationBeatToX(1, 4, 0, 1), x1: mapScoreNotationBeatToX(2, 4, 0, 1) };
+
+for (const [mode, isLightMode, operation] of [["dark", false, "color-dodge"], ["light", true, "multiply"]]) {
+    test(`${mode} score playback fills a playing note's length bar up to the cursor`, async () => {
+        const harness = await createScoreCursorHarness(1.5);
+        const canvas = harness.createCanvas({ style: {} });
+
+        try {
+            render(canvas, lengthBarScene([
+                oneMeasureBar,
+                { ...oneMeasureBar, pitchClass: 2, y: 0.1, scoreOnsetBeats: 2, scoreEndBeats: 3 },
+            ]), false, false, undefined, isLightMode);
+            startScoreCursor(canvas, oneMeasureCursor);
+
+            // Only the playing bar, from its start mark to the cursor, in a tint of its own after the bar was lit.
+            const [lit, elapsed] = canvas.context.fillCalls
+                .filter(call => call.compositeOperation !== undefined && call.compositeOperation !== "source-over")
+                .filter(call => call.rects.length > 0);
+            assert.equal(elapsed.compositeOperation, operation);
+            assert.notEqual(elapsed.fillStyle, lit.fillStyle);
+            assert.equal(elapsed.rects.length, 2, "the bar and its start mark");
+            for (const [index, [x, y, width, height]] of elapsed.rects.entries()) {
+                const [litX, litY, litWidth, litHeight] = lit.rects[index];
+                assert.deepEqual([x, y, height], [litX, litY, litHeight]);
+                assertClose(x + width, Math.min(litX + litWidth, 289), "the fill ends at the cursor");
+            }
+            assert.notEqual(canvas.context.globalCompositeOperation, operation);
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
+// A frame's copies onto the score canvas: the whole static layer for a full redraw, or [x, y, width, height] of a part.
+const takeRepaints = canvas => canvas.context.drawImageArgs.splice(0)
+    .map(args => args.length === 8 ? args.slice(4) : "everything");
+
+test("a frame copies only the columns the cursor passed onto a playing note's length bar", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const canvas = harness.createCanvas({ style: {} });
+    const frameAt = time => {
+        harness.audioContext.currentTime = time;
+        harness.animationFrames.shift().callback();
+        return takeRepaints(canvas);
+    };
+
+    try {
+        // The bars are centered on 99.6 px, with an 11 px staff space. Their 14.3 px start marks take rows 92 to 107.
+        render(canvas, lengthBarScene([
+            oneMeasureBar,
+            { ...oneMeasureBar, x0: oneMeasureBar.x1, x1: mapScoreNotationBeatToX(3, 4, 0, 1), scoreOnsetBeats: 2, scoreEndBeats: 3 },
+        ], [{ scoreOnsetBeats: 1, scoreEndBeats: 2 }, { scoreOnsetBeats: 2, scoreEndBeats: 3 }]), false, false);
+        startScoreCursor(canvas, oneMeasureCursor);
+        takeRepaints(canvas);
+
+        assert.deepEqual(frameAt(1.25), [[225, 92, 257 - 225, 15]]);
+        assert.deepEqual(frameAt(1.5), [[257, 92, 289 - 257, 15]]);
+        assert.deepEqual(frameAt(1.501), [], "the cursor has not reached another column");
+        assert.deepEqual(frameAt(2), ["everything"], "another note plays");
+        assert.deepEqual(frameAt(2.25), [[353, 92, 385 - 353, 15]]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a playing note's length bar lights up but stays unfilled while the learner has not chosen note lengths", async () => {
+    const harness = await createScoreCursorHarness(1.5);
+    const canvas = harness.createCanvas({ style: {} });
+
+    try {
+        render(canvas, lengthBarScene([oneMeasureBar]), false, false);
+        startScoreCursor(canvas, { ...oneMeasureCursor, fillsLengthBars: false });
+
+        const blends = canvas.context.fillCalls.map(call => call.compositeOperation);
+        assert.ok(blends.includes("screen"), "the bar lights up");
+        assert.ok(!blends.includes("color-dodge"), "the bar is not filled");
+        takeRepaints(canvas);
+
+        harness.audioContext.currentTime = 1.75;
+        harness.animationFrames.shift().callback();
+        assert.deepEqual(takeRepaints(canvas), []);
+
+        startScoreCursor(canvas, { ...oneMeasureCursor, fillsLengthBars: true });
+        assert.ok(canvas.context.fillCalls.some(call => call.compositeOperation === "color-dodge"), "turned on mid-run");
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a repeat that plays the same note again empties its length bar and fills it from the start", async () => {
+    const harness = await createScoreCursorHarness(3.5);
+    const canvas = harness.createCanvas({ style: {} });
+    const elapsedWidths = () => canvas.context.fillCalls.splice(0)
+        .filter(call => call.compositeOperation === "color-dodge")
+        .map(call => Math.round(call.rects[0][2]));
+
+    try {
+        const wholeNote = { scoreOnsetBeats: 0, scoreEndBeats: 4 };
+        render(canvas, lengthBarScene([
+            { ...wholeNote, pitchClass: 0, x0: mapScoreNotationBeatToX(0, 4, 0, 1), x1: 0.96 },
+        ], [wholeNote]), false, false);
+        startScoreCursor(canvas, {
+            ...oneMeasureCursor,
+            completionSeconds: 8,
+            segments: [{ playedStartBeat: 0, writtenStartBeat: 0 }, { playedStartBeat: 4, writtenStartBeat: 0 }],
+        });
+        assert.deepEqual(elapsedWidths(), [449]);
+        takeRepaints(canvas);
+
+        harness.audioContext.currentTime = 4.5;
+        harness.animationFrames.shift().callback();
+
+        assert.deepEqual(takeRepaints(canvas), ["everything"]);
+        assert.deepEqual(elapsedWidths(), [64]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a held press's length bar in the next measure stays empty until the cursor reaches it", async () => {
+    const harness = await createScoreCursorHarness(3.5);
+    const canvas = harness.createCanvas({ style: {} });
+    const tiedPress = { pitchClass: 0, scoreOnsetBeats: 3, scoreEndBeats: 6 };
+    const twoMeasureX = beat => mapScoreNotationBeatToX(beat, 4, 0, 2);
+
+    try {
+        render(canvas, lengthBarScene([
+            { ...tiedPress, x0: twoMeasureX(3), x1: twoMeasureX(4), hasEnd: false },
+            { ...tiedPress, x0: twoMeasureX(4), x1: twoMeasureX(6), hasStart: false },
+        ], [tiedPress]), false, false);
+        startScoreCursor(canvas, { ...oneMeasureCursor, completionSeconds: 8, visibleMeasureCount: 2 });
+
+        const elapsed = canvas.context.fillCalls.filter(call => call.compositeOperation === "color-dodge");
+        assert.equal(elapsed.length, 1);
+        assert.equal(elapsed[0].rects.length, 2, "the first measure's bar and its start mark");
+        takeRepaints(canvas);
+
+        // Beat 3.5 stands at 321.13 px and beat 4.5 at 385.31.
+        harness.audioContext.currentTime = 4.5;
+        harness.animationFrames.shift().callback();
+        const [[x, , width]] = takeRepaints(canvas);
+        assert.deepEqual([x, width], [321, 385 - 321]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+// An exercise that waits for the learner has no cursor: each key fills its own bar from its press, on the audio clock.
+const pressedBar = { ...oneMeasureBar, y: 0.2 };
+const pressedFill = { lengthBarIndex: 0, startSeconds: 10, endSeconds: 11, releasedSeconds: null };
+const pressOverlay = (...lengthBarFills) => ({ notes: [], ledgerLines: [], playedBars: [], lengthBarFills });
+
+async function createPressHarness(bars, isLightMode = false) {
+    const harness = await createScoreCursorHarness(10);
+    const canvas = harness.createCanvas({ style: {} });
+    render(canvas, lengthBarScene(bars), false, false, undefined, isLightMode);
+    takeRepaints(canvas);
+    return {
+        harness,
+        canvas,
+        frameAt(time) {
+            harness.audioContext.currentTime = time;
+            harness.animationFrames.shift().callback();
+            return takeRepaints(canvas);
+        },
+        // The tints blended on the canvas itself: [operation, right edge of the bar's frame].
+        takeTints: () => canvas.context.fillCalls.splice(0)
+            .filter(call => call.compositeOperation !== undefined && call.compositeOperation !== "source-over")
+            .map(call => [call.compositeOperation, Math.round(call.rects[0][0] + call.rects[0][2])]),
+    };
+}
+
+for (const [mode, isLightMode, lights, fills] of [
+    ["dark", false, "screen", "color-dodge"],
+    ["light", true, "multiply", "multiply"],
+]) {
+    test(`${mode} length bar lights up and fills from its key press, a few copied columns a frame, until it is full`, async () => {
+        const { harness, canvas, frameAt, takeTints } = await createPressHarness([pressedBar], isLightMode);
+
+        try {
+            updateScoreOverlay(canvas, pressOverlay(pressedFill));
+
+            // The frame takes rows 93 to 106, its taller start mark rows 92 to 107.
+            assert.deepEqual(frameAt(10), ["everything", [224, 93, 1, 13], [224, 92, 1, 15]], "the press");
+            assert.deepEqual(takeTints(), [[lights, 354]], "the whole bar is lit");
+            const layer = harness.scoreLayers.at(-1).context;
+            assert.equal(layer.fillCalls.at(-1).compositeOperation, fills);
+
+            assert.deepEqual(frameAt(10.25), [[225, 93, 257 - 225, 13], [225, 92, 1, 15]]);
+            assert.deepEqual(frameAt(10.5), [[257, 93, 289 - 257, 13]]);
+            assert.deepEqual(frameAt(10.501), [], "the fill has not reached another column");
+            assert.deepEqual(frameAt(11.3), [[289, 93, 354 - 289, 13]], "held on past its end");
+            assert.deepEqual(takeTints(), [], "a frame blends nothing on the canvas");
+            assert.equal(harness.animationFrames.length, 0, "a full bar needs no more frames");
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
+for (const [mode, isLightMode, blend] of [["dark", false, "screen"], ["light", true, "multiply"]]) {
+    test(`${mode} length bar of a released key shows only how long it was held, until the next key`, async () => {
+        const { harness, canvas, frameAt, takeTints } = await createPressHarness([pressedBar], isLightMode);
+
+        try {
+            updateScoreOverlay(canvas, pressOverlay({ ...pressedFill, releasedSeconds: 10.5 }));
+
+            assert.deepEqual(frameAt(10.6), ["everything"]);
+            assert.deepEqual(takeTints(), [[blend, 289]], "the rest of the bar is not lit");
+            assert.equal(harness.animationFrames.length, 0, "nothing moves once the key is up");
+
+            updateScoreOverlay(canvas, pressOverlay());
+            assert.deepEqual(frameAt(10.8), ["everything"], "the next key empties it");
+            assert.deepEqual(takeTints(), []);
+        } finally {
+            await harness.dispose();
+        }
+    });
+
+    test(`${mode} length bar of a released key shows the held part clearly and keeps the colors of the verdicts`, async () => {
+        const bars = Array.from({ length: 24 }, (_, index) => ({ pitchClass: index % 12, usesAlternateFill: index >= 12 }));
+        const { harness, canvas, frameAt } = await createPressHarness(bars, isLightMode);
+
+        try {
+            updateScoreOverlay(canvas, pressOverlay({ ...pressedFill, releasedSeconds: 10.5 }));
+            frameAt(10.6);
+            const tint = canvas.context.fillCalls.find(call => call.compositeOperation === blend);
+            const hold = color => hexToLinearRgb(blendHex(tint.compositeOperation, tint.fillStyle, color));
+            const restingFills = harness.scoreLayers.flatMap(layer => layer.context.fillRects)
+                .filter((_, index, rects) => rects[index - 1]?.args[2] === 1.5)
+                .map(rect => rect.fillStyle);
+
+            assert.equal(restingFills.length, 24);
+            for (const resting of restingFills) {
+                assert.ok(oklabDistance(hexToLinearRgb(resting), hold(resting)) >= 0.11, `${resting} barely changes`);
+            }
+            const [correct, tooShort] = isLightMode ? ["#007650", "#816500"] : ["#5ed99e", "#f2d76c"];
+            assert.ok(oklabDistance(hold(correct), hold(tooShort)) >= 0.1);
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
+test("the keys of a chord fill their length bars each from its own press", async () => {
+    const { harness, canvas, frameAt } = await createPressHarness([pressedBar, { ...pressedBar, pitchClass: 4, y: -0.2 }]);
+    const frames = repaints => repaints.filter(([, , , height]) => height === 13).map(([x, y, width]) => [y, x, x + width]);
+
+    try {
+        updateScoreOverlay(canvas, pressOverlay(
+            pressedFill,
+            { ...pressedFill, lengthBarIndex: 1, startSeconds: 10.25, endSeconds: 11.25 }));
+        frameAt(10.25);
+
+        assert.deepEqual(frames(frameAt(10.5)), [[93, 257, 289], [134, 225, 257]]);
+        // The second key comes up, so its bar stands still. The redraw fills the first one from its start.
+        updateScoreOverlay(canvas, pressOverlay(
+            pressedFill,
+            { ...pressedFill, lengthBarIndex: 1, startSeconds: 10.25, endSeconds: 11.25, releasedSeconds: 10.5 }));
+        assert.deepEqual(frames(frameAt(10.75).slice(1)), [[93, 224, 321]]);
+        assert.deepEqual(frames(frameAt(11)), [[93, 321, 354]]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a tied press's length bar in the next measure fills after the first one is full", async () => {
+    const twoMeasureX = beat => mapScoreNotationBeatToX(beat, 4, 0, 2);
+    const { harness, canvas, frameAt } = await createPressHarness([
+        { pitchClass: 0, x0: twoMeasureX(3), x1: twoMeasureX(4), hasEnd: false },
+        { pitchClass: 0, x0: twoMeasureX(4), x1: twoMeasureX(6), hasStart: false },
+    ]);
+
+    try {
+        updateScoreOverlay(canvas, pressOverlay(
+            pressedFill,
+            { lengthBarIndex: 1, startSeconds: 11, endSeconds: 13, releasedSeconds: null }));
+        assert.deepEqual(frameAt(10.5).slice(1).map(([x, , width]) => x + width), [321, 290], "only the first bar");
+
+        // The barline stands at 353.22 px and beat 4.5 at 385.31.
+        assert.deepEqual(frameAt(11.5).map(([x, , width]) => [x, x + width]), [[321, 354], [353, 385]]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 // Notes on a lit bar keep 3:1. The "Playing now" head on its own lit bar is allowed less: the cursor runs through it and
-// its bar is lit, so it is marked three ways.
+// its bar is lit, so it is marked three ways. Where the cursor has passed, the bar goes further the same way.
 for (const [mode, isLightMode, inks] of [
     ["dark", false, { "Other score note": ["#e2e8f0", 3], "Playing now": ["#a78bfa", 1.9] }],
     ["light", true, { "Other score note": ["#111827", 3], "Playing now": ["#6c3faf", 1.9] }],
@@ -1587,9 +1878,11 @@ for (const [mode, isLightMode, inks] of [
         try {
             render(canvas, lengthBarScene(bars), false, false, undefined, isLightMode);
             startScoreCursor(canvas, playingCursor);
-            const lit = canvas.context.fillCalls.filter(call => call.compositeOperation !== undefined);
-            assert.equal(lit.length, 24);
+            const blended = canvas.context.fillCalls.filter(call => call.compositeOperation !== undefined);
+            assert.equal(blended.length, 25);
+            const lit = blended.slice(0, 24);
             const operation = lit[0].compositeOperation;
+            const elapsedTint = blended[24];
             // Each static bar is its frame, its 1.5 px start mark and then its fill.
             const staticFills = harness.scoreLayers.flatMap(layer => layer.context.fillRects)
                 .filter((_, index, rects) => rects[index - 1]?.args[2] === 1.5)
@@ -1610,8 +1903,18 @@ for (const [mode, isLightMode, inks] of [
                     `${where} does not stand out more from the canvas`);
                 assert.ok(playingChroma >= restingChroma + 0.02, `${where} is not more colorful`);
                 assert.ok(Math.abs(((playingHue - restingHue + 540) % 360) - 180) < 15, `${where} changes hue`);
+
+                // The elapsed tint lies over the finished frame, so it changes the notes on the bar as well.
+                const elapse = color => blendHex(elapsedTint.compositeOperation, elapsedTint.fillStyle, color);
+                const elapsed = elapse(playing);
+                const [elapsedLightness, , elapsedHue] = toOklch(hexToLinearRgb(elapsed));
+                assert.ok(isLightMode ? elapsedLightness <= playingLightness - 0.08 : elapsedLightness >= playingLightness + 0.08,
+                    `${where} -> ${elapsed} does not show where the cursor has passed`);
+                assert.ok(Math.abs(((elapsedHue - playingHue + 540) % 360) - 180) < 15, `${where} -> ${elapsed} changes hue`);
                 for (const [meaning, [ink, minimum]] of Object.entries(inks)) {
                     assert.ok(contrastRatio(ink, playing) >= minimum, `${where}: ${meaning} ${ink} is below ${minimum}:1`);
+                    assert.ok(contrastRatio(elapse(ink), elapsed) >= minimum - 0.05,
+                        `${where} -> ${elapsed}: ${meaning} ${ink} is below ${minimum}:1`);
                 }
             }
         } finally {
@@ -2514,46 +2817,97 @@ test("a played bar draws its own ledger lines in its colour, centred on its pres
     }
 });
 
-test("a held played bar grows with the score cursor and stops at its barline", async () => {
+const playedBarBandStyle = "rgba(34, 211, 238, 0.4)";
+const playedBarBands = context => context.fillRects
+    .filter(rectangle => rectangle.fillStyle === playedBarBandStyle)
+    .map(({ args: [x, , width] }) => [x, x + width]);
+
+test("a held played bar grows with the score cursor, a few copied columns a frame, and stops at its barline", async () => {
     const harness = await createScoreCursorHarness(1);
     const canvas = harness.createCanvas({ style: {} });
-    const cursor = {
-        anchorSeconds: 0,
-        beatsPerMinute: 60,
-        beatsPerMeasure: 4,
-        firstVisibleMeasure: 0,
-        completionSeconds: 10,
-        cursorY0: -0.5,
-        cursorY1: 0.5,
-        visibleMeasureCount: 1,
-    };
-    const bandStyle = "rgba(34, 211, 238, 0.4)";
-    const bandEnd = () => {
-        const band = canvas.context.fillRects.findLast(rectangle => rectangle.fillStyle === bandStyle);
-        return band.args[0] + band.args[2];
+    // Two measures across the row: beat 0.5 stands at 128.61 px, beat 1 at 160.7, beat 2 at 224.87 and beat 4, the
+    // barline, at 353.22. The band is centered on 120 px.
+    const beatX = beat => mapScoreNotationBeatToX(beat, 4, 0, 2);
+    const frameAt = time => {
+        harness.audioContext.currentTime = time;
+        harness.animationFrames.shift().callback();
+        return takeRepaints(canvas);
     };
 
     try {
         render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] });
-        startScoreCursor(canvas, cursor);
+        startScoreCursor(canvas, { ...playingCursor, completionSeconds: 10, visibleMeasureCount: 2 });
         updateScoreOverlay(canvas, {
             notes: [],
             ledgerLines: [],
-            playedBars: [{ x0: -0.5, x1: 0.5, y: 0, hasStart: true, hasEnd: false, growStartBeat: 0.5, growEndBeat: 2.5 }],
+            playedBars: [{ x0: beatX(0.5), x1: beatX(4), y: 0, hasStart: true, hasEnd: false, growStartBeat: 0.5, growEndBeat: 4 }],
+        });
+        takeRepaints(canvas);
+
+        assert.deepEqual(frameAt(1), ["everything"], "the press");
+        const [[bandStart, bandEnd]] = playedBarBands(canvas.context);
+        assert.equal(bandStart.toFixed(2), "128.61", "the band starts at the press");
+        assert.equal(bandEnd, 161);
+
+        const [[x, top, width, height]] = frameAt(2);
+        assert.deepEqual([x, width], [161, 225 - 161]);
+        assert.ok(top <= 118 && top + height >= 122, "the copy holds the whole band");
+        const [[layerBandStart, layerBandEnd]] = playedBarBands(harness.scoreLayers.at(-1).context);
+        assert.equal(layerBandStart, 161, "the copied band goes on where the drawn one ended");
+        assert.equal(layerBandEnd.toFixed(2), "353.22", "the band stops at the barline");
+
+        assert.deepEqual(frameAt(4.5).map(([left, , copied]) => [left, left + copied]), [[225, 354]]);
+        assert.deepEqual(frameAt(4.6), [], "the band is full");
+        assert.equal(playedBarBands(canvas.context).length, 1, "only the press drew the band on the canvas itself");
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a held played bar stands at its full length once the run is over", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const canvas = harness.createCanvas({ style: {} });
+
+    try {
+        render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] });
+        updateScoreOverlay(canvas, {
+            notes: [],
+            ledgerLines: [],
+            playedBars: [{ x0: -0.5, x1: 0.5, y: 0, hasStart: true, hasEnd: false, growStartBeat: 0.5, growEndBeat: 4 }],
         });
         harness.animationFrames.shift().callback();
-        assert.equal(bandEnd(), 244.5);
 
-        const drawImageCalls = canvas.context.drawImageCalls;
+        assert.deepEqual(playedBarBands(canvas.context), [[169, 471]]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a key held through a playing note fills the note's length bar over its own band", async () => {
+    const harness = await createScoreCursorHarness(1.25);
+    const canvas = harness.createCanvas({ style: {} });
+
+    try {
+        render(canvas, lengthBarScene([oneMeasureBar]), false, false);
+        startScoreCursor(canvas, oneMeasureCursor);
+        updateScoreOverlay(canvas, {
+            notes: [],
+            ledgerLines: [],
+            playedBars: [{
+                x0: oneMeasureBar.x0, x1: mapScoreNotationBeatToX(4, 4, 0, 1), y: 0.2,
+                hasStart: true, hasEnd: false, growStartBeat: 1, growEndBeat: 4,
+            }],
+        });
+        harness.animationFrames.shift().callback();
+        takeRepaints(canvas);
+
         harness.audioContext.currentTime = 1.5;
         harness.animationFrames.shift().callback();
-        assert.equal(canvas.context.drawImageCalls, drawImageCalls + 1);
-        assert.equal(bandEnd(), 320);
 
-        harness.audioContext.currentTime = 3;
-        harness.animationFrames.shift().callback();
-        assert.equal(bandEnd(), 471);
-        assert.equal(canvas.context.fillRects.filter(rectangle => rectangle.fillStyle === "#22d3ee").at(-1).args[0], 168);
+        assert.deepEqual(takeRepaints(canvas).map(([x, , width]) => [x, x + width]), [[257, 289]]);
+        const layer = harness.scoreLayers.at(-1).context;
+        assert.equal(playedBarBands(layer).length, 1);
+        assert.equal(layer.fillCalls.filter(call => call.compositeOperation === "color-dodge").length, 1);
     } finally {
         await harness.dispose();
     }
@@ -2790,6 +3144,7 @@ function blendHex(operation, tint, base) {
     const blend = {
         multiply: (top, bottom) => top * bottom,
         screen: (top, bottom) => 1 - ((1 - top) * (1 - bottom)),
+        "color-dodge": (top, bottom) => Math.min(1, bottom / (1 - top)),
     }[operation];
     const [tintChannels, baseChannels] = [channels(tint), channels(base)];
     return `#${tintChannels.map((top, index) => Math.round(blend(top, baseChannels[index]) * 255)

@@ -1,3 +1,5 @@
+using PianoMapper.Music;
+
 namespace PianoMapper.Web.Rendering;
 
 /// <summary>
@@ -14,4 +16,16 @@ public sealed record GrandStaffLengthBar(
     int PitchClass,
     bool UsesAlternateFill,
     double ScoreOnsetBeats,
-    double ScoreEndBeats);
+    double ScoreEndBeats)
+{
+    /// <summary>
+    /// The first written note that this part draws. With the next two it says when a learner's key fills the part
+    /// (<see cref="GrandStaffLengthBarFills"/>). Internal, so none of the three is sent to the browser.
+    /// </summary>
+    internal ScoreNote? FirstNote { get; init; }
+
+    /// <summary>How far into <see cref="FirstNote"/> the part starts: zero, unless the note began in an earlier measure.</summary>
+    internal double FirstNoteOffsetBeats { get; init; }
+
+    internal double LengthInBeats { get; init; }
+}

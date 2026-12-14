@@ -308,7 +308,7 @@
                         </div>
                         @if (IsSightReadingExerciseActive)
                         {
-                            <p class="control-note">The active exercise controls note names, fingering and next-key hints. Note lengths are hidden until you close the exercise.</p>
+                            <p class="control-note">The active exercise controls note names, note lengths, fingering and next-key hints.</p>
                         }
                     </section>
                     <section class="section-box" aria-labelledby="fingering-section-heading">
@@ -901,6 +901,7 @@
         RevealNoteNamesWhileActive = sightReadingExerciseCoordinator.RevealNoteNamesWhileActive,
         RevealFingeringWhileActive = sightReadingExerciseCoordinator.RevealFingeringWhileActive,
         RevealKeysWhileActive = sightReadingExerciseCoordinator.RevealKeysWhileActive,
+        ShowNoteLengths = sightReadingExerciseCoordinator.ShowNoteLengths,
         ClickWhilePlaying = sightReadingExerciseCoordinator.ClickWhilePlaying,
         CanChangeClickWhilePlaying = !IsExerciseMetronomeLocked,
         CoachHints = sightReadingExerciseCoordinator.CoachHints,
@@ -1044,19 +1045,28 @@
         ? sightReadingExerciseCoordinator.RevealFingeringWhileActive
         : showFingerings;
 
+    /// <summary>
+    /// The learner's choice of note lengths: the Note lengths box for a score, and the exercise's own box for an exercise (in
+    /// review too), so bars turned on for a score never give an exercise's rhythm away. It also decides whether the bars
+    /// fill up as they play.
+    /// </summary>
+    private bool AreNoteLengthsChosen => IsSightReadingExerciseActive
+        ? sightReadingExerciseCoordinator.ShowNoteLengths
+        : showLengthBars;
+
     private bool EffectiveShowLengthBars =>
-        ShowsLengthBars(showLengthBars, IsSightReadingExerciseActive, practiceCoordinator.State);
+        ShowsLengthBars(AreNoteLengthsChosen, IsSightReadingExerciseActive, practiceCoordinator.State);
 
     /// <summary>
-    /// Written note lengths show when the Note lengths box is ticked, and in timed practice of a score whatever it says, as
+    /// Written note lengths show when the learner chose them, and in timed practice of a score whatever that choice is, as
     /// the played bars are compared with them: from the count-in, so they do not appear (and the page redraw) right on beat
-    /// 1, until the run is restarted or aborted. A note-reading exercise never shows them.
+    /// 1, until the run is restarted or aborted.
     /// </summary>
     internal static bool ShowsLengthBars(
-        bool isNoteLengthsChecked,
+        bool areNoteLengthsChosen,
         bool isSightReadingExerciseActive,
         PracticeSessionState practiceState) =>
-        !isSightReadingExerciseActive && (isNoteLengthsChecked || practiceState != PracticeSessionState.Idle);
+        areNoteLengthsChosen || (!isSightReadingExerciseActive && practiceState != PracticeSessionState.Idle);
 
     /// <summary>
     /// Same idea as <see cref="EffectiveShowNoteLabels"/>, for the next-key hint on the 88-key piano: it stays off
@@ -2145,6 +2155,10 @@
                 sightReadingExerciseCoordinator.SetRevealKeysWhileActive(setRevealKeys.Value);
                 await RefreshNotationVisibilityAsync();
                 break;
+            case SightReadingExerciseAction.SetShowNoteLengths setShowNoteLengths:
+                sightReadingExerciseCoordinator.SetShowNoteLengths(setShowNoteLengths.Value);
+                await RefreshNotationVisibilityAsync();
+                break;
             case SightReadingExerciseAction.SetClickWhilePlaying setClickWhilePlaying:
                 if (!IsExerciseMetronomeLocked)
                 {
@@ -2624,6 +2638,7 @@
             anchor.PausedBeats)
         {
             Segments = segments,
+            FillsLengthBars = AreNoteLengthsChosen,
         };
     }
 
@@ -2680,7 +2695,8 @@
         current.PausedBeats == anchor.PausedBeats &&
         ReferenceEquals(current.Segments, segments) &&
         current.FirstVisibleMeasure == firstVisibleMeasure &&
-        current.VisibleMeasureCount == visibleMeasureCount
+        current.VisibleMeasureCount == visibleMeasureCount &&
+        current.FillsLengthBars == AreNoteLengthsChosen
             ? current
             : BuildScoreCursorState(score, anchor, segments, firstVisibleMeasure, staticParts)!;
 
@@ -4143,7 +4159,11 @@
         if (ShouldScorePageFollowCursor(cursorBeats, playedCursorBeats, heldScorePageCursorBeats))
         {
             heldScorePageCursorBeats = null;
-            UpdateScoreWindowPairFromCursor(playedCursorBeats!.Value, notationPerformance);
+            // The row of a note that is still held stays, to show how long it is held: the next note is on the other row.
+            double pageBeats = isIdleNoteCheckingActive
+                ? noteReadingSession.ActiveOnsetBeats!.Value
+                : playedCursorBeats!.Value;
+            UpdateScoreWindowPairFromCursor(pageBeats, notationPerformance);
         }
         else if (scoreWindowPair is null)
         {
@@ -4204,6 +4224,12 @@
             ? practiceCoordinator.GetPlayedBarSpans(notationPerformance ?? ScorePerformance.CreateLinear(notationScore))
             : null;
         IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null ? noteTimeline.Snapshot(currentTime) : [];
+        // Note checking waits and has no cursor to fill the length bars behind, so the learner's keys fill them.
+        IReadOnlyList<NoteReadingPress>? presses = isIdleNoteCheckingActive
+            ? PerformanceMarkMapper.MapPresses(
+                notationPerformance ?? ScorePerformance.CreateLinear(notationScore),
+                noteReadingSession.RecentPresses)
+            : null;
         IReadOnlySet<PerformedNote>? performedNotesToInclude = isIdleNoteCheckingActive
             ? wrongScoreInputNotes
             : null;
@@ -4230,7 +4256,8 @@
             performedNoteBeats,
             expectedNotes,
             reviewMarks,
-            playedBarSpans);
+            playedBarSpans,
+            presses);
         canvasScene = upperRenderState.Scene;
         scoreOverlay = PreserveScoreOverlayReference(scoreOverlay, upperRenderState.Overlay);
         GrandStaffStaticScoreParts? lowerStaticParts = null;
@@ -4250,7 +4277,8 @@
                 performedNoteBeats,
                 expectedNotes,
                 reviewMarks,
-                playedBarSpans);
+                playedBarSpans,
+                presses);
             secondaryCanvasScene = lowerRenderState.Scene;
             secondaryScoreOverlay = PreserveScoreOverlayReference(secondaryScoreOverlay, lowerRenderState.Overlay);
             lowerStaticParts = lowerRenderState.StaticParts;
@@ -4280,7 +4308,8 @@
         double? performedNoteBeats = null,
         IReadOnlySet<ScoreNote>? expectedNotes = null,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
-        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null) =>
+        IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
+        IReadOnlyList<NoteReadingPress>? presses = null) =>
         cache.BuildScoreRenderState(
             score,
             firstMeasure,
@@ -4296,7 +4325,8 @@
             drawTies: true,
             reviewMarks: reviewMarks,
             showLengthBars: EffectiveShowLengthBars,
-            playedBarSpans: playedBarSpans);
+            playedBarSpans: playedBarSpans,
+            presses: presses);
 
     private static GrandStaffScoreOverlay PreserveScoreOverlayReference(
         GrandStaffScoreOverlay? current,
@@ -4387,6 +4417,7 @@
         left.Notes.SequenceEqual(right.Notes) &&
         left.LedgerLines.SequenceEqual(right.LedgerLines) &&
         left.PlayedBars.SequenceEqual(right.PlayedBars) &&
+        left.LengthBarFills.SequenceEqual(right.LengthBarFills) &&
         (ReferenceEquals(left.Feedback, right.Feedback) || left.Feedback.SequenceEqual(right.Feedback)));
 
     internal static IReadOnlyList<PerformedNote> GetPerformedNotesForScoreRow(

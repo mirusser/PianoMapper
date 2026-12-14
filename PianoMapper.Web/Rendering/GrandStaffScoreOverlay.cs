@@ -14,4 +14,7 @@ public sealed record GrandStaffScoreOverlay(
 
     /// <summary>The keys pressed in timed practice, drawn over the notation they are compared with.</summary>
     public IReadOnlyList<GrandStaffPlayedBar> PlayedBars { get; init; } = [];
+
+    /// <summary>The length bars that fill with the learner's keys in an exercise that waits for them.</summary>
+    public IReadOnlyList<GrandStaffLengthBarFill> LengthBarFills { get; init; } = [];
 }

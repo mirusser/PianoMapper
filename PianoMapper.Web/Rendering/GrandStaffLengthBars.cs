@@ -100,6 +100,7 @@ internal static class GrandStaffLengthBars
                             {
                                 X1 = layout.GetTimeX(end - measureStart),
                                 HasEnd = hasEnd,
+                                LengthInBeats = bars[previousBarIndex].LengthInBeats + end - start,
                             };
                         }
                         else
@@ -113,7 +114,12 @@ internal static class GrandStaffLengthBars
                                 PitchClass: pitchClass,
                                 UsesAlternateFill: usesAlternateFill,
                                 ScoreOnsetBeats: press.OnsetBeats,
-                                ScoreEndBeats: pressEnd));
+                                ScoreEndBeats: pressEnd)
+                            {
+                                FirstNote = note,
+                                FirstNoteOffsetBeats = start - noteStart,
+                                LengthInBeats = end - start,
+                            });
                             previousBarIndex = bars.Count - 1;
                         }
 

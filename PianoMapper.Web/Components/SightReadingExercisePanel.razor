@@ -223,6 +223,12 @@
                 </label>
                 <label class="control-checkbox">
                     <input type="checkbox"
+                           checked="@Presentation.ShowNoteLengths"
+                           @onchange="SelectShowNoteLengthsAsync" />
+                    Show note lengths
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
                            checked="@Presentation.CoachHints"
                            disabled="@(Presentation.Pacing == ExercisePacing.PlayAlong)"
                            @onchange="SelectCoachHintsAsync" />
@@ -240,6 +246,10 @@
                 }
             </div>
             <p class="control-note" role="status">@HiddenAnswersMessage</p>
+            @if (Presentation.ShowNoteLengths)
+            {
+                <p class="control-note">Note lengths fill up behind the red cursor in Play along. In Wait for me a note's bar fills while you hold its key, at the exercise's tempo: let go when it is full. It keeps its fill until your next right key.</p>
+            }
         </section>
     </div>
     @if (Presentation.IsActive)
@@ -451,6 +461,9 @@
 
     private Task SelectRevealKeysWhileActiveAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetRevealKeys(eventArgs.Value is true));
+
+    private Task SelectShowNoteLengthsAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SetShowNoteLengths(eventArgs.Value is true));
 
     private Task SelectCoachHintsAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetCoachHints(eventArgs.Value is true));

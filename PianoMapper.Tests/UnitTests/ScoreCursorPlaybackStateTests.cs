@@ -11,6 +11,19 @@ public sealed class ScoreCursorPlaybackStateTests
     [Fact]
     public void Segments_ByDefault_AreEmpty() => Assert.Empty(state.Segments);
 
+    // canvas.js reads this name (draw).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Serialize_FillsLengthBars_HasTheNameTheCanvasReads(bool fillsLengthBars)
+    {
+        ScoreCursorPlaybackState fillState = state with { FillsLengthBars = fillsLengthBars };
+
+        using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize(fillState, JsonSerializerOptions.Web));
+
+        Assert.Equal(fillsLengthBars, json.RootElement.GetProperty("fillsLengthBars").GetBoolean());
+    }
+
     // canvas.js reads these names (toWrittenBeats), with the options Blazor passes arguments to JavaScript with.
     [Fact]
     public void Serialize_Segments_HasTheNamesTheCanvasReads()

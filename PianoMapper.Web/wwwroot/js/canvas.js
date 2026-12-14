@@ -240,6 +240,15 @@ const darkGrandStaffPalette = {
         "#61151f", "#530b00", "#552100", "#371d00", "#2a3500", "#003e13",
         "#003321", "#003d4a", "#002a53", "#062f6d", "#1a1960", "#431c57",
     ],
+    // The part of a playing bar that the cursor has passed. One neutral tint for every pitch, blended over the finished
+    // frame, lightens the lit bar and what is drawn on it alike, so the bar keeps its hue and the notes on it stand out
+    // from it as much as before.
+    elapsedLengthBarBlend: "color-dodge",
+    elapsedLengthBarColor: "#3c3c3c",
+    // The part of an unlit bar that a released key was held for. The elapsed tint would hardly show on a bar this dark;
+    // screen lifts the bar and leaves the colors of the verdicts on it nearly as they are.
+    heldLengthBarBlend: "screen",
+    heldLengthBarColor: "#303030",
     octaveShift: "#e2e8f0",
     // The color of what the learner presses (activeNote), see-through for the band.
     playedBar: "#22d3ee",
@@ -280,6 +289,12 @@ const lightGrandStaffPalette = {
         "#ea9caa", "#e8ae8f", "#dbac59", "#d8c352", "#b5c164", "#7ec997",
         "#2bd4c4", "#00c9d2", "#4ccee9", "#67c1ef", "#bbbef4", "#cea6dd",
     ],
+    // The part of a playing bar that the cursor has passed, as in dark mode, but darker.
+    elapsedLengthBarBlend: "multiply",
+    elapsedLengthBarColor: "#c8c8c8",
+    // The part that a released key was held for.
+    heldLengthBarBlend: "multiply",
+    heldLengthBarColor: "#c8c8c8",
     lengthBarColors: [
         ["#ffd1d5", "#edb7bc", "#9e505a"], // C
         ["#ffc5b0", "#e4ab97", "#9e553b"], // C♯ / D♭
@@ -347,13 +362,17 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         liveGrandStaffCursor: undefined,
         growingLiveNotesScene: undefined,
         growingLiveNotes: [],
-        growingPlayedBarsOverlay: undefined,
-        hasGrowingPlayedBars: false,
         scoreCursorElement,
         scoreCanvasWidth: undefined,
         scoreCanvasHeight: undefined,
         scoreCanvasPixelRatio: undefined,
         scorePlaybackHighlightKey: undefined,
+        playingLengthBars: [],
+        growingPlayedBars: [],
+        pressedLengthBars: [],
+        elapsedColumn: undefined,
+        elapsedLayerCanvas: undefined,
+        elapsedLayerRegion: undefined,
         canvasDrawRequested: false,
         scoreOverlay: undefined,
         selectedScoreNoteAddress: undefined,
@@ -726,7 +745,11 @@ export function dispose(canvas) {
     canvases.delete(canvas);
 }
 
-function draw(state, knownScorePlaybackBeats = undefined, knownLiveGrandStaffPlaybackBeats = undefined) {
+function draw(
+    state,
+    knownScorePlaybackBeats = undefined,
+    knownLiveGrandStaffPlaybackBeats = undefined,
+    frameTimestamp = undefined) {
     const { canvas, scene } = state;
     const surface = prepareCanvas(canvas);
     if (!surface) {
@@ -766,8 +789,23 @@ function draw(state, knownScorePlaybackBeats = undefined, knownLiveGrandStaffPla
         scorePlaybackBeats,
         staffSpace,
         palette);
+    state.pressedLengthBars = getPressedLengthBars(state, frameTimestamp);
+    lightPressedLengthBars(context, state, palette);
     drawLedgerLines(context, scene, width, height, staffSpace, palette);
-    drawScoreOverlay(context, state.scoreOverlay, width, height, staffSpace, palette, scorePlaybackBeats);
+    state.elapsedColumn = Number.isFinite(scorePlaybackBeats) ? getElapsedColumn(state, scorePlaybackBeats) : undefined;
+    drawScoreOverlay(context, state, width, height, staffSpace, palette);
+    // Kept for the frames until the next full draw, which only carry these bars on to the cursor (advanceElapsedBars).
+    state.growingPlayedBars = state.elapsedColumn === undefined
+        ? []
+        : (state.scoreOverlay?.playedBars ?? []).filter(isGrowingPlayedBar);
+    state.playingLengthBars = state.scorePlaybackHighlightKey === undefined || state.scoreCursor?.fillsLengthBars === false
+        ? []
+        : (scene.lengthBars ?? []).filter(bar => isPlayingAt(bar, scorePlaybackBeats));
+    state.elapsedLayerRegion = undefined;
+    if (state.playingLengthBars.length > 0) {
+        tintElapsedLengthBars(context, state, 0, state.elapsedColumn / pixelRatio);
+    }
+    fillPressedLengthBars(context, state, palette);
     if (state.scoreCursorElement) {
         updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
     } else {
@@ -787,12 +825,13 @@ function getGrandStaffPalette(state) {
     return state.isLightMode ? lightGrandStaffPalette : darkGrandStaffPalette;
 }
 
-function drawScoreOverlay(context, overlay, width, height, staffSpace, palette, scorePlaybackBeats) {
+function drawScoreOverlay(context, state, width, height, staffSpace, palette) {
+    const overlay = state.scoreOverlay;
     if (!overlay) {
         return;
     }
 
-    drawPlayedBars(context, overlay.playedBars, width, height, staffSpace, palette, scorePlaybackBeats);
+    drawPlayedBars(context, state, height, staffSpace, palette);
     if (overlay.cursor) {
         drawLine(context, overlay.cursor, width, height, staffSpace, palette);
     }
@@ -802,30 +841,49 @@ function drawScoreOverlay(context, overlay, width, height, staffSpace, palette, 
     drawLedgerLines(context, { lines: overlay.ledgerLines ?? [] }, width, height, staffSpace, palette);
 }
 
-function drawPlayedBars(context, bars, width, height, staffSpace, palette, scorePlaybackBeats) {
-    if (!bars?.length) {
-        return;
-    }
-
-    const barHeight = Math.max(
-        playedBarMinimumHeightPixels,
-        Math.min(staffSpace * playedBarHeightInStaffSpaces, (staffSpace / 2) - playedBarNeighbourGapPixels));
-    for (const bar of bars) {
+function drawPlayedBars(context, state, height, staffSpace, palette) {
+    for (const bar of state.scoreOverlay.playedBars ?? []) {
         const color = bar.isWrongPitch ? palette.wrongPlayedBar : palette.playedBar;
-        const x0 = mapX(bar.x0, width);
-        const x1 = mapX(getPlayedBarEndX(bar, scorePlaybackBeats), width);
+        const [x0, top, bandWidth, barHeight] = getPlayedBarBand(bar, state);
+        const x1 = x0 + bandWidth;
         const y = mapY(bar.y, height);
-        context.fillStyle = bar.isWrongPitch ? palette.wrongPlayedBarBand : palette.playedBarBand;
-        context.fillRect(x0, y - barHeight / 2, Math.max(0, x1 - x0), barHeight);
+        // A key still held arrives with its bar reaching to its barline, and the bar grows to the cursor here, a frame at a
+        // time, from the clock that moves the cursor, so holding a key costs no overlay rebuilt and sent from C# per tick.
+        // With no clock (the run is over) it stands at its full length.
+        const isGrowing = isGrowingPlayedBar(bar) && state.elapsedColumn !== undefined;
+        drawPlayedBarBand(
+            context, bar, x0, isGrowing ? state.elapsedColumn / state.scoreCanvasPixelRatio : x1, state, palette);
         context.fillStyle = color;
         if (bar.hasStart) {
-            context.fillRect(x0 - playedBarEdgeWidth / 2, y - barHeight / 2, playedBarEdgeWidth, barHeight);
+            context.fillRect(x0 - playedBarEdgeWidth / 2, top, playedBarEdgeWidth, barHeight);
         }
         if (bar.hasEnd) {
-            context.fillRect(x1 - playedBarEdgeWidth / 2, y - barHeight / 2, playedBarEdgeWidth, barHeight);
+            context.fillRect(x1 - playedBarEdgeWidth / 2, top, playedBarEdgeWidth, barHeight);
         }
         drawPlayedBarLedgerLines(context, bar, x0, height, staffSpace, color);
         drawPlayedBarAccidental(context, bar.accidental, x0, y, staffSpace, color);
+    }
+}
+
+// The whole band of a played bar, from its press to its release or, while its key is held, to its barline.
+function getPlayedBarBand(bar, state) {
+    const { scoreCanvasWidth: width, scoreCanvasHeight: height } = state;
+    const staffSpace = getCachedStaffSpace(state, height);
+    const barHeight = Math.max(
+        playedBarMinimumHeightPixels,
+        Math.min(staffSpace * playedBarHeightInStaffSpaces, (staffSpace / 2) - playedBarNeighbourGapPixels));
+    const x0 = mapX(bar.x0, width);
+    return [x0, mapY(bar.y, height) - barHeight / 2, mapX(bar.x1, width) - x0, barHeight];
+}
+
+// The band of a played bar between two pixel positions.
+function drawPlayedBarBand(context, bar, left, right, state, palette) {
+    const [x, y, width, height] = getPlayedBarBand(bar, state);
+    const x0 = Math.max(x, left);
+    const x1 = Math.min(x + width, right);
+    if (x1 > x0) {
+        context.fillStyle = bar.isWrongPitch ? palette.wrongPlayedBarBand : palette.playedBarBand;
+        context.fillRect(x0, y, x1 - x0, height);
     }
 }
 
@@ -868,37 +926,8 @@ function drawPlayedBarAccidental(context, accidental, x0, y, staffSpace, color) 
         y + ((metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2));
 }
 
-// A key still held arrives with the written beats its bar can grow over (to its barline) and grows to the cursor here, a frame
-// at a time, from the clock that moves the cursor, so holding a key costs no overlay rebuilt and sent from C# per tick. With no
-// clock (the run is over) it stands at its full length.
-function getPlayedBarEndX(bar, scorePlaybackBeats) {
-    if (!isGrowingPlayedBar(bar) || !Number.isFinite(scorePlaybackBeats)) {
-        return bar.x1;
-    }
-
-    const growBeats = bar.growEndBeat - bar.growStartBeat;
-    const progress = growBeats > 0
-        ? Math.min(1, Math.max(0, (scorePlaybackBeats - bar.growStartBeat) / growBeats))
-        : 1;
-    return bar.x0 + (bar.x1 - bar.x0) * progress;
-}
-
 function isGrowingPlayedBar(bar) {
     return Number.isFinite(bar.growStartBeat) && Number.isFinite(bar.growEndBeat);
-}
-
-function hasGrowingPlayedBars(state, scorePlaybackBeats) {
-    if (!Number.isFinite(scorePlaybackBeats)) {
-        return false;
-    }
-
-    const overlay = state.scoreOverlay;
-    if (state.growingPlayedBarsOverlay !== overlay) {
-        state.growingPlayedBarsOverlay = overlay;
-        state.hasGrowingPlayedBars = (overlay?.playedBars ?? []).some(isGrowingPlayedBar);
-    }
-
-    return state.hasGrowingPlayedBars;
 }
 
 function drawScoreNoteSelection(context, state, scene, width, height, selectedAddress, staffSpace, palette) {
@@ -1162,6 +1191,239 @@ function drawPlayingLengthBars(context, bars, width, height, scorePlaybackBeats,
         context.fill();
     }
     context.globalCompositeOperation = operation;
+}
+
+// The device-pixel column up to which the playing bars are filled: the cursor's, or an edge of the canvas when the cursor
+// is not on this row. Whole columns leave no seam between what one frame filled and the next.
+function getElapsedColumn(state, scorePlaybackBeats) {
+    const width = state.scoreCanvasWidth;
+    const x = mapX(getScoreCursorX(state.scoreCursor, scorePlaybackBeats), width);
+    return Math.round(Math.min(Math.max(x, 0), width) * state.scoreCanvasPixelRatio);
+}
+
+// Blends the palette's elapsed tint over the playing bars between two pixel positions.
+function tintElapsedLengthBars(context, state, left, right) {
+    const palette = getGrandStaffPalette(state);
+    tintOutlines(
+        context,
+        getPlayingLengthBarOutlines(state),
+        left,
+        right,
+        palette.elapsedLengthBarBlend,
+        palette.elapsedLengthBarColor);
+}
+
+// Blends a tint over the outlines between two pixel positions. They are one path, filled once, so the blend does not land
+// twice where a bar overlaps its start mark or a bar a step away.
+function tintOutlines(context, outlines, left, right, blend, color) {
+    const operation = context.globalCompositeOperation;
+    context.globalCompositeOperation = blend;
+    context.fillStyle = color;
+    context.beginPath();
+    for (const [x, y, width, height] of outlines) {
+        const x0 = Math.max(x, left);
+        const x1 = Math.min(x + width, right);
+        if (x1 > x0) {
+            context.rect(x0, y, x1 - x0, height);
+        }
+    }
+    context.fill();
+    context.globalCompositeOperation = operation;
+}
+
+function getPlayingLengthBarOutlines(state) {
+    return state.playingLengthBars.flatMap(bar => getLengthBarOutlines(state, bar));
+}
+
+// The frame of a bar, and its start mark when it has one.
+function getLengthBarOutlines(state, bar) {
+    const { scoreCanvasWidth: width, scoreCanvasHeight: height } = state;
+    const { frame, start } = getLengthBarRectangles(bar, width, height, getCachedStaffSpace(state, height));
+    return start ? [frame, start] : [frame];
+}
+
+// Fills the playing bars, and grows the held keys' bars, on to the cursor. The canvas is otherwise unchanged since its last
+// full draw, so a frame costs one small copy: the columns the cursor passed, from a layer that already holds them filled.
+// False when the cursor went back (a repeat within one held note), which only a full draw can show.
+function advanceElapsedBars(state, scorePlaybackBeats) {
+    const hasElapsingBars = state.playingLengthBars.length > 0 || state.growingPlayedBars.length > 0;
+    if (!hasElapsingBars || !Number.isFinite(scorePlaybackBeats)) {
+        return true;
+    }
+
+    const column = getElapsedColumn(state, scorePlaybackBeats);
+    if (column <= state.elapsedColumn) {
+        return column === state.elapsedColumn;
+    }
+
+    state.elapsedLayerRegion ??= paintElapsedLayer(state);
+    const { top, bottom } = state.elapsedLayerRegion;
+    copyFromElapsedLayer(state, state.elapsedColumn, top, column, bottom);
+    state.elapsedColumn = column;
+    return true;
+}
+
+// Copies a part of the elapsed layer, given in the canvas's device pixels, to its place on the canvas.
+function copyFromElapsedLayer(state, left, top, right, bottom) {
+    const { elapsedLayerRegion: region, scoreCanvasPixelRatio: pixelRatio } = state;
+    const x = Math.max(region.left, left);
+    const y = Math.max(region.top, top);
+    const width = Math.min(region.right, right) - x;
+    const height = Math.min(region.bottom, bottom) - y;
+    if (width > 0 && height > 0) {
+        const context = state.canvas.getContext("2d");
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.drawImage(
+            state.elapsedLayerCanvas, x - region.left, y - region.top, width, height, x, y, width, height);
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    }
+}
+
+// Copies the part of these bars ahead of the cursor from the canvas, filled in the order a full draw does it, and returns
+// where it is in device pixels.
+function paintElapsedLayer(state) {
+    const { scoreCanvasWidth, elapsedColumn } = state;
+    const left = elapsedColumn / state.scoreCanvasPixelRatio;
+    const outlines = [
+        ...getPlayingLengthBarOutlines(state),
+        ...state.growingPlayedBars.map(bar => getPlayedBarBand(bar, state)),
+    ];
+    return paintOnElapsedLayer(state, outlines, elapsedColumn, context => {
+        const palette = getGrandStaffPalette(state);
+        for (const bar of state.growingPlayedBars) {
+            drawPlayedBarBand(context, bar, left, scoreCanvasWidth, state, palette);
+        }
+        tintElapsedLengthBars(context, state, left, scoreCanvasWidth);
+    });
+}
+
+// Copies the part of the canvas that holds the outlines, from a device-pixel column on, to the elapsed layer, lets `paint`
+// fill them there in the canvas's own coordinates, and returns where the part is in device pixels.
+function paintOnElapsedLayer(state, outlines, firstColumn, paint) {
+    const { canvas, scoreCanvasPixelRatio: pixelRatio } = state;
+    const region = {
+        left: Math.max(
+            firstColumn,
+            Math.floor(Math.min(...outlines.map(([x]) => x)) * pixelRatio)),
+        top: Math.max(0, Math.floor(Math.min(...outlines.map(([, y]) => y)) * pixelRatio)),
+        right: Math.min(
+            canvas.width,
+            Math.ceil(Math.max(...outlines.map(([x, , width]) => x + width)) * pixelRatio)),
+        bottom: Math.min(
+            canvas.height,
+            Math.ceil(Math.max(...outlines.map(([, y, , height]) => y + height)) * pixelRatio)),
+    };
+    const layer = state.elapsedLayerCanvas ??= document.createElement("canvas");
+    layer.width = Math.max(0, region.right - region.left);
+    layer.height = Math.max(0, region.bottom - region.top);
+    if (layer.width > 0 && layer.height > 0) {
+        const context = layer.getContext("2d");
+        context.drawImage(canvas, -region.left, -region.top);
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, -region.left, -region.top);
+        paint(context);
+    }
+
+    return region;
+}
+
+// The length bars the learner's keys play in an exercise that waits for them (GrandStaffLengthBarFill in C#). There is no
+// cursor to fill them behind, so each has a device-pixel column of its own that follows the audio clock from its press.
+function getPressedLengthBars(state, frameTimestamp) {
+    const fills = state.scoreOverlay?.lengthBarFills ?? [];
+    if (fills.length === 0) {
+        return [];
+    }
+
+    const audioTime = getAudioTime(frameTimestamp);
+    return fills.map(fill => {
+        const bar = state.scene.lengthBars[fill.lengthBarIndex];
+        const outlines = getLengthBarOutlines(state, bar);
+        const [x, , width] = outlines[0];
+        const pressedBar = { fill, bar, outlines, endColumn: Math.ceil((x + width) * state.scoreCanvasPixelRatio) };
+        return { ...pressedBar, column: getPressedColumn(state, pressedBar, audioTime) };
+    });
+}
+
+function getPressedColumn(state, { fill, bar, endColumn }, audioTime) {
+    const time = fill.releasedSeconds ?? audioTime ?? fill.startSeconds;
+    if (time >= fill.endSeconds) {
+        return endColumn;
+    }
+
+    const progress = Math.max(0, (time - fill.startSeconds) / (fill.endSeconds - fill.startSeconds));
+    const x = mapX(bar.x0 + (progress * (bar.x1 - bar.x0)), state.scoreCanvasWidth);
+    return Math.round(x * state.scoreCanvasPixelRatio);
+}
+
+function isHeld({ fill }) {
+    return !Number.isFinite(fill.releasedSeconds);
+}
+
+function isFilling(pressedBar) {
+    return isHeld(pressedBar) && pressedBar.column < pressedBar.endColumn;
+}
+
+// A held key lights its whole bar, as in playback. The light goes out with the key, as it would drown the color of the
+// note's verdict.
+function lightPressedLengthBars(context, state, palette) {
+    for (const { bar, outlines } of state.pressedLengthBars.filter(isHeld)) {
+        tintOutlines(
+            context,
+            outlines,
+            0,
+            state.scoreCanvasWidth,
+            palette.playingLengthBarBlend,
+            palette.playingLengthBarColors[bar.pitchClass]);
+    }
+}
+
+// Tints how long each released key was held. The held keys' bars are painted full on the elapsed layer and what is filled
+// so far is copied from there; the frames until the next full draw copy the rest, a few columns at a time.
+function fillPressedLengthBars(context, state, palette) {
+    for (const { outlines, column } of state.pressedLengthBars.filter(pressedBar => !isHeld(pressedBar))) {
+        const right = column / state.scoreCanvasPixelRatio;
+        tintOutlines(context, outlines, 0, right, palette.heldLengthBarBlend, palette.heldLengthBarColor);
+    }
+
+    const heldBars = state.pressedLengthBars.filter(isHeld);
+    if (heldBars.length === 0) {
+        return;
+    }
+
+    const outlines = heldBars.flatMap(pressedBar => pressedBar.outlines);
+    state.elapsedLayerRegion = paintOnElapsedLayer(state, outlines, 0, layerContext => tintOutlines(
+        layerContext, outlines, 0, state.scoreCanvasWidth, palette.elapsedLengthBarBlend, palette.elapsedLengthBarColor));
+    for (const { outlines: barOutlines, column } of heldBars) {
+        copyPressedColumns(state, barOutlines, 0, column);
+    }
+}
+
+function advancePressedLengthBars(state, frameTimestamp) {
+    if (!state.pressedLengthBars.some(isFilling)) {
+        return;
+    }
+
+    const audioTime = getAudioTime(frameTimestamp);
+    for (const pressedBar of state.pressedLengthBars) {
+        const column = getPressedColumn(state, pressedBar, audioTime);
+        if (column > pressedBar.column) {
+            copyPressedColumns(state, pressedBar.outlines, pressedBar.column, column);
+            pressedBar.column = column;
+        }
+    }
+}
+
+// Outline by outline, so a copy never takes along the edge of a bar beside this one, which may be filled less far.
+function copyPressedColumns(state, outlines, fromColumn, toColumn) {
+    const pixelRatio = state.scoreCanvasPixelRatio;
+    for (const [x, y, width, height] of outlines) {
+        copyFromElapsedLayer(
+            state,
+            Math.max(fromColumn, Math.floor(x * pixelRatio)),
+            Math.floor(y * pixelRatio),
+            Math.min(toColumn, Math.ceil((x + width) * pixelRatio)),
+            Math.ceil((y + height) * pixelRatio));
+    }
 }
 
 // Whether a note or its length bar sounds at the beat: from its onset up to, not including, its end.
@@ -1572,6 +1834,7 @@ function ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats)
     const isAnalysisVisible = state.isWaveformVisible || state.isFrequencySpectrumVisible;
     const shouldAnimate = (Number.isFinite(scorePlaybackBeats) && typeof state.scoreCursor?.pausedBeats !== "number")
         || Number.isFinite(liveGrandStaffPlaybackBeats)
+        || state.pressedLengthBars.some(isFilling)
         || (isAnalysisVisible
             && (audioActive
             || (state.lastAudioActiveTimeMilliseconds !== undefined
@@ -1608,13 +1871,13 @@ function drawAnimationFrame(state, frameTimestamp) {
         state.isWaveformVisible ||
         state.isFrequencySpectrumVisible ||
         hasScorePlaybackHighlightsChanged(state, scorePlaybackBeats) ||
-        hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats) ||
-        hasGrowingPlayedBars(state, scorePlaybackBeats);
-    if (shouldRedrawCanvas) {
-        draw(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
+        hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats);
+    if (shouldRedrawCanvas || !advanceElapsedBars(state, scorePlaybackBeats)) {
+        draw(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats, frameTimestamp);
         return;
     }
 
+    advancePressedLengthBars(state, frameTimestamp);
     updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
     ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
 }
@@ -1632,22 +1895,21 @@ function getScorePlaybackBeats(state, frameTimestamp) {
         return toWrittenBeats(cursor.segments, cursor.pausedBeats);
     }
 
-    let currentTime;
-    try {
-        currentTime = frameTimestamp === undefined ? getCurrentTime() : getScoreFrameAudioTime(frameTimestamp);
-    } catch {
-        return undefined;
-    }
-
-    if (currentTime === null) {
-        return undefined;
-    }
-
-    if (currentTime > cursor.completionSeconds) {
+    const currentTime = getAudioTime(frameTimestamp);
+    if (currentTime === undefined || currentTime > cursor.completionSeconds) {
         return undefined;
     }
 
     return toWrittenBeats(cursor.segments, (currentTime - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute);
+}
+
+// The audio time of a frame, or now without one; undefined while no audio runs.
+function getAudioTime(frameTimestamp) {
+    try {
+        return (frameTimestamp === undefined ? getCurrentTime() : getScoreFrameAudioTime(frameTimestamp)) ?? undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 // Both rows must agree on which side of a repeat or page boundary this frame belongs to, so a frame is placed once.
@@ -1783,12 +2045,9 @@ function getScorePlaybackHighlightKey(scene, scorePlaybackBeats) {
     return highlightKey;
 }
 
-function drawScoreCursor(context, state, width, height, scorePlaybackBeats, palette) {
-    const cursor = state.scoreCursor;
-    if (!cursor || !Number.isFinite(scorePlaybackBeats)) {
-        return;
-    }
-
+// Where the cursor stands on the row's time axis: -Infinity while it is before the row's measures, Infinity once it is past
+// them.
+function getScoreCursorX(cursor, scorePlaybackBeats) {
     const visibleMeasureCount = cursor.visibleMeasureCount ?? defaultScoreCursorVisibleMeasureCount;
     const beats = Math.max(0, scorePlaybackBeats);
     const measureStartBeats = cursor.measureStartBeats;
@@ -1800,11 +2059,27 @@ function drawScoreCursor(context, state, width, height, scorePlaybackBeats, pale
         ? Math.min(cursor.firstVisibleMeasure + visibleMeasureCount, measureStartBeats.length - 1)
         : cursor.firstVisibleMeasure + visibleMeasureCount;
     const windowEndBeat = getMeasureStartBeat(measureStartBeats, cursor.beatsPerMeasure, lastMeasureIndex);
-    if (beats < windowStartBeat || beats >= windowEndBeat) {
+    if (beats < windowStartBeat) {
+        return Number.NEGATIVE_INFINITY;
+    }
+    if (beats >= windowEndBeat) {
+        return Number.POSITIVE_INFINITY;
+    }
+
+    return mapScoreCursorBeatToX(cursor, beats, visibleMeasureCount, measureStartBeats);
+}
+
+function drawScoreCursor(context, state, width, height, scorePlaybackBeats, palette) {
+    const cursor = state.scoreCursor;
+    if (!cursor || !Number.isFinite(scorePlaybackBeats)) {
         return;
     }
 
-    const x = mapScoreCursorBeatToX(cursor, beats, visibleMeasureCount, measureStartBeats);
+    const x = getScoreCursorX(cursor, scorePlaybackBeats);
+    if (!Number.isFinite(x)) {
+        return;
+    }
+
     drawLine(
         context,
         { x0: x, y0: cursor.cursorY0, x1: x, y1: cursor.cursorY1, kind: cursorLineKind },
@@ -1828,25 +2103,13 @@ function updateScoreCursorOverlay(state, scorePlaybackBeats) {
         return;
     }
 
-    const visibleMeasureCount = cursor.visibleMeasureCount ?? defaultScoreCursorVisibleMeasureCount;
-    const beats = Math.max(0, scorePlaybackBeats);
-    const measureStartBeats = cursor.measureStartBeats;
-    const windowStartBeat = getMeasureStartBeat(
-        measureStartBeats,
-        cursor.beatsPerMeasure,
-        cursor.firstVisibleMeasure);
-    const lastMeasureIndex = Array.isArray(measureStartBeats)
-        ? Math.min(cursor.firstVisibleMeasure + visibleMeasureCount, measureStartBeats.length - 1)
-        : cursor.firstVisibleMeasure + visibleMeasureCount;
-    const windowEndBeat = getMeasureStartBeat(measureStartBeats, cursor.beatsPerMeasure, lastMeasureIndex);
-    if (beats < windowStartBeat || beats >= windowEndBeat) {
+    const cursorX = getScoreCursorX(cursor, scorePlaybackBeats);
+    if (!Number.isFinite(cursorX)) {
         hideScoreCursorOverlay(state);
         return;
     }
 
-    const x = mapX(
-        mapScoreCursorBeatToX(cursor, beats, visibleMeasureCount, measureStartBeats),
-        width);
+    const x = mapX(cursorX, width);
     const y0 = mapY(cursor.cursorY0, height);
     const y1 = mapY(cursor.cursorY1, height);
     cursorElement.style.display = "block";
