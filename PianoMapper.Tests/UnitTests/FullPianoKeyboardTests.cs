@@ -14,6 +14,70 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class FullPianoKeyboardTests
 {
     [Fact]
+    public async Task Keyboard_NoteLabelOptions_UpdatesLabelsAfterBrowserInitialization()
+    {
+        var runtime = new RecordingJsRuntime();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? host = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
+            }));
+            var keyboard = host!.Keyboard!;
+            string html = root.ToHtmlString();
+            Assert.Contains("aria-expanded=\"false\"", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("piano-key-label", html, StringComparison.Ordinal);
+
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(keyboard, [true])!;
+            void Invoke(string method, params object[] args)
+            {
+                typeof(FullPianoKeyboard).GetMethod(method, flags)!.Invoke(keyboard, args);
+                typeof(ComponentBase).GetMethod("StateHasChanged", flags)!.Invoke(keyboard, null);
+            }
+
+            Invoke("ToggleNoteLabels");
+            Assert.Contains("aria-expanded=\"true\"", root.ToHtmlString(), StringComparison.Ordinal);
+            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "Names" });
+            html = root.ToHtmlString();
+            Assert.Equal(88, System.Text.RegularExpressions.Regex.Matches(html, "class=\"piano-key-label\"").Count);
+            Assert.Contains(">C#</span>", html, StringComparison.Ordinal);
+            Assert.DoesNotContain(">C4</span>", html, StringComparison.Ordinal);
+
+            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "NamesWithOctaves" });
+            html = root.ToHtmlString();
+            Assert.Equal(88, System.Text.RegularExpressions.Regex.Matches(html, "class=\"piano-key-label\"").Count);
+            Assert.Contains(">A0</span>", html, StringComparison.Ordinal);
+            Assert.Contains(">C#4</span>", html, StringComparison.Ordinal);
+            Assert.Contains(">C8</span>", html, StringComparison.Ordinal);
+
+            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "CNotes" });
+            html = root.ToHtmlString();
+            Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(html, "class=\"piano-key-label\"").Count);
+            Assert.Contains(">C1</span>", html, StringComparison.Ordinal);
+            Assert.Contains(">C8</span>", html, StringComparison.Ordinal);
+            Assert.DoesNotContain(">C#4</span>", html, StringComparison.Ordinal);
+            Invoke("ToggleNoteLabels");
+            Assert.Contains("aria-expanded=\"false\"", root.ToHtmlString(), StringComparison.Ordinal);
+            Assert.Contains(">C4</span>", root.ToHtmlString(), StringComparison.Ordinal);
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(keyboard, [false])!;
+            runtime.Module.Calls.Clear();
+            await keyboard.UpdateNotesAsync(new HashSet<int> { 60 }, new HashSet<int>());
+            Assert.Equal("updateNotes", Assert.Single(runtime.Module.Calls).Name);
+            Assert.Contains(">C4</span>", root.ToHtmlString(), StringComparison.Ordinal);
+            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "None" });
+            Assert.DoesNotContain("piano-key-label", root.ToHtmlString(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task Keyboard_InteractiveNoteChanges_UpdateBrowserWithoutRenderingTheKeyTree()
     {
         var runtime = new RecordingJsRuntime();
