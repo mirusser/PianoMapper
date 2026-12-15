@@ -891,6 +891,8 @@
         IsHandsTogetherAvailable = sightReadingExerciseCoordinator.IsHandsTogetherAvailable,
         SelectedScale = sightReadingExerciseCoordinator.SelectedScale,
         ScaleHands = sightReadingExerciseCoordinator.ScaleHands,
+        ScaleOctaves = sightReadingExerciseCoordinator.ScaleOctaves,
+        ScaleOctavesApart = sightReadingExerciseCoordinator.ScaleOctavesApart,
         IsScaleAvailable = sightReadingExerciseCoordinator.IsScaleAvailable,
         NextScale = sightReadingExerciseCoordinator.NextScale,
         RhythmPreset = sightReadingExerciseCoordinator.EffectiveRhythmPreset,
@@ -2143,6 +2145,12 @@
                 break;
             case SightReadingExerciseAction.SelectScaleHands selectScaleHands:
                 sightReadingExerciseCoordinator.SetScaleHands(selectScaleHands.Value);
+                break;
+            case SightReadingExerciseAction.SelectScaleOctaves selectScaleOctaves:
+                sightReadingExerciseCoordinator.SetScaleOctaves(selectScaleOctaves.Value);
+                break;
+            case SightReadingExerciseAction.SelectScaleOctavesApart selectScaleOctavesApart:
+                sightReadingExerciseCoordinator.SetScaleOctavesApart(selectScaleOctavesApart.Value);
                 break;
             case SightReadingExerciseAction.SelectRhythmPreset selectRhythmPreset:
                 sightReadingExerciseCoordinator.SetRhythmPreset(selectRhythmPreset.Value);

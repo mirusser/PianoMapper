@@ -11,7 +11,8 @@ namespace PianoMapper.Music;
 /// <item>The step patterns and the order of sharps and flats: Open Music Theory, 2nd edition, chapters 1.12 and 1.13.</item>
 /// <item>The fingerings of the major and harmonic minor scales: the Utah Valley University group piano proficiency packets
 /// and the Arkansas Tech University piano proficiency packet, which agree on every one of them. Those charts run two
-/// octaves; one octave here is their first seven notes and their last one.</item>
+/// octaves; one octave here is their first seven notes and their last one, and two octaves repeat those seven, as the
+/// charts do.</item>
 /// <item>The natural minor scales take the harmonic minor fingering, since only the seventh note differs. The exception is
 /// the left hand of G♯, whose seventh becomes a black key the thumb should not land on; its fingering is from
 /// Robert T. Kelley's scale fingering chart.</item>

@@ -2902,6 +2902,84 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(written.Y, marker.Y, 6);
     }
 
+    /// <summary>
+    /// One octave apart over two octaves, the left hand's top octave of C major (C4 up to C5 and back) is written an octave
+    /// lower under an 8va line, and a held key stands there too, not an octave higher in the treble staff.
+    /// </summary>
+    [Theory]
+    [InlineData(4, 7)]
+    [InlineData(5, 14)]
+    public void BuildScore_HeldKeyUnderTheLeftHandsOctaveLine_StandsOnTheWrittenNote(int octave, int beat)
+    {
+        Score score = ScaleExerciseComposer.Compose(
+            ScaleCatalog.Scales.Single(scale => scale.Name == "C major"),
+            ScaleHands.Together,
+            tempoQuarterNotesPerMinute: 60,
+            octaves: 2);
+        var heldNote = new PerformedNote { Pitch = new Pitch(NoteLetter.C, 0, octave), StartTime = TimeSpan.Zero };
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(
+            score, firstVisibleMeasure: 0, performedNotes: [heldNote], performedNoteBeats: beat + 0.35);
+
+        GrandStaffNote marker = Assert.Single(scene.Notes, note => note.Address is null);
+        ScoreMeasure measure = score.Measures[beat / 4];
+        int noteIndex = measure.Notes.ToList().FindIndex(note => note.BeatOffset == beat % 4 && note.Staff == Staff.Bass);
+        Assert.Equal(1, measure.Notes[noteIndex].SoundingOctavesAboveNotated);
+        GrandStaffNote written = Assert.Single(scene.Notes, note => note.Address == new ScoreNoteAddress(beat / 4, noteIndex));
+        Assert.Equal(written.Y, marker.Y, 6);
+    }
+
+    /// <summary>
+    /// Under its 8va line the left hand of an E or F♯ scale is written up to E4 or F♯4, two ledger lines over the bass
+    /// staff, and the harmonic minor's raised seventh carries its sharp: the line rises half a staff space clear of all of
+    /// them instead of running through the heads. Both windows of the eight measures are checked, since the line breaks there.
+    /// </summary>
+    [Theory]
+    [InlineData("E major")]
+    [InlineData("F♯ major")]
+    [InlineData("F♯ harmonic minor")]
+    public void BuildScore_LeftHandsOctaveLine_StaysHalfAStaffSpaceAboveTheNotesUnderIt(string scaleName)
+    {
+        Score score = ScaleExerciseComposer.Compose(
+            ScaleCatalog.Scales.Single(scale => scale.Name == scaleName),
+            ScaleHands.Together,
+            tempoQuarterNotesPerMinute: 60,
+            octaves: 2);
+
+        foreach (int firstVisibleMeasure in new[] { 0, GrandStaffLayout.DefaultVisibleMeasureCount })
+        {
+            GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure);
+            double staffSpace = Math.Abs(StaffLineYsOf(scene, Staff.Bass)[1] - StaffLineYsOf(scene, Staff.Bass)[0]);
+            GrandStaffLine[] guide = [.. scene.Lines.Where(line => line.Kind == GrandStaffLineKind.OctaveShift)];
+            Assert.NotEmpty(guide);
+            double guideStartX = guide.Min(line => Math.Min(line.X0, line.X1));
+            double guideEndX = guide.Max(line => Math.Max(line.X0, line.X1));
+
+            var inkTops = scene.Notes
+                .Where(note => note.Address is { } address &&
+                    score.Measures[address.MeasureIndex].Notes[address.NoteIndex].SoundingOctavesAboveNotated == 1)
+                .Select(note => (note.X, Top: note.Y + (GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces * staffSpace)))
+                .Concat(scene.Glyphs
+                    .Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental &&
+                        glyph.Y < StaffLineYsOf(scene, Staff.Treble).Min() &&
+                        glyph.X >= guideStartX && glyph.X <= guideEndX)
+                    .Select(glyph => (glyph.X, Top: glyph.Y + (glyph.Height!.Value / 2))))
+                .ToArray();
+            Assert.NotEmpty(inkTops);
+            Assert.All(inkTops, ink =>
+            {
+                double guideY = guide
+                    .Where(line => Math.Min(line.X0, line.X1) <= ink.X && Math.Max(line.X0, line.X1) >= ink.X)
+                    .Min(line => line.X1 == line.X0
+                        ? Math.Min(line.Y0, line.Y1)
+                        : line.Y0 + ((line.Y1 - line.Y0) * (ink.X - line.X0) / (line.X1 - line.X0)));
+                Assert.True(
+                    guideY - ink.Top >= (0.5 * staffSpace) - 1e-9,
+                    $"The 8va line at {guideY} is {(guideY - ink.Top) / staffSpace:F2} staff spaces over the ink at X={ink.X}.");
+            });
+        }
+    }
+
     [Fact]
     public void BuildScore_PerformedInput_ShowNoteLabelsFalse_HidesHeldNoteLabel()
     {

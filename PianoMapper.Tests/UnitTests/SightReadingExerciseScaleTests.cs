@@ -30,6 +30,48 @@ public sealed class SightReadingExerciseScaleTests
     }
 
     [Fact]
+    public void StartScale_TwoOctavesChosen_RunsTwoOctavesUpAndBackDown()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        Assert.Equal(1, coordinator.ScaleOctaves);
+        coordinator.SetScaleOctaves(2);
+
+        coordinator.StartScale(Tolerance);
+
+        Assert.Equal(29, coordinator.PromptCount);
+        Assert.Equal(
+            ["C4", "C5", "C6", "C5", "C4"],
+            GetNotes(coordinator).Where((_, index) => index % 7 == 0).Select(note => note.Pitch.ToString()));
+    }
+
+    [Fact]
+    public void ScaleOctavesApart_NothingChosen_IsOneOctaveAsTheABRSMSyllabusAsks()
+    {
+        Assert.Equal(1, CreateCoordinator().ScaleOctavesApart);
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 2)]
+    public void StartScale_BothHandsTwoOctaves_AdvancesWhenBothHandsPlayTheChosenOctavesApart(
+        int octavesApart,
+        int leftHandOctave)
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScaleHands(ScaleHands.Together);
+        coordinator.SetScaleOctaves(2);
+        coordinator.SetScaleOctavesApart(octavesApart);
+
+        coordinator.StartScale(Tolerance);
+
+        Assert.Equal(29, coordinator.PromptCount);
+        coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 4));
+        Assert.Equal(0, coordinator.CompletedPromptCount);
+        coordinator.Session.Check(new Pitch(NoteLetter.C, 0, leftHandOctave));
+        Assert.Equal(1, coordinator.CompletedPromptCount);
+    }
+
+    [Fact]
     public void StartScale_ChosenTempo_IsUsedAndTheDefaultIsTheQuarterNoteOneEvenInCompoundRhythm()
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
@@ -90,6 +132,42 @@ public sealed class SightReadingExerciseScaleTests
         coordinator.SetScale(GetScale("A harmonic minor"));
         Finish(coordinator);
         Assert.Equal("A harmonic minor", coordinator.NextScale?.Name);
+    }
+
+    [Fact]
+    public void NextScale_OctavesChangedDuringTheRun_IsTheSameScaleOverTheNewRange()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.StartScale(Tolerance);
+        coordinator.SetScaleOctaves(2);
+        Finish(coordinator);
+
+        Assert.Equal("C major", coordinator.NextScale?.Name);
+        coordinator.StartScale(Tolerance);
+        Assert.Equal("C major scale", coordinator.Score!.Title);
+        Assert.Equal(29, coordinator.PromptCount);
+
+        Finish(coordinator);
+        Assert.Equal("G major", coordinator.NextScale?.Name);
+    }
+
+    [Fact]
+    public void NextScale_OctavesApartChangedDuringTheRun_IsTheSameScaleWithTheNewSpacing()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScaleHands(ScaleHands.Together);
+        coordinator.StartScale(Tolerance);
+        coordinator.SetScaleOctavesApart(2);
+        Finish(coordinator);
+
+        Assert.Equal("C major", coordinator.NextScale?.Name);
+        coordinator.StartScale(Tolerance);
+        Assert.Equal(
+            ["C2", "C4"],
+            GetNotes(coordinator).Where(note => note.MeasureIndex == 0 && note.BeatOffset == 0).Select(note => note.Pitch.ToString()).Order());
+
+        Finish(coordinator);
+        Assert.Equal("G major", coordinator.NextScale?.Name);
     }
 
     [Fact]
@@ -232,6 +310,36 @@ public sealed class SightReadingExerciseScaleTests
         Assert.Equal(
             [Staff.Bass, Staff.Treble],
             GetNotes(coordinator).Select(note => GrandStaffSceneBuilder.GetNotationStaff(coordinator.Score!, note)));
+    }
+
+    /// <summary>
+    /// One octave apart over two octaves, the left hand's top C5 is written C4 under an 8va line; replayed alone it must
+    /// still be, or it would stand four ledger lines up in the treble staff.
+    /// </summary>
+    [Fact]
+    public void RetryMissed_LeftHandUnderTheOctaveLine_StaysWrittenAnOctaveLower()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScaleHands(ScaleHands.Together);
+        coordinator.SetScaleOctaves(2);
+        coordinator.StartScale(Tolerance);
+        ScoreNote[] notes = GetNotes(coordinator);
+        for (int index = 0; index < notes.Length; index++)
+        {
+            // Two notes to a prompt, right hand first: a wrong key before the top one misses it.
+            if (index == 28)
+            {
+                coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 7));
+            }
+
+            coordinator.Session.Check(notes[index].Pitch);
+        }
+
+        Assert.True(coordinator.RetryMissed(Tolerance));
+
+        Assert.Equal(
+            [("C5", Staff.Bass, 1), ("C6", Staff.Treble, 0)],
+            GetNotes(coordinator).Select(note => (note.Pitch.ToString(), note.Staff, note.SoundingOctavesAboveNotated)));
     }
 
     [Fact]

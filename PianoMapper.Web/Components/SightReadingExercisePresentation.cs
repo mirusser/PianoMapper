@@ -32,6 +32,12 @@ public sealed record SightReadingExercisePresentation
 
     public required ScaleHands ScaleHands { get; init; }
 
+    /// <summary>How many octaves the Octaves select shows the scale running over.</summary>
+    public required int ScaleOctaves { get; init; }
+
+    /// <summary>How many octaves below the right hand the Hands apart select shows the left hand playing.</summary>
+    public required int ScaleOctavesApart { get; init; }
+
     /// <summary>False in rhythm only, which has no keys to read.</summary>
     public required bool IsScaleAvailable { get; init; }
 

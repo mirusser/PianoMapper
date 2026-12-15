@@ -25,6 +25,10 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SelectScaleHands(ScaleHands Value) : SightReadingExerciseAction;
 
+    public sealed record SelectScaleOctaves(int Value) : SightReadingExerciseAction;
+
+    public sealed record SelectScaleOctavesApart(int Value) : SightReadingExerciseAction;
+
     public sealed record SelectRhythmPreset(SightReadingRhythmPreset Value) : SightReadingExerciseAction;
 
     public sealed record SelectMode(NoteReadingMode Value) : SightReadingExerciseAction;

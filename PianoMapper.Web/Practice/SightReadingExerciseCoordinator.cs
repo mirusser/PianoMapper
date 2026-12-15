@@ -110,12 +110,22 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// <summary>The hands that play the scale, each on its own staff. Separate from <see cref="Staff"/> and the grand staff setting.</summary>
     internal ScaleHands ScaleHands { get; private set; } = ScaleHands.Right;
 
+    /// <summary>How many octaves the scale runs up and back down, from 1 to <see cref="ScaleExerciseComposer.MaximumOctaves"/>.</summary>
+    internal int ScaleOctaves { get; private set; } = 1;
+
+    /// <summary>
+    /// With both hands, how many octaves the left hand plays below the right, from 1 (the ABRSM spacing) to
+    /// <see cref="ScaleExerciseComposer.MaximumOctavesApart"/>.
+    /// </summary>
+    internal int ScaleOctavesApart { get; private set; } = 1;
+
     /// <summary>A scale is read note by note, so rhythm only (which any key answers) does not offer it.</summary>
     internal bool IsScaleAvailable => !IsPitchSetupIgnored;
 
     /// <summary>
     /// What follows the scale in review: the next key of its type, or the scale chosen meanwhile when the learner picked
-    /// another scale or hand. Null when no finished scale is on screen, so ordinary exercises are followed by a generated one.
+    /// another scale, hand, number of octaves or spacing of the hands. Null when no finished scale is on screen, so
+    /// ordinary exercises are followed by a generated one.
     /// </summary>
     internal Scale? NextScale
     {
@@ -126,7 +136,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 return null;
             }
 
-            return SelectedScale == scaleRun.Scale && ScaleHands == scaleRun.Hands
+            return SelectedScale == scaleRun.Scale && ScaleHands == scaleRun.Hands && ScaleOctaves == scaleRun.Octaves &&
+                ScaleOctavesApart == scaleRun.OctavesApart
                 ? ScaleCatalog.GetNext(SelectedScale)
                 : SelectedScale;
         }
@@ -375,6 +386,10 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal void SetScaleHands(ScaleHands hands) => ScaleHands = hands;
 
+    internal void SetScaleOctaves(int octaves) => ScaleOctaves = octaves;
+
+    internal void SetScaleOctavesApart(int octavesApart) => ScaleOctavesApart = octavesApart;
+
     internal void SetPromptCountOption(int promptCount) => PromptCountOption = promptCount;
 
     internal void SetIsGrandStaff(bool isGrandStaff) => IsGrandStaff = isGrandStaff;
@@ -553,8 +568,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         SelectedScale = NextScale ?? SelectedScale;
         int tempo = chosenTempoPulsesPerMinute ??
             SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(SightReadingRhythmPreset.Fixed);
-        Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo);
-        scaleRun = new ScaleRun(SelectedScale, ScaleHands, tempo);
+        Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo, ScaleOctaves, ScaleOctavesApart);
+        scaleRun = new ScaleRun(SelectedScale, ScaleHands, ScaleOctaves, ScaleOctavesApart, tempo);
         StartRun(timingTolerance);
     }
 
@@ -885,5 +900,5 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     /// <summary>The choices a scale run was started with, which its history entry records whatever the settings say later.</summary>
-    private sealed record ScaleRun(Scale Scale, ScaleHands Hands, int TempoPulsesPerMinute);
+    private sealed record ScaleRun(Scale Scale, ScaleHands Hands, int Octaves, int OctavesApart, int TempoPulsesPerMinute);
 }

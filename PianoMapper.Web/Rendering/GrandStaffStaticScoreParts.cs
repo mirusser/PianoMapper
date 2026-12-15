@@ -27,4 +27,10 @@ internal readonly record struct GrandStaffStaticScoreParts(
 
     /// <summary>The octave-shift lines of the row, which a key nobody wrote reads under too.</summary>
     internal IReadOnlyList<GrandStaffOctaveShift> OctaveShifts { get; init; } = [];
+
+    /// <summary>
+    /// How far, in scene units before <see cref="VerticalFit"/>, the row raises its treble staff over its usual place
+    /// (<see cref="GrandStaffLayout.SeparateStaffY"/>), which whatever is drawn over the staff must stand on too.
+    /// </summary>
+    internal double TrebleLift { get; init; }
 }

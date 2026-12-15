@@ -741,8 +741,9 @@ public static class SightReadingExerciseComposer
     /// <summary>
     /// Compacts a set of missed prompt note groups (each group is one prompt's expected source notes, in original
     /// onset order) into a new, valid score of sequential fixed quarter notes. Chord membership is preserved: every
-    /// note in a group shares the group's new onset. The resulting score is otherwise unrelated to
-    /// <paramref name="originalScore"/> except for its time signature, tempo, key, and whether it keeps its written staves.
+    /// note in a group shares the group's new onset, and keeps its staff, fingering, accidental and octave line. The
+    /// resulting score is otherwise unrelated to <paramref name="originalScore"/> except for its time signature, tempo,
+    /// key, and whether it keeps its written staves.
     /// </summary>
     public static Score ComposeFromMissedPrompts(
         Score originalScore,
@@ -783,7 +784,8 @@ public static class SightReadingExerciseComposer
                     beatIndex,
                     sourceNote.Staff,
                     Fingering: sourceNote.Fingering,
-                    Accidental: sourceNote.Accidental));
+                    Accidental: sourceNote.Accidental,
+                    SoundingOctavesAboveNotated: sourceNote.SoundingOctavesAboveNotated));
             }
 
             beatIndex++;

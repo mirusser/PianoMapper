@@ -35,14 +35,16 @@ internal static class GrandStaffTiePlacement
 
     /// <summary>
     /// The tie from <paramref name="start"/> to <paramref name="end"/>. One of them is null when it is not in this row, and
-    /// the tie then runs from or to <paramref name="edgeX"/>. <paramref name="noteheads"/> are all the heads of the row.
+    /// the tie then runs from or to <paramref name="edgeX"/>. <paramref name="noteheads"/> are all the heads of the row,
+    /// whose treble staff stands <paramref name="trebleLift"/> over its usual place.
     /// </summary>
     internal static GrandStaffTie Create(
         GrandStaffTieNotehead? start,
         GrandStaffTieNotehead? end,
         double edgeX,
         bool isActive,
-        IReadOnlyList<GrandStaffTieNotehead> noteheads)
+        IReadOnlyList<GrandStaffTieNotehead> noteheads,
+        double trebleLift = 0)
     {
         GrandStaffTieNotehead note = start ?? end ??
             throw new ArgumentException("A tie joins at least one notehead.", nameof(start));
@@ -50,14 +52,14 @@ internal static class GrandStaffTiePlacement
         GrandStaffTieNotehead[] chord = noteheads
             .Where(other => IsInChordOf(start, other) || IsInChordOf(end, other))
             .ToArray();
-        StemDirection direction = GetCurveDirection(start, end, note, chord);
+        StemDirection direction = GetCurveDirection(start, end, note, chord, trebleLift);
         int sign = direction == StemDirection.Up ? 1 : -1;
         bool hasRoom = !chord.Any(other =>
             (other.Y - note.Y) * sign is var distance &&
             distance > 0 &&
             distance < (RoomInStaffSpaces * staffSpace) - StaffLineTolerance);
         bool HasStaffLineOff(double distanceInStaffSpaces) =>
-            GetStaffLineYs(note.Staff).Any(lineY =>
+            GetStaffLineYs(note.Staff, trebleLift).Any(lineY =>
                 Math.Abs(lineY - (note.Y + (sign * distanceInStaffSpaces * staffSpace))) <= StaffLineTolerance);
         double tipOffset = (hasRoom, HasStaffLineOff(hasRoom ? 1 : 0.5)) switch
         {
@@ -95,7 +97,8 @@ internal static class GrandStaffTiePlacement
         GrandStaffTieNotehead? start,
         GrandStaffTieNotehead? end,
         GrandStaffTieNotehead note,
-        IReadOnlyList<GrandStaffTieNotehead> chord)
+        IReadOnlyList<GrandStaffTieNotehead> chord,
+        double trebleLift)
     {
         int notesAboveLessBelow = chord.Sum(other => Math.Sign(other.Y - note.Y));
         if (notesAboveLessBelow != 0)
@@ -110,7 +113,7 @@ internal static class GrandStaffTiePlacement
             return first.StemDirection == StemDirection.Up ? StemDirection.Down : StemDirection.Up;
         }
 
-        double middleLineY = GetStaffLineYs(note.Staff).Average();
+        double middleLineY = GetStaffLineYs(note.Staff, trebleLift).Average();
         return note.Y < middleLineY - StaffLineTolerance ? StemDirection.Down : StemDirection.Up;
     }
 
@@ -129,7 +132,7 @@ internal static class GrandStaffTiePlacement
                 ? other.Y <= head.Y && stemEndY > head.Y
                 : other.Y >= head.Y && stemEndY < head.Y));
 
-    private static IEnumerable<double> GetStaffLineYs(Staff staff) =>
+    private static IEnumerable<double> GetStaffLineYs(Staff staff, double trebleLift) =>
         (staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs)
-            .Select(y => GrandStaffLayout.SeparateStaffY(y, staff));
+            .Select(y => GrandStaffLayout.SeparateStaffY(y, staff, trebleLift));
 }

@@ -49,9 +49,10 @@ internal static class GrandStaffPlayedBars
                 StaffPlacement position = writtenNote is not null
                     ? GetWrongKeyPosition(span.Pitch, writtenNote, score)
                     : GetExtraKeyPosition(span.Pitch, measureStartBeat + span.StartBeat, staticParts.OctaveShifts);
-                y = staticParts.VerticalFit.Map(GrandStaffLayout.SeparateStaffY(position.Y, position.Staff));
-                ledgerLineYs = [.. position.LedgerLineYs.Select(ledgerY =>
-                    staticParts.VerticalFit.Map(GrandStaffLayout.SeparateStaffY(ledgerY, position.Staff)))];
+                y = staticParts.VerticalFit.Map(
+                    GrandStaffLayout.SeparateStaffY(position.Y, position.Staff, staticParts.TrebleLift));
+                ledgerLineYs = [.. position.LedgerLineYs.Select(ledgerY => staticParts.VerticalFit.Map(
+                    GrandStaffLayout.SeparateStaffY(ledgerY, position.Staff, staticParts.TrebleLift)))];
             }
 
             bars.Add(new GrandStaffPlayedBar(

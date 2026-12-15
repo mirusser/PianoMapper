@@ -277,6 +277,25 @@
                         <option value="@ScaleHands.Together">Both hands</option>
                     </select>
                 </label>
+                <label class="timing-field">
+                    <span>Octaves</span>
+                    <select value="@Presentation.ScaleOctaves" @onchange="SelectScaleOctavesAsync">
+                        @foreach (int octaves in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctaves))
+                        {
+                            <option value="@octaves">@SightReadingLabels.ScaleOctavesOption(octaves)</option>
+                        }
+                    </select>
+                </label>
+                <label class="timing-field">
+                    <span>Hands apart</span>
+                    <select value="@Presentation.ScaleOctavesApart" @onchange="SelectScaleOctavesApartAsync"
+                            disabled="@(Presentation.ScaleHands != ScaleHands.Together)">
+                        @foreach (int octavesApart in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctavesApart))
+                        {
+                            <option value="@octavesApart">@SightReadingLabels.ScaleOctavesOption(octavesApart)</option>
+                        }
+                    </select>
+                </label>
             </div>
             <div class="button-row">
                 <button type="button" @onclick="StartScaleAsync" disabled="@(!Presentation.IsScaleAvailable)">
@@ -286,7 +305,7 @@
             <p class="control-note" role="status">
                 @if (Presentation.IsScaleAvailable)
                 {
-                    <span>One octave up and down in quarter notes, with the standard fingering: turn on Show fingering to see it while you play. Both hands play an octave apart. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
+                    <span>Up and down in quarter notes, with the standard fingering: turn on Show fingering to see it while you play. Both hands play an octave apart, as the ABRSM syllabus asks, or two. An octave apart over two octaves, the left hand's top octave is written an octave lower under an 8va line. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
                 }
                 else
                 {
@@ -481,6 +500,18 @@
     private Task SelectScaleHandsAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out ScaleHands hands) && Enum.IsDefined(hands)
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleHands(hands))
+            : Task.CompletedTask;
+
+    private Task SelectScaleOctavesAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), CultureInfo.InvariantCulture, out int octaves) &&
+        octaves is >= 1 and <= ScaleExerciseComposer.MaximumOctaves
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleOctaves(octaves))
+            : Task.CompletedTask;
+
+    private Task SelectScaleOctavesApartAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), CultureInfo.InvariantCulture, out int octavesApart) &&
+        octavesApart is >= 1 and <= ScaleExerciseComposer.MaximumOctavesApart
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleOctavesApart(octavesApart))
             : Task.CompletedTask;
 
     private Task SelectRhythmPresetAsync(ChangeEventArgs eventArgs) =>

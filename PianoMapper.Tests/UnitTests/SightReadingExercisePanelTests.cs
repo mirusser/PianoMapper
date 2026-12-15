@@ -38,6 +38,38 @@ public sealed class SightReadingExercisePanelTests
         Assert.Matches("<option[^>]*selected[^>]*>Both hands</option>", section);
     }
 
+    [Fact]
+    public async Task GuidedScales_OctaveSelect_OffersOneAndTwoOctavesWithTheChosenOneSelected()
+    {
+        string select = GetSelect(await RenderScalesSectionAsync(CreatePresentation() with { ScaleOctaves = 2 }), "Octaves");
+
+        Assert.Equal(
+            [("1", "1 octave"), ("2", "2 octaves")],
+            Regex.Matches(select, "<option value=\"(\\d)\"[^>]*>([^<]+)</option>")
+                .Select(match => (match.Groups[1].Value, match.Groups[2].Value)));
+        Assert.Matches("<option[^>]*selected[^>]*>2 octaves</option>", select);
+    }
+
+    [Theory]
+    [InlineData(ScaleHands.Together, false)]
+    [InlineData(ScaleHands.Right, true)]
+    [InlineData(ScaleHands.Left, true)]
+    public async Task GuidedScales_HandsApartSelect_OffersOneAndTwoOctavesAndOnlyForBothHands(
+        ScaleHands hands,
+        bool isDisabled)
+    {
+        string select = GetSelect(
+            await RenderScalesSectionAsync(CreatePresentation() with { ScaleHands = hands, ScaleOctavesApart = 2 }),
+            "Hands apart");
+
+        Assert.Equal(
+            [("1", "1 octave"), ("2", "2 octaves")],
+            Regex.Matches(select, "<option value=\"(\\d)\"[^>]*>([^<]+)</option>")
+                .Select(match => (match.Groups[1].Value, match.Groups[2].Value)));
+        Assert.Matches("<option[^>]*selected[^>]*>2 octaves</option>", select);
+        Assert.Equal(isDisabled, Regex.IsMatch(select, "<select[^>]*disabled"));
+    }
+
     [Theory]
     [InlineData(null, "Start scale")]
     [InlineData("G major", "Next scale: G major")]
@@ -80,6 +112,14 @@ public sealed class SightReadingExercisePanelTests
     }
 
     private static Scale GetScale(string name) => ScaleCatalog.Scales.Single(scale => scale.Name == name);
+
+    /// <summary>A labelled select of the section, from its label text to the end of its options.</summary>
+    private static string GetSelect(string section, string label)
+    {
+        int start = section.IndexOf($"<span>{label}</span>", StringComparison.Ordinal);
+        Assert.InRange(start, 0, int.MaxValue);
+        return section[start..section.IndexOf("</select>", start, StringComparison.Ordinal)];
+    }
 
     private static (string Text, bool IsDisabled) GetButton(string html, string start = "<button")
     {
@@ -126,6 +166,8 @@ public sealed class SightReadingExercisePanelTests
         IsHandsTogetherAvailable = false,
         SelectedScale = ScaleCatalog.Scales[0],
         ScaleHands = ScaleHands.Right,
+        ScaleOctaves = 1,
+        ScaleOctavesApart = 1,
         IsScaleAvailable = true,
         NextScale = null,
         RhythmPreset = SightReadingRhythmPreset.Fixed,

@@ -62,6 +62,8 @@ internal static class SightReadingLabels
                 : string.Create(CultureInfo.InvariantCulture, $"{count} {accidental}{(count == 1 ? string.Empty : "s")}"));
     }
 
+    internal static string ScaleOctavesOption(int octaves) => octaves == 1 ? "1 octave" : $"{octaves} octaves";
+
     internal static string Mode(NoteReadingMode mode) => mode switch
     {
         NoteReadingMode.Off => "Off",

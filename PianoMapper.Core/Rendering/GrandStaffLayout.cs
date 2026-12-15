@@ -470,11 +470,12 @@ public static class GrandStaffLayout
     /// Offsets a single-staff Y (from <see cref="GetPosition"/>, where treble and bass overlap
     /// around <see cref="MiddleCY"/>) into grand-staff scene space, where the two staves are
     /// pulled apart by <see cref="StaffSeparationOffset"/> and the whole system is scaled by
-    /// <see cref="GrandStaffVerticalScale"/>.
+    /// <see cref="GrandStaffVerticalScale"/>. A score window can raise its treble staff
+    /// <paramref name="trebleLift"/> scene units higher still, to widen the gap between the staves.
     /// </summary>
-    public static double SeparateStaffY(double y, Staff staff) =>
-        (y + (staff == Staff.Treble ? StaffSeparationOffset : -StaffSeparationOffset))
-        * GrandStaffVerticalScale + GrandStaffVerticalOffset;
+    public static double SeparateStaffY(double y, Staff staff, double trebleLift = 0) =>
+        ((y + (staff == Staff.Treble ? StaffSeparationOffset : -StaffSeparationOffset))
+        * GrandStaffVerticalScale) + GrandStaffVerticalOffset + (staff == Staff.Treble ? trebleLift : 0);
 
     public static double GetRenderedStaffSpace(Staff staff)
     {
@@ -486,7 +487,7 @@ public static class GrandStaffLayout
     /// Converts MusicXML's <c>stem/@default-y</c>, measured in tenths of an interline space from
     /// the top staff line, into this renderer's separated grand-staff coordinate system.
     /// </summary>
-    public static double? GetImportedStemEndY(ScoreNote note, Staff staff)
+    public static double? GetImportedStemEndY(ScoreNote note, Staff staff, double trebleLift = 0)
     {
         ArgumentNullException.ThrowIfNull(note);
         if (note.StemEndYInTenths is not { } endYInTenths)
@@ -497,26 +498,28 @@ public static class GrandStaffLayout
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? TrebleLineYs : BassLineYs;
         double staffSpace = staffLines[1] - staffLines[0];
         double y = staffLines[^1] + ((endYInTenths / 10) * staffSpace);
-        return SeparateStaffY(y, staff);
+        return SeparateStaffY(y, staff, trebleLift);
     }
 
     public static double GetStaffBottomLineY(Staff staff) =>
         staff == Staff.Treble ? TrebleLineYs[0] : BassLineYs[0];
 
-    public static double GetStaffLabelY(Staff staff) =>
-        SeparateStaffY(GetStaffBottomLineY(staff) - NoteLabelOffsetBelowStaff, staff);
+    public static double GetStaffLabelY(Staff staff, double trebleLift = 0) =>
+        SeparateStaffY(GetStaffBottomLineY(staff) - NoteLabelOffsetBelowStaff, staff, trebleLift);
 
     public static double GetFermataY(
         ScoreFermata fermata,
         double noteY,
         ScoreNoteLayout layout,
-        double? beamStemEndY) =>
+        double? beamStemEndY,
+        double trebleLift = 0) =>
         GetOuterGlyphY(
             fermata == ScoreFermata.Upright,
             noteY,
             layout,
             beamStemEndY,
-            FermataClearanceInStaffSpaces);
+            FermataClearanceInStaffSpaces,
+            trebleLift);
 
     /// <summary>
     /// Y for a point-glyph notation (articulation, ornament, accidental-mark) that has no
@@ -527,18 +530,19 @@ public static class GrandStaffLayout
     public static double GetPointGlyphY(
         double noteY,
         ScoreNoteLayout layout,
-        double? beamStemEndY) =>
-        GetOuterGlyphY(isUpright: true, noteY, layout, beamStemEndY, PointGlyphClearanceInStaffSpaces);
+        double? beamStemEndY,
+        double trebleLift = 0) =>
+        GetOuterGlyphY(isUpright: true, noteY, layout, beamStemEndY, PointGlyphClearanceInStaffSpaces, trebleLift);
 
     /// <summary>
     /// Places a staccato dot on the notehead side of the stem, one staff space from its note, or half a space further when a
     /// line (one of the staff's or one of the note's ledger lines) is there.
     /// </summary>
-    public static double GetStaccatoY(double noteY, Staff staff, StemDirection direction)
+    public static double GetStaccatoY(double noteY, Staff staff, StemDirection direction, double trebleLift = 0)
     {
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? TrebleLineYs : BassLineYs;
         double staffSpace = GetRenderedStaffSpace(staff);
-        double topLine = SeparateStaffY(staffLines[^1], staff);
+        double topLine = SeparateStaffY(staffLines[^1], staff, trebleLift);
         int halfSpacesFromTop = (int)Math.Round((noteY - topLine) / (staffSpace / 2));
         int sign = direction == StemDirection.Up ? -1 : 1;
         int dotHalfSpacesFromTop = halfSpacesFromTop + (2 * sign);
@@ -557,10 +561,14 @@ public static class GrandStaffLayout
         double noteY,
         ScoreNoteLayout layout,
         double? beamStemEndY,
-        double clearanceInStaffSpaces)
+        double clearanceInStaffSpaces,
+        double trebleLift)
     {
         IReadOnlyList<float> staffLines = layout.Position.Staff == Staff.Treble ? TrebleLineYs : BassLineYs;
-        double staffEdgeY = SeparateStaffY(isUpright ? staffLines[^1] : staffLines[0], layout.Position.Staff);
+        double staffEdgeY = SeparateStaffY(
+            isUpright ? staffLines[^1] : staffLines[0],
+            layout.Position.Staff,
+            trebleLift);
         double outerY = isUpright
             ? Math.Max(noteY, staffEdgeY)
             : Math.Min(noteY, staffEdgeY);
@@ -585,21 +593,22 @@ public static class GrandStaffLayout
     public static double GetNotationBottomY(
         Staff staff,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
-        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides)
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        double trebleLift = 0)
     {
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? TrebleLineYs : BassLineYs;
-        double minimumY = SeparateStaffY(staffLines[0], staff);
+        double minimumY = SeparateStaffY(staffLines[0], staff, trebleLift);
         double renderedStaffSpace = GrandStaffVerticalScale * (staffLines[1] - staffLines[0]);
         double noteHeadHalfHeight = renderedStaffSpace * NoteHeadHalfHeightInStaffSpaces;
         double strokePadding = renderedStaffSpace * NotationStrokePaddingInStaffSpaces;
 
         foreach (var (note, layout) in visibleNotes.Where(item => item.Layout.Position.Staff == staff))
         {
-            double noteY = SeparateStaffY(layout.Position.Y, staff);
+            double noteY = SeparateStaffY(layout.Position.Y, staff, trebleLift);
             minimumY = Math.Min(minimumY, noteY - noteHeadHalfHeight);
             foreach (float ledgerLineY in layout.Position.LedgerLineYs)
             {
-                double renderedLedgerY = SeparateStaffY(ledgerLineY, staff);
+                double renderedLedgerY = SeparateStaffY(ledgerLineY, staff, trebleLift);
                 minimumY = Math.Min(minimumY, renderedLedgerY);
             }
 
@@ -612,7 +621,7 @@ public static class GrandStaffLayout
                 }
                 else
                 {
-                    stemEndY = GetImportedStemEndY(note, staff) ??
+                    stemEndY = GetImportedStemEndY(note, staff, trebleLift) ??
                         noteY + (layout.StemDirection == StemDirection.Up ? StemLength : -StemLength);
                 }
 
@@ -621,7 +630,7 @@ public static class GrandStaffLayout
 
             if (note.Fermata == ScoreFermata.Inverted)
             {
-                double fermataY = GetFermataY(note.Fermata.Value, noteY, layout, stemEndY);
+                double fermataY = GetFermataY(note.Fermata.Value, noteY, layout, stemEndY, trebleLift);
                 minimumY = Math.Min(
                     minimumY,
                     fermataY - (FermataHeightInStaffSpaces * renderedStaffSpace / 2) - strokePadding);
@@ -631,7 +640,7 @@ public static class GrandStaffLayout
             {
                 StemDirection direction = beamOverrides.TryGetValue(note, out var staccatoBeam)
                     ? staccatoBeam.Direction : layout.StemDirection;
-                double staccatoY = GetStaccatoY(noteY, staff, direction);
+                double staccatoY = GetStaccatoY(noteY, staff, direction, trebleLift);
                 minimumY = Math.Min(minimumY,
                     staccatoY - (StaccatoHeightInStaffSpaces * renderedStaffSpace / 2) - strokePadding);
             }

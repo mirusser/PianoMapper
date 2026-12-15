@@ -1,16 +1,22 @@
 namespace PianoMapper.Music;
 
 /// <summary>
-/// Writes a <see cref="Scale"/> as an exercise for one hand or both: one octave up and back down in even quarter notes,
-/// without repeating the top note, the last note held to fill its measure. Nothing is random, so the same scale is always
-/// the same score.
+/// Writes a <see cref="Scale"/> as an exercise for one hand or both: one or two octaves up and back down in even quarter
+/// notes, without repeating the top note, the last note held to fill its measure. Nothing is random, so the same scale is
+/// always the same score.
 /// </summary>
 public static class ScaleExerciseComposer
 {
-    private const int BeatsPerMeasure = 4;
+    /// <summary>
+    /// The most octaves a scale runs over. Two octaves already need three ledger lines for some keys; more would need
+    /// octave lines or clef changes to stay readable.
+    /// </summary>
+    public const int MaximumOctaves = 2;
 
-    /// <summary>The index of the top note, the tonic an octave above the first one.</summary>
-    private const int TopDegree = 7;
+    /// <summary>The most octaves the left hand plays below the right with both hands.</summary>
+    public const int MaximumOctavesApart = 2;
+
+    private const int BeatsPerMeasure = 4;
 
     private const int SeventhDegree = 6;
 
@@ -18,11 +24,26 @@ public static class ScaleExerciseComposer
 
     private static readonly NoteValue HalfNote = new(2);
 
+    private static readonly NoteValue WholeNote = new(1);
+
     private static readonly int LettersPerOctave = Enum.GetValues<NoteLetter>().Length;
 
-    public static Score Compose(Scale scale, ScaleHands hands, int tempoQuarterNotesPerMinute)
+    /// <param name="octavesApart">
+    /// With both hands, how many octaves the left hand plays below the right: one, as the ABRSM piano syllabus asks, or two.
+    /// One hand alone ignores it.
+    /// </param>
+    public static Score Compose(
+        Scale scale,
+        ScaleHands hands,
+        int tempoQuarterNotesPerMinute,
+        int octaves = 1,
+        int octavesApart = 1)
     {
         ArgumentNullException.ThrowIfNull(scale);
+        ArgumentOutOfRangeException.ThrowIfLessThan(octaves, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(octaves, MaximumOctaves);
+        ArgumentOutOfRangeException.ThrowIfLessThan(octavesApart, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(octavesApart, MaximumOctavesApart);
 
         Staff[] staves = hands switch
         {
@@ -31,14 +52,26 @@ public static class ScaleExerciseComposer
             ScaleHands.Together => [Staff.Treble, Staff.Bass],
             _ => throw new ArgumentOutOfRangeException(nameof(hands), hands, "Unsupported hands."),
         };
-        int[] degrees = [.. Enumerable.Range(0, TopDegree + 1), .. Enumerable.Range(0, TopDegree).Reverse()];
+
+        // The index of the top note, the tonic the given number of octaves above the first one.
+        int topDegree = LettersPerOctave * octaves;
+        int[] degrees = [.. Enumerable.Range(0, topDegree + 1), .. Enumerable.Range(0, topDegree).Reverse()];
+        // Fourteen notes to an octave leave the last one either two beats of its measure or all four.
+        NoteValue lastNoteValue = (degrees.Length - 1) % BeatsPerMeasure == 0 ? WholeNote : HalfNote;
+        // A left hand that climbs more octaves than it is below the right would run up into the treble staff, so its top
+        // octave, from the middle tonic up and back down to it, is written an octave lower under an 8va line.
+        bool writesLeftHandsTopOctaveLower = hands == ScaleHands.Together && octaves > octavesApart;
         IEnumerable<ScoreNote> notes = degrees.SelectMany((degree, index) => staves.Select(staff => CreateNote(
             scale,
             staff,
-            GetLowestOctave(scale, staff, hands),
+            GetLowestOctave(scale, staff, hands, octaves, octavesApart),
             degree,
+            topDegree,
             index,
-            index == degrees.Length - 1 ? HalfNote : QuarterNote)));
+            index == degrees.Length - 1 ? lastNoteValue : QuarterNote,
+            soundingOctavesAboveNotated: writesLeftHandsTopOctaveLower && staff == Staff.Bass && degree >= LettersPerOctave
+                ? 1
+                : 0)));
         return new Score(
             $"{scale.Name} scale",
             new TimeSignature(BeatsPerMeasure, QuarterNote),
@@ -58,26 +91,42 @@ public static class ScaleExerciseComposer
         Staff staff,
         int lowestOctave,
         int degree,
+        int topDegree,
         int index,
-        NoteValue noteValue)
+        NoteValue noteValue,
+        int soundingOctavesAboveNotated)
     {
         Pitch pitch = GetPitch(scale, lowestOctave, degree);
-        string fingering = staff == Staff.Treble ? scale.RightHandFingering : scale.LeftHandFingering;
         return new ScoreNote(
             pitch,
             noteValue,
             index / BeatsPerMeasure,
             index % BeatsPerMeasure,
             staff,
-            Fingering: new ScoreFingering(fingering[degree] - '0'),
-            Accidental: SightReadingExerciseComposer.GetPrintedAccidental(pitch, scale.KeyFifths));
+            Fingering: new ScoreFingering(GetFinger(scale, staff, degree, topDegree)),
+            Accidental: SightReadingExerciseComposer.GetPrintedAccidental(pitch, scale.KeyFifths),
+            SoundingOctavesAboveNotated: soundingOctavesAboveNotated);
+    }
+
+    /// <summary>
+    /// Every octave repeats the fingering of the first one, as the two-octave charts do. The right hand begins each octave
+    /// on the first finger of the pattern and ends the scale on its own last finger; the left hand, read from the bottom,
+    /// begins the scale on its own first finger and ends each octave on the last finger of the pattern.
+    /// </summary>
+    private static int GetFinger(Scale scale, Staff staff, int degree, int topDegree)
+    {
+        int patternIndex = staff == Staff.Treble
+            ? degree == topDegree ? LettersPerOctave : degree % LettersPerOctave
+            : degree == 0 ? 0 : ((degree - 1) % LettersPerOctave) + 1;
+        string fingering = staff == Staff.Treble ? scale.RightHandFingering : scale.LeftHandFingering;
+        return fingering[patternIndex] - '0';
     }
 
     private static Pitch GetPitch(Scale scale, int lowestOctave, int degree)
     {
         int letterIndex = (int)scale.TonicLetter + degree;
         var letter = (NoteLetter)(letterIndex % LettersPerOctave);
-        bool isRaised = scale.Type == ScaleType.HarmonicMinor && degree == SeventhDegree;
+        bool isRaised = scale.Type == ScaleType.HarmonicMinor && degree % LettersPerOctave == SeventhDegree;
         return new Pitch(
             letter,
             SightReadingExerciseComposer.GetKeySignatureAlter(letter, scale.KeyFifths) + (isRaised ? 1 : 0),
@@ -85,15 +134,22 @@ public static class ScaleExerciseComposer
     }
 
     /// <summary>
-    /// The octave of the first note. One hand alone stays within one ledger line of its staff. Both hands play an octave
-    /// apart, as the ABRSM piano syllabus asks, which takes up to two: the right hand starts between G3 and F♯4.
+    /// The octave of the first note. One hand alone over one octave stays within one ledger line of its staff. With both
+    /// hands the right hand starts between G3 and F♯4, which takes up to two, and the left hand the given number of octaves
+    /// below it. Two octaves need up to three, with the right hand starting there too and the left hand alone two octaves
+    /// below it.
     /// </summary>
-    private static int GetLowestOctave(Scale scale, Staff staff, ScaleHands hands)
+    private static int GetLowestOctave(Scale scale, Staff staff, ScaleHands hands, int octaves, int octavesApart)
     {
+        int lowRightHandOctave = scale.TonicLetter is NoteLetter.G or NoteLetter.A or NoteLetter.B ? 3 : 4;
         if (hands == ScaleHands.Together)
         {
-            int rightHandOctave = scale.TonicLetter is NoteLetter.G or NoteLetter.A or NoteLetter.B ? 3 : 4;
-            return staff == Staff.Treble ? rightHandOctave : rightHandOctave - 1;
+            return staff == Staff.Treble ? lowRightHandOctave : lowRightHandOctave - octavesApart;
+        }
+
+        if (octaves > 1)
+        {
+            return staff == Staff.Treble ? lowRightHandOctave : lowRightHandOctave - 2;
         }
 
         return staff == Staff.Treble ? 4 : scale.TonicLetter is NoteLetter.C or NoteLetter.D ? 3 : 2;

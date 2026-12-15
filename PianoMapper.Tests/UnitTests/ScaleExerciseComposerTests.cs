@@ -72,23 +72,47 @@ public sealed class ScaleExerciseComposerTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(SpelledScales))]
+    public void Compose_TwoOctaves_GoesUpTwoOctavesAndBackDownInItsOwnSpelling(string name, string expectedOctaveUp)
+    {
+        string[] octave = expectedOctaveUp.Split(' ');
+        string[] up = [.. octave.SkipLast(1), .. octave];
+        string[] expected = [.. up, .. up.Reverse().Skip(1)];
+
+        foreach ((ScaleHands hand, Staff staff) in OneHand)
+        {
+            Score score = ScaleExerciseComposer.Compose(GetScale(name), hand, Tempo, octaves: 2);
+
+            Assert.Equal(expected, GetNotes(score).Select(note => note.Pitch.ToString()[..^1]));
+            Assert.All(GetNotes(score), note => Assert.Equal(staff, note.Staff));
+        }
+    }
+
     /// <summary>Counting keys, not letters, catches a note written in the wrong octave, such as the C♭ of E♭ minor.</summary>
     [Theory]
-    [InlineData(ScaleType.Major, new[] { 2, 2, 1, 2, 2, 2, 1 })]
-    [InlineData(ScaleType.NaturalMinor, new[] { 2, 1, 2, 2, 1, 2, 2 })]
-    [InlineData(ScaleType.HarmonicMinor, new[] { 2, 1, 2, 2, 1, 3, 1 })]
-    public void Compose_EveryKeyOfAType_ClimbsInTheTypesHalfSteps(ScaleType type, int[] expectedHalfSteps)
+    [InlineData(ScaleType.Major, 1, new[] { 2, 2, 1, 2, 2, 2, 1 })]
+    [InlineData(ScaleType.NaturalMinor, 1, new[] { 2, 1, 2, 2, 1, 2, 2 })]
+    [InlineData(ScaleType.HarmonicMinor, 1, new[] { 2, 1, 2, 2, 1, 3, 1 })]
+    [InlineData(ScaleType.Major, 2, new[] { 2, 2, 1, 2, 2, 2, 1 })]
+    [InlineData(ScaleType.NaturalMinor, 2, new[] { 2, 1, 2, 2, 1, 2, 2 })]
+    [InlineData(ScaleType.HarmonicMinor, 2, new[] { 2, 1, 2, 2, 1, 3, 1 })]
+    public void Compose_EveryKeyOfAType_ClimbsInTheTypesHalfSteps(ScaleType type, int octaves, int[] expectedOctaveHalfSteps)
     {
         Scale[] scales = ScaleCatalog.Scales.Where(scale => scale.Type == type).ToArray();
+        int[] expectedHalfSteps = [.. Enumerable.Repeat(expectedOctaveHalfSteps, octaves).SelectMany(steps => steps)];
+        int stepCount = expectedHalfSteps.Length;
 
         Assert.Equal(12, scales.Select(scale => GetKeys(scale)[0] % 12).Distinct().Count());
         Assert.All(scales, scale =>
         {
             int[] keys = GetKeys(scale);
-            Assert.Equal(expectedHalfSteps, keys.Take(8).Zip(keys.Skip(1), (low, high) => high - low).Take(7));
+            Assert.Equal(
+                expectedHalfSteps,
+                keys.Take(stepCount + 1).Zip(keys.Skip(1), (low, high) => high - low).Take(stepCount));
         });
 
-        static int[] GetKeys(Scale scale) => GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Right, Tempo))
+        int[] GetKeys(Scale scale) => GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Right, Tempo, octaves))
             .Select(note => note.Pitch.MidiNumber)
             .ToArray();
     }
@@ -108,6 +132,30 @@ public sealed class ScaleExerciseComposerTests
             GetNotes(score).Select(note => (note.MeasureIndex, note.BeatOffset)));
         Assert.All(GetNotes(score).SkipLast(1), note => Assert.Equal(new NoteValue(4), note.NoteValue));
         Assert.Equal(new NoteValue(2), GetNotes(score)[^1].NoteValue);
+    }
+
+    /// <summary>29 notes: the last one starts a measure of its own, so it is held for the whole measure.</summary>
+    [Fact]
+    public void Compose_TwoOctaves_FillsSevenMeasuresOfQuarterNotesAndHoldsTheLastNoteForAWholeOne()
+    {
+        Score score = ScaleExerciseComposer.Compose(GetScale("D major"), ScaleHands.Right, Tempo, octaves: 2);
+
+        Assert.Equal("D major scale", score.Title);
+        Assert.Equal([4, 4, 4, 4, 4, 4, 4, 1], score.Measures.Select(measure => measure.Notes.Count));
+        Assert.Equal(
+            Enumerable.Range(0, 29).Select(index => (index / 4, (double)(index % 4))),
+            GetNotes(score).Select(note => (note.MeasureIndex, note.BeatOffset)));
+        Assert.All(GetNotes(score).SkipLast(1), note => Assert.Equal(new NoteValue(4), note.NoteValue));
+        Assert.Equal(new NoteValue(1), GetNotes(score)[^1].NoteValue);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void Compose_OctavesOtherThanOneOrTwo_Throws(int octaves)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ScaleExerciseComposer.Compose(GetScale("C major"), ScaleHands.Right, Tempo, octaves));
     }
 
     /// <summary>Middle C up to B5 for the right hand and E2 up to D4 for the left: never past the first ledger line.</summary>
@@ -160,22 +208,44 @@ public sealed class ScaleExerciseComposerTests
         Assert.Equal(expectedUp + string.Concat(expectedUp.Reverse().Skip(1)), fingers);
     }
 
+    /// <summary>Copied from the two-octave chart of the Arkansas Tech University packet, its two columns run together.</summary>
+    [Theory]
+    [InlineData("C major", ScaleHands.Right, "123123412312345")]
+    [InlineData("C major", ScaleHands.Left, "543213214321321")]
+    [InlineData("F major", ScaleHands.Right, "123412312341234")]
+    [InlineData("B major", ScaleHands.Left, "432143213214321")]
+    [InlineData("F♯ major", ScaleHands.Right, "234123123412312")]
+    [InlineData("F♯ major", ScaleHands.Left, "432132143213214")]
+    [InlineData("D♭ major", ScaleHands.Right, "231234123123412")]
+    [InlineData("B♭ major", ScaleHands.Right, "412312341231234")]
+    [InlineData("B♭ major", ScaleHands.Left, "321432132143213")]
+    [InlineData("E♭ harmonic minor", ScaleHands.Left, "214321321432132")]
+    public void Compose_TwoOctaves_PlaysThePublishedTwoOctaveFingering(string name, ScaleHands hand, string expectedUp)
+    {
+        ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(GetScale(name), hand, Tempo, octaves: 2));
+
+        string fingers = string.Concat(notes.Select(note => note.Fingering!.Number));
+        Assert.Equal(expectedUp + string.Concat(expectedUp.Reverse().Skip(1)), fingers);
+    }
+
     /// <summary>
     /// What every scale fingering has in common, checked on all of them so a mistyped digit cannot hide: the thumb stays
     /// off the black keys, and each step either moves to the next finger or passes the thumb by finger 3 or 4.
     /// </summary>
-    [Fact]
-    public void Compose_EveryFingering_KeepsTheThumbOnWhiteKeysAndPassesItByTheThirdOrFourthFinger()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Compose_EveryFingering_KeepsTheThumbOnWhiteKeysAndPassesItByTheThirdOrFourthFinger(int octaves)
     {
         foreach (Scale scale in ScaleCatalog.Scales)
         {
             foreach ((ScaleHands hand, Staff staff) in OneHand)
             {
-                ScoreNote[] up = GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo))[..8];
+                ScoreNote[] up = GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo, octaves))[..((7 * octaves) + 1)];
                 for (int index = 0; index < up.Length; index++)
                 {
                     int finger = up[index].Fingering!.Number;
-                    string description = $"{scale.Name}, {hand}, note {index + 1}";
+                    string description = $"{scale.Name}, {hand}, {octaves} octaves, note {index + 1}";
                     Assert.False(finger == 1 && IsBlackKey(up[index].Pitch), $"Thumb on a black key: {description}.");
                     if (index > 0)
                     {
@@ -227,6 +297,118 @@ public sealed class ScaleExerciseComposerTests
             ScaleCatalog.Scales.SelectMany(scale => GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo))),
             note => Assert.InRange(
                 GrandStaffLayout.GetStaffPosition(note.Pitch, note.Staff).LedgerLineOffsets.Count, 0, 2));
+    }
+
+    /// <summary>Two octaves apart over two octaves, each hand plays exactly what it plays alone.</summary>
+    [Fact]
+    public void Compose_BothHandsTwoOctavesTwoApart_PlaysEveryNoteTogetherTwoOctavesApartAsEachHandPlaysAlone()
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo, octaves: 2, octavesApart: 2);
+            ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+            ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+
+            Assert.Equal(right.Select(note => note.Pitch.MidiNumber - 24), left.Select(note => note.Pitch.MidiNumber));
+            Assert.Equal(GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Right, Tempo, octaves: 2)), right);
+            Assert.Equal(GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Left, Tempo, octaves: 2)), left);
+        });
+    }
+
+    /// <summary>
+    /// ABRSM's one octave apart over two octaves takes the left hand up to four ledger lines into the treble staff, so its
+    /// top octave, from the middle tonic up and back down to it (notes 8 to 22), is written an octave lower under an 8va
+    /// line. The right hand plays what it plays alone, and the left hand keeps its own fingering.
+    /// </summary>
+    [Fact]
+    public void Compose_BothHandsTwoOctavesOneApart_WritesTheLeftHandsTopOctaveUnderAnOctaveLine()
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo, octaves: 2, octavesApart: 1);
+            ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+            ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+            ScoreNote[] leftAlone = GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Left, Tempo, octaves: 2));
+
+            Assert.Equal(right.Select(note => note.Pitch.MidiNumber - 12), left.Select(note => note.Pitch.MidiNumber));
+            Assert.Equal(GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Right, Tempo, octaves: 2)), right);
+            Assert.Equal(
+                right.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue, note.Accidental)),
+                left.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue, note.Accidental)));
+            Assert.Equal(leftAlone.Select(note => note.Fingering), left.Select(note => note.Fingering));
+            Assert.Equal(
+                left.Select((_, index) => index is >= 7 and <= 21 ? 1 : 0),
+                left.Select(note => note.SoundingOctavesAboveNotated));
+            Assert.All(right, note => Assert.Equal(0, note.SoundingOctavesAboveNotated));
+        });
+    }
+
+    /// <summary>
+    /// The default for both hands is ABRSM's one octave apart, over one octave as over two.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Compose_BothHandsWithoutASpacing_PlaysOneOctaveApart(int octaves)
+    {
+        Assert.Equal(
+            ScaleExerciseComposer.Compose(GetScale("D major"), ScaleHands.Together, Tempo, octaves, octavesApart: 1).Measures
+                .SelectMany(measure => measure.Notes),
+            GetNotes(ScaleExerciseComposer.Compose(GetScale("D major"), ScaleHands.Together, Tempo, octaves)));
+    }
+
+    /// <summary>
+    /// Two octaves apart over one octave: the right hand is where it is an octave apart, the left hand an octave lower,
+    /// with its own fingering and no octave line.
+    /// </summary>
+    [Fact]
+    public void Compose_BothHandsOneOctaveTwoApart_PlaysTheLeftHandTwoOctavesBelowTheRight()
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo, octaves: 1, octavesApart: 2);
+            ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+            ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+            ScoreNote[] oneApart = GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo));
+
+            Assert.Equal(oneApart.Where(note => note.Staff == Staff.Treble), right);
+            Assert.Equal(right.Select(note => note.Pitch.MidiNumber - 24), left.Select(note => note.Pitch.MidiNumber));
+            Assert.Equal(
+                oneApart.Where(note => note.Staff == Staff.Bass).Select(note => note.Fingering),
+                left.Select(note => note.Fingering));
+            Assert.All(left, note => Assert.Equal(0, note.SoundingOctavesAboveNotated));
+        });
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void Compose_OctavesApartOtherThanOneOrTwo_Throws(int octavesApart)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ScaleExerciseComposer.Compose(GetScale("C major"), ScaleHands.Together, Tempo, octaves: 2, octavesApart));
+    }
+
+    /// <summary>
+    /// Fifteen notes always reach past a nine-note staff; three ledger lines are the fewest that hold E and F for the right
+    /// hand (up to E6 or F6) and G and A for the left (down to G1 or A1). Counted where each note is written, so an octave
+    /// line counts for what it saves.
+    /// </summary>
+    [Theory]
+    [InlineData(ScaleHands.Right, 2, 1)]
+    [InlineData(ScaleHands.Left, 2, 1)]
+    [InlineData(ScaleHands.Together, 2, 1)]
+    [InlineData(ScaleHands.Together, 2, 2)]
+    [InlineData(ScaleHands.Together, 1, 2)]
+    public void Compose_TwoOctavesOrTwoApart_NeedsAtMostThreeLedgerLines(ScaleHands hands, int octaves, int octavesApart)
+    {
+        Assert.All(
+            ScaleCatalog.Scales.SelectMany(scale => GetNotes(
+                ScaleExerciseComposer.Compose(scale, hands, Tempo, octaves, octavesApart))),
+            note => Assert.InRange(
+                GrandStaffLayout.GetStaffPosition(GrandStaffLayout.GetNotatedPitch(note), note.Staff).LedgerLineOffsets.Count,
+                0,
+                3));
     }
 
     [Fact]

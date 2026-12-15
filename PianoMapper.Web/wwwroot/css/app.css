@@ -2051,6 +2051,15 @@ input[type="file"]::file-selector-button:hover {
         display: block;
     }
 
+    /* Half a row no longer holds the longest scale names: the scale gets a row of its own, the other three share one. */
+    .exercise-scales-section .control-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .exercise-scales-section .control-grid > :first-child {
+        grid-column: 1 / -1;
+    }
+
     .status-chip {
         display: inline-block;
         margin-top: 1rem;
@@ -2145,7 +2154,8 @@ input[type="file"]::file-selector-button:hover {
         width: 100%;
     }
 
-    .control-grid-pairs {
+    .control-grid-pairs,
+    .exercise-scales-section .control-grid {
         grid-template-columns: 1fr;
     }
 
