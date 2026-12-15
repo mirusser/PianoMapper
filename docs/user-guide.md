@@ -2,9 +2,13 @@
 
 The details behind the [README](../README.md): how exercises judge timing, what score import supports, and how fingering works.
 
+## Panels
+
+The menu button at the top left (☰) shows or hides each panel: the score, free play, notation and timing cards, the 88-key piano, the note-reading exercise, progress, the waveform, the frequency spectrum, and the notation and sound help. Each panel's **Hide** button hides it too. Audio and the grand staff always stay. The browser remembers your choice for your next visit.
+
 ## On-screen piano
 
-Open **88-key piano**, then use **Note labels** to choose all note names, all names with octave numbers, or just numbered C keys. Labels start off; black keys use sharp names. Closing the options keeps the chosen labels visible.
+Turn on **88-key piano** in the panel menu, then use **Note labels** to choose all note names, all names with octave numbers, or just numbered C keys. Labels start off; black keys use sharp names. Closing the options keeps the chosen labels visible.
 
 ## Note-reading exercises
 

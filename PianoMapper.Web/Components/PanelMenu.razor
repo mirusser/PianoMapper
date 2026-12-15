@@ -1,0 +1,51 @@
+<button class="button-quiet panel-menu-toggle"
+        type="button"
+        popovertarget="panel-menu"
+        aria-label="Panels"
+        title="Show or hide panels">
+    <span class="panel-menu-icon" aria-hidden="true"></span>
+</button>
+<div id="panel-menu" class="panel-menu" popover aria-labelledby="panel-menu-heading">
+    <span class="section-box-kicker" id="panel-menu-heading">Show panels</span>
+    <div class="panel-menu-items">
+        @foreach ((PagePanel panel, string label) in Items)
+        {
+            <label class="control-checkbox">
+                <input type="checkbox"
+                       checked="@Visibility.IsVisible(panel)"
+                       @onchange="() => PanelToggled.InvokeAsync(panel)" />
+                @label
+            </label>
+        }
+    </div>
+</div>
+
+@code {
+    // In page order. The loaded-score card exists only while a score is loaded.
+    private static readonly (PagePanel Panel, string Label)[] AllItems =
+    [
+        (PagePanel.ImportedScore, "Imported score"),
+        (PagePanel.LoadedScore, "Loaded score"),
+        (PagePanel.FreePlay, "Free play"),
+        (PagePanel.Notation, "Notation"),
+        (PagePanel.TimingAndMetronome, "Timing & metronome"),
+        (PagePanel.PianoKeyboard, "88-key piano"),
+        (PagePanel.NoteReadingExercise, "Note reading exercise"),
+        (PagePanel.Progress, "Progress"),
+        (PagePanel.Waveform, "Waveform"),
+        (PagePanel.FrequencySpectrum, "Frequency spectrum"),
+        (PagePanel.NotationHelp, "Notation & sound help"),
+    ];
+
+    [Parameter, EditorRequired]
+    public PagePanelVisibility Visibility { get; set; } = null!;
+
+    [Parameter]
+    public bool HasLoadedScore { get; set; }
+
+    [Parameter]
+    public EventCallback<PagePanel> PanelToggled { get; set; }
+
+    private IEnumerable<(PagePanel Panel, string Label)> Items =>
+        AllItems.Where(item => HasLoadedScore || item.Panel != PagePanel.LoadedScore);
+}

@@ -107,44 +107,20 @@
         </div>
     </section>
 
-    @if (isKeyboardVisible)
+    @if (ShowsKeyboard)
     {
         <FullPianoKeyboard @ref="fullPianoKeyboard"
                            ActiveMidiNumbers="@ActiveKeyboardMidiNumbers"
                            NextMidiNumbers="@NextKeyboardMidiNumbers"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
-                           Hide="ToggleKeyboard" />
+                           Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
     }
 
     @PracticeContent
 
-    <div class="analysis-controls" role="group" aria-label="Additional views">
-        <span>Additional views</span>
-        <button class="button-quiet"
-                type="button"
-                aria-controls="waveform-analysis-panel"
-                aria-pressed="@(isWaveformVisible ? "true" : "false")"
-                @onclick="ToggleWaveform">
-            @(isWaveformVisible ? "Hide waveform" : "Show waveform")
-        </button>
-        <button class="button-quiet"
-                type="button"
-                aria-controls="spectrum-analysis-panel"
-                aria-pressed="@(isFrequencySpectrumVisible ? "true" : "false")"
-                @onclick="ToggleFrequencySpectrum">
-            @(isFrequencySpectrumVisible ? "Hide frequency spectrum" : "Show frequency spectrum")
-        </button>
-        <button class="button-quiet"
-                type="button"
-                aria-pressed="@(isKeyboardVisible ? "true" : "false")"
-                @onclick="ToggleKeyboard">
-            @(isKeyboardVisible ? "Hide 88-key piano" : "Show 88-key piano")
-        </button>
-    </div>
-
-    <div class="analysis-grid @(isWaveformVisible != isFrequencySpectrumVisible ? "analysis-grid-single" : null)">
-        <figure id="waveform-analysis-panel" class="analysis-panel" hidden="@(!isWaveformVisible)">
+    <div class="analysis-grid @(ShowsWaveform != ShowsFrequencySpectrum ? "analysis-grid-single" : null)">
+        <figure id="waveform-analysis-panel" class="analysis-panel" hidden="@(!ShowsWaveform)">
             <div class="visualization-panel-header">
                 <div>
                     <p class="panel-kicker">Sound shape</p>
@@ -152,7 +128,7 @@
                 </div>
                 <div class="controls">
                     <span class="legend-line legend-line-waveform">Signal</span>
-                    <button class="button-quiet" type="button" @onclick="ToggleWaveform">Hide</button>
+                    <button class="button-quiet" type="button" @onclick="() => HidePanel.InvokeAsync(PagePanel.Waveform)">Hide</button>
                 </div>
             </div>
             <p class="panel-description">
@@ -172,7 +148,7 @@
             </div>
         </figure>
 
-        <figure id="spectrum-analysis-panel" class="analysis-panel" hidden="@(!isFrequencySpectrumVisible)">
+        <figure id="spectrum-analysis-panel" class="analysis-panel" hidden="@(!ShowsFrequencySpectrum)">
             <div class="visualization-panel-header">
                 <div>
                     <p class="panel-kicker">Sound ingredients</p>
@@ -180,7 +156,7 @@
                 </div>
                 <div class="controls">
                     <span class="legend-line legend-line-spectrum">Relative strength</span>
-                    <button class="button-quiet" type="button" @onclick="ToggleFrequencySpectrum">Hide</button>
+                    <button class="button-quiet" type="button" @onclick="() => HidePanel.InvokeAsync(PagePanel.FrequencySpectrum)">Hide</button>
                 </div>
             </div>
             <p class="panel-description">
@@ -201,8 +177,16 @@
         </figure>
     </div>
 
-    <details class="learning-disclosure visualization-help">
-        <summary>Read the notation and sound views</summary>
+    <details class="learning-disclosure visualization-help" hidden="@(!ShowsNotationHelp)">
+        <summary>
+            Read the notation and sound views
+            <button class="button-quiet panel-hide-button"
+                    type="button"
+                    @onclick="() => HidePanel.InvokeAsync(PagePanel.NotationHelp)"
+                    @onclick:preventDefault>
+                Hide
+            </button>
+        </summary>
         <p>
             Use the grand staff to read written pitch and duration. The waveform and spectrum show two views of the
             audio behind the note.
@@ -308,9 +292,6 @@
     private ElementReference spectrumCanvas;
     private FullPianoKeyboard? fullPianoKeyboard;
     private IJSObjectReference? module;
-    private bool isWaveformVisible;
-    private bool isFrequencySpectrumVisible;
-    private bool isKeyboardVisible;
     private bool isLightMode = true;
     // The color key starts closed on every visit; it is opened to look a color up.
     private bool isColorKeyOpen;
@@ -318,19 +299,19 @@
     private readonly Dictionary<int, IPianoCanvasScene> preparedScorePages = [];
     private readonly Dictionary<IPianoCanvasScene, int> preparedScorePageIndices = new(ReferenceEqualityComparer.Instance);
 
-    internal bool IsKeyboardVisible => isKeyboardVisible;
+    internal bool IsKeyboardVisible => ShowsKeyboard;
 
     internal Task UpdateKeyboardAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
     {
         ActiveKeyboardMidiNumbers = activeMidiNumbers;
         NextKeyboardMidiNumbers = nextMidiNumbers;
-        return isKeyboardVisible && fullPianoKeyboard is not null
+        return ShowsKeyboard && fullPianoKeyboard is not null
             ? fullPianoKeyboard.UpdateNotesAsync(activeMidiNumbers, nextMidiNumbers)
             : Task.CompletedTask;
     }
 
     internal Task PulseKeyboardAsync(IReadOnlyCollection<int> midiNumbers) =>
-        isKeyboardVisible && fullPianoKeyboard is not null
+        ShowsKeyboard && fullPianoKeyboard is not null
             ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
             : Task.CompletedTask;
 
@@ -471,6 +452,22 @@
     [Parameter]
     public RenderFragment? PracticeContent { get; set; }
 
+    [Parameter]
+    public bool ShowsKeyboard { get; set; }
+
+    [Parameter]
+    public bool ShowsWaveform { get; set; }
+
+    [Parameter]
+    public bool ShowsFrequencySpectrum { get; set; }
+
+    [Parameter]
+    public bool ShowsNotationHelp { get; set; } = true;
+
+    /// <summary>Asks the page to hide one of the panels drawn here, from that panel's own Hide button.</summary>
+    [Parameter]
+    public EventCallback<PagePanel> HidePanel { get; set; }
+
     private ScoreCursorPlaybackState? lastPushedScoreCursor;
     private LiveGrandStaffCursorState? lastPushedLiveGrandStaffCursor;
     private LiveGrandStaffCursorState? lastPushedSecondaryLiveGrandStaffCursor;
@@ -575,8 +572,8 @@
                 "render",
                 canvas,
                 GetSceneForRendering(scene, cursor),
-                isWaveformVisible,
-                isFrequencySpectrumVisible,
+                ShowsWaveform,
+                ShowsFrequencySpectrum,
                 effectiveSelectedScoreNote,
                 isLightMode,
                 overlay,
@@ -586,8 +583,8 @@
             lastPushedScoreOverlay = overlay;
             lastPushedScoreCursor = cursor;
             lastPushedSelectedScoreNote = effectiveSelectedScoreNote;
-            lastPushedIsWaveformVisible = isWaveformVisible;
-            lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
+            lastPushedIsWaveformVisible = ShowsWaveform;
+            lastPushedIsFrequencySpectrumVisible = ShowsFrequencySpectrum;
             lastPushedIsLightMode = isLightMode;
             lastPushedShowBeatLines = ShowBeatLines;
             firstSceneRendered.TrySetResult();
@@ -613,16 +610,16 @@
             lastPushedSelectedScoreNote = effectiveSelectedScoreNote;
         }
 
-        if (isWaveformVisible != lastPushedIsWaveformVisible ||
-            isFrequencySpectrumVisible != lastPushedIsFrequencySpectrumVisible)
+        if (ShowsWaveform != lastPushedIsWaveformVisible ||
+            ShowsFrequencySpectrum != lastPushedIsFrequencySpectrumVisible)
         {
             await module!.InvokeVoidAsync(
                 "updateAnalysisVisibility",
                 canvas,
-                isWaveformVisible,
-                isFrequencySpectrumVisible);
-            lastPushedIsWaveformVisible = isWaveformVisible;
-            lastPushedIsFrequencySpectrumVisible = isFrequencySpectrumVisible;
+                ShowsWaveform,
+                ShowsFrequencySpectrum);
+            lastPushedIsWaveformVisible = ShowsWaveform;
+            lastPushedIsFrequencySpectrumVisible = ShowsFrequencySpectrum;
         }
 
         if (!HasSecondaryRow)
@@ -750,12 +747,6 @@
             await ScoreNoteSelected.InvokeAsync(address.Value);
         }
     }
-
-    private void ToggleWaveform() => isWaveformVisible = !isWaveformVisible;
-
-    private void ToggleFrequencySpectrum() => isFrequencySpectrumVisible = !isFrequencySpectrumVisible;
-
-    private void ToggleKeyboard() => isKeyboardVisible = !isKeyboardVisible;
 
     private void ToggleColorKey() => isColorKeyOpen = !isColorKeyOpen;
 

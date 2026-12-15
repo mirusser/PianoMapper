@@ -1,0 +1,20 @@
+namespace PianoMapper.Web.Components;
+
+/// <summary>
+/// A part of the page that the panel menu shows or hides. Audio and the grand staff are always shown. The member names
+/// are stored in the browser (see <see cref="BrowserPanelVisibilityStore"/>), so renaming one forgets its choice.
+/// </summary>
+public enum PagePanel
+{
+    ImportedScore,
+    LoadedScore,
+    FreePlay,
+    Notation,
+    TimingAndMetronome,
+    PianoKeyboard,
+    NoteReadingExercise,
+    Progress,
+    Waveform,
+    FrequencySpectrum,
+    NotationHelp,
+}

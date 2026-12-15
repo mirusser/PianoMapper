@@ -64,7 +64,7 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 1. Run `make` and open the printed URL.
 2. Select **Enable audio**. Browsers block sound until you click something.
 3. Select **Connect MIDI piano** (optional). On a Roland FP-10, use the square **USB COMPUTER** port and a data-capable cable.
-4. Load a score and press **Play**, or open the note-reading exercise and pick a mode.
+4. Load a score and press **Play**, or open the note-reading exercise from the panel menu (☰, top left) and pick a mode.
 
 Web MIDI needs HTTPS or localhost. The on-screen piano and computer keys work without MIDI.
 

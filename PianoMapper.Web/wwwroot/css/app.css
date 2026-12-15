@@ -68,6 +68,61 @@ p {
     font-size: 0.875rem;
 }
 
+.page-header-brand {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+.panel-menu-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 2.55rem;
+    padding: 0;
+    anchor-name: --panel-menu;
+}
+
+.panel-menu-icon {
+    width: 1.1rem;
+    height: 0.8rem;
+    background:
+        linear-gradient(currentColor 0 0) top / 100% 2px no-repeat,
+        linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+        linear-gradient(currentColor 0 0) bottom / 100% 2px no-repeat;
+}
+
+/* A popover, so a click outside or Escape closes it. It opens under its button, or at the page's top left where
+   anchor positioning is missing; absolute in the top layer means it scrolls with the page. */
+.panel-menu {
+    position: absolute;
+    inset: auto;
+    top: 4rem;
+    left: clamp(0.75rem, 1.5vw, 1.5rem);
+    width: min(19rem, calc(100vw - 1.5rem));
+    margin: 0;
+    padding: 0.85rem;
+    border: 1px solid #51436c;
+    border-radius: 0.75rem;
+    background: #1d1638;
+    color: #fff8ff;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+}
+
+@supports (anchor-name: --panel-menu) {
+    .panel-menu {
+        position-anchor: --panel-menu;
+        top: anchor(bottom);
+        left: anchor(left);
+        margin-top: 0.4rem;
+    }
+}
+
+.panel-menu-items {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+}
+
 .play-surface {
     min-height: 24rem;
     padding: 0;
@@ -156,6 +211,17 @@ p {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* A card's Hide sits in its heading's top right corner, after the open/closed chevron, without making the heading
+   taller. */
+.panel-hide-button {
+    flex: none;
+    order: 1;
+    min-height: 0;
+    margin-block: -0.3rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.78rem;
 }
 
 .control-card-groups {
@@ -1850,24 +1916,6 @@ input[type="file"]::file-selector-button:hover {
     gap: 0.85rem;
 }
 
-.analysis-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.75rem;
-    border: 1px solid #51436c;
-    border-radius: 0.75rem;
-    background: rgb(27 21 52 / 78%);
-}
-
-.analysis-controls > span {
-    margin-right: 0.25rem;
-    color: #b9accf;
-    font-size: 0.78rem;
-    font-weight: 700;
-}
-
 .analysis-grid-single {
     grid-template-columns: minmax(0, 1fr);
 }
@@ -2124,10 +2172,11 @@ input[type="file"]::file-selector-button:hover {
         gap: 0.3rem 0.6rem;
     }
 
+    /* After the chevron and Hide, so those two stay on the heading's first line. */
     .notation-card > summary span,
     .loaded-score-card > summary span {
         flex-basis: 100%;
-        order: 1;
+        order: 2;
     }
 
     .timing-gauge {

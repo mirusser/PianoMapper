@@ -1,0 +1,96 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using PianoMapper.Web.Components;
+
+namespace PianoMapper.Tests.UnitTests;
+
+public sealed class PanelMenuTests
+{
+    private static readonly string[] PanelsInPageOrder =
+    [
+        "Imported score",
+        "Loaded score",
+        "Free play",
+        "Notation",
+        "Timing &amp; metronome",
+        "88-key piano",
+        "Note reading exercise",
+        "Progress",
+        "Waveform",
+        "Frequency spectrum",
+        "Notation &amp; sound help",
+    ];
+
+    [Fact]
+    public async Task PanelMenu_LoadedScore_ListsEveryPanelInPageOrder()
+    {
+        string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: true);
+
+        int[] positions = PanelsInPageOrder.Select(label => FindItem(html, label).Index).ToArray();
+        Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
+        Assert.Equal(positions.Order(), positions);
+        Assert.Equal(PanelsInPageOrder.Length, CountCheckboxes(html));
+    }
+
+    [Fact]
+    public async Task PanelMenu_NoLoadedScore_LeavesOutTheLoadedScoreCard()
+    {
+        string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: false);
+
+        Assert.False(FindItem(html, "Loaded score").Success);
+        Assert.True(FindItem(html, "Imported score").Success);
+        Assert.Equal(PanelsInPageOrder.Length - 1, CountCheckboxes(html));
+    }
+
+    [Fact]
+    public async Task PanelMenu_ChangedVisibility_ChecksOnlyTheShownPanels()
+    {
+        var visibility = new PagePanelVisibility();
+        visibility.Hide(PagePanel.Notation);
+        visibility.Toggle(PagePanel.Waveform);
+
+        string html = await RenderMenuAsync(visibility, hasLoadedScore: true);
+
+        Assert.True(IsChecked(html, "Imported score"));
+        Assert.False(IsChecked(html, "Notation"));
+        Assert.True(IsChecked(html, "Waveform"));
+        Assert.False(IsChecked(html, "Frequency spectrum"));
+    }
+
+    [Fact]
+    public async Task PanelMenu_Rendered_OpensTheListFromTheMenuButton()
+    {
+        string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: false);
+
+        Assert.Contains("popovertarget=\"panel-menu\"", html, StringComparison.Ordinal);
+        Assert.Matches("<div[^>]* id=\"panel-menu\"[^>]* popover", html);
+    }
+
+    private static Match FindItem(string html, string label) =>
+        Regex.Match(html, $"<input type=\"checkbox\"(?<checked> checked)?[^>]*>\\s*{Regex.Escape(label)}\\s*</label>");
+
+    private static bool IsChecked(string html, string label)
+    {
+        Match item = FindItem(html, label);
+        Assert.True(item.Success, $"No menu item for {label}.");
+        return item.Groups["checked"].Success;
+    }
+
+    private static int CountCheckboxes(string html) =>
+        Regex.Count(html, "<input type=\"checkbox\"");
+
+    private static async Task<string> RenderMenuAsync(PagePanelVisibility visibility, bool hasLoadedScore)
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<PanelMenu>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(PanelMenu.Visibility)] = visibility,
+                [nameof(PanelMenu.HasLoadedScore)] = hasLoadedScore,
+            }))).ToHtmlString());
+    }
+}
