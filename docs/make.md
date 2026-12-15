@@ -24,11 +24,11 @@
 
 1. Checks that Docker is running (skipped when `ConnectionStrings__PianoMapper` is set).
 2. Loads the optional AI review settings from `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`) when that file exists, printing only its path. Without the file nothing changes. See [AI review settings](#ai-review-settings).
-3. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
+3. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. For the default development run, the .NET build runs at the same time; both must succeed before the server starts. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
 4. Finds Audiveris, or installs the repo-local copy, and exports `Omr__AudiverisExecutable`.
 5. When AI review is enabled, installs PDFBox 3.0.8 into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` (Audiveris's bundled Java, else `java` on `PATH`), unless you set them. Without Java it prints that AI review of PDFs is unavailable and starts anyway.
 6. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
-7. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
+7. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
 
 Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 

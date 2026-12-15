@@ -143,8 +143,20 @@ cd "${repo_root}"
 
 load_ai_review_settings
 
+prebuilt=false
 if [[ -z "${ConnectionStrings__PianoMapper:-}" ]]; then
-    start_postgres
+    if [[ "${run_aot_release}" == false && "$#" -eq 0 ]]; then
+        # PostgreSQL and the normal development build are independent, but both must succeed before the server starts.
+        dotnet build PianoMapper.Server/PianoMapper.Server.csproj &
+        build_pid=$!
+        trap 'kill "${build_pid}" 2>/dev/null || true; wait "${build_pid}" 2>/dev/null || true' EXIT
+        start_postgres
+        wait "${build_pid}"
+        trap - EXIT
+        prebuilt=true
+    else
+        start_postgres
+    fi
 fi
 
 audiveris_executable="${Omr__AudiverisExecutable:-}"
@@ -192,6 +204,10 @@ fi
 
 if [[ "${run_aot_release}" == true ]]; then
     exec "${repo_root}/scripts/publish-aot.sh" --run "$@"
+fi
+
+if [[ "${prebuilt}" == true ]]; then
+    exec dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build
 fi
 
 exec dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj "$@"
