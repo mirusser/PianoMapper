@@ -6,15 +6,31 @@
         <h2 id="full-piano-keyboard-heading">88-key piano</h2>
         <div class="controls">
             <span class="panel-context">A0–C8</span>
+            <button class="button-quiet color-key-toggle" type="button"
+                    aria-expanded="@(isNoteLabelsOpen ? "true" : "false")"
+                    aria-controls="piano-note-label-options"
+                    @onclick="ToggleNoteLabels">Note labels</button>
             <button class="button-quiet" type="button" @onclick="Hide">Hide</button>
         </div>
     </div>
+    @if (isNoteLabelsOpen)
+    {
+        <div class="color-key" id="piano-note-label-options">
+            <label for="piano-note-label-mode">Show note names</label>
+            <select id="piano-note-label-mode" value="@noteLabelMode" @onchange="SetNoteLabelMode">
+                <option value="None">Off</option>
+                <option value="Names">All notes</option>
+                <option value="NamesWithOctaves">All notes with octaves</option>
+                <option value="CNotes">C notes with octaves</option>
+            </select>
+        </div>
+    }
     <p class="panel-description">
         Tap, click, or use your MIDI/computer keyboard to play. Keys light up while notes sound.
         <span @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</span>
     </p>
     <div class="full-piano-keyboard-scroll">
-        <div class="full-piano-keyboard"
+        <div class="full-piano-keyboard @(noteLabelMode == "NamesWithOctaves" ? "full-piano-keyboard-octave-labels" : noteLabelMode == "Names" ? "full-piano-keyboard-name-labels" : null)"
              @ref="keyboardSurface"
              role="group"
              aria-label="@KeyboardAriaLabel">
@@ -25,7 +41,10 @@
                         style="@GetKeyStyle(key)"
                         data-midi="@key.Pitch.MidiNumber"
                         data-pitch="@key.Pitch"
-                        aria-label="@key.Pitch"></button>
+                        aria-label="@key.Pitch">@if (GetNoteLabel(key) is string label)
+                        {
+                            <span class="piano-key-label" aria-hidden="true">@label</span>
+                        }</button>
             }
             @foreach (PianoKeyboardKey key in keys.Where(key => key.IsBlack))
             {
@@ -34,7 +53,10 @@
                         style="@GetKeyStyle(key)"
                         data-midi="@key.Pitch.MidiNumber"
                         data-pitch="@key.Pitch"
-                        aria-label="@key.Pitch"></button>
+                        aria-label="@key.Pitch">@if (GetNoteLabel(key) is string label)
+                        {
+                            <span class="piano-key-label" aria-hidden="true">@label</span>
+                        }</button>
             }
         </div>
     </div>
@@ -45,6 +67,9 @@
     private HashSet<int>? renderedActiveMidiNumbers;
     private HashSet<int>? renderedNextMidiNumbers;
     private bool shouldRender;
+    private bool needsOptionsRender;
+    private bool isNoteLabelsOpen;
+    private string noteLabelMode = "None";
     private ElementReference keyboardSurface;
     private ElementReference nextNoteHint;
     private IJSObjectReference? module;
@@ -120,7 +145,27 @@
         return true;
     }
 
-    protected override bool ShouldRender() => shouldRender && module is null;
+    protected override bool ShouldRender() => (shouldRender && module is null) || needsOptionsRender;
+
+    private void ToggleNoteLabels()
+    {
+        isNoteLabelsOpen = !isNoteLabelsOpen;
+        needsOptionsRender = true;
+    }
+
+    private void SetNoteLabelMode(ChangeEventArgs args)
+    {
+        noteLabelMode = args.Value?.ToString() ?? "None";
+        needsOptionsRender = true;
+    }
+
+    private string? GetNoteLabel(PianoKeyboardKey key) => noteLabelMode switch
+    {
+        "Names" => $"{key.Pitch.Letter}{(key.IsBlack ? "#" : string.Empty)}",
+        "NamesWithOctaves" => key.Pitch.ToString(),
+        "CNotes" when key.Pitch.Letter == NoteLetter.C && !key.IsBlack => key.Pitch.ToString(),
+        _ => null,
+    };
 
     private async Task PushNotesAsync()
     {
@@ -133,6 +178,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        needsOptionsRender = false;
         if (!firstRender)
         {
             return;
