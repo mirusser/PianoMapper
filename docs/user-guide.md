@@ -2,6 +2,10 @@
 
 The details behind the [README](../README.md): how exercises judge timing, what score import supports, and how fingering works.
 
+## On-screen piano
+
+Open **88-key piano**, then use **Note labels** to choose all note names, all names with octave numbers, or just numbered C keys. Labels start off; black keys use sharp names. Closing the options keeps the chosen labels visible.
+
 ## Note-reading exercises
 
 The exercise panel starts with plain reading and adds rhythm, timing, and duration as you go. MIDI is optional: the on-screen piano and the computer-key layout answer every exercise.

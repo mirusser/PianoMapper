@@ -1752,6 +1752,14 @@ input[type="file"]::file-selector-button:hover {
     user-select: none;
 }
 
+.full-piano-keyboard-name-labels {
+    min-width: 84rem;
+}
+
+.full-piano-keyboard-octave-labels {
+    min-width: 112rem;
+}
+
 .piano-key {
     position: absolute;
     top: 0;
@@ -1792,6 +1800,24 @@ input[type="file"]::file-selector-button:hover {
     border-radius: 0 0 0.18rem 0.18rem;
     background: linear-gradient(90deg, #0b0819 0%, #251c42 55%, #0b0819 100%);
     box-shadow: 0 0.35rem 0.3rem rgb(0 0 0 / 50%);
+}
+
+.piano-key-label {
+    position: absolute;
+    bottom: 0.35rem;
+    left: 0;
+    width: 100%;
+    color: #20172d;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+    pointer-events: none;
+}
+
+.piano-key-black .piano-key-label,
+.piano-key:hover:not(:disabled) .piano-key-label {
+    color: #fff;
 }
 
 .piano-key-white.piano-key-next {
