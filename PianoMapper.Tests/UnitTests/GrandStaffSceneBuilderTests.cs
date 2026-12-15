@@ -386,6 +386,21 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
+    public void BuildScore_DoubleSharp_IsOneStaffSpaceTallSoItsSquareSignStaysClearOfTheHead()
+    {
+        // The sign is as wide as it is tall: at a sharp's height it ran over the notehead and its stem.
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.F, 2, 5), new NoteValue(4), 0, 0, Staff.Treble, Accidental: ScoreAccidental.DoubleSharp),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffGlyph glyph = Assert.Single(scene.Glyphs, candidate => candidate.Kind == GrandStaffGlyphKind.Accidental);
+        Assert.Equal(GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble), glyph.Height!.Value, precision: 5);
+    }
+
+    [Fact]
     public void BuildScore_BeamedStemDownPairWithAccidentals_KeepsEachGlyphClearOfItsOwnStem()
     {
         // The stem direction of a beamed pair comes from the beam, not from the note, so the clearance has to follow it.
@@ -1345,6 +1360,23 @@ public sealed partial class GrandStaffSceneBuilderTests
             GrandStaffLayout.SeparateStaffY(expectedBassPosition.Y, Staff.Bass),
             renderedBassNote.Y,
             precision: 6);
+    }
+
+    /// <summary>
+    /// A scale for both hands is written hand by hand: the right hand's G3 stays on the treble staff and the left hand's F4
+    /// on the bass staff, where an imported score would route both by pitch.
+    /// </summary>
+    [Fact]
+    public void GetNotationStaff_ScaleForBothHands_KeepsEachHandOnItsOwnStaff()
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, ScaleHands.Together, tempoQuarterNotesPerMinute: 60);
+
+            Assert.All(
+                score.Measures.SelectMany(measure => measure.Notes),
+                note => Assert.Equal(note.Staff, GrandStaffSceneBuilder.GetNotationStaff(score, note)));
+        });
     }
 
     [Fact]
@@ -2841,6 +2873,33 @@ public sealed partial class GrandStaffSceneBuilderTests
         var indicator = Assert.Single(scene.Notes);
         Assert.NotNull(indicator.LabelY);
         Assert.True(indicator.LabelY < indicator.Y);
+    }
+
+    /// <summary>
+    /// The left hand plays the right hand's lowest key at the top of its octave, so the marker follows the written note nearest
+    /// in time, and it stands on that note even where a keyboard spells the key differently (E♭3 arrives as D♯3).
+    /// </summary>
+    [Theory]
+    [InlineData("A natural minor", NoteLetter.A, 0, 3, 0, Staff.Treble)]
+    [InlineData("A natural minor", NoteLetter.A, 0, 3, 7, Staff.Bass)]
+    [InlineData("A natural minor", NoteLetter.A, 0, 3, 14, Staff.Treble)]
+    [InlineData("E♭ major", NoteLetter.D, 1, 3, 0, Staff.Bass)]
+    [InlineData("E♭ major", NoteLetter.D, 1, 4, 7, Staff.Bass)]
+    public void BuildScore_HeldKeyOfAScaleForBothHands_StandsOnTheWrittenNoteItPlays(
+        string scaleName, NoteLetter letter, int alter, int octave, int beat, Staff expectedStaff)
+    {
+        Score score = ScaleExerciseComposer.Compose(
+            ScaleCatalog.Scales.Single(scale => scale.Name == scaleName), ScaleHands.Together, tempoQuarterNotesPerMinute: 60);
+        var heldNote = new PerformedNote { Pitch = new Pitch(letter, alter, octave), StartTime = TimeSpan.Zero };
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(
+            score, firstVisibleMeasure: 0, performedNotes: [heldNote], performedNoteBeats: beat + 0.35);
+
+        GrandStaffNote marker = Assert.Single(scene.Notes, note => note.Address is null);
+        ScoreMeasure measure = score.Measures[beat / 4];
+        int noteIndex = measure.Notes.ToList().FindIndex(note => note.BeatOffset == beat % 4 && note.Staff == expectedStaff);
+        GrandStaffNote written = Assert.Single(scene.Notes, note => note.Address == new ScoreNoteAddress(beat / 4, noteIndex));
+        Assert.Equal(written.Y, marker.Y, 6);
     }
 
     [Fact]

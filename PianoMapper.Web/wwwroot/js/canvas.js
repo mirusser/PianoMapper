@@ -2751,8 +2751,6 @@ function drawEndingBracket(context, bracket, scene, width, height, staffSpace, p
         bracket.label,
         labelX,
         y + (staffSpace * (endingLabelGapInStaffSpaces + endingLabelHeightInStaffSpaces)));
-    // A fingering does not set its own alignment: all other text of the staff is centred.
-    context.textAlign = "center";
 }
 
 function drawGrandStaffBrace(context, line, width, height, palette = darkGrandStaffPalette) {
@@ -2960,6 +2958,7 @@ function drawNoteBody(
     if (typeof note.fingering === "string" && Number.isFinite(note.fingeringY)) {
         context.fillStyle = palette.fingering;
         context.font = getFingeringFont(textFit.fingeringScale ?? 1);
+        context.textAlign = "center";
         context.textBaseline = "middle";
         context.fillText(note.fingering, x + (textFit.fingeringOffset ?? 0), mapY(note.fingeringY, height));
     }

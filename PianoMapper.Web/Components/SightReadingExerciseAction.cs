@@ -21,6 +21,10 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SetHandsTogether(bool Value) : SightReadingExerciseAction;
 
+    public sealed record SelectScale(Scale Value) : SightReadingExerciseAction;
+
+    public sealed record SelectScaleHands(ScaleHands Value) : SightReadingExerciseAction;
+
     public sealed record SelectRhythmPreset(SightReadingRhythmPreset Value) : SightReadingExerciseAction;
 
     public sealed record SelectMode(NoteReadingMode Value) : SightReadingExerciseAction;
@@ -50,6 +54,8 @@ public abstract record SightReadingExerciseAction
     public sealed record ShowNextMeasures : SightReadingExerciseAction;
 
     public sealed record Generate : SightReadingExerciseAction;
+
+    public sealed record StartScale : SightReadingExerciseAction;
 
     public sealed record DrillWeakNotes : SightReadingExerciseAction;
 

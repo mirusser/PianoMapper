@@ -889,6 +889,10 @@
         IsGrandStaff = sightReadingExerciseCoordinator.IsGrandStaff,
         IsHandsTogether = sightReadingExerciseCoordinator.EffectiveHandsTogether,
         IsHandsTogetherAvailable = sightReadingExerciseCoordinator.IsHandsTogetherAvailable,
+        SelectedScale = sightReadingExerciseCoordinator.SelectedScale,
+        ScaleHands = sightReadingExerciseCoordinator.ScaleHands,
+        IsScaleAvailable = sightReadingExerciseCoordinator.IsScaleAvailable,
+        NextScale = sightReadingExerciseCoordinator.NextScale,
         RhythmPreset = sightReadingExerciseCoordinator.EffectiveRhythmPreset,
         Mode = sightReadingExerciseCoordinator.Mode,
         RunMode = sightReadingExerciseCoordinator.RunMode,
@@ -1397,7 +1401,8 @@
     }
 
     /// <summary>
-    /// Redraws the countdown and, when it runs out, generates the next exercise exactly as the Generate button does. The
+    /// Redraws the countdown and, when it runs out, starts the next scale after a guided scale, or else generates the next
+    /// exercise, exactly as their buttons do. The
     /// loop ends by itself once the countdown is gone (cancelled, or a new run started), so nothing has to stop it, which
     /// matters because generating from inside the loop must not await the loop.
     /// </summary>
@@ -1410,7 +1415,9 @@
 
         if (sightReadingExerciseCoordinator.IsAutoNextDue)
         {
-            await GenerateSightReadingExerciseAsync();
+            await (sightReadingExerciseCoordinator.NextScale is null
+                ? GenerateSightReadingExerciseAsync()
+                : StartScaleExerciseAsync());
             await InvokeAsync(StateHasChanged);
             return false;
         }
@@ -2131,6 +2138,12 @@
             case SightReadingExerciseAction.SetHandsTogether setHandsTogether:
                 sightReadingExerciseCoordinator.SetHandsTogether(setHandsTogether.Value);
                 break;
+            case SightReadingExerciseAction.SelectScale selectScale:
+                sightReadingExerciseCoordinator.SetScale(selectScale.Value);
+                break;
+            case SightReadingExerciseAction.SelectScaleHands selectScaleHands:
+                sightReadingExerciseCoordinator.SetScaleHands(selectScaleHands.Value);
+                break;
             case SightReadingExerciseAction.SelectRhythmPreset selectRhythmPreset:
                 sightReadingExerciseCoordinator.SetRhythmPreset(selectRhythmPreset.Value);
                 break;
@@ -2183,6 +2196,9 @@
                 break;
             case SightReadingExerciseAction.Generate:
                 await GenerateSightReadingExerciseAsync();
+                break;
+            case SightReadingExerciseAction.StartScale:
+                await StartScaleExerciseAsync();
                 break;
             case SightReadingExerciseAction.DrillWeakNotes:
                 await DrillWeakSightReadingNotesAsync();
@@ -2296,6 +2312,22 @@
         await FinishSightReadingTransitionAsync(
             currentTime,
             $"Recommended exercise ready: {progressViews.Ladder.Recommended.Level.Name}. Play the highlighted note.");
+    }
+
+    /// <summary>Starts the chosen guided scale, or the one after it when a scale was just finished.</summary>
+    private async Task StartScaleExerciseAsync()
+    {
+        if (!sightReadingExerciseCoordinator.IsScaleAvailable)
+        {
+            return;
+        }
+
+        TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
+        sightReadingExerciseCoordinator.StartScale(onTimeTolerance);
+        ResetScoreWindowPair();
+        await FinishSightReadingTransitionAsync(
+            currentTime,
+            $"{sightReadingExerciseCoordinator.SelectedScale.Name} scale ready. Play the highlighted note.");
     }
 
     /// <summary>An explicit drill on the weak notes of the current range; ordinary generation is untouched.</summary>

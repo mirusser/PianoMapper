@@ -11,7 +11,7 @@
             <span class="section-box-kicker" id="sight-reading-session-heading">Session</span>
             <div class="button-row" role="group" aria-label="Start an exercise">
                 <button class="button-primary" type="button" @onclick="GenerateAsync">
-                    @(Presentation.IsComplete ? "Next exercise" : "Generate new exercise")
+                    @(Presentation.IsComplete && Presentation.NextScale is null ? "Next exercise" : "Generate new exercise")
                 </button>
                 <button type="button"
                         @onclick="StartRecommendedAsync"
@@ -251,6 +251,49 @@
                 <p class="control-note">Note lengths fill up behind the red cursor in Play along. In Wait for me a note's bar fills while you hold its key, at the exercise's tempo: let go when it is full. It keeps its fill until your next right key.</p>
             }
         </section>
+
+        <section class="section-box exercise-scales-section" aria-labelledby="sight-reading-scales-heading">
+            <span class="section-box-kicker" id="sight-reading-scales-heading">Guided scales</span>
+            <div class="control-grid control-grid-pairs">
+                <label class="timing-field">
+                    <span>Scale</span>
+                    <select value="@Presentation.SelectedScale.Id" @onchange="SelectScaleAsync">
+                        @foreach (IGrouping<ScaleType, Scale> scales in ScaleCatalog.Scales.GroupBy(scale => scale.Type))
+                        {
+                            <optgroup label="@SightReadingLabels.ScaleType(scales.Key)">
+                                @foreach (Scale scale in scales)
+                                {
+                                    <option value="@scale.Id">@SightReadingLabels.ScaleOption(scale)</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </label>
+                <label class="timing-field">
+                    <span>Hands</span>
+                    <select value="@Presentation.ScaleHands" @onchange="SelectScaleHandsAsync">
+                        <option value="@ScaleHands.Right">Right hand</option>
+                        <option value="@ScaleHands.Left">Left hand</option>
+                        <option value="@ScaleHands.Together">Both hands</option>
+                    </select>
+                </label>
+            </div>
+            <div class="button-row">
+                <button type="button" @onclick="StartScaleAsync" disabled="@(!Presentation.IsScaleAvailable)">
+                    @(Presentation.NextScale is { } nextScale ? $"Next scale: {nextScale.Name}" : "Start scale")
+                </button>
+            </div>
+            <p class="control-note" role="status">
+                @if (Presentation.IsScaleAvailable)
+                {
+                    <span>One octave up and down in quarter notes, with the standard fingering: turn on Show fingering to see it while you play. Both hands play an octave apart. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
+                }
+                else
+                {
+                    <span>Rhythm only has no keys to read, so pick another mode to play a scale.</span>
+                }
+            </p>
+        </section>
     </div>
     @if (Presentation.IsActive)
     {
@@ -430,6 +473,16 @@
     private Task SelectHandsTogetherAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetHandsTogether(eventArgs.Value is true));
 
+    private Task SelectScaleAsync(ChangeEventArgs eventArgs) =>
+        eventArgs.Value?.ToString() is { } id && ScaleCatalog.Find(id) is { } scale
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScale(scale))
+            : Task.CompletedTask;
+
+    private Task SelectScaleHandsAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out ScaleHands hands) && Enum.IsDefined(hands)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleHands(hands))
+            : Task.CompletedTask;
+
     private Task SelectRhythmPresetAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out SightReadingRhythmPreset rhythmPreset) &&
         Enum.IsDefined(rhythmPreset)
@@ -483,6 +536,8 @@
     private Task GenerateAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.Generate());
 
     private Task StartRecommendedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartRecommended());
+
+    private Task StartScaleAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartScale());
 
     private Task DrillWeakNotesAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.DrillWeakNotes());
 

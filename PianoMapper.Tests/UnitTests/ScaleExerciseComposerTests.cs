@@ -1,0 +1,241 @@
+using PianoMapper.Music;
+using PianoMapper.Rendering;
+
+namespace PianoMapper.Tests.UnitTests;
+
+/// <summary>
+/// The expected notes are written out here instead of being derived, so they check the catalog's key signatures and the
+/// composer's raised seventh independently. The step patterns are those of Open Music Theory (2nd edition), chapters
+/// 1.12 and 1.13; the fingerings quoted are those of the Utah Valley and Arkansas Tech University piano proficiency charts.
+/// </summary>
+public sealed class ScaleExerciseComposerTests
+{
+    private const int Tempo = 72;
+
+    private static readonly (ScaleHands Hand, Staff Staff)[] OneHand =
+        [(ScaleHands.Right, Staff.Treble), (ScaleHands.Left, Staff.Bass)];
+
+    public static TheoryData<string, string> SpelledScales => new()
+    {
+        { "C major", "C D E F G A B C" },
+        { "G major", "G A B C D E F# G" },
+        { "D major", "D E F# G A B C# D" },
+        { "A major", "A B C# D E F# G# A" },
+        { "E major", "E F# G# A B C# D# E" },
+        { "B major", "B C# D# E F# G# A# B" },
+        { "F♯ major", "F# G# A# B C# D# E# F#" },
+        { "D♭ major", "Db Eb F Gb Ab Bb C Db" },
+        { "A♭ major", "Ab Bb C Db Eb F G Ab" },
+        { "E♭ major", "Eb F G Ab Bb C D Eb" },
+        { "B♭ major", "Bb C D Eb F G A Bb" },
+        { "F major", "F G A Bb C D E F" },
+        { "A natural minor", "A B C D E F G A" },
+        { "E natural minor", "E F# G A B C D E" },
+        { "B natural minor", "B C# D E F# G A B" },
+        { "F♯ natural minor", "F# G# A B C# D E F#" },
+        { "C♯ natural minor", "C# D# E F# G# A B C#" },
+        { "G♯ natural minor", "G# A# B C# D# E F# G#" },
+        { "E♭ natural minor", "Eb F Gb Ab Bb Cb Db Eb" },
+        { "B♭ natural minor", "Bb C Db Eb F Gb Ab Bb" },
+        { "F natural minor", "F G Ab Bb C Db Eb F" },
+        { "C natural minor", "C D Eb F G Ab Bb C" },
+        { "G natural minor", "G A Bb C D Eb F G" },
+        { "D natural minor", "D E F G A Bb C D" },
+        { "A harmonic minor", "A B C D E F G# A" },
+        { "E harmonic minor", "E F# G A B C D# E" },
+        { "B harmonic minor", "B C# D E F# G A# B" },
+        { "F♯ harmonic minor", "F# G# A B C# D E# F#" },
+        { "C♯ harmonic minor", "C# D# E F# G# A B# C#" },
+        { "G♯ harmonic minor", "G# A# B C# D# E Fx G#" },
+        { "E♭ harmonic minor", "Eb F Gb Ab Bb Cb D Eb" },
+        { "B♭ harmonic minor", "Bb C Db Eb F Gb A Bb" },
+        { "F harmonic minor", "F G Ab Bb C Db E F" },
+        { "C harmonic minor", "C D Eb F G Ab B C" },
+        { "G harmonic minor", "G A Bb C D Eb F# G" },
+        { "D harmonic minor", "D E F G A Bb C# D" },
+    };
+
+    [Theory]
+    [MemberData(nameof(SpelledScales))]
+    public void Compose_EveryScale_GoesUpAndBackDownInItsOwnSpelling(string name, string expectedUp)
+    {
+        Scale scale = GetScale(name);
+        string[] up = expectedUp.Split(' ');
+        string[] expected = [.. up, .. up.Reverse().Skip(1)];
+
+        foreach ((ScaleHands hand, Staff staff) in OneHand)
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, hand, Tempo);
+
+            Assert.Equal(expected, GetNotes(score).Select(note => note.Pitch.ToString()[..^1]));
+            Assert.All(GetNotes(score), note => Assert.Equal(staff, note.Staff));
+        }
+    }
+
+    /// <summary>Counting keys, not letters, catches a note written in the wrong octave, such as the C♭ of E♭ minor.</summary>
+    [Theory]
+    [InlineData(ScaleType.Major, new[] { 2, 2, 1, 2, 2, 2, 1 })]
+    [InlineData(ScaleType.NaturalMinor, new[] { 2, 1, 2, 2, 1, 2, 2 })]
+    [InlineData(ScaleType.HarmonicMinor, new[] { 2, 1, 2, 2, 1, 3, 1 })]
+    public void Compose_EveryKeyOfAType_ClimbsInTheTypesHalfSteps(ScaleType type, int[] expectedHalfSteps)
+    {
+        Scale[] scales = ScaleCatalog.Scales.Where(scale => scale.Type == type).ToArray();
+
+        Assert.Equal(12, scales.Select(scale => GetKeys(scale)[0] % 12).Distinct().Count());
+        Assert.All(scales, scale =>
+        {
+            int[] keys = GetKeys(scale);
+            Assert.Equal(expectedHalfSteps, keys.Take(8).Zip(keys.Skip(1), (low, high) => high - low).Take(7));
+        });
+
+        static int[] GetKeys(Scale scale) => GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Right, Tempo))
+            .Select(note => note.Pitch.MidiNumber)
+            .ToArray();
+    }
+
+    [Fact]
+    public void Compose_AnyScale_FillsFourMeasuresOfQuarterNotesAndHoldsTheLastNote()
+    {
+        Score score = ScaleExerciseComposer.Compose(GetScale("D major"), ScaleHands.Right, Tempo);
+
+        Assert.Equal("D major scale", score.Title);
+        Assert.Equal(new TimeSignature(4, new NoteValue(4)), score.TimeSignature);
+        Assert.Equal(Tempo, score.Tempo.BeatsPerMinute);
+        Assert.Equal(2, score.KeyFifths);
+        Assert.Equal([4, 4, 4, 3], score.Measures.Select(measure => measure.Notes.Count));
+        Assert.Equal(
+            Enumerable.Range(0, 15).Select(index => (index / 4, (double)(index % 4))),
+            GetNotes(score).Select(note => (note.MeasureIndex, note.BeatOffset)));
+        Assert.All(GetNotes(score).SkipLast(1), note => Assert.Equal(new NoteValue(4), note.NoteValue));
+        Assert.Equal(new NoteValue(2), GetNotes(score)[^1].NoteValue);
+    }
+
+    /// <summary>Middle C up to B5 for the right hand and E2 up to D4 for the left: never past the first ledger line.</summary>
+    [Fact]
+    public void Compose_EveryScale_StaysWithinOneLedgerLineOfItsStaff()
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            AssertWithin(scale, ScaleHands.Right, new Pitch(NoteLetter.C, 0, 4), new Pitch(NoteLetter.B, 0, 5));
+            AssertWithin(scale, ScaleHands.Left, new Pitch(NoteLetter.E, 0, 2), new Pitch(NoteLetter.D, 0, 4));
+        });
+
+        static void AssertWithin(Scale scale, ScaleHands hand, Pitch lowest, Pitch highest) =>
+            Assert.All(GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo)), note =>
+                Assert.InRange(note.Pitch.DiatonicIndex, lowest.DiatonicIndex, highest.DiatonicIndex));
+    }
+
+    [Theory]
+    [InlineData("F♯ major", null)]
+    [InlineData("A natural minor", null)]
+    [InlineData("A harmonic minor", ScoreAccidental.Sharp)]
+    [InlineData("C harmonic minor", ScoreAccidental.Natural)]
+    [InlineData("G♯ harmonic minor", ScoreAccidental.DoubleSharp)]
+    public void Compose_OnlyARaisedSeventh_PrintsAnAccidental(string name, ScoreAccidental? expectedOnTheSeventh)
+    {
+        ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(GetScale(name), ScaleHands.Right, Tempo));
+
+        // The seventh note, on the way up and on the way down: they are in different measures, so both print it.
+        int[] sevenths = [6, 8];
+        Assert.All(sevenths, index => Assert.Equal(expectedOnTheSeventh, notes[index].Accidental));
+        Assert.All(notes.Where((_, index) => !sevenths.Contains(index)), note => Assert.Null(note.Accidental));
+    }
+
+    [Theory]
+    [InlineData("C major", ScaleHands.Right, "12312345")]
+    [InlineData("C major", ScaleHands.Left, "54321321")]
+    [InlineData("F major", ScaleHands.Right, "12341234")]
+    [InlineData("B major", ScaleHands.Left, "43214321")]
+    [InlineData("D♭ major", ScaleHands.Right, "23123412")]
+    [InlineData("B♭ major", ScaleHands.Right, "41231234")]
+    [InlineData("E♭ harmonic minor", ScaleHands.Left, "21432132")]
+    [InlineData("B♭ harmonic minor", ScaleHands.Left, "21321432")]
+    [InlineData("G♯ harmonic minor", ScaleHands.Left, "32143213")]
+    [InlineData("G♯ natural minor", ScaleHands.Left, "32132143")]
+    public void Compose_PublishedFingering_IsWrittenUpAndMirroredDown(string name, ScaleHands hand, string expectedUp)
+    {
+        ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(GetScale(name), hand, Tempo));
+
+        string fingers = string.Concat(notes.Select(note => note.Fingering!.Number));
+        Assert.Equal(expectedUp + string.Concat(expectedUp.Reverse().Skip(1)), fingers);
+    }
+
+    /// <summary>
+    /// What every scale fingering has in common, checked on all of them so a mistyped digit cannot hide: the thumb stays
+    /// off the black keys, and each step either moves to the next finger or passes the thumb by finger 3 or 4.
+    /// </summary>
+    [Fact]
+    public void Compose_EveryFingering_KeepsTheThumbOnWhiteKeysAndPassesItByTheThirdOrFourthFinger()
+    {
+        foreach (Scale scale in ScaleCatalog.Scales)
+        {
+            foreach ((ScaleHands hand, Staff staff) in OneHand)
+            {
+                ScoreNote[] up = GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo))[..8];
+                for (int index = 0; index < up.Length; index++)
+                {
+                    int finger = up[index].Fingering!.Number;
+                    string description = $"{scale.Name}, {hand}, note {index + 1}";
+                    Assert.False(finger == 1 && IsBlackKey(up[index].Pitch), $"Thumb on a black key: {description}.");
+                    if (index > 0)
+                    {
+                        int previous = up[index - 1].Fingering!.Number;
+                        bool isLegal = staff == Staff.Treble
+                            ? finger == previous + 1 || (finger == 1 && previous is 3 or 4)
+                            : finger == previous - 1 || (previous == 1 && finger is 3 or 4);
+                        Assert.True(isLegal, $"{previous} to {finger} is not a scale step: {description}.");
+                    }
+                }
+            }
+        }
+
+        static bool IsBlackKey(Pitch pitch) => pitch.MidiNumber % 12 is 1 or 3 or 6 or 8 or 10;
+    }
+
+    /// <summary>ABRSM: hands-together scales are played one octave apart. Each hand keeps its own notes and fingering.</summary>
+    [Fact]
+    public void Compose_BothHands_PlaysEveryNoteTogetherAnOctaveApartWithEachHandsOwnFingering()
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo);
+            ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+            ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+
+            Assert.Equal(right.Select(note => note.Pitch.MidiNumber - 12), left.Select(note => note.Pitch.MidiNumber));
+            Assert.Equal(
+                right.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue, note.Accidental)),
+                left.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue, note.Accidental)));
+            AssertPlaysLikeOneHand(scale, ScaleHands.Right, right);
+            AssertPlaysLikeOneHand(scale, ScaleHands.Left, left);
+        });
+
+        static void AssertPlaysLikeOneHand(Scale scale, ScaleHands hand, ScoreNote[] actual)
+        {
+            ScoreNote[] alone = GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo));
+            Assert.Equal(
+                alone.Select(note => (note.Pitch.Letter, note.Pitch.Alter, note.Fingering!.Number, note.NoteValue)),
+                actual.Select(note => (note.Pitch.Letter, note.Pitch.Alter, note.Fingering!.Number, note.NoteValue)));
+        }
+    }
+
+    /// <summary>G3 is the lowest right-hand note and F4 the highest left-hand one: two ledger lines each.</summary>
+    [Fact]
+    public void Compose_BothHands_NeedsAtMostTwoLedgerLines()
+    {
+        Assert.All(
+            ScaleCatalog.Scales.SelectMany(scale => GetNotes(ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo))),
+            note => Assert.InRange(
+                GrandStaffLayout.GetStaffPosition(note.Pitch, note.Staff).LedgerLineOffsets.Count, 0, 2));
+    }
+
+    [Fact]
+    public void Compose_NullScale_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => ScaleExerciseComposer.Compose(null!, ScaleHands.Right, Tempo));
+    }
+
+    private static Scale GetScale(string name) => ScaleCatalog.Scales.Single(scale => scale.Name == name);
+
+    private static ScoreNote[] GetNotes(Score score) => score.Measures.SelectMany(measure => measure.Notes).ToArray();
+}

@@ -3998,6 +3998,37 @@ test("score playback highlight redraws a crowded label at the same fitted size",
     }
 });
 
+// The highlight redraws the sounding note over the staff, so an uncentred fingering would show beside the first one ("RR1").
+test("score playback highlight redraws a fingering centred over its note when note names are hidden", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const canvas = harness.createCanvas();
+    const x = mapScoreNotationBeatToX(1, 4, 0);
+    const note = { x, isActive: false, isFilled: true, scoreOnsetBeats: 1, scoreEndBeats: 2 };
+
+    try {
+        render(canvas, fingeringScene([
+            { ...note, y: 0.35, fingering: "R1", fingeringY: 0.6 },
+            { ...note, y: -0.35, fingering: "L5", fingeringY: -0.1 },
+        ]));
+        startScoreCursor(canvas, {
+            anchorSeconds: 0,
+            beatsPerMinute: 60,
+            beatsPerMeasure: 4,
+            firstVisibleMeasure: 0,
+            completionSeconds: 5,
+            cursorY0: -0.5,
+            cursorY1: 0.5,
+            visibleMeasureCount: 5,
+        });
+
+        assert.deepEqual(
+            canvas.context.fillTextCalls.map(call => [call.args[0], call.textAlign]),
+            [["R1", "center"], ["L5", "center"]]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("grand staff ledger lines extend visibly beyond noteheads", () => {
     const context = renderGrandStaffScene({
         kind: 0,

@@ -111,6 +111,38 @@ public sealed class SightReadingLabelsTests
     }
 
     [Fact]
+    public void DescribeSession_Scale_NamesTheScaleAndItsHand()
+    {
+        SightReadingSessionSummary entry = CreateSummary() with
+        {
+            PresetId = "FSharpHarmonicMinorScale",
+            Staff = Staff.Bass,
+        };
+
+        Assert.StartsWith("F♯ harmonic minor scale · Bass · ", SightReadingLabels.DescribeSession(entry));
+    }
+
+    [Theory]
+    [InlineData("CMajorScale", "C major")]
+    [InlineData("GMajorScale", "G major (1 sharp)")]
+    [InlineData("CSharpNaturalMinorScale", "C♯ natural minor (4 sharps)")]
+    [InlineData("FMajorScale", "F major (1 flat)")]
+    [InlineData("EFlatHarmonicMinorScale", "E♭ harmonic minor (6 flats)")]
+    public void ScaleOption_EachKey_SaysItsKeySignature(string scaleId, string expected)
+    {
+        Assert.Equal(expected, SightReadingLabels.ScaleOption(ScaleCatalog.Find(scaleId)!));
+    }
+
+    [Fact]
+    public void ScaleType_EveryMember_HasADistinctLabel()
+    {
+        string[] labels = Enum.GetValues<ScaleType>().Select(SightReadingLabels.ScaleType).ToArray();
+
+        Assert.Equal(labels.Length, labels.Distinct().Count());
+        Assert.Throws<ArgumentOutOfRangeException>(() => SightReadingLabels.ScaleType((ScaleType)999));
+    }
+
+    [Fact]
     public void LadderModes_ListTheFiveSelectableModesInLearningOrder()
     {
         Assert.Equal(

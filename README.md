@@ -28,6 +28,7 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 ### 🎓 Learn to read
 
 - Note-reading exercises for treble, bass, or grand staff: five-note ranges, octaves, ledger lines, keys, accidentals, triad inversions.
+- Guided scales: all 12 major, natural minor, and harmonic minor scales, with standard fingering for either hand or both together.
 - Five practice focuses, from pitch only to pitch + hold + rhythm. Pace them with **Wait for me** or **Play along**.
 - A timing gauge during the run, then a review of pitch, timing, and missed notes with a one-click retry.
 - A guided path that picks the next exercise from your progress history.

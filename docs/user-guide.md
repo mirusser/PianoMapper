@@ -14,6 +14,23 @@ After a run, the review separates pitch, timing, and missed-note issues and can 
 
 Names, fingering, next-key highlighting, note lengths, and coach hints give answers away, so each one is opt-in during a run. **Show note lengths** draws each note's length as a colored bar, in review too. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
 
+### Guided scales
+
+**Guided scales** in the exercise panel holds the 12 major, 12 natural minor, and 12 harmonic minor scales. Pick a scale, choose the right hand, the left hand, or both, then select **Start scale**. Each one runs an octave up and down in even quarter notes, with its key signature and fingering. Turn on **Show fingering** to see the fingers while you play.
+
+With **Both hands**, the hands play the same notes an octave apart, each on its own staff. In **Wait for me**, hold both keys down together to move on. One hand alone doesn't count.
+
+A scale uses the mode, pacing, and tempo you chose, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise. Scales don't count toward the guided path's levels. **Rhythm only** has no keys to read, so it doesn't offer them.
+
+The scales are built into the app, so they work offline and never appear among your saved scores.
+
+Sources:
+
+- **Keys:** the scale requirements of the [ABRSM Piano Practical Grades syllabus](https://www.abrsm.org/sites/default/files/2024-06/Piano%202025%20&%202026%20Prac%20syllabus%2020240524_access.pdf), which name these 12 major and 12 minor keys.
+- **Notes:** the step patterns in Open Music Theory, [major](https://human.libretexts.org/Bookshelves/Music/Music_Theory/Open_Music_Theory_2e_(Gotham_et_al.)/01%3A_Fundamentals/1.12%3A_Major_Scales_Scale_Degrees_and_Key_Signatures) and [minor](https://human.libretexts.org/Bookshelves/Music/Music_Theory/Open_Music_Theory_2e_(Gotham_et_al.)/01%3A_Fundamentals/1.13%3A_Minor_Scales_Scale_Degrees_and_Key_Signatures).
+- **Both hands an octave apart:** the [ABRSM piano specification](https://www.abrsm.org/sites/default/files/2026-06/Piano%20Practical%20Grades%20Qualification%20Specification%202027%20&%202028.pdf), whose hands-together scales are played one octave apart.
+- **Fingering:** the piano proficiency packets of [Utah Valley University](https://www.uvu.edu/music/docs/students/group-piano-1-proficiency-exam-packet.pdf) and [Arkansas Tech University](https://www.atu.edu/humanities/music/docs/ATU%20Piano%20Proficiency%20Packet%20-%20updated%207-2025.pdf), which agree on every major and harmonic minor scale. Natural minors use the harmonic minor's fingering, except G♯ in the left hand, which follows [Robert Kelley's chart](https://robertkelleyphd.com/home/scalfing.htm). Other fingerings are also taught, and ABRSM accepts any that works.
+
 ## Timing
 
 Timed exercises have an adjustable tempo, a beat indicator, and an optional continuing click.

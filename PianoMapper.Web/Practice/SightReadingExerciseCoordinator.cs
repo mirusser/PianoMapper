@@ -18,6 +18,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     private ExercisePacing runPacing;
     private ScoreFingeringProfile fingeringProfile = ScoreFingeringProfile.Default;
 
+    /// <summary>What the scale on screen was started with, or null while the exercise on screen is not a scale.</summary>
+    private ScaleRun? scaleRun;
+
     internal Staff Staff { get; private set; } = Staff.Treble;
 
     internal SightReadingPresetId PresetId { get; private set; } = SightReadingPresetId.FiveNote;
@@ -100,6 +103,34 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     /// <summary>The motion the exercise really uses: <see cref="Motion"/>, unless it cannot apply.</summary>
     internal SightReadingMotion EffectiveMotion => IsMotionAvailable ? Motion : SightReadingMotion.Random;
+
+    /// <summary>The guided scale <see cref="StartScale"/> plays, a durable setting of its own beside the generated range.</summary>
+    internal Scale SelectedScale { get; private set; } = ScaleCatalog.Scales[0];
+
+    /// <summary>The hands that play the scale, each on its own staff. Separate from <see cref="Staff"/> and the grand staff setting.</summary>
+    internal ScaleHands ScaleHands { get; private set; } = ScaleHands.Right;
+
+    /// <summary>A scale is read note by note, so rhythm only (which any key answers) does not offer it.</summary>
+    internal bool IsScaleAvailable => !IsPitchSetupIgnored;
+
+    /// <summary>
+    /// What follows the scale in review: the next key of its type, or the scale chosen meanwhile when the learner picked
+    /// another scale or hand. Null when no finished scale is on screen, so ordinary exercises are followed by a generated one.
+    /// </summary>
+    internal Scale? NextScale
+    {
+        get
+        {
+            if (scaleRun is null || Phase != SightReadingExercisePhase.Review || !IsScaleAvailable)
+            {
+                return null;
+            }
+
+            return SelectedScale == scaleRun.Scale && ScaleHands == scaleRun.Hands
+                ? ScaleCatalog.GetNext(SelectedScale)
+                : SelectedScale;
+        }
+    }
 
     /// <summary>
     /// Opt-in "training wheels": when true, note names stay visible even while the exercise is
@@ -336,6 +367,14 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal void SetPresetId(SightReadingPresetId presetId) => PresetId = presetId;
 
+    internal void SetScale(Scale scale)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        SelectedScale = scale;
+    }
+
+    internal void SetScaleHands(ScaleHands hands) => ScaleHands = hands;
+
     internal void SetPromptCountOption(int promptCount) => PromptCountOption = promptCount;
 
     internal void SetIsGrandStaff(bool isGrandStaff) => IsGrandStaff = isGrandStaff;
@@ -505,6 +544,21 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     /// <summary>
+    /// Starts the <see cref="NextScale"/> if a scale was just finished, else the <see cref="SelectedScale"/>. It plays in
+    /// quarter notes at the chosen tempo and carries its own conventional fingering, so the rhythm choice and the reach
+    /// profile do not apply.
+    /// </summary>
+    internal void StartScale(TimeSpan timingTolerance)
+    {
+        SelectedScale = NextScale ?? SelectedScale;
+        int tempo = chosenTempoPulsesPerMinute ??
+            SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(SightReadingRhythmPreset.Fixed);
+        Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo);
+        scaleRun = new ScaleRun(SelectedScale, ScaleHands, tempo);
+        StartRun(timingTolerance);
+    }
+
+    /// <summary>
     /// Whether a weak-note drill makes sense right now: the exercise draws single notes (not chords, not rhythm only,
     /// which repeats one note) and at least one of <paramref name="weakNotes"/> lies in the current range on a staff
     /// this exercise uses. A weak note recorded without a staff counts on either staff.
@@ -568,6 +622,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         Score = ScoreFingeringGenerator.Generate(
             composed,
             new ScoreFingeringGenerationOptions(fingeringProfile));
+        scaleRun = null;
         StartRun(timingTolerance);
     }
 
@@ -629,6 +684,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         }
 
         Score = null;
+        scaleRun = null;
         session.Reset(null);
         ResetRunOutcome();
         return true;
@@ -666,9 +722,10 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 Score!,
                 missedPromptGroups.SelectMany(group => group).ToArray())
             : SightReadingExerciseComposer.ComposeFromMissedPrompts(Score!, missedPromptGroups);
-        Score = ScoreFingeringGenerator.Generate(
-            missedScore,
-            new ScoreFingeringGenerationOptions(fingeringProfile));
+        // A scale's missed notes come back with the finger the scale plays them with, not one chosen for them alone.
+        Score = scaleRun is null
+            ? ScoreFingeringGenerator.Generate(missedScore, new ScoreFingeringGenerationOptions(fingeringProfile))
+            : missedScore;
         StartRun(timingTolerance);
         return true;
     }
@@ -750,17 +807,19 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         return SightReadingSessionSummary.Create(
             Guid.NewGuid(),
             timeProvider.GetUtcNow(),
-            (ranRhythmOnly ? SightReadingPresetId.FiveNote : PresetId).ToString(),
-            Staff,
+            ranRhythmOnly ? nameof(SightReadingPresetId.FiveNote) : scaleRun?.Scale.Id ?? PresetId.ToString(),
+            scaleRun is null ? Staff : scaleRun.Hands == ScaleHands.Left ? Staff.Bass : Staff.Treble,
             RunMode,
             ElapsedTime,
             PromptResults) with
         {
-            RhythmPreset = EffectiveRhythmPreset.ToString(),
-            IsGrandStaff = IsGrandStaff && !ranRhythmOnly,
-            TempoBeatsPerMinute = SightReadingLabels.IsTimingGraded(RunMode) ? TempoPulsesPerMinute : null,
+            RhythmPreset = (scaleRun is null ? EffectiveRhythmPreset : SightReadingRhythmPreset.Fixed).ToString(),
+            IsGrandStaff = !ranRhythmOnly && (scaleRun is null ? IsGrandStaff : scaleRun.Hands == ScaleHands.Together),
+            TempoBeatsPerMinute = SightReadingLabels.IsTimingGraded(RunMode)
+                ? scaleRun?.TempoPulsesPerMinute ?? TempoPulsesPerMinute
+                : null,
             Pacing = RunPacing == ExercisePacing.PlayAlong ? PlayAlongPacingName : null,
-            Motion = EffectiveMotion.ToString(),
+            Motion = scaleRun is null ? EffectiveMotion.ToString() : null,
         };
     }
 
@@ -824,4 +883,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
         return map;
     }
+
+    /// <summary>The choices a scale run was started with, which its history entry records whatever the settings say later.</summary>
+    private sealed record ScaleRun(Scale Scale, ScaleHands Hands, int TempoPulsesPerMinute);
 }

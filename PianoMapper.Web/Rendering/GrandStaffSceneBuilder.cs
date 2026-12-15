@@ -104,6 +104,9 @@ internal static class GrandStaffSceneBuilder
     // Slightly larger than the key signature's own accidental glyphs
     // (KeySignatureHeightInStaffSpaces) so an inline accidental reads clearly next to its notehead.
     private const double AccidentalHeightInStaffSpaces = 2.6;
+    // A double sharp is a square sign, engraved one staff space tall: at the height above it would be as wide as it is
+    // tall and cover its notehead.
+    private const double DoubleSharpHeightInStaffSpaces = 1;
     // Smaller than a printed accidental: articulation/ornament marks (a dot, dash, wedge, "tr")
     // read clearly at a more modest size than an accidental glyph needs to stay legible.
     private const double NotationMarkHeightInStaffSpaces = 1.2;
@@ -271,7 +274,7 @@ internal static class GrandStaffSceneBuilder
         for (int measureIndex = clampedMeasure; measureIndex < lastMeasureIndexExclusive; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
-            Staff[] notationStaves = GetScoreNotationStaves(measure, scoreUsesBothStaves);
+            Staff[] notationStaves = GetScoreNotationStaves(score, measure, scoreUsesBothStaves);
             var measureNotes = new List<(ScoreNote Note, ScoreNoteLayout Layout)>(measure.Notes.Count);
             for (int noteIndex = 0; noteIndex < measure.Notes.Count; noteIndex++)
             {
@@ -572,7 +575,9 @@ internal static class GrandStaffSceneBuilder
                         : 0),
                     noteY,
                     GrandStaffGlyphKind.Accidental,
-                    AccidentalHeightInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff),
+                    (accidentalGlyph == GetAccidentalGlyph(ScoreAccidental.DoubleSharp)
+                        ? DoubleSharpHeightInStaffSpaces
+                        : AccidentalHeightInStaffSpaces) * GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff),
                     IsActive: expectedNotes?.Contains(note) == true,
                     Verdict: verdict));
             }
@@ -684,7 +689,7 @@ internal static class GrandStaffSceneBuilder
 
                 // A plain press may still sound when the row starts. Recover the staff of its head from its own measure.
                 ScoreMeasure source = score.Measures[note.MeasureIndex];
-                Staff[] staves = GetScoreNotationStaves(source, scoreUsesBothStaves);
+                Staff[] staves = GetScoreNotationStaves(score, source, scoreUsesBothStaves);
                 for (int index = 0; index < source.Notes.Count; index++)
                 {
                     ScoreNote sourceNote = source.Notes[index];
@@ -709,7 +714,7 @@ internal static class GrandStaffSceneBuilder
     internal static Staff GetNotationStaff(Score score, ScoreNote note)
     {
         ScoreMeasure measure = score.Measures[note.MeasureIndex];
-        Staff[] staves = GetScoreNotationStaves(measure, UsesBothStaves(score));
+        Staff[] staves = GetScoreNotationStaves(score, measure, UsesBothStaves(score));
         for (int index = 0; index < measure.Notes.Count; index++)
         {
             if (ReferenceEquals(measure.Notes[index], note))
@@ -721,8 +726,28 @@ internal static class GrandStaffSceneBuilder
         return GrandStaffLayout.GetLivePosition(GrandStaffLayout.GetNotatedPitch(note)).Staff;
     }
 
-    private static Staff[] GetScoreNotationStaves(ScoreMeasure measure, bool scoreUsesBothStaves)
+    // Where a score keeps its written staves, a held key stands on the written note it plays: the nearest one in time, because
+    // both hands can have the same key at different times. Any other key stands where its pitch alone puts it.
+    private static StaffPlacement GetHeldKeyPosition(Score score, ScoreTimingIndex timing, Pitch key, double beats)
     {
+        ScoreNote? writtenNote = score.KeepsWrittenStaves
+            ? score.Measures
+                .SelectMany(measure => measure.Notes)
+                .Where(note => note.Pitch.MidiNumber == key.MidiNumber)
+                .MinBy(note => Math.Abs(timing.GetMeasureStartBeats(note.MeasureIndex) + note.BeatOffset - beats))
+            : null;
+        return writtenNote is null
+            ? GrandStaffLayout.GetLivePosition(key)
+            : GrandStaffLayout.GetPosition(writtenNote.Pitch, writtenNote.Staff);
+    }
+
+    private static Staff[] GetScoreNotationStaves(Score score, ScoreMeasure measure, bool scoreUsesBothStaves)
+    {
+        if (score.KeepsWrittenStaves)
+        {
+            return [.. measure.Notes.Select(note => note.Staff)];
+        }
+
         HashSet<int> trebleChordNotes = GetTrebleChordNotesCrossingMiddleC(measure);
         bool hasBassRegisterNote = measure.Notes.Any(candidate =>
             candidate.Staff == Staff.Bass &&
@@ -1750,7 +1775,7 @@ internal static class GrandStaffSceneBuilder
             var overlayLedgerLines = new List<GrandStaffLine>();
             foreach (var heldNote in heldNotes)
             {
-                var position = GrandStaffLayout.GetLivePosition(heldNote.Pitch);
+                var position = GetHeldKeyPosition(score, staticParts.Timing, heldNote.Pitch, indicatorBeats ?? 0);
                 double indicatorY = staticParts.VerticalFit.Map(GrandStaffLayout.SeparateStaffY(position.Y, position.Staff));
                 double? labelY = position.Staff == Staff.Treble
                     ? staticParts.TrebleAnnotationLabelY

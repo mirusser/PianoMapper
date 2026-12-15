@@ -742,7 +742,7 @@ public static class SightReadingExerciseComposer
     /// Compacts a set of missed prompt note groups (each group is one prompt's expected source notes, in original
     /// onset order) into a new, valid score of sequential fixed quarter notes. Chord membership is preserved: every
     /// note in a group shares the group's new onset. The resulting score is otherwise unrelated to
-    /// <paramref name="originalScore"/> except for its time signature, tempo, and key.
+    /// <paramref name="originalScore"/> except for its time signature, tempo, key, and whether it keeps its written staves.
     /// </summary>
     public static Score ComposeFromMissedPrompts(
         Score originalScore,
@@ -782,6 +782,7 @@ public static class SightReadingExerciseComposer
                     measureIndex,
                     beatIndex,
                     sourceNote.Staff,
+                    Fingering: sourceNote.Fingering,
                     Accidental: sourceNote.Accidental));
             }
 
@@ -796,7 +797,10 @@ public static class SightReadingExerciseComposer
             originalScore.TimeSignature,
             originalScore.Tempo,
             originalScore.KeyFifths,
-            measures);
+            measures)
+        {
+            KeepsWrittenStaves = originalScore.KeepsWrittenStaves,
+        };
     }
 
     private static PresetPalette BuildPresetPalette(Staff staff, SightReadingPresetId presetId) => presetId switch
@@ -887,7 +891,7 @@ public static class SightReadingExerciseComposer
     /// redundant written accidental (the existing rendering policy in <c>GrandStaffSceneBuilder.GetScoreAccidentalGlyph</c>
     /// already suppresses an accidental exactly when the written <see cref="Pitch.Alter"/> matches this).
     /// </summary>
-    private static int GetKeySignatureAlter(NoteLetter letter, int keyFifths)
+    internal static int GetKeySignatureAlter(NoteLetter letter, int keyFifths)
     {
         NoteLetter[] order = keyFifths >= 0 ? SharpKeyOrder : FlatKeyOrder;
         int index = Array.IndexOf(order, letter);
@@ -899,7 +903,7 @@ public static class SightReadingExerciseComposer
     /// note, as an imported score does, is what makes the notation spacing leave room for it; the renderer would draw
     /// the same glyph from the pitch alone.
     /// </summary>
-    private static ScoreAccidental? GetPrintedAccidental(Pitch pitch, int keyFifths) =>
+    internal static ScoreAccidental? GetPrintedAccidental(Pitch pitch, int keyFifths) =>
         pitch.Alter == GetKeySignatureAlter(pitch.Letter, keyFifths)
             ? null
             : pitch.Alter switch

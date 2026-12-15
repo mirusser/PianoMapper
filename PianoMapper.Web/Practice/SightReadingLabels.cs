@@ -43,6 +43,25 @@ internal static class SightReadingLabels
             _ => null,
         });
 
+    internal static string ScaleType(ScaleType type) => type switch
+    {
+        Music.ScaleType.Major => "Major",
+        Music.ScaleType.NaturalMinor => "Natural minor",
+        Music.ScaleType.HarmonicMinor => "Harmonic minor",
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
+
+    internal static string ScaleOption(Scale scale)
+    {
+        int count = Math.Abs(scale.KeyFifths);
+        string accidental = scale.KeyFifths > 0 ? "sharp" : "flat";
+        return WithHint(
+            scale.Name,
+            count == 0
+                ? null
+                : string.Create(CultureInfo.InvariantCulture, $"{count} {accidental}{(count == 1 ? string.Empty : "s")}"));
+    }
+
     internal static string Mode(NoteReadingMode mode) => mode switch
     {
         NoteReadingMode.Off => "Off",
@@ -279,7 +298,7 @@ internal static class SightReadingLabels
             // Rhythm only repeats one note on the middle line, so a stored pitch range would be misleading.
             parts.Add(Enum.TryParse(summary.PresetId, out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
                 ? Preset(presetId)
-                : summary.PresetId);
+                : ScaleCatalog.Find(summary.PresetId) is { } scale ? $"{scale.Name} scale" : summary.PresetId);
         }
 
         parts.Add(summary.IsGrandStaff == true ? "Grand staff" : OrRaw(summary.Staff, StaffName));
