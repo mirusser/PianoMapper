@@ -345,7 +345,7 @@ async function createScoreCursorHarness(currentTime) {
         }
 
         createAnalyser() {
-            return { connect() { } };
+            return { fftSize: 4, getByteTimeDomainData() { }, connect() { } };
         }
 
         async close() {
@@ -401,11 +401,11 @@ async function createScoreCursorHarness(currentTime) {
         cancelledFrames,
         scoreLayers,
         audioContext,
-        createCanvas(scoreCursorElement = undefined) {
+        createCanvas(scoreCursorElement = undefined, waveformCanvas = new FakeCanvas()) {
             const canvas = new FakeCanvas();
             initialize(
                 canvas,
-                new FakeCanvas(),
+                waveformCanvas,
                 new FakeCanvas(),
                 { spectrumVisibleBinCount: 32 },
                 scoreCursorElement);
@@ -1316,6 +1316,11 @@ test("a held live note's tail stops at the end of its measure until the scene is
         const tail = canvas.context.lineSegments.at(-1);
         assert.ok(Math.abs(tail.x1 - mapSceneXToPixels(mapAbsoluteBeatToScoreX(4, 4, 0))) < 1e-9);
 
+        const draws = canvas.context.drawImageCalls;
+        harness.audioContext.currentTime = 4.5;
+        harness.animationFrames.shift().callback();
+        assert.equal(canvas.context.drawImageCalls, draws, "the capped trail needs no redraw");
+
         stopLiveGrandStaffCursor(canvas);
     } finally {
         await harness.dispose();
@@ -1436,6 +1441,44 @@ test("score cursor animation repaints when the playback highlight changes", asyn
         harness.animationFrames.shift().callback();
 
         assert.equal(canvas.context.drawImageCalls, drawImageCalls + 1);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("the waveform updates while an unchanged score highlight stays on the canvas", async () => {
+    const harness = await createScoreCursorHarness(1.25);
+    const waveform = new FakeCanvas();
+    const canvas = harness.createCanvas({ style: {} }, waveform);
+    let onsetReads = 0;
+    try {
+        render(canvas, createEditableScoreScene([
+            {
+                x: 0, y: 0, isFilled: true, scoreEndBeats: 2,
+                get scoreOnsetBeats() {
+                    onsetReads++;
+                    return 1;
+                },
+            },
+        ]), true, false);
+        startScoreCursor(canvas, {
+            anchorSeconds: 0, beatsPerMinute: 60, beatsPerMeasure: 4, firstVisibleMeasure: 0,
+            completionSeconds: 4, cursorY0: -0.5, cursorY1: 0.5, visibleMeasureCount: 1,
+        });
+        const draws = canvas.context.drawImageCalls;
+        const waveformStrokes = waveform.context.strokeCalls;
+        const reads = onsetReads;
+
+        harness.audioContext.currentTime = 1.5;
+        harness.animationFrames.shift().callback();
+
+        assert.ok(waveform.context.strokeCalls > waveformStrokes);
+        assert.equal(canvas.context.drawImageCalls, draws);
+        assert.equal(onsetReads, reads);
+
+        harness.audioContext.currentTime = 2;
+        harness.animationFrames.shift().callback();
+        assert.equal(canvas.context.drawImageCalls, draws + 1, "the highlight ends at its boundary");
     } finally {
         await harness.dispose();
     }

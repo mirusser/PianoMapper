@@ -4306,11 +4306,13 @@
             : null;
         IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null ? noteTimeline.Snapshot(currentTime) : [];
         // Note checking waits and has no cursor to fill the length bars behind, so the learner's keys fill them.
-        IReadOnlyList<NoteReadingPress>? presses = isIdleNoteCheckingActive
-            ? PerformanceMarkMapper.MapPresses(
-                notationPerformance ?? ScorePerformance.CreateLinear(notationScore),
-                noteReadingSession.RecentPresses)
+        IReadOnlyList<NoteReadingPress>? presses = isIdleNoteCheckingActive && EffectiveShowLengthBars
+            ? noteReadingSession.RecentPresses
             : null;
+        if (presses is not null && notationPerformance is { IsLinear: false })
+        {
+            presses = PerformanceMarkMapper.MapPresses(notationPerformance, presses);
+        }
         IReadOnlySet<PerformedNote>? performedNotesToInclude = isIdleNoteCheckingActive
             ? wrongScoreInputNotes
             : null;

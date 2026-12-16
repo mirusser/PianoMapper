@@ -59,6 +59,31 @@ public sealed class GrandStaffSceneCacheTests
     }
 
     [Fact]
+    public void BuildScoreRenderState_TimedPractice_ReusesPlayedBarsUntilSpansOrRowChange()
+    {
+        var cache = new GrandStaffSceneCache();
+        var note = new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble);
+        var score = new Score("timed practice", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure([note], []), new ScoreMeasure([], [])]);
+        var held = new PlayedBarSpan(note.Pitch, 0, 0, 4, HasStart: true, HasEnd: false, IsHeld: true, note);
+        PlayedBarSpan[] spans = [held];
+
+        var start = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0, playedBarSpans: spans);
+        var nextTick = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0, performedNoteBeats: 1,
+            playedBarSpans: spans, verdicts: new Dictionary<ScoreNote, Verdict> { [note] = Verdict.Correct });
+        var released = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0,
+            playedBarSpans: [held with { EndBeat = 2, HasEnd = true, IsHeld = false }]);
+        var nextRow = cache.BuildScoreRenderState(score, firstVisibleMeasure: 1, playedBarSpans: spans);
+        var reset = cache.BuildScoreRenderState(score, firstVisibleMeasure: 0);
+
+        Assert.Same(start.Overlay.PlayedBars, nextTick.Overlay.PlayedBars);
+        Assert.Equal(Verdict.Correct, Assert.Single(nextTick.Overlay.Feedback).Verdict);
+        Assert.True(Assert.Single(released.Overlay.PlayedBars).HasEnd);
+        Assert.Empty(nextRow.Overlay.PlayedBars);
+        Assert.Empty(reset.Overlay.PlayedBars);
+    }
+
+    [Fact]
     public void BuildScoreRenderState_FeedbackChanges_ReusesNotationAndUpdatesNoteAndAccidental()
     {
         var cache = new GrandStaffSceneCache();

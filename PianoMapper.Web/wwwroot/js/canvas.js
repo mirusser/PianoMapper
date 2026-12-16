@@ -362,11 +362,14 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         liveGrandStaffCursor: undefined,
         growingLiveNotesScene: undefined,
         growingLiveNotes: [],
+        growingLiveNotesEndX: undefined,
+        drawnLiveDurationX: undefined,
         scoreCursorElement,
         scoreCanvasWidth: undefined,
         scoreCanvasHeight: undefined,
         scoreCanvasPixelRatio: undefined,
         scorePlaybackHighlightKey: undefined,
+        scorePlaybackHighlightRange: undefined,
         playingLengthBars: [],
         growingPlayedBars: [],
         pressedLengthBars: [],
@@ -771,7 +774,8 @@ function draw(
     scorePlaybackBeats = knownScorePlaybackBeats ?? getScorePlaybackBeats(state);
     liveGrandStaffPlaybackBeats = knownLiveGrandStaffPlaybackBeats ??
         getLiveGrandStaffPlaybackBeats(state);
-    drawGrowingLiveNoteDurations(context, state, width, height, liveGrandStaffPlaybackBeats, palette);
+    state.drawnLiveDurationX = getLiveDurationX(state, liveGrandStaffPlaybackBeats);
+    drawGrowingLiveNoteDurations(context, state, width, height, state.drawnLiveDurationX, palette);
     drawScoreNoteSelection(
         context,
         state,
@@ -783,7 +787,7 @@ function draw(
         palette);
     state.scorePlaybackHighlightKey = drawScorePlaybackHighlights(
         context,
-        scene,
+        state,
         width,
         height,
         scorePlaybackBeats,
@@ -812,12 +816,7 @@ function draw(
         drawScoreCursor(context, state, width, height, scorePlaybackBeats, palette);
     }
 
-    if (state.isWaveformVisible) {
-        drawOscilloscope(state);
-    }
-    if (state.isFrequencySpectrumVisible) {
-        drawSpectrum(state);
-    }
+    drawAnalysis(state);
     ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
 }
 
@@ -1702,6 +1701,15 @@ function drawRotatedPlotText(context, text, x, y) {
     context.restore();
 }
 
+function drawAnalysis(state) {
+    if (state.isWaveformVisible) {
+        drawOscilloscope(state);
+    }
+    if (state.isFrequencySpectrumVisible) {
+        drawSpectrum(state);
+    }
+}
+
 function drawOscilloscope(state) {
     const surface = prepareCanvas(state.waveformCanvas);
     if (!surface) {
@@ -1868,10 +1876,8 @@ function drawAnimationFrame(state, frameTimestamp) {
     const liveGrandStaffPlaybackBeats = getLiveGrandStaffPlaybackBeats(state);
     const shouldRedrawCanvas = state.canvasDrawRequested ||
         !state.scoreCursorElement ||
-        state.isWaveformVisible ||
-        state.isFrequencySpectrumVisible ||
         hasScorePlaybackHighlightsChanged(state, scorePlaybackBeats) ||
-        hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats);
+        getLiveDurationX(state, liveGrandStaffPlaybackBeats) !== state.drawnLiveDurationX;
     if (shouldRedrawCanvas || !advanceElapsedBars(state, scorePlaybackBeats)) {
         draw(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats, frameTimestamp);
         return;
@@ -1879,6 +1885,7 @@ function drawAnimationFrame(state, frameTimestamp) {
 
     advancePressedLengthBars(state, frameTimestamp);
     updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
+    drawAnalysis(state);
     ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
 }
 
@@ -1961,6 +1968,8 @@ function getGrowingLiveNotes(state) {
         state.growingLiveNotes = scene.kind === grandStaffSceneKind
             ? scene.notes.filter(note => Number.isFinite(note.durationGrowthLimitX))
             : [];
+        state.growingLiveNotesEndX = state.growingLiveNotes.reduce(
+            (end, note) => Math.max(end, note.durationGrowthLimitX), -Infinity);
     }
 
     return state.growingLiveNotes;
@@ -1970,16 +1979,24 @@ function hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats) {
     return Number.isFinite(liveGrandStaffPlaybackBeats) && getGrowingLiveNotes(state).length > 0;
 }
 
-function drawGrowingLiveNoteDurations(context, state, width, height, liveGrandStaffPlaybackBeats, palette) {
-    const cursor = state.liveGrandStaffCursor;
-    if (!cursor || !hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats)) {
-        return;
+function getLiveDurationX(state, liveGrandStaffPlaybackBeats) {
+    if (!hasGrowingLiveNoteDurations(state, liveGrandStaffPlaybackBeats)) {
+        return undefined;
     }
 
+    const cursor = state.liveGrandStaffCursor;
     const clockX = mapAbsoluteBeatToScoreX(
         Math.max(0, liveGrandStaffPlaybackBeats),
         cursor.beatsPerMeasure,
         cursor.firstVisibleMeasure);
+    return Math.min(clockX, state.growingLiveNotesEndX);
+}
+
+function drawGrowingLiveNoteDurations(context, state, width, height, clockX, palette) {
+    if (clockX === undefined) {
+        return;
+    }
+
     context.lineWidth = 2;
     for (const note of getGrowingLiveNotes(state)) {
         const x = mapX(note.x, width);
@@ -1995,8 +2012,9 @@ function drawGrowingLiveNoteDurations(context, state, width, height, liveGrandSt
     }
 }
 
-function drawScorePlaybackHighlights(context, scene, width, height, scorePlaybackBeats, staffSpace, palette) {
-    const highlightKey = getScorePlaybackHighlightKey(scene, scorePlaybackBeats);
+function drawScorePlaybackHighlights(context, state, width, height, scorePlaybackBeats, staffSpace, palette) {
+    const { scene } = state;
+    const highlightKey = getScorePlaybackHighlightKey(state, scorePlaybackBeats);
     if (highlightKey === undefined) {
         return highlightKey;
     }
@@ -2026,22 +2044,41 @@ function drawScorePlaybackHighlights(context, scene, width, height, scorePlaybac
 
 function hasScorePlaybackHighlightsChanged(state, scorePlaybackBeats) {
     return state.scene.kind === grandStaffSceneKind &&
-        getScorePlaybackHighlightKey(state.scene, scorePlaybackBeats) !== state.scorePlaybackHighlightKey;
+        getScorePlaybackHighlightKey(state, scorePlaybackBeats) !== state.scorePlaybackHighlightKey;
 }
 
-function getScorePlaybackHighlightKey(scene, scorePlaybackBeats) {
+function getScorePlaybackHighlightKey(state, scorePlaybackBeats) {
     if (!Number.isFinite(scorePlaybackBeats)) {
         return undefined;
     }
 
+    const { scene, scorePlaybackHighlightRange: range } = state;
+    if (range?.scene === scene && scorePlaybackBeats >= range.start && scorePlaybackBeats < range.end) {
+        return range.key;
+    }
+
+    // Inside this half-open interval no note starts or ends. Check both edges so repeats can jump backwards.
+    let start = -Infinity;
+    let end = Infinity;
     let highlightKey;
     for (let index = 0; index < scene.notes.length; index++) {
-        const note = scene.notes[index];
-        if (isPlayingAt(note, scorePlaybackBeats)) {
+        const { scoreOnsetBeats: onset, scoreEndBeats: stop } = scene.notes[index];
+        if (!Number.isFinite(onset) || !Number.isFinite(stop) || onset >= stop) {
+            continue;
+        }
+
+        if (scorePlaybackBeats < onset) {
+            end = Math.min(end, onset);
+        } else if (scorePlaybackBeats < stop) {
+            start = Math.max(start, onset);
+            end = Math.min(end, stop);
             highlightKey = highlightKey === undefined ? `${index}` : `${highlightKey},${index}`;
+        } else {
+            start = Math.max(start, stop);
         }
     }
 
+    state.scorePlaybackHighlightRange = { scene, start, end, key: highlightKey };
     return highlightKey;
 }
 

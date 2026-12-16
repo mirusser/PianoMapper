@@ -34,6 +34,8 @@ internal sealed class GrandStaffSceneCache
     private GrandStaffScene? cachedStaticScene;
     private IReadOnlyList<ScoreNoteFeedback> cachedFeedback = [];
     private GrandStaffStaticScoreParts? cachedColoredParts;
+    private IReadOnlyList<PlayedBarSpan>? cachedPracticeSpans;
+    private GrandStaffScoreOverlay? cachedPracticeOverlay;
 
     internal GrandStaffScene BuildScore(
         Score score,
@@ -86,6 +88,9 @@ internal sealed class GrandStaffSceneCache
         return GrandStaffSceneBuilder.ComposeScore(cachedColoredParts ?? renderState.StaticParts, renderState.Overlay);
     }
 
+    /// <param name="playedBarSpans">
+    /// The practice coordinator's snapshot. A press, release, or measure change replaces the list.
+    /// </param>
     internal GrandStaffScoreRenderState BuildScoreRenderState(
         Score score,
         int firstVisibleMeasure,
@@ -139,6 +144,8 @@ internal sealed class GrandStaffSceneCache
             cachedDrawTies = drawTies;
             cachedReviewMarks = reviewMarks;
             cachedColoredParts = null;
+            cachedPracticeSpans = null;
+            cachedPracticeOverlay = null;
         }
 
         IReadOnlyList<ScoreNoteFeedback> feedback = BuildFeedback(score, staticParts, verdicts, expectedNotes);
@@ -148,18 +155,30 @@ internal sealed class GrandStaffSceneCache
             cachedColoredParts = null;
         }
 
-        GrandStaffScoreOverlay overlay = GrandStaffSceneBuilder.BuildScoreOverlay(
-            staticParts,
-            score,
-            firstVisibleMeasure,
-            cursorBeats,
-            performedNotes,
-            performedNoteBeats,
-            showNoteLabels,
-            visibleMeasureCount,
-            drawTies,
-            playedBarSpans,
-            presses);
+        // The browser advances the timed-practice cursor and held bars between snapshots.
+        bool canReusePracticeOverlay = playedBarSpans is not null && cursorBeats is null &&
+            performedNotes is null or { Count: 0 } && presses is null or { Count: 0 };
+        GrandStaffScoreOverlay overlay = canReusePracticeOverlay &&
+            ReferenceEquals(cachedPracticeSpans, playedBarSpans) && cachedPracticeOverlay is { } practiceOverlay
+                ? practiceOverlay
+                : GrandStaffSceneBuilder.BuildScoreOverlay(
+                    staticParts,
+                    score,
+                    firstVisibleMeasure,
+                    cursorBeats,
+                    performedNotes,
+                    performedNoteBeats,
+                    showNoteLabels,
+                    visibleMeasureCount,
+                    drawTies,
+                    playedBarSpans,
+                    presses);
+        if (canReusePracticeOverlay)
+        {
+            cachedPracticeSpans = playedBarSpans;
+            cachedPracticeOverlay = overlay;
+        }
+
         return new GrandStaffScoreRenderState(
             cachedStaticScene!,
             cachedFeedback.Count == 0 ? overlay : overlay with { Feedback = cachedFeedback },
