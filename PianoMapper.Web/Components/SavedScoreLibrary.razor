@@ -260,7 +260,17 @@
 
     internal async Task RenameAsync(SavedScoreSummary savedScore)
     {
-        string? title = (await JS.InvokeAsync<string?>("prompt", $"Rename {savedScore.Title} to:", savedScore.Title))?.Trim();
+        string? title;
+        try
+        {
+            title = (await JS.InvokeAsync<string?>("prompt", $"Rename {savedScore.Title} to:", savedScore.Title))?.Trim();
+        }
+        catch (JSException exception)
+        {
+            status = $"Could not rename saved score: {exception.Message}";
+            return;
+        }
+
         if (title is null || title == savedScore.Title)
         {
             return;
@@ -294,9 +304,19 @@
 
     private async Task DeleteAsync(SavedScoreSummary savedScore)
     {
-        bool confirmed = await JS.InvokeAsync<bool>(
-            "confirm",
-            $"Delete {savedScore.Title} from saved scores? This cannot be undone.");
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>(
+                "confirm",
+                $"Delete {savedScore.Title} from saved scores? This cannot be undone.");
+        }
+        catch (JSException exception)
+        {
+            status = $"Could not delete saved score: {exception.Message}";
+            return;
+        }
+
         if (!confirmed)
         {
             return;

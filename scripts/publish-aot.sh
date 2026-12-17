@@ -8,11 +8,11 @@
 set -euo pipefail
 
 # Pinned SDK. To bump it, change the version and take the linux-x64 SDK archive's sha512 from
-# https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json.
-readonly dotnet_sdk_version="10.0.116"
+# https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json.
+readonly dotnet_sdk_version="11.0.101"
 readonly dotnet_sdk_archive="dotnet-sdk-${dotnet_sdk_version}-linux-x64.tar.gz"
 readonly dotnet_sdk_url="https://builds.dotnet.microsoft.com/dotnet/Sdk/${dotnet_sdk_version}/${dotnet_sdk_archive}"
-readonly dotnet_sdk_sha512="8b338a75393d4e3d1b0fbd9030dacfe6a4c6701c923f9734b92e8716bd44ca95dcf8c0e9278a4950b4295d51d2d1ce09009e9fbfdc5cbb3236f1e2a76b8f4e12"
+readonly dotnet_sdk_sha512="295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06"
 readonly workload_id="wasm-tools"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,7 +20,7 @@ readonly repo_root
 readonly tools_directory="${repo_root}/.tools"
 readonly dotnet_root="${tools_directory}/dotnet-sdk-${dotnet_sdk_version}"
 readonly local_dotnet="${dotnet_root}/dotnet"
-readonly publish_directory="${repo_root}/PianoMapper.Server/bin/Release/net10.0/publish-aot"
+readonly publish_directory="${repo_root}/PianoMapper.Server/bin/Release/net11.0/publish-aot"
 
 # The same development database compose.yaml starts and appsettings.Development.json names. A published app runs in
 # Production, which does not read appsettings.Development.json.
@@ -52,7 +52,7 @@ install_dotnet_sdk() {
     trap cleanup_installer EXIT
 
     local archive_path="${installer_temporary_directory}/${dotnet_sdk_archive}"
-    echo "Installing .NET SDK ${dotnet_sdk_version} under .tools/ (one-time download, about 230 MiB)..."
+    echo "Installing .NET SDK ${dotnet_sdk_version} under .tools/ (one-time download, about 200 MiB)..."
     curl --fail --location --show-error --output "${archive_path}" "${dotnet_sdk_url}"
     printf '%s  %s\n' "${dotnet_sdk_sha512}" "${archive_path}" | sha512sum --check
 
@@ -77,7 +77,7 @@ install_workload() {
     trap cleanup_installer EXIT
 
     # The SDK's own workload manifests pin the exact pack versions that match this SDK, so nothing else is looked up.
-    echo "Installing the ${workload_id} workload (one-time download, about 250 MiB)..."
+    echo "Installing the ${workload_id} workload (one-time download, about 360 MiB)..."
     "${local_dotnet}" workload install "${workload_id}" \
         --skip-manifest-update \
         --temp-dir "${installer_temporary_directory}"

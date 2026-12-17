@@ -52,5 +52,5 @@ internal sealed class BrowserFingeringProfileStore(IJSRuntime jsRuntime)
     }
 
     private async ValueTask<IJSObjectReference> GetModuleAsync(CancellationToken cancellationToken) =>
-        module ??= await jsRuntime.InvokeAsync<IJSObjectReference>("import", cancellationToken, [ModulePath]);
+        module ??= await jsRuntime.ImportModuleAsync(ModulePath, cancellationToken);
 }

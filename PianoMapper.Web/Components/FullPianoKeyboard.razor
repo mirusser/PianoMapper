@@ -162,7 +162,7 @@
 
     internal Task PulseNotesAsync(IReadOnlyCollection<int> midiNumbers) =>
         module is not null && midiNumbers.Count > 0
-            ? module.InvokeVoidAsync("pulseNotes", keyboardSurface, midiNumbers.ToArray()).AsTask()
+            ? module.InvokeModuleVoidAsync("pulseNotes", keyboardSurface, midiNumbers.ToArray()).AsTask()
             : Task.CompletedTask;
 
     private bool SetNotes(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
@@ -211,7 +211,7 @@
     {
         if (module is not null && renderedActiveMidiNumbers is not null && renderedNextMidiNumbers is not null)
         {
-            await module.InvokeVoidAsync("updateNotes", keyboardSurface, nextNoteHint,
+            await module.InvokeModuleVoidAsync("updateNotes", keyboardSurface, nextNoteHint,
                 renderedActiveMidiNumbers.ToArray(), renderedNextMidiNumbers.ToArray());
         }
     }
@@ -224,9 +224,9 @@
             return;
         }
 
-        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/piano-keyboard-input.js");
+        module = await JS.ImportModuleAsync("./js/piano-keyboard-input.js");
         selfReference = DotNetObjectReference.Create(this);
-        await module.InvokeVoidAsync("attach", keyboardSurface, selfReference);
+        await module.InvokeModuleVoidAsync("attach", keyboardSurface, selfReference);
         await PushNotesAsync();
     }
 
@@ -242,7 +242,7 @@
     {
         if (module is not null)
         {
-            await module.InvokeVoidAsync("dispose");
+            await module.InvokeModuleVoidAsync("dispose");
             await module.DisposeAsync();
         }
 

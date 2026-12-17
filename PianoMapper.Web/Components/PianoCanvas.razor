@@ -1,5 +1,6 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject ILogger<PianoCanvas> Logger
 
 <div class="visualization-stack">
     <section class="visualization-panel" aria-labelledby="piano-view-heading">
@@ -337,11 +338,11 @@
             ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
             : Task.CompletedTask;
 
-    /// <summary>Completes once the first scene has been handed to the canvas and drawn.</summary>
+    /// <summary>Completes after the first drawing attempt so page startup can continue if drawing fails.</summary>
     internal Task FirstSceneRendered => firstSceneRendered.Task;
 
     internal ValueTask WaitForScoreCursorFrameAsync(CancellationToken cancellationToken) =>
-        module is null ? ValueTask.CompletedTask : module.InvokeVoidAsync("afterScoreCursorFrame", cancellationToken);
+        module is null ? ValueTask.CompletedTask : module.InvokeModuleVoidAsync("afterScoreCursorFrame", cancellationToken);
 
     internal bool IsScorePagePrepared(int pageIndex, GrandStaffScene page) =>
         preparedScorePages.TryGetValue(pageIndex, out IPianoCanvasScene? prepared) && ReferenceEquals(prepared, page);
@@ -361,7 +362,7 @@
 
         preparedScorePages.Add(pageIndex, page);
         preparedScorePageIndices[page] = pageIndex;
-        return module.InvokeVoidAsync("prepareScorePage", canvas, secondaryCanvas, pageIndex, page);
+        return module.InvokeModuleVoidAsync("prepareScorePage", canvas, secondaryCanvas, pageIndex, page);
     }
 
     /// <summary>Forgets the pages past <paramref name="pageCount"/> and paints the look-ahead pages off screen.</summary>
@@ -375,7 +376,7 @@
 
         return module is null
             ? ValueTask.CompletedTask
-            : module.InvokeVoidAsync(
+            : module.InvokeModuleVoidAsync(
                 "prepareScorePages", canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode, ShowBeatLines);
     }
 
@@ -563,20 +564,33 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        try
+        {
+            await RenderCanvasAsync();
+        }
+        catch (JSException exception)
+        {
+            Logger.LogWarning(exception, "Could not render the piano canvas");
+            firstSceneRendered.TrySetResult();
+        }
+    }
+
+    private async Task RenderCanvasAsync()
+    {
         // A parent can queue another render while this component is still completing its
         // first asynchronous render. Initialize by resource state so that overlapping
         // render callbacks cannot observe a null module.
         if (module is null)
         {
-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/canvas.js");
-            await module.InvokeVoidAsync(
+            module = await JS.ImportModuleAsync("./js/canvas.js");
+            await module.InvokeModuleVoidAsync(
                 "initialize",
                 canvas,
                 waveformCanvas,
                 spectrumCanvas,
                 AnalysisLayout,
                 scoreCursorElement);
-            await module.InvokeVoidAsync("initializeScoreCanvas", secondaryCanvas, secondaryScoreCursorElement);
+            await module.InvokeModuleVoidAsync("initializeScoreCanvas", secondaryCanvas, secondaryScoreCursorElement);
         }
 
         double primaryVerticalFitScale = GetGrandStaffVerticalFitScale(Scene);
@@ -584,7 +598,7 @@
         if (primaryVerticalFitScale != lastPushedPrimaryVerticalFitScale ||
             reservedFitScale != lastPushedReservedPrimaryRowFitScale)
         {
-            await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", canvas, primaryVerticalFitScale, reservedFitScale);
+            await module!.InvokeModuleVoidAsync("setGrandStaffVerticalFitScale", canvas, primaryVerticalFitScale, reservedFitScale);
             lastPushedPrimaryVerticalFitScale = primaryVerticalFitScale;
             lastPushedReservedPrimaryRowFitScale = reservedFitScale;
         }
@@ -594,11 +608,11 @@
             lastPushedLiveGrandStaffCursor = LiveGrandStaffCursor;
             if (LiveGrandStaffCursor is null)
             {
-                await module!.InvokeVoidAsync("stopLiveGrandStaffCursor", canvas);
+                await module!.InvokeModuleVoidAsync("stopLiveGrandStaffCursor", canvas);
             }
             else
             {
-                await module!.InvokeVoidAsync("startLiveGrandStaffCursor", canvas, LiveGrandStaffCursor);
+                await module!.InvokeModuleVoidAsync("startLiveGrandStaffCursor", canvas, LiveGrandStaffCursor);
             }
         }
 
@@ -611,7 +625,7 @@
             IPianoCanvasScene scene = Scene;
             GrandStaffScoreOverlay? overlay = ScoreOverlay;
             ScoreCursorPlaybackState? cursor = ScoreCursor;
-            await module!.InvokeVoidAsync(
+            await module!.InvokeModuleVoidAsync(
                 "render",
                 canvas,
                 GetSceneForRendering(scene, cursor),
@@ -636,7 +650,7 @@
             !ReferenceEquals(ScoreOverlay, lastPushedScoreOverlay))
         {
             GrandStaffScoreOverlay? overlay = ScoreOverlay;
-            await module!.InvokeVoidAsync("updateScoreOverlay", canvas, overlay);
+            await module!.InvokeModuleVoidAsync("updateScoreOverlay", canvas, overlay);
             lastPushedScoreOverlay = overlay;
         }
 
@@ -649,14 +663,14 @@
         if (Scene.Kind == PianoCanvasSceneKind.GrandStaff &&
             effectiveSelectedScoreNote != lastPushedSelectedScoreNote)
         {
-            await module!.InvokeVoidAsync("updateScoreSelection", canvas, effectiveSelectedScoreNote);
+            await module!.InvokeModuleVoidAsync("updateScoreSelection", canvas, effectiveSelectedScoreNote);
             lastPushedSelectedScoreNote = effectiveSelectedScoreNote;
         }
 
         if (ShowsWaveform != lastPushedIsWaveformVisible ||
             ShowsFrequencySpectrum != lastPushedIsFrequencySpectrumVisible)
         {
-            await module!.InvokeVoidAsync(
+            await module!.InvokeModuleVoidAsync(
                 "updateAnalysisVisibility",
                 canvas,
                 ShowsWaveform,
@@ -669,19 +683,19 @@
         {
             if (lastPushedSecondaryVerticalFitScale != 1)
             {
-                await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", secondaryCanvas, 1);
+                await module!.InvokeModuleVoidAsync("setGrandStaffVerticalFitScale", secondaryCanvas, 1);
                 lastPushedSecondaryVerticalFitScale = 1;
             }
 
             if (lastPushedSecondaryScoreCursor is not null)
             {
-                await module!.InvokeVoidAsync("stopScoreCursor", secondaryCanvas);
+                await module!.InvokeModuleVoidAsync("stopScoreCursor", secondaryCanvas);
                 lastPushedSecondaryScoreCursor = null;
             }
 
             if (lastPushedSecondaryLiveGrandStaffCursor is not null)
             {
-                await module!.InvokeVoidAsync("stopLiveGrandStaffCursor", secondaryCanvas);
+                await module!.InvokeModuleVoidAsync("stopLiveGrandStaffCursor", secondaryCanvas);
                 lastPushedSecondaryLiveGrandStaffCursor = null;
             }
 
@@ -693,7 +707,7 @@
         double secondaryVerticalFitScale = GetGrandStaffVerticalFitScale(SecondaryScene!);
         if (secondaryVerticalFitScale != lastPushedSecondaryVerticalFitScale)
         {
-            await module!.InvokeVoidAsync("setGrandStaffVerticalFitScale", secondaryCanvas, secondaryVerticalFitScale);
+            await module!.InvokeModuleVoidAsync("setGrandStaffVerticalFitScale", secondaryCanvas, secondaryVerticalFitScale);
             lastPushedSecondaryVerticalFitScale = secondaryVerticalFitScale;
         }
 
@@ -702,11 +716,11 @@
             lastPushedSecondaryLiveGrandStaffCursor = SecondaryLiveGrandStaffCursor;
             if (SecondaryLiveGrandStaffCursor is null)
             {
-                await module!.InvokeVoidAsync("stopLiveGrandStaffCursor", secondaryCanvas);
+                await module!.InvokeModuleVoidAsync("stopLiveGrandStaffCursor", secondaryCanvas);
             }
             else
             {
-                await module!.InvokeVoidAsync(
+                await module!.InvokeModuleVoidAsync(
                     "startLiveGrandStaffCursor",
                     secondaryCanvas,
                     SecondaryLiveGrandStaffCursor);
@@ -720,7 +734,7 @@
             IPianoCanvasScene scene = SecondaryScene!;
             GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
             ScoreCursorPlaybackState? cursor = SecondaryScoreCursor;
-            await module!.InvokeVoidAsync(
+            await module!.InvokeModuleVoidAsync(
                 "render",
                 secondaryCanvas,
                 GetSceneForRendering(scene, cursor),
@@ -741,7 +755,7 @@
         else if (!ReferenceEquals(SecondaryScoreOverlay, lastPushedSecondaryScoreOverlay))
         {
             GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
-            await module!.InvokeVoidAsync("updateScoreOverlay", secondaryCanvas, overlay);
+            await module!.InvokeModuleVoidAsync("updateScoreOverlay", secondaryCanvas, overlay);
             lastPushedSecondaryScoreOverlay = overlay;
         }
 
@@ -753,7 +767,7 @@
 
         if (effectiveSelectedScoreNote != lastPushedSecondarySelectedScoreNote)
         {
-            await module!.InvokeVoidAsync("updateScoreSelection", secondaryCanvas, effectiveSelectedScoreNote);
+            await module!.InvokeModuleVoidAsync("updateScoreSelection", secondaryCanvas, effectiveSelectedScoreNote);
             lastPushedSecondarySelectedScoreNote = effectiveSelectedScoreNote;
         }
 
@@ -761,8 +775,8 @@
 
     private ValueTask PushScoreCursorAsync(ElementReference scoreCanvas, ScoreCursorPlaybackState? cursor) =>
         cursor is null
-            ? module!.InvokeVoidAsync("stopScoreCursor", scoreCanvas)
-            : module!.InvokeVoidAsync("startScoreCursor", scoreCanvas, cursor);
+            ? module!.InvokeModuleVoidAsync("stopScoreCursor", scoreCanvas)
+            : module!.InvokeModuleVoidAsync("startScoreCursor", scoreCanvas, cursor);
 
     private object GetSceneForRendering(IPianoCanvasScene scene, ScoreCursorPlaybackState? cursor) =>
         cursor is not null && preparedScorePageIndices.TryGetValue(scene, out int pageIndex) ? pageIndex : scene;
@@ -780,7 +794,7 @@
             return;
         }
 
-        ScoreNoteAddress? address = await module.InvokeAsync<ScoreNoteAddress?>(
+        ScoreNoteAddress? address = await module.InvokeModuleAsync<ScoreNoteAddress?>(
             "hitTestScoreNote",
             scoreCanvas,
             eventArgs.OffsetX,
@@ -802,8 +816,8 @@
             return;
         }
 
-        await module.InvokeVoidAsync("dispose", secondaryCanvas);
-        await module.InvokeVoidAsync("dispose", canvas);
+        await module.InvokeModuleVoidAsync("dispose", secondaryCanvas);
+        await module.InvokeModuleVoidAsync("dispose", canvas);
         await module.DisposeAsync();
     }
 }

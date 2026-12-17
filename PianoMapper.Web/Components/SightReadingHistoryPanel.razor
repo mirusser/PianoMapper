@@ -6,9 +6,9 @@
             Hide
         </button>
     </summary>
-    @if (StatusMessage is not null)
+    @if ((clearHistoryError ?? StatusMessage) is { } historyStatus)
     {
-        <p class="control-note" role="status">@StatusMessage</p>
+        <p class="control-note" role="status">@historyStatus</p>
     }
     <section aria-labelledby="recent-sessions-heading">
         <h3 id="recent-sessions-heading">Recent sessions</h3>
@@ -127,6 +127,8 @@
 </details>
 
 @code {
+    private string? clearHistoryError;
+
     [Parameter]
     public IReadOnlyList<SightReadingSessionSummary> RecentSessions { get; set; } = [];
 
@@ -157,9 +159,20 @@
 
     private async Task ClearHistoryAsync()
     {
-        bool confirmed = await JS.InvokeAsync<bool>(
-            "confirm",
-            "Clear your note-reading history, including the copy saved on the server? This can't be undone and doesn't affect saved scores.");
+        clearHistoryError = null;
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>(
+                "confirm",
+                "Clear your note-reading history, including the copy saved on the server? This can't be undone and doesn't affect saved scores.");
+        }
+        catch (JSException exception)
+        {
+            clearHistoryError = $"Could not clear practice history: {exception.Message}";
+            return;
+        }
+
         if (confirmed)
         {
             await ClearHistory.InvokeAsync();

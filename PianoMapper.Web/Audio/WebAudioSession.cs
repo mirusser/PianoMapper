@@ -25,7 +25,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         }
 
         IJSObjectReference audioModule = await ImportModuleAsync(cancellationToken);
-        anchor = await audioModule.InvokeAsync<AudioClockAnchor>("initialize", cancellationToken);
+        anchor = await audioModule.InvokeModuleAsync<AudioClockAnchor>("initialize", cancellationToken);
         return anchor;
     }
 
@@ -36,7 +36,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     internal async ValueTask<bool> CanStartWithoutUserGestureAsync(CancellationToken cancellationToken = default)
     {
         IJSObjectReference audioModule = await ImportModuleAsync(cancellationToken);
-        return await audioModule.InvokeAsync<bool>("canStartWithoutUserGesture", cancellationToken);
+        return await audioModule.InvokeModuleAsync<bool>("canStartWithoutUserGesture", cancellationToken);
     }
 
     internal ValueTask StartNoteAsync(
@@ -50,7 +50,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         ArgumentOutOfRangeException.ThrowIfLessThan(velocity, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(velocity, 127);
 
-        return GetInitializedModule().InvokeVoidAsync(
+        return GetInitializedModule().InvokeModuleVoidAsync(
             "noteOn",
             cancellationToken,
             noteId,
@@ -71,13 +71,13 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             BrowserSoundSource.ExternalMidi => ExternalMidiSoundSourceName,
             _ => throw new ArgumentOutOfRangeException(nameof(soundSource)),
         };
-        return GetInitializedModule().InvokeVoidAsync("setSoundSource", cancellationToken, sourceName);
+        return GetInitializedModule().InvokeModuleVoidAsync("setSoundSource", cancellationToken, sourceName);
     }
 
     internal async ValueTask<BrowserSoundSource> GetSoundSourceAsync(
         CancellationToken cancellationToken = default)
     {
-        string sourceName = await GetInitializedModule().InvokeAsync<string>(
+        string sourceName = await GetInitializedModule().InvokeModuleAsync<string>(
             "getSoundSource",
             cancellationToken);
         return sourceName switch
@@ -93,7 +93,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         string noteId,
         TimeSpan releaseTime,
         CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync(
+        GetInitializedModule().InvokeModuleVoidAsync(
             "noteOff",
             cancellationToken,
             noteId,
@@ -102,20 +102,20 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     internal ValueTask ClearAsync(
         TimeSpan releaseTime,
         CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync(
+        GetInitializedModule().InvokeModuleVoidAsync(
             "clear",
             cancellationToken,
             releaseTime.TotalSeconds);
 
     internal ValueTask<AudioLatencySummary> GetSchedulingLatencyAsync(
         CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeAsync<AudioLatencySummary>(
+        GetInitializedModule().InvokeModuleAsync<AudioLatencySummary>(
             "getSchedulingLatency",
             cancellationToken);
 
     public async ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default)
     {
-        double seconds = await GetInitializedModule().InvokeAsync<double>(
+        double seconds = await GetInitializedModule().InvokeModuleAsync<double>(
             "getCurrentTime",
             cancellationToken);
         return TimeSpan.FromSeconds(seconds);
@@ -128,7 +128,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     {
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(volume, 1);
-        return GetInitializedModule().InvokeVoidAsync(
+        return GetInitializedModule().InvokeModuleVoidAsync(
             "scheduleScore",
             cancellationToken,
             [CreateScoreCommands(events, volume)]);
@@ -139,7 +139,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         TimeSpan lead,
         CancellationToken cancellationToken = default)
     {
-        double anchorSeconds = await GetInitializedModule().InvokeAsync<double>(
+        double anchorSeconds = await GetInitializedModule().InvokeModuleAsync<double>(
             "scheduleScoreAhead",
             cancellationToken,
             [PackScoreEvents(events), lead.TotalSeconds, DefaultNoteVelocity]);
@@ -147,7 +147,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     }
 
     public ValueTask StopScoreAsync(CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync("stopScore", cancellationToken);
+        GetInitializedModule().InvokeModuleVoidAsync("stopScore", cancellationToken);
 
     public ValueTask StartMetronomeAsync(
         TimeSpan anchor,
@@ -158,7 +158,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         MetronomeTimbre timbre,
         int? beatCount = null,
         CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync(
+        GetInitializedModule().InvokeModuleVoidAsync(
             "startMetronome",
             cancellationToken,
             anchor.TotalSeconds,
@@ -170,13 +170,13 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             beatCount);
 
     public ValueTask StopMetronomeAsync(CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync("stopMetronome", cancellationToken);
+        GetInitializedModule().InvokeModuleVoidAsync("stopMetronome", cancellationToken);
 
     public ValueTask SetMetronomeSoundAsync(
         double volume,
         MetronomeTimbre timbre,
         CancellationToken cancellationToken = default) =>
-        GetInitializedModule().InvokeVoidAsync(
+        GetInitializedModule().InvokeModuleVoidAsync(
             "setMetronomeSound",
             cancellationToken,
             volume,
@@ -189,7 +189,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             return;
         }
 
-        await module.InvokeVoidAsync("dispose");
+        await module.InvokeModuleVoidAsync("dispose");
         await module.DisposeAsync();
     }
 
@@ -221,10 +221,7 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     }
 
     private async ValueTask<IJSObjectReference> ImportModuleAsync(CancellationToken cancellationToken) =>
-        module ??= await jsRuntime.InvokeAsync<IJSObjectReference>(
-            "import",
-            cancellationToken,
-            [ModulePath]);
+        module ??= await jsRuntime.ImportModuleAsync(ModulePath, cancellationToken);
 
     private IJSObjectReference GetInitializedModule() =>
         IsInitialized

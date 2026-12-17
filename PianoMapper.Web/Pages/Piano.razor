@@ -3425,13 +3425,23 @@
             return;
         }
 
-        bool confirmed = await JS.InvokeAsync<bool>(
-            "confirm",
-            preserveLocks
-                ? "Regenerate the unlocked finger numbers? Session-locked fingerings and hand assignments will be preserved."
-                : fingeringSession.HasLocks
-                    ? "Regenerate the finger number for every note? Existing finger numbers and session locks will be replaced. Hand assignments will be preserved."
-                    : "Regenerate the finger number for every note? Existing finger numbers will be replaced. Hand assignments will be preserved.");
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>(
+                "confirm",
+                preserveLocks
+                    ? "Regenerate the unlocked finger numbers? Session-locked fingerings and hand assignments will be preserved."
+                    : fingeringSession.HasLocks
+                        ? "Regenerate the finger number for every note? Existing finger numbers and session locks will be replaced. Hand assignments will be preserved."
+                        : "Regenerate the finger number for every note? Existing finger numbers will be replaced. Hand assignments will be preserved.");
+        }
+        catch (JSException exception)
+        {
+            audioStatus = fingeringGenerationStatus = $"Could not regenerate fingering numbers: {exception.Message}";
+            return;
+        }
+
         if (!confirmed)
         {
             return;
@@ -3782,13 +3792,13 @@
 
         if (keyboardModule is not null)
         {
-            await keyboardModule.InvokeVoidAsync("dispose");
+            await keyboardModule.InvokeModuleVoidAsync("dispose");
             await keyboardModule.DisposeAsync();
         }
 
         if (midiModule is not null)
         {
-            await midiModule.InvokeVoidAsync("dispose");
+            await midiModule.InvokeModuleVoidAsync("dispose");
             await midiModule.DisposeAsync();
         }
 
@@ -3800,7 +3810,7 @@
 
     private async Task AttachKeyboardAsync()
     {
-        keyboardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/keyboard.js");
+        keyboardModule ??= await JS.ImportModuleAsync("./js/keyboard.js");
         inputReference ??= DotNetObjectReference.Create(this);
 
         // Always include the computer-piano codes in the browser's "prevent default"/handled set, even though the
@@ -3812,7 +3822,7 @@
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        await keyboardModule.InvokeVoidAsync(
+        await keyboardModule.InvokeModuleVoidAsync(
             "attach",
             playSurface,
             inputReference,

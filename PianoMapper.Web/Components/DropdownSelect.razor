@@ -159,15 +159,15 @@
     {
         if (firstRender)
         {
-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/dropdown-select.js");
+            module = await JS.ImportModuleAsync("./js/dropdown-select.js");
             selfReference = DotNetObjectReference.Create(this);
-            await module.InvokeVoidAsync("attach", control, listbox, selfReference);
+            await module.InvokeModuleVoidAsync("attach", control, listbox, selfReference);
         }
 
         if (module is not null && shownState != (state.IsOpen, state.ActiveIndex))
         {
             shownState = (state.IsOpen, state.ActiveIndex);
-            await module.InvokeVoidAsync("show", control, state.IsOpen);
+            await module.InvokeModuleVoidAsync("show", control, state.IsOpen);
         }
     }
 
@@ -175,7 +175,7 @@
     {
         if (module is not null)
         {
-            await module.InvokeVoidAsync("detach", control);
+            await module.InvokeModuleVoidAsync("detach", control);
             await module.DisposeAsync();
         }
 

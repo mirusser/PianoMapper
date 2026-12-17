@@ -84,16 +84,26 @@ public sealed class SavedScoreLibraryTests
         }
     }
 
+    [Fact]
+    public async Task RenameAsync_JavaScriptPromptFails_KeepsTheSavedScore()
+    {
+        var rename = await RenameAsync(null, new JSException("Could not open the prompt."));
+
+        Assert.Empty(rename.Requests);
+        Assert.Null(rename.Renamed);
+        Assert.Contains("Could not rename saved score", rename.Html, StringComparison.Ordinal);
+    }
+
     private sealed record RenameOutcome(
         string? PromptDefault,
         IReadOnlyList<(string Path, string Title)> Requests,
         SavedScoreSummary? Renamed,
         string Html);
 
-    private static async Task<RenameOutcome> RenameAsync(string? answer)
+    private static async Task<RenameOutcome> RenameAsync(string? answer, JSException? promptFailure = null)
     {
         var handler = new RenamingHandler();
-        var js = new PromptJsRuntime(answer);
+        var js = new PromptJsRuntime(answer, promptFailure);
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }))
@@ -259,7 +269,7 @@ public sealed class SavedScoreLibraryTests
     }
 
     // Answers the browser's prompt() with a fixed text, or null for Cancel.
-    private sealed class PromptJsRuntime(string? answer) : IJSRuntime
+    private sealed class PromptJsRuntime(string? answer, JSException? promptFailure) : IJSRuntime
     {
         public string? PromptDefault { get; private set; }
 
@@ -270,7 +280,9 @@ public sealed class SavedScoreLibraryTests
         {
             Assert.Equal("prompt", identifier);
             PromptDefault = args?[1] as string;
-            return ValueTask.FromResult((TValue)(object?)answer!);
+            return promptFailure is null
+                ? ValueTask.FromResult((TValue)(object?)answer!)
+                : ValueTask.FromException<TValue>(promptFailure);
         }
     }
 

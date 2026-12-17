@@ -52,7 +52,7 @@ internal sealed class BrowserProgressCache(IJSRuntime jsRuntime) : IProgressCach
     }
 
     private async ValueTask<IJSObjectReference> GetModuleAsync(CancellationToken cancellationToken) =>
-        module ??= await jsRuntime.InvokeAsync<IJSObjectReference>("import", cancellationToken, [ModulePath]);
+        module ??= await jsRuntime.ImportModuleAsync(ModulePath, cancellationToken);
 
     /// <summary>What the module's functions return: the stored text (reads only) and whether storage could be used.</summary>
     private sealed record StorageResult(string? Json, bool IsAvailable);

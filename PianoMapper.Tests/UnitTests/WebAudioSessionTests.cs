@@ -49,6 +49,21 @@ public sealed class WebAudioSessionTests
     }
 
     [Fact]
+    public async Task InitializeAsync_JavaScriptFails_ReportsOperationAndLeavesAudioUninitialized()
+    {
+        var failure = new JSException("The audio context could not start.");
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2), initializationFailure: failure);
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+
+        var exception = await Assert.ThrowsAsync<JSException>(() => session.InitializeAsync().AsTask());
+
+        Assert.Contains("initialize", exception.Message, StringComparison.Ordinal);
+        Assert.Same(failure, exception.InnerException);
+        Assert.False(session.IsInitialized);
+    }
+
+    [Fact]
     public async Task InitializeAsync_AfterStartCheck_ReusesTheImportedModule()
     {
         var calls = new List<string>();
@@ -317,7 +332,8 @@ public sealed class WebAudioSessionTests
         List<string> calls,
         AudioClockAnchor anchor,
         string soundSource = "piano",
-        bool canStartWithoutUserGesture = false) : IJSObjectReference
+        bool canStartWithoutUserGesture = false,
+        JSException? initializationFailure = null) : IJSObjectReference
     {
         internal Dictionary<string, object?[]?> Arguments { get; } = new(StringComparer.Ordinal);
 
@@ -331,6 +347,11 @@ public sealed class WebAudioSessionTests
         {
             calls.Add($"module:{identifier}");
             Arguments[identifier] = args;
+            if (identifier == "initialize" && initializationFailure is not null)
+            {
+                return ValueTask.FromException<TValue>(initializationFailure);
+            }
+
             object? result = identifier switch
             {
                 "initialize" => anchor,

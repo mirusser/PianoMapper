@@ -8,14 +8,14 @@
 | --- | --- | --- |
 | `make` (same as `make run`) | Starts PostgreSQL and Audiveris, then runs the app with `dotnet run` in Development. The browser client runs on the .NET WebAssembly interpreter. | Yes, unless `ConnectionStrings__PianoMapper` is set |
 | `make run-release` | The same prerequisites, then publishes the browser client in Release with WebAssembly AOT and serves it from the published output. | Yes, unless `ConnectionStrings__PianoMapper` is set |
-| `make publish-release` | Only publishes the AOT build to `PianoMapper.Server/bin/Release/net10.0/publish-aot/`. Does not start anything. | No |
+| `make publish-release` | Only publishes the AOT build to `PianoMapper.Server/bin/Release/net11.0/publish-aot/`. Does not start anything. | No |
 
 `make` is the default goal, so a bare `make` runs `make run`.
 
 ## Prerequisites
 
 - **Docker** with the Compose plugin, running (`sudo systemctl start docker`). If Docker is not running, `make` and `make run-release` print that command and exit with code 2 before doing anything else. Setting `ConnectionStrings__PianoMapper` skips the Docker check and the PostgreSQL start entirely.
-- **.NET SDK 10** on your `PATH` for `make`.
+- **.NET SDK 11** on your `PATH` for `make`.
 - **Audiveris**: an `audiveris` command on `PATH` is used if present. Otherwise, on Linux x86_64, the first run downloads Audiveris 5.10.2 (about 68 MiB, checksum-verified) into `.tools/` and reuses it afterwards; that needs `curl`, `ar`, `sha256sum`, `tar` and `unzstd`. On other platforms install Audiveris yourself and set `Omr__AudiverisExecutable`.
 - **For `make run-release` and `make publish-release` only**: Linux x86_64 plus `curl`, `gzip`, `sha512sum` and `tar`.
 - **With AI review enabled**: `curl` and `sha512sum` for the one-time PDFBox download, and Java (Audiveris's bundled runtime or `java` on `PATH`) to render PDF pages.
@@ -36,8 +36,8 @@ Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
 `make run-release` does steps 1 to 6 above, then runs `scripts/publish-aot.sh --run`:
 
-1. On first use, downloads a pinned .NET SDK 10.0.116 (about 230 MiB, checksum-verified) and the `wasm-tools` workload (about 250 MiB) into `.tools/`. About 1.7 GiB on disk. It exists because AOT needs the workload, and a root-owned system SDK cannot install it without `sudo`. Your `dotnet` on `PATH` is never touched.
-2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net10.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes; an unchanged relaunch takes seconds.
+1. On first use, downloads a pinned .NET SDK 11.0.101 (about 200 MiB, checksum-verified) and the `wasm-tools` workload (about 360 MiB) into `.tools/`. Together they use about 2 GiB on disk. The script installs the workload into the local SDK so AOT publishing can run with regular user permissions.
+2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net11.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes, and an unchanged relaunch takes seconds.
 3. Starts the published server in Production from that directory, on `http://localhost:5080`.
 
 Trade-offs: the browser downloads more (about 5.8 MiB compressed instead of 2.8 MiB for a plain Release publish, 26 MiB instead of 8.9 MiB unpacked) and every code change recompiles. After rebuilding, **close every PianoMapper tab and reopen it**; the offline service worker keeps serving the previous build to a plain reload.
@@ -83,8 +83,8 @@ Arguments are not forwarded by `make`. To pass extra arguments to the app, call 
 
 - **Stop the app**: `Ctrl+C` in the terminal running `make`.
 - **Stop PostgreSQL**: `docker compose down`. The data volume is kept. `docker compose down --volumes` also deletes the stored progress and scores.
-- **Free the AOT toolchain**: `rm -rf .tools/dotnet-sdk-10.0.116`. It is downloaded again on the next `make run-release`.
-- **Remove the AOT build output**: delete `PianoMapper.Server/bin/Release/net10.0/publish-aot/` and the `obj/aot/` folder inside each project (about 230 MiB of intermediates).
+- **Free the AOT toolchain**: `rm -rf .tools/dotnet-sdk-11.0.101`. It is downloaded again on the next `make run-release`.
+- **Remove the AOT build output**: delete `PianoMapper.Server/bin/Release/net11.0/publish-aot/` and the `obj/aot/` folder inside each project (about 330 MiB of intermediates).
 - **Run without Docker**: point `ConnectionStrings__PianoMapper` at any PostgreSQL you have, then `make`.
 
 ## Alternate image recognizer (oemer)
@@ -108,7 +108,7 @@ Publish the standalone PWA when MusicXML import is enough:
 dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release
 ```
 
-Serve `PianoMapper.Web/bin/Release/net10.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA has no server process for Audiveris or PostgreSQL, so it imports MusicXML only and keeps practice history in browser storage. The first visit must be online so the service worker can cache the app shell.
+Serve `PianoMapper.Web/bin/Release/net11.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA has no server process for Audiveris or PostgreSQL, so it imports MusicXML only and keeps practice history in browser storage. The first visit must be online so the service worker can cache the app shell.
 
 For saved scores and image recognition, publish the server instead and set `ConnectionStrings__PianoMapper` before starting it:
 

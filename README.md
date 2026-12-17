@@ -11,7 +11,7 @@
 
 </br>
 
-<sub>![.NET 10](https://img.shields.io/badge/.NET-10-512bd4?style=flat-square&logo=dotnet) ![Blazor](https://img.shields.io/badge/Blazor-WebAssembly%20PWA-512bd4?style=flat-square&logo=blazor) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169e1?style=flat-square&logo=postgresql) ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?style=flat-square&logo=docker) ![Audiveris](https://img.shields.io/badge/Audiveris-OMR-2e7d32?style=flat-square) ![Web MIDI](https://img.shields.io/badge/Web%20MIDI-USB%20piano-black?style=flat-square)</sub>
+<sub>![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square&logo=dotnet) ![Blazor](https://img.shields.io/badge/Blazor-WebAssembly%20PWA-512bd4?style=flat-square&logo=blazor) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169e1?style=flat-square&logo=postgresql) ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?style=flat-square&logo=docker) ![Audiveris](https://img.shields.io/badge/Audiveris-OMR-2e7d32?style=flat-square) ![Web MIDI](https://img.shields.io/badge/Web%20MIDI-USB%20piano-black?style=flat-square)</sub>
 
 ## 📝 TL;DR
 
@@ -99,7 +99,7 @@ Turn on computer-key playing under **Free play**. While it's on, `C` and `M` pla
 
 | Path | Needs |
 | --- | --- |
-| Development | .NET SDK 10.0 |
+| Development | .NET SDK 11.0 |
 | Browser | A current desktop browser with WebAssembly, Web Audio, and Canvas 2D; Web MIDI for a USB piano |
 | `make` | Bash, Make, Docker with the Compose plugin |
 | Automatic Audiveris install | Linux x86_64 with `curl`, `ar`, `sha256sum`, `tar`, `unzstd` |
