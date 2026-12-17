@@ -16,19 +16,28 @@ public sealed class SightReadingExercisePanelTests
 {
     private const string ScalesHeadingId = "sight-reading-scales-heading";
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GuidedChords_PitchMode_ShowsTheStarterProgressionAndRequiresPitch(bool rhythmOnly)
+    [Fact]
+    public async Task Practice_DefaultSelection_OnlyShowsNoteReadingSetup()
     {
-        string html = await RenderAsync(CreatePresentation() with { IsPitchSetupIgnored = rhythmOnly });
+        string html = await RenderAsync(CreatePresentation());
+
+        Assert.Contains(">Practice</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("Generate new exercise", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"id=\"{ScalesHeadingId}\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"guided-chords-heading\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GuidedChords_Selected_ShowsTheStarterProgression()
+    {
+        string html = await RenderAsync(CreatePresentation() with { SelectedKind = PracticeExerciseKind.Chords });
         int start = html.IndexOf("id=\"guided-chords-heading\"", StringComparison.Ordinal);
         Assert.True(start >= 0, "The Guided chords section is missing.");
         string section = html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
 
         Assert.Equal(("Major cadence", false), GetListControl(section, "Chord pattern"));
         Assert.Contains("C major → F major → G major → C major", section, StringComparison.Ordinal);
-        Assert.Equal(("Start chords", rhythmOnly), GetButton(section, "<button type=\"button\" class=\"button-primary\""));
+        Assert.Equal(("Start chords", false), GetButton(section, "<button type=\"button\" class=\"button-primary\""));
     }
 
     [Fact]
@@ -36,6 +45,7 @@ public sealed class SightReadingExercisePanelTests
     {
         string html = await RenderAsync(CreatePresentation() with
         {
+            SelectedKind = PracticeExerciseKind.Chords,
             SelectedChordExercise = ChordExerciseOptions.Default with
             {
                 Hands = ChordExerciseHands.Both,
@@ -171,31 +181,39 @@ public sealed class SightReadingExercisePanelTests
         Assert.False(GetButton(section).IsDisabled);
     }
 
-    [Fact]
-    public async Task GuidedScales_RhythmOnly_DisablesTheButtonAndSaysWhy()
+    [Theory]
+    [InlineData(PracticeExerciseKind.Scales, "Start scale", "Start chords")]
+    [InlineData(PracticeExerciseKind.Chords, "Start chords", "Start scale")]
+    public async Task Practice_GuidedSelection_ShowsOnlyItsOwnSetupAndStart(
+        PracticeExerciseKind kind, string start, string otherStart)
     {
-        string section = await RenderScalesSectionAsync(CreatePresentation() with { IsScaleAvailable = false });
+        string html = await RenderAsync(CreatePresentation() with { SelectedKind = kind, IsPitchSetupIgnored = true });
 
-        Assert.True(GetButton(section).IsDisabled);
-        Assert.Contains("pick another mode", section, StringComparison.Ordinal);
+        Assert.Contains(start, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(otherStart, html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Generate new exercise", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("aria-label=\"Rhythm\"", html, StringComparison.Ordinal);
     }
 
-    /// <summary>After a scale, "Next exercise" would promise another scale but generate random notes.</summary>
     [Theory]
-    [InlineData(null, "Next exercise")]
-    [InlineData("G major", "Generate new exercise")]
-    public async Task GenerateButton_AfterAFinishedRun_SaysNextOnlyWhenItContinuesTheSameKindOfExercise(
-        string? nextScale,
-        string expected)
+    [InlineData(PracticeExerciseKind.NoteReading, "Next exercise")]
+    [InlineData(PracticeExerciseKind.Scales, "Generate new exercise")]
+    public async Task GenerateButton_AfterAFinishedRun_SaysNextOnlyForNoteReading(
+        PracticeExerciseKind runKind, string expected)
     {
         string html = await RenderAsync(CreatePresentation() with
         {
-            IsActive = true,
+            RunKind = runKind,
             IsComplete = true,
-            NextScale = nextScale is null ? null : GetScale(nextScale),
+            NextScale = runKind == PracticeExerciseKind.Scales ? GetScale("G major") : null,
         });
 
-        Assert.Equal(expected, GetButton(html[html.IndexOf("button-primary", StringComparison.Ordinal)..], "").Text);
+        string setup = html[html.IndexOf("id=\"sight-reading-setup-heading\"", StringComparison.Ordinal)..];
+        Assert.Equal(expected, GetButton(setup, "<button class=\"button-primary\"").Text);
+        if (runKind == PracticeExerciseKind.Scales)
+        {
+            Assert.Contains("Next scale: G major", html, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -254,7 +272,7 @@ public sealed class SightReadingExercisePanelTests
         Assert.Contains("settings-card", card.Groups[1].Value, StringComparison.Ordinal);
         Assert.Matches("\\sopen[\\s>=]|\\sopen$", card.Groups[1].Value);
         Assert.Contains("control-card-heading", card.Groups[2].Value, StringComparison.Ordinal);
-        Assert.Contains("Note reading exercise</h2>", card.Groups[3].Value, StringComparison.Ordinal);
+        Assert.Contains("Practice</h2>", card.Groups[3].Value, StringComparison.Ordinal);
         Assert.Matches("<button[^>]*panel-hide-button[^>]*>\\s*Hide\\s*</button>", card.Groups[3].Value);
         Assert.EndsWith("</details>", html.TrimEnd(), StringComparison.Ordinal);
     }
@@ -304,7 +322,7 @@ public sealed class SightReadingExercisePanelTests
 
     private static async Task<string> RenderScalesSectionAsync(SightReadingExercisePresentation presentation)
     {
-        string html = await RenderAsync(presentation);
+        string html = await RenderAsync(presentation with { SelectedKind = PracticeExerciseKind.Scales });
         int start = html.IndexOf($"id=\"{ScalesHeadingId}\"", StringComparison.Ordinal);
         Assert.InRange(start, 0, int.MaxValue);
         return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
@@ -319,10 +337,10 @@ public sealed class SightReadingExercisePanelTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         var parameters = new Dictionary<string, object?>
         {
-            [nameof(SightReadingExercisePanel.Presentation)] = presentation,
+            [nameof(PracticeExercisePanel.Presentation)] = presentation,
         };
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<SightReadingExercisePanel>(
+            (await renderer.RenderComponentAsync<PracticeExercisePanel>(
                 ParameterView.FromDictionary(parameters))).ToHtmlString());
         return WebUtility.HtmlDecode(html);
     }
@@ -342,7 +360,6 @@ public sealed class SightReadingExercisePanelTests
         ScaleHands = ScaleHands.Right,
         ScaleOctaves = 1,
         ScaleOctavesApart = 1,
-        IsScaleAvailable = true,
         NextScale = null,
         RhythmPreset = SightReadingRhythmPreset.Fixed,
         Mode = NoteReadingMode.PitchAndOrder,
@@ -358,10 +375,8 @@ public sealed class SightReadingExercisePanelTests
         CoachHints = false,
         AutoNext = true,
         AutoNextSecondsRemaining = null,
-        IsClickRunning = false,
         ReviewMistakes = null,
         PlayAlongVerdictCounts = null,
-        IsActive = false,
         IsComplete = false,
         HasMissedPrompts = false,
         CanDrillWeakNotes = false,

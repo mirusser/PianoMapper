@@ -1,0 +1,178 @@
+<section class="section-box" aria-labelledby="sight-reading-setup-heading">
+    <span class="section-box-kicker" id="sight-reading-setup-heading">Notes</span>
+    <div class="control-grid control-grid-pairs">
+        <div class="timing-field">
+            <span>Staff</span>
+            <DropdownSelect Label="Staff"
+                            Options="StaffOptions"
+                            Value="@Presentation.SelectedStaff.ToString()"
+                            Disabled="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
+                            OnChange="SelectStaffAsync" />
+        </div>
+        <div class="timing-field">
+            <span>Range</span>
+            <DropdownSelect Label="Range"
+                            Options="PresetOptions"
+                            Value="@Presentation.PresetId.ToString()"
+                            Disabled="@Presentation.IsPitchSetupIgnored"
+                            OnChange="SelectPresetIdAsync" />
+        </div>
+        <div class="timing-field">
+            <span>Pattern</span>
+            <DropdownSelect Label="Pattern"
+                            Options="MotionOptions"
+                            Value="@Presentation.Motion.ToString()"
+                            Disabled="@(!Presentation.IsMotionAvailable)"
+                            OnChange="SelectMotionAsync" />
+        </div>
+        @if (Presentation.Motion == SightReadingMotion.Intervallic)
+        {
+            <div class="timing-field">
+                <span>Interval</span>
+                <DropdownSelect Label="Interval"
+                                Options="IntervalOptions"
+                                Value="@Presentation.IntervalSteps.ToString(CultureInfo.InvariantCulture)"
+                                OnChange="SelectIntervalStepsAsync" />
+            </div>
+        }
+        <div class="timing-field">
+            <span>Length</span>
+            <DropdownSelect Label="Length"
+                            Options="PromptCountOptions"
+                            Value="@Presentation.PromptCountOption.ToString(CultureInfo.InvariantCulture)"
+                            OnChange="SelectPromptCountOptionAsync" />
+        </div>
+    </div>
+    <div class="control-grid control-grid-pairs control-grid-tiles">
+        <label class="control-checkbox">
+            <input type="checkbox"
+                   checked="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
+                   disabled="@Presentation.IsPitchSetupIgnored"
+                   @onchange="SelectIsGrandStaffAsync" />
+            Grand staff (both hands)
+        </label>
+        <label class="control-checkbox">
+            <input type="checkbox"
+                   checked="@Presentation.IsHandsTogether"
+                   disabled="@(!Presentation.IsHandsTogetherAvailable)"
+                   @onchange="SelectHandsTogetherAsync" />
+            Hands together
+        </label>
+    </div>
+    <p class="control-note" role="status">
+        @if (Presentation.IsPitchSetupIgnored)
+        {
+            <span>Range, pattern and grand staff do not apply: this mode repeats one note on the middle line of the staff.</span>
+        }
+        else if (!Presentation.IsMotionAvailable)
+        {
+            <span>Chord and accidental exercises pick their own notes, so the pattern does not apply.</span>
+        }
+        @if (Presentation.IsGrandStaff && !Presentation.IsHandsTogetherAvailable && !Presentation.IsPitchSetupIgnored)
+        {
+            <span> Hands together plays both hands at once and is not available for chords.</span>
+        }
+    </p>
+    <div class="button-row" role="group" aria-label="Start an exercise">
+        <button class="button-primary" type="button" @onclick="GenerateAsync">
+            @(Presentation.IsComplete && Presentation.RunKind == PracticeExerciseKind.NoteReading
+                ? "Next exercise" : "Generate new exercise")
+        </button>
+        <button type="button"
+                @onclick="StartRecommendedAsync"
+                title="@Presentation.RecommendedExerciseDescription">
+            Start recommended exercise
+        </button>
+        <button type="button"
+                @onclick="DrillWeakNotesAsync"
+                disabled="@(!Presentation.CanDrillWeakNotes)"
+                title="@(Presentation.CanDrillWeakNotes ? "Practice the notes you miss most in this range" : Presentation.DrillUnavailableReason)">
+            Drill my weak notes
+        </button>
+    </div>
+    <p class="control-note">@Presentation.RecommendedExerciseDescription</p>
+    @if (!Presentation.CanDrillWeakNotes && !string.IsNullOrEmpty(Presentation.DrillUnavailableReason))
+    {
+        <p class="control-note">Drill my weak notes: @Presentation.DrillUnavailableReason</p>
+    }
+</section>
+
+@code {
+    private static readonly DropdownOption[] StaffOptions =
+    [
+        new(nameof(Staff.Treble), "Treble / right hand"),
+        new(nameof(Staff.Bass), "Bass / left hand"),
+    ];
+
+    private static readonly DropdownOption[] PresetOptions = Enum.GetValues<SightReadingPresetId>()
+        .Select(preset => new DropdownOption(
+            preset.ToString(),
+            SightReadingLabels.Preset(preset),
+            SightReadingLabels.PresetHint(preset)))
+        .ToArray();
+
+    private static readonly DropdownOption[] MotionOptions = Enum.GetValues<SightReadingMotion>()
+        .Select(motion => new DropdownOption(
+            motion.ToString(),
+            SightReadingLabels.Motion(motion),
+            SightReadingLabels.MotionHint(motion)))
+        .ToArray();
+
+    private static readonly DropdownOption[] IntervalOptions = Enumerable
+        .Range(
+            SightReadingExerciseOptions.MinimumIntervalSteps,
+            SightReadingExerciseOptions.MaximumIntervalSteps - SightReadingExerciseOptions.MinimumIntervalSteps + 1)
+        .Select(steps => new DropdownOption(steps.ToString(CultureInfo.InvariantCulture), SightReadingLabels.IntervalSize(steps)))
+        .ToArray();
+
+    private static readonly DropdownOption[] PromptCountOptions = SightReadingLabels.PromptCountChoices
+        .Select(count => new DropdownOption(
+            count.ToString(CultureInfo.InvariantCulture),
+            SightReadingLabels.PromptCountOption(count)))
+        .ToArray();
+
+    [Parameter, EditorRequired]
+    public SightReadingExercisePresentation Presentation { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public EventCallback<SightReadingExerciseAction> OnAction { get; set; }
+
+    private Task SelectStaffAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectStaff(staff))
+            : Task.CompletedTask;
+
+    private Task SelectPresetIdAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectPreset(presetId))
+            : Task.CompletedTask;
+
+    private Task SelectPromptCountOptionAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), CultureInfo.InvariantCulture, out int promptCount) &&
+        SightReadingLabels.PromptCountChoices.Contains(promptCount)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectPromptCount(promptCount))
+            : Task.CompletedTask;
+
+    private Task SelectMotionAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out SightReadingMotion motion) && Enum.IsDefined(motion)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectMotion(motion))
+            : Task.CompletedTask;
+
+    private Task SelectIntervalStepsAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), CultureInfo.InvariantCulture, out int steps) &&
+        steps is >= SightReadingExerciseOptions.MinimumIntervalSteps and <= SightReadingExerciseOptions.MaximumIntervalSteps
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectIntervalSteps(steps))
+            : Task.CompletedTask;
+
+    private Task SelectIsGrandStaffAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SelectGrandStaff(eventArgs.Value is true));
+
+    private Task SelectHandsTogetherAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SetHandsTogether(eventArgs.Value is true));
+
+    private Task GenerateAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.Generate());
+
+    private Task StartRecommendedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartRecommended());
+
+    private Task DrillWeakNotesAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.DrillWeakNotes());
+}

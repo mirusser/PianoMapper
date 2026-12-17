@@ -4,15 +4,19 @@ The details behind the [README](../README.md): how exercises judge timing, what 
 
 ## Panels
 
-The menu button at the top left (☰) shows or hides each panel: the score, free play, notation and timing cards, the 88-key piano, the note-reading exercise, progress, the waveform, the frequency spectrum, and the notation and sound help. Each panel's **Hide** button hides it too. Audio and the grand staff always stay. The browser remembers your choice for your next visit.
+The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. Each panel's **Hide** button hides it too. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
 
 ## On-screen piano
 
 Turn on **88-key piano** in the panel menu, then open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
 
-## Note-reading exercises
+## Practice
 
-The exercise panel starts with plain reading and adds rhythm, timing, and duration as you go. MIDI is optional: the on-screen piano and the computer-key layout answer every exercise.
+Open **Practice** from the **Panels** menu, then choose **Note reading**, **Guided scales**, or **Guided chords**. Each activity keeps its own setup, mode, pacing, and tempo while the page is open. Changing tabs shows a different setup. The current exercise stays on the grand staff until you start another one or end it. **Retry**, review, and automatic progression follow the exercise on the staff.
+
+### Note reading
+
+Start with plain reading and add rhythm, timing, and duration as you go. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
 
 - **Patterns:** random, melodic, or fixed-interval.
 - **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions).
@@ -24,13 +28,13 @@ Names, fingering, next-key highlighting, note lengths, and coach hints give answ
 
 ### Guided scales
 
-**Guided scales** in the exercise panel holds the 12 major, 12 natural minor, and 12 harmonic minor scales. Choose **Major**, **Natural minor** or **Harmonic minor**, then a key: the key buttons go round the circle of fifths, and each shows its key signature. Switching between major and minor keeps the key signature, so C major becomes A minor and D major becomes B minor; F♯ major (six sharps) pairs with E♭ minor (six flats). Switching between the two minors keeps the key. Choose the right hand, the left hand, or both, choose one or two octaves, then select **Start scale**. Each one runs up and back down in even quarter notes, with its key signature and fingering. Turn on **Show fingering** to see the fingers while you play.
+**Guided scales** holds the 12 major, 12 natural minor, and 12 harmonic minor scales. Choose **Major**, **Natural minor** or **Harmonic minor**, then a key: the key buttons go round the circle of fifths, and each shows its key signature. Switching between major and minor keeps the key signature, so C major becomes A minor and D major becomes B minor; F♯ major (six sharps) pairs with E♭ minor (six flats). Switching between the two minors keeps the key. Choose the right hand, the left hand, or both, choose one or two octaves, then select **Start scale**. Each one runs up and back down in even quarter notes, with its key signature and fingering. Turn on **Fingering** in **Staff view** to see the fingers while you play.
 
 With **Both hands**, the hands play the same notes, each on its own staff. **Hands apart** sets the distance: **1 octave**, as ABRSM exams ask, or **2 octaves**. Over two octaves at 1 octave apart, the left hand would climb into the treble staff, so its top octave is written an octave lower under an **8va** line: play those notes an octave higher than written. In a row with that line the staves stand a little further apart, to keep room for the note names and fingering around it. At 2 octaves apart no 8va is needed. In **Wait for me**, hold both keys down together to move on. One hand alone doesn't count.
 
 **Both hands, divergent** and **Both hands, convergent** play the scale in contrary motion: one hand goes up while the other goes down, each with its own fingering. Divergent starts both hands on the same tonic, as ABRSM's contrary-motion scales do, moves them apart over the chosen octaves, and brings them back. Convergent starts them that far apart and brings them together on that tonic, then back out. Where the hands meet they share one key, so one press answers both. **Hands apart** doesn't apply to either.
 
-A scale uses the mode, pacing, and tempo you chose, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise. If you change the scale, the hands, or the octaves first, it plays your new choice instead. Scales don't count toward the guided path's levels. **Rhythm only** has no keys to read, so it doesn't offer them.
+A scale uses its tab's mode, pacing, and tempo, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise. If you change the scale, the hands, or the octaves first, it plays your new choice instead. Scales don't count toward the guided path's levels. **Rhythm only** is available in **Note reading**.
 
 The scales are built into the app, so they work offline and never appear among your saved scores.
 
@@ -45,7 +49,7 @@ Sources:
 
 ### Guided chords
 
-Show **Note reading exercise** from the **Panels** menu, then open **Guided chords** and choose a chord pattern, a key or root, and a hand. Starting with **Major cadence** in **C** gives you C major → F major → G major → C major (I–IV–V–I). The minor cadence ends with a major V before returning to minor i. In A minor, that V is E major, spelled E–G♯–B. The **Pop progression** uses I–V–vi–IV. [ABRSM Music Theory syllabus](https://www.abrsm.org/sites/default/files/2024-01/music-theory-syllabus-outline-grades-1-5-from-2020.pdf), [Multimodal Musicianship](https://pressbooks.macalester.digital/multimodalmusicianship/chapter/harmonic-function-cadences/), [Open Music Theory on four-chord patterns](https://human.libretexts.org/Bookshelves/Music/Music_Theory/Open_Music_Theory_2e_%28Gotham_et_al.%29/07%3A_Popular_Music/7.09%3A_Four-Chord_Schemas).
+In **Practice**, open **Guided chords** and choose a chord pattern, a key or root, and a hand. Starting with **Major cadence** in **C** gives you C major → F major → G major → C major (I–IV–V–I). The minor cadence ends with a major V before returning to minor i. In A minor, that V is E major, spelled E–G♯–B. The **Pop progression** uses I–V–vi–IV. [ABRSM Music Theory syllabus](https://www.abrsm.org/sites/default/files/2024-01/music-theory-syllabus-outline-grades-1-5-from-2020.pdf), [Multimodal Musicianship](https://pressbooks.macalester.digital/multimodalmusicianship/chapter/harmonic-function-cadences/), [Open Music Theory on four-chord patterns](https://human.libretexts.org/Bookshelves/Music/Music_Theory/Open_Music_Theory_2e_%28Gotham_et_al.%29/07%3A_Popular_Music/7.09%3A_Four-Chord_Schemas).
 
 A triad has three notes. For a single C triad, try C–E–G (major), C–E♭–G (minor), C–E♭–G♭ (diminished), or C–E–G♯ (augmented). Each chord occupies one measure. Play all three keys together, then release them before the next chord. Turn on **Highlight next keys** for a visual guide. [Open Music Theory on triads](https://viva.pressbooks.pub/openmusictheory/chapter/triads/).
 

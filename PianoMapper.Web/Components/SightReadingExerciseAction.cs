@@ -4,9 +4,13 @@ using PianoMapper.Web.Practice;
 
 namespace PianoMapper.Web.Components;
 
-/// <summary>One learner intention from the note-reading exercise presentation module.</summary>
+/// <summary>One learner action from the Practice panel or the current exercise's controls.</summary>
 public abstract record SightReadingExerciseAction
 {
+    public sealed record SelectPracticeKind(PracticeExerciseKind Value) : SightReadingExerciseAction;
+
+    public sealed record StartNextExercise : SightReadingExerciseAction;
+
     public sealed record SelectStaff(Staff Value) : SightReadingExerciseAction;
 
     public sealed record SelectPreset(SightReadingPresetId Value) : SightReadingExerciseAction;
@@ -33,11 +37,11 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SelectRhythmPreset(SightReadingRhythmPreset Value) : SightReadingExerciseAction;
 
-    public sealed record SelectMode(NoteReadingMode Value) : SightReadingExerciseAction;
+    public sealed record SelectMode(NoteReadingMode Value, PracticeExerciseKind Kind) : SightReadingExerciseAction;
 
-    public sealed record SelectTempo(int Value) : SightReadingExerciseAction;
+    public sealed record SelectTempo(int Value, PracticeExerciseKind Kind) : SightReadingExerciseAction;
 
-    public sealed record SelectPacing(ExercisePacing Value) : SightReadingExerciseAction;
+    public sealed record SelectPacing(ExercisePacing Value, PracticeExerciseKind Kind) : SightReadingExerciseAction;
 
     public sealed record SetRevealNoteNames(bool Value) : SightReadingExerciseAction;
 

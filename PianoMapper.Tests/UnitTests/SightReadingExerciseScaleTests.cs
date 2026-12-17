@@ -80,7 +80,7 @@ public sealed class SightReadingExerciseScaleTests
         coordinator.StartScale(Tolerance);
         Assert.Equal(60, coordinator.Score!.Tempo.BeatsPerMinute);
 
-        coordinator.SetTempoPulsesPerMinute(84);
+        coordinator.SetTempoPulsesPerMinute(84, PracticeExerciseKind.Scales);
         coordinator.StartScale(Tolerance);
         Assert.Equal(84, coordinator.Score!.Tempo.BeatsPerMinute);
     }
@@ -171,18 +171,57 @@ public sealed class SightReadingExerciseScaleTests
     }
 
     [Fact]
-    public void NextScale_GeneratedExerciseOrRhythmOnlyChosen_IsNull()
+    public void PracticeTiming_StartingAndRetryingDifferentActivities_UsesOnlyTheirOwnSettings()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetMode(NoteReadingMode.RhythmOnly);
+        coordinator.SetRhythmPreset(SightReadingRhythmPreset.Compound);
+        coordinator.SetPacing(ExercisePacing.PlayAlong);
+        coordinator.SetTempoPulsesPerMinute(72);
+        coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Scales);
+        coordinator.SetTempoPulsesPerMinute(84, PracticeExerciseKind.Scales);
+        coordinator.SetMode(NoteReadingMode.PitchAndRhythm, PracticeExerciseKind.Chords);
+        coordinator.SetPacing(ExercisePacing.PlayAlong, PracticeExerciseKind.Chords);
+        coordinator.SetTempoPulsesPerMinute(96, PracticeExerciseKind.Chords);
+
+        coordinator.StartScale(Tolerance);
+        Score scale = coordinator.Score!;
+        Assert.Equal(84, scale.Tempo.BeatsPerMinute);
+        Assert.Equal(PracticeExerciseKind.Scales, coordinator.RunKind);
+        Assert.Equal(NoteReadingMode.PitchAndHold, coordinator.RunMode);
+        Assert.Equal(ExercisePacing.WaitForMe, coordinator.RunPacing);
+
+        coordinator.SetTempoPulsesPerMinute(102, PracticeExerciseKind.Chords);
+        Assert.True(coordinator.Retry(Tolerance));
+        Assert.Same(scale, coordinator.Score);
+        Assert.Equal(NoteReadingMode.PitchAndHold, coordinator.RunMode);
+        Assert.Equal(ExercisePacing.WaitForMe, coordinator.RunPacing);
+
+        coordinator.StartChords(Tolerance);
+        Assert.Equal(102, coordinator.Score!.Tempo.BeatsPerMinute);
+        Assert.Equal(PracticeExerciseKind.Chords, coordinator.RunKind);
+        Assert.Equal(NoteReadingMode.PitchAndRhythm, coordinator.RunMode);
+        Assert.Equal(ExercisePacing.PlayAlong, coordinator.RunPacing);
+
+        coordinator.SetPromptCountOption(8);
+        coordinator.Generate(new Random(5), Tolerance);
+        Assert.Equal(72, coordinator.TempoPulsesPerMinute);
+        Assert.Equal(PracticeExerciseKind.NoteReading, coordinator.RunKind);
+        Assert.Equal(NoteReadingMode.RhythmOnly, coordinator.RunMode);
+        Assert.Equal(ExercisePacing.PlayAlong, coordinator.RunPacing);
+    }
+
+    [Fact]
+    public void NextScale_RhythmOnlyNoteReadingSetting_LeavesTheScaleSequenceAvailable()
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
         coordinator.StartScale(Tolerance);
         Finish(coordinator);
 
         coordinator.SetMode(NoteReadingMode.RhythmOnly);
-        Assert.False(coordinator.IsScaleAvailable);
-        Assert.Null(coordinator.NextScale);
+        Assert.Equal("G major", coordinator.NextScale?.Name);
 
         coordinator.SetMode(NoteReadingMode.PitchAndOrder);
-        Assert.True(coordinator.IsScaleAvailable);
         Assert.NotNull(coordinator.NextScale);
 
         coordinator.SetPromptCountOption(4);
@@ -195,19 +234,19 @@ public sealed class SightReadingExerciseScaleTests
     public void ConsumeCompletionSummary_Scale_RecordsTheScaleThatWasPlayedNotTheExerciseSettings()
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
-        coordinator.SetMode(NoteReadingMode.PitchAndHold);
+        coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Scales);
         coordinator.SetIsGrandStaff(true);
         coordinator.SetRhythmPreset(SightReadingRhythmPreset.Basic);
         coordinator.SetScale(GetScale("F♯ harmonic minor"));
         coordinator.SetScaleHands(ScaleHands.Left);
-        coordinator.SetTempoPulsesPerMinute(66);
+        coordinator.SetTempoPulsesPerMinute(66, PracticeExerciseKind.Scales);
         coordinator.StartScale(Tolerance);
         FinishHeld(coordinator);
 
         // Changed while the scale is still on screen: these belong to the next exercise.
         coordinator.SetScale(GetScale("C major"));
         coordinator.SetScaleHands(ScaleHands.Right);
-        coordinator.SetTempoPulsesPerMinute(120);
+        coordinator.SetTempoPulsesPerMinute(120, PracticeExerciseKind.Scales);
         SightReadingSessionSummary? summary = coordinator.ConsumeCompletionSummary();
 
         Assert.NotNull(summary);
@@ -252,6 +291,7 @@ public sealed class SightReadingExerciseScaleTests
             coordinator.Session.Check(note.Pitch);
         }
 
+        coordinator.SetMode(NoteReadingMode.RhythmOnly);
         Assert.True(coordinator.RetryMissed(Tolerance));
 
         Assert.Equal(["Bb4", "Eb5"], GetNotes(coordinator).Select(note => note.Pitch.ToString()));

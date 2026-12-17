@@ -73,9 +73,9 @@ public sealed class SightReadingExerciseChordTests
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
         coordinator.SetChordExercise(ChordExerciseOptions.Default with { Hands = hands });
         coordinator.SetStaff(Staff.Treble);
-        coordinator.SetMode(NoteReadingMode.PitchAndRhythm);
-        coordinator.SetPacing(ExercisePacing.WaitForMe);
-        coordinator.SetTempoPulsesPerMinute(90);
+        coordinator.SetMode(NoteReadingMode.PitchAndRhythm, PracticeExerciseKind.Chords);
+        coordinator.SetPacing(ExercisePacing.WaitForMe, PracticeExerciseKind.Chords);
+        coordinator.SetTempoPulsesPerMinute(90, PracticeExerciseKind.Chords);
         coordinator.SetAutoNext(true);
         coordinator.StartChords(Tolerance);
         Finish(coordinator);

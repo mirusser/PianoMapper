@@ -1,0 +1,149 @@
+<section class="section-box" aria-labelledby="sight-reading-scales-heading">
+    <span class="section-box-kicker" id="sight-reading-scales-heading">Guided scales</span>
+    <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-type-label">
+        <span id="sight-reading-scale-type-label">Scale</span>
+        <div class="segmented-picker">
+            @foreach (ScaleType scaleType in Enum.GetValues<ScaleType>())
+            {
+                <label>
+                    <input type="radio"
+                           name="sight-reading-scale-type"
+                           value="@scaleType"
+                           checked="@(Presentation.SelectedScale.Type == scaleType)"
+                           @onchange="SelectScaleTypeAsync" />
+                    @SightReadingLabels.ScaleType(scaleType)
+                </label>
+            }
+        </div>
+    </div>
+    <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-key-label">
+        <span id="sight-reading-scale-key-label">Key</span>
+        <div class="scale-key-picker">
+            @foreach (Scale scale in ScaleCatalog.Scales.Where(scale => scale.Type == Presentation.SelectedScale.Type))
+            {
+                <label title="@SightReadingLabels.ScaleOption(scale)">
+                    <input type="radio"
+                           name="sight-reading-scale-key"
+                           value="@scale.Id"
+                           aria-label="@SightReadingLabels.ScaleOption(scale)"
+                           checked="@(scale == Presentation.SelectedScale)"
+                           @onchange="SelectScaleAsync" />
+                    <strong>@scale.TonicName</strong>
+                    <small>@SightReadingLabels.KeySignature(scale.KeyFifths)</small>
+                </label>
+            }
+        </div>
+    </div>
+    <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-hands-label">
+        <span id="sight-reading-scale-hands-label">Hands</span>
+        <div class="segmented-picker segmented-picker-wrap">
+            @foreach ((ScaleHands hands, string label) in ScaleHandsChoices)
+            {
+                <label>
+                    <input type="radio"
+                           name="sight-reading-scale-hands"
+                           value="@hands"
+                           checked="@(Presentation.ScaleHands == hands)"
+                           @onchange="SelectScaleHandsAsync" />
+                    @label
+                </label>
+            }
+        </div>
+    </div>
+    <div class="control-grid control-grid-pairs">
+        <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-octaves-label">
+            <span id="sight-reading-scale-octaves-label">Octaves</span>
+            <div class="segmented-picker">
+                @foreach (int octaves in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctaves))
+                {
+                    <label>
+                        <input type="radio"
+                               name="sight-reading-scale-octaves"
+                               value="@octaves"
+                               checked="@(Presentation.ScaleOctaves == octaves)"
+                               @onchange="SelectScaleOctavesAsync" />
+                        @SightReadingLabels.ScaleOctavesOption(octaves)
+                    </label>
+                }
+            </div>
+        </div>
+        <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-apart-label">
+            <span id="sight-reading-scale-apart-label">Hands apart</span>
+            <div class="segmented-picker">
+                @foreach (int octavesApart in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctavesApart))
+                {
+                    <label>
+                        <input type="radio"
+                               name="sight-reading-scale-apart"
+                               value="@octavesApart"
+                               checked="@(Presentation.ScaleOctavesApart == octavesApart)"
+                               disabled="@(Presentation.ScaleHands != ScaleHands.Together)"
+                               @onchange="SelectScaleOctavesApartAsync" />
+                        @SightReadingLabels.ScaleOctavesOption(octavesApart)
+                    </label>
+                }
+            </div>
+        </div>
+    </div>
+    <p class="scale-summary">
+        Selected: <strong>@Presentation.SelectedScale.Name</strong>,
+        @SelectedScaleHandsLabel.ToLowerInvariant(),
+        @SightReadingLabels.ScaleOctavesOption(Presentation.ScaleOctaves)
+    </p>
+    <div class="button-row">
+        <button type="button" class="button-primary" @onclick="StartScaleAsync">
+            @(Presentation.NextScale is { } nextScale ? $"Next scale: {nextScale.Name}" : "Start scale")
+        </button>
+    </div>
+</section>
+
+@code {
+    private static readonly (ScaleHands Hands, string Label)[] ScaleHandsChoices =
+    [
+        (ScaleHands.Right, "Right hand"),
+        (ScaleHands.Left, "Left hand"),
+        (ScaleHands.Together, "Both hands"),
+        (ScaleHands.Divergent, "Both hands, divergent"),
+        (ScaleHands.Convergent, "Both hands, convergent"),
+    ];
+
+    [Parameter, EditorRequired]
+    public SightReadingExercisePresentation Presentation { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public EventCallback<SightReadingExerciseAction> OnAction { get; set; }
+
+    private string SelectedScaleHandsLabel =>
+        ScaleHandsChoices.Single(choice => choice.Hands == Presentation.ScaleHands).Label;
+
+    private Task SelectScaleAsync(ChangeEventArgs eventArgs) =>
+        eventArgs.Value?.ToString() is { } id && ScaleCatalog.Find(id) is { } scale
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScale(scale))
+            : Task.CompletedTask;
+
+    // Switching type keeps the key signature, and with it the key's button: C major becomes A minor.
+    private Task SelectScaleTypeAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out ScaleType type) && Enum.IsDefined(type)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScale(
+                ScaleCatalog.GetSameKeySignature(Presentation.SelectedScale, type)))
+            : Task.CompletedTask;
+
+    private Task SelectScaleHandsAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out ScaleHands hands) && Enum.IsDefined(hands)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleHands(hands))
+            : Task.CompletedTask;
+
+    private Task SelectScaleOctavesAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), CultureInfo.InvariantCulture, out int octaves) &&
+        octaves is >= 1 and <= ScaleExerciseComposer.MaximumOctaves
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleOctaves(octaves))
+            : Task.CompletedTask;
+
+    private Task SelectScaleOctavesApartAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), CultureInfo.InvariantCulture, out int octavesApart) &&
+        octavesApart is >= 1 and <= ScaleExerciseComposer.MaximumOctavesApart
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScaleOctavesApart(octavesApart))
+            : Task.CompletedTask;
+
+    private Task StartScaleAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartScale());
+}

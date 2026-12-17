@@ -4,9 +4,13 @@ using PianoMapper.Web.Practice;
 
 namespace PianoMapper.Web.Components;
 
-/// <summary>The complete render state for the note-reading exercise presentation module.</summary>
+/// <summary>The selected setup and the exercise currently on the staff.</summary>
 public sealed record SightReadingExercisePresentation
 {
+    public PracticeExerciseKind SelectedKind { get; init; }
+
+    public PracticeExerciseKind? RunKind { get; init; }
+
     public required Staff SelectedStaff { get; init; }
 
     public required SightReadingPresetId PresetId { get; init; }
@@ -38,17 +42,12 @@ public sealed record SightReadingExercisePresentation
     /// <summary>How many octaves below the right hand the Hands apart select shows the left hand playing.</summary>
     public required int ScaleOctavesApart { get; init; }
 
-    /// <summary>False in rhythm only, which has no keys to read.</summary>
-    public required bool IsScaleAvailable { get; init; }
-
     /// <summary>The scale that follows the finished one on screen, or null when no finished scale is on screen.</summary>
     public required Scale? NextScale { get; init; }
 
     public ChordExerciseOptions SelectedChordExercise { get; init; } = ChordExerciseOptions.Default;
 
     public ChordExerciseOptions? NextChordExercise { get; init; }
-
-    public bool IsGuidedChordRun { get; init; }
 
     public required SightReadingRhythmPreset RhythmPreset { get; init; }
 
@@ -89,13 +88,9 @@ public sealed record SightReadingExercisePresentation
     /// </summary>
     public required int? AutoNextSecondsRemaining { get; init; }
 
-    public required bool IsClickRunning { get; init; }
-
     public required ExerciseReview? ReviewMistakes { get; init; }
 
     public required IReadOnlyDictionary<Verdict, int>? PlayAlongVerdictCounts { get; init; }
-
-    public required bool IsActive { get; init; }
 
     public required bool IsComplete { get; init; }
 

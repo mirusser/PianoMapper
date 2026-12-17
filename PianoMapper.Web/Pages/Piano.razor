@@ -572,7 +572,7 @@
                      SecondaryScene="@secondaryCanvasScene"
                      SelectedOctave="@keyboardState.CurrentOctave"
                      IsScoreView="@(NotationScore is not null)"
-                     IsExerciseView="@IsSightReadingExerciseActive"
+                     ExerciseKind="@sightReadingExerciseCoordinator.RunKind"
                      ShowsGradeColors="@CanShowGradeColors"
                      ShowsReviewRings="@(sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review)"
                      ShowBeatLines="@showBeatLines"
@@ -715,10 +715,10 @@
             <PracticeContent>
                 @if (panelVisibility.IsVisible(PagePanel.NoteReadingExercise))
                 {
-                    <div id="sight-reading-exercise-panel">
-                        <SightReadingExercisePanel Presentation="@ExercisePresentation"
-                                                   OnAction="HandleSightReadingExerciseActionAsync"
-                                                   Hide="() => HidePanel(PagePanel.NoteReadingExercise)" />
+                    <div id="practice-exercise-panel">
+                        <PracticeExercisePanel Presentation="@ExercisePresentation"
+                                               OnAction="HandleSightReadingExerciseActionAsync"
+                                               Hide="() => HidePanel(PagePanel.NoteReadingExercise)" />
                     </div>
                 }
 
@@ -943,8 +943,14 @@
                 sightReadingExerciseCoordinator.GetLatestBeatShift())
             : null;
 
+    private PracticeExerciseKind selectedPracticeKind = PracticeExerciseKind.NoteReading;
+
+    private PracticeTimingOptions SelectedPracticeTiming => sightReadingExerciseCoordinator.GetTiming(selectedPracticeKind);
+
     private SightReadingExercisePresentation ExercisePresentation => new()
     {
+        SelectedKind = selectedPracticeKind,
+        RunKind = sightReadingExerciseCoordinator.RunKind,
         SelectedStaff = sightReadingExerciseCoordinator.Staff,
         PresetId = sightReadingExerciseCoordinator.PresetId,
         PromptCountOption = sightReadingExerciseCoordinator.PromptCountOption,
@@ -958,19 +964,19 @@
         ScaleHands = sightReadingExerciseCoordinator.ScaleHands,
         ScaleOctaves = sightReadingExerciseCoordinator.ScaleOctaves,
         ScaleOctavesApart = sightReadingExerciseCoordinator.ScaleOctavesApart,
-        IsScaleAvailable = sightReadingExerciseCoordinator.IsScaleAvailable,
         NextScale = sightReadingExerciseCoordinator.NextScale,
         SelectedChordExercise = sightReadingExerciseCoordinator.SelectedChordExercise,
         NextChordExercise = sightReadingExerciseCoordinator.NextChordExercise,
-        IsGuidedChordRun = sightReadingExerciseCoordinator.IsGuidedChordRun,
-        RhythmPreset = sightReadingExerciseCoordinator.EffectiveRhythmPreset,
-        Mode = sightReadingExerciseCoordinator.Mode,
+        RhythmPreset = selectedPracticeKind == PracticeExerciseKind.NoteReading
+            ? sightReadingExerciseCoordinator.EffectiveRhythmPreset
+            : SightReadingRhythmPreset.Fixed,
+        Mode = SelectedPracticeTiming.Mode,
         RunMode = sightReadingExerciseCoordinator.RunMode,
-        TempoPulsesPerMinute = sightReadingExerciseCoordinator.TempoPulsesPerMinute,
+        TempoPulsesPerMinute = sightReadingExerciseCoordinator.GetTempo(selectedPracticeKind),
         IsRhythmPresetLocked = sightReadingExerciseCoordinator.IsRhythmPresetLocked,
-        Pacing = sightReadingExerciseCoordinator.EffectivePacing,
+        Pacing = SelectedPracticeTiming.EffectivePacing,
         RunPacing = sightReadingExerciseCoordinator.RunPacing,
-        IsPacingAvailable = sightReadingExerciseCoordinator.IsOnsetGraded,
+        IsPacingAvailable = SelectedPracticeTiming.IsOnsetGraded,
         IsPitchSetupIgnored = sightReadingExerciseCoordinator.IsPitchSetupIgnored,
         ClickWhilePlaying = sightReadingExerciseCoordinator.ClickWhilePlaying,
         CanChangeClickWhilePlaying = !IsExerciseMetronomeLocked,
@@ -979,10 +985,8 @@
         AutoNextSecondsRemaining = sightReadingExerciseCoordinator.AutoNextRemaining is { } autoNextRemaining
             ? (int)Math.Ceiling(autoNextRemaining.TotalSeconds)
             : null,
-        IsClickRunning = ExerciseClick.IsRunning,
         ReviewMistakes = sightReadingExerciseCoordinator.ReviewMistakes,
         PlayAlongVerdictCounts = sightReadingExerciseCoordinator.PlayAlongVerdictCounts,
-        IsActive = sightReadingExerciseCoordinator.IsActive,
         IsComplete = sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review,
         HasMissedPrompts = sightReadingExerciseCoordinator.HasMissedPrompts,
         RecommendedExerciseDescription = progressViews.RecommendedExerciseDescription,
@@ -1514,18 +1518,7 @@
 
         if (sightReadingExerciseCoordinator.IsAutoNextDue)
         {
-            if (sightReadingExerciseCoordinator.NextChordExercise is not null)
-            {
-                await StartChordsExerciseAsync();
-            }
-            else if (sightReadingExerciseCoordinator.NextScale is not null)
-            {
-                await StartScaleExerciseAsync();
-            }
-            else
-            {
-                await GenerateSightReadingExerciseAsync();
-            }
+            await StartNextPracticeExerciseAsync();
 
             await InvokeAsync(StateHasChanged);
             return false;
@@ -1534,6 +1527,14 @@
         await InvokeAsync(StateHasChanged);
         return true;
     }
+
+    private Task StartNextPracticeExerciseAsync() => sightReadingExerciseCoordinator.RunKind switch
+    {
+        PracticeExerciseKind.NoteReading => GenerateSightReadingExerciseAsync(),
+        PracticeExerciseKind.Scales => StartScaleExerciseAsync(),
+        PracticeExerciseKind.Chords => StartChordsExerciseAsync(),
+        _ => Task.CompletedTask,
+    };
 
     private async Task ClearSightReadingHistoryAsync()
     {
@@ -2226,6 +2227,12 @@
         ArgumentNullException.ThrowIfNull(action);
         switch (action)
         {
+            case SightReadingExerciseAction.SelectPracticeKind selectKind:
+                selectedPracticeKind = selectKind.Value;
+                break;
+            case SightReadingExerciseAction.StartNextExercise:
+                await StartNextPracticeExerciseAsync();
+                break;
             case SightReadingExerciseAction.SelectStaff selectStaff:
                 sightReadingExerciseCoordinator.SetStaff(selectStaff.Value);
                 break;
@@ -2266,13 +2273,13 @@
                 sightReadingExerciseCoordinator.SetRhythmPreset(selectRhythmPreset.Value);
                 break;
             case SightReadingExerciseAction.SelectMode selectMode:
-                sightReadingExerciseCoordinator.SetMode(selectMode.Value);
+                sightReadingExerciseCoordinator.SetMode(selectMode.Value, selectMode.Kind);
                 break;
             case SightReadingExerciseAction.SelectTempo selectTempo:
-                sightReadingExerciseCoordinator.SetTempoPulsesPerMinute(selectTempo.Value);
+                sightReadingExerciseCoordinator.SetTempoPulsesPerMinute(selectTempo.Value, selectTempo.Kind);
                 break;
             case SightReadingExerciseAction.SelectPacing selectPacing:
-                sightReadingExerciseCoordinator.SetPacing(selectPacing.Value);
+                sightReadingExerciseCoordinator.SetPacing(selectPacing.Value, selectPacing.Kind);
                 break;
             case SightReadingExerciseAction.SetRevealNoteNames setRevealNoteNames:
                 sightReadingExerciseCoordinator.SetRevealNoteNamesWhileActive(setRevealNoteNames.Value);
@@ -2367,6 +2374,7 @@
     /// </summary>
     private async Task<TimeSpan> PrepareSightReadingExerciseTransitionAsync()
     {
+        sightReadingExerciseCoordinator.CancelAutoNext();
         ExitFingeringEditMode();
         tempoFeedbackTracker.Reset();
         await AbortPracticeAsync(updateStatus: false);
@@ -2432,11 +2440,6 @@
     /// <summary>Starts the chosen guided scale, or the one after it when a scale was just finished.</summary>
     private async Task StartScaleExerciseAsync()
     {
-        if (!sightReadingExerciseCoordinator.IsScaleAvailable)
-        {
-            return;
-        }
-
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
         sightReadingExerciseCoordinator.StartScale(onTimeTolerance);
         ResetScoreWindowPair();
@@ -2447,11 +2450,6 @@
 
     private async Task StartChordsExerciseAsync()
     {
-        if (sightReadingExerciseCoordinator.IsPitchSetupIgnored)
-        {
-            return;
-        }
-
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
         sightReadingExerciseCoordinator.StartChords(onTimeTolerance);
         ResetScoreWindowPair();
@@ -2493,7 +2491,7 @@
         ResetScoreWindowPair();
         await FinishSightReadingTransitionAsync(
             currentTime,
-            "Note reading exercise restarted. Play the highlighted note.");
+            "Exercise restarted. Play the highlighted notes.");
     }
 
     private async Task RetryMissedSightReadingExerciseAsync()
@@ -2548,7 +2546,7 @@
             return;
         }
 
-        if (!sightReadingExerciseCoordinator.IsOnsetGraded)
+        if (!sightReadingExerciseCoordinator.RunMode.GetGradedAxes().HasFlag(GradedAxes.Onset))
         {
             if (sightReadingExerciseCoordinator.ShouldClickSound && AudioSession.IsInitialized)
             {
@@ -2659,7 +2657,7 @@
         ResetScoreWindowPair();
         RefreshCanvasScene(currentTime);
         audioStatus = selectedScore is null
-            ? "Note reading exercise ended."
+            ? "Exercise ended."
             : "Returned to the loaded score.";
     }
 
@@ -3574,7 +3572,7 @@
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
         audioStatus = IsSightReadingExerciseActive
-            ? "Note reading exercise restarted. Play the highlighted note."
+            ? "Exercise restarted. Play the highlighted notes."
             : "Score highlights reset. Play the first highlighted note.";
     }
 
@@ -4652,7 +4650,7 @@
             {
                 if (result.IsComplete)
                 {
-                    return "Note reading exercise complete. Generate a new exercise or retry these notes.";
+                    return "Exercise complete. Start the next one or retry.";
                 }
 
                 string tryAgain = $"{pitch} is not the highlighted exercise note. Try again.";
@@ -4683,7 +4681,7 @@
         {
             if (result.IsComplete)
             {
-                return isSightReading ? "Correct. Note reading exercise complete." : "Correct. Idle note check complete.";
+                return isSightReading ? "Correct. Exercise complete." : "Correct. Idle note check complete.";
             }
 
             return result.DidAdvance
@@ -4701,7 +4699,7 @@
             }
 
             return result.IsComplete
-                ? "Correct. Note reading exercise complete."
+                ? "Correct. Exercise complete."
                 : "Correct. Play the next highlighted note.";
         }
 

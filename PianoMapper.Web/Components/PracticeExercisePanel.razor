@@ -1,0 +1,316 @@
+<details class="control-card settings-card practice-card" aria-labelledby="practice-heading" open>
+    <summary class="control-card-heading">
+        <h2 id="practice-heading">Practice</h2>
+        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
+    </summary>
+    <div class="segmented-picker practice-picker" role="radiogroup" aria-label="Practice activity">
+        @foreach (PracticeExerciseKind kind in PracticeKinds)
+        {
+            <label>
+                <input type="radio" name="practice-activity" value="@kind"
+                       checked="@(Presentation.SelectedKind == kind)"
+                       @onchange="() => OnAction.InvokeAsync(new SightReadingExerciseAction.SelectPracticeKind(kind))" />
+                @SightReadingLabels.PracticeKind(kind)
+            </label>
+        }
+    </div>
+    @if (Presentation.RunKind is { } runKind)
+    {
+        <section class="exercise-progress" aria-labelledby="current-practice-heading">
+            <h3 id="current-practice-heading">On the staff · @SightReadingLabels.PracticeKind(runKind)</h3>
+            <p class="exercise-progress-summary" role="status">
+            @if (Presentation.IsComplete)
+            {
+                <span>
+                    Complete: @Presentation.FirstTryCorrectCount of @Presentation.CompletedPromptCount first-try correct
+                    (@Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%),
+                    @Presentation.WrongAttemptCount mistake(s), @Presentation.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed.
+                    @if (ShowsTimingBreakdown)
+                    {
+                        <text> (@TimingBreakdown)</text>
+                    }
+                    @if (Presentation.PlayAlongVerdictCounts is not null)
+                    {
+                        <text> Run: @SightReadingLabels.DescribeVerdictCounts(Presentation.PlayAlongVerdictCounts).</text>
+                    }
+                </span>
+            }
+            else if (Presentation.RunPacing == ExercisePacing.PlayAlong)
+            {
+                <span>Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount entrances have passed.</span>
+            }
+            else
+            {
+                <span>
+                    Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount @PromptUnit ·
+                    @Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)% first-try accuracy ·
+                    @Presentation.WrongAttemptCount mistake(s)
+                    @if (ShowsTimingBreakdown)
+                    {
+                        <text> · @TimingBreakdown</text>
+                    }
+                </span>
+            }
+            </p>
+            @if (Presentation.ReviewMistakes is { Lines.Count: > 0 } reviewMistakes)
+            {
+                <div class="exercise-progress-review" aria-labelledby="exercise-review-heading">
+                    <h3 id="exercise-review-heading">Mistakes to look at</h3>
+                    <ul class="exercise-review-list">
+                        @foreach (ExerciseReviewLine reviewLine in reviewMistakes.Lines)
+                        {
+                            <li>@ExerciseReviewBuilder.Describe(reviewLine)</li>
+                        }
+                    </ul>
+                    @if (reviewMistakes.MoreCount > 0)
+                    {
+                        <p class="control-note">and @reviewMistakes.MoreCount more</p>
+                    }
+                </div>
+            }
+            <div class="controls" role="group" aria-label="Current exercise actions">
+                <button type="button" @onclick="RetryAsync">Retry same notes</button>
+                <button type="button" @onclick="RetryMissedAsync" disabled="@(!Presentation.HasMissedPrompts)">Retry missed notes</button>
+                @if (Presentation.IsComplete && Presentation.SelectedKind != runKind)
+                {
+                    <button class="button-primary" type="button" @onclick="StartNextAsync">@NextExerciseLabel</button>
+                }
+                <button class="button-quiet" type="button" @onclick="EndAsync">End exercise</button>
+                @if (Presentation.AutoNextSecondsRemaining is not null)
+                {
+                    <button class="button-quiet" type="button" @onclick="CancelAutoNextAsync">Stay here</button>
+                }
+            </div>
+        </section>
+    }
+    <div class="section-pair practice-setup" @key="Presentation.SelectedKind">
+        @switch (Presentation.SelectedKind)
+        {
+            case PracticeExerciseKind.NoteReading:
+                <NoteReadingSetup Presentation="@Presentation" OnAction="OnAction" />
+                break;
+            case PracticeExerciseKind.Scales:
+                <GuidedScaleExercisePanel Presentation="@Presentation" OnAction="OnAction" />
+                break;
+            case PracticeExerciseKind.Chords:
+                <GuidedChordExercisePanel Selection="@Presentation.SelectedChordExercise"
+                                          Next="@Presentation.NextChordExercise"
+                                          OnSelect="SelectChordExerciseAsync"
+                                          OnStart="StartChordsAsync" />
+                break;
+        }
+
+        <section class="section-box" aria-labelledby="sight-reading-mode-heading">
+            <span class="section-box-kicker" id="sight-reading-mode-heading">@(IsNoteReading ? "Mode & rhythm" : "Mode & pacing")</span>
+            <div class="control-grid control-grid-pairs">
+                <div class="timing-field">
+                    <span>Mode</span>
+                    <DropdownSelect Label="Mode"
+                                    Options="@(IsNoteReading ? ModeOptions : GuidedModeOptions)"
+                                    Value="@Presentation.Mode.ToString()"
+                                    OnChange="SelectModeAsync" />
+                </div>
+                <div class="timing-field">
+                    <span>Pacing</span>
+                    <DropdownSelect Label="Pacing"
+                                    Options="PacingOptions"
+                                    Value="@Presentation.Pacing.ToString()"
+                                    Disabled="@(!Presentation.IsPacingAvailable)"
+                                    OnChange="SelectPacingAsync" />
+                </div>
+                @if (IsNoteReading)
+                {
+                    <div class="timing-field">
+                        <span>Rhythm</span>
+                        <DropdownSelect Label="Rhythm"
+                                        Options="RhythmPresetOptions"
+                                        Value="@Presentation.RhythmPreset.ToString()"
+                                        Disabled="@Presentation.IsRhythmPresetLocked"
+                                        OnChange="SelectRhythmPresetAsync" />
+                    </div>
+                }
+                @if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
+                {
+                    <label class="timing-field">
+                        <span>Tempo (@SightReadingLabels.TempoUnit(Presentation.RhythmPreset) per minute)</span>
+                        <input type="number"
+                               min="@SightReadingExerciseOptions.MinimumTempoPulsesPerMinute"
+                               max="@SightReadingExerciseOptions.MaximumTempoPulsesPerMinute"
+                               step="1"
+                               value="@Presentation.TempoPulsesPerMinute"
+                               @onchange="SelectTempoAsync" />
+                    </label>
+                }
+            </div>
+            <p class="control-note" role="status">
+                @if (Enum.IsDefined(Presentation.Mode) && Presentation.Mode != NoteReadingMode.Off)
+                {
+                    <span>@SightReadingLabels.ModeDescription(Presentation.Mode)</span>
+                }
+                @if (IsNoteReading && Presentation.IsRhythmPresetLocked)
+                {
+                    <span> Grand staff and chord exercises use fixed quarter notes; variable rhythms need single notes on one staff.</span>
+                }
+                @if (!Presentation.IsPacingAvailable)
+                {
+                    <span> Play along follows a beat, so this mode always waits for you.</span>
+                }
+                else if (Presentation.Pacing == ExercisePacing.PlayAlong)
+                {
+                    <span> The cursor keeps moving whether or not you play; skipped notes are marked missed.</span>
+                }
+            </p>
+        </section>
+    </div>
+    <details class="learning-disclosure practice-feedback">
+        <summary>Practice feedback</summary>
+        <div class="controls view-option-controls">
+            <label class="control-checkbox">
+                <input type="checkbox" checked="@Presentation.CoachHints"
+                       disabled="@(FeedbackPacing == ExercisePacing.PlayAlong)" @onchange="SelectCoachHintsAsync" />
+                Coach hints
+            </label>
+            @if (SightReadingLabels.IsTimingGraded(FeedbackMode))
+            {
+                <label class="control-checkbox">
+                    <input type="checkbox" checked="@Presentation.ClickWhilePlaying"
+                           disabled="@(!Presentation.CanChangeClickWhilePlaying)" @onchange="SelectClickWhilePlayingAsync" />
+                    Keep the click going while playing
+                </label>
+            }
+            <label class="control-checkbox">
+                <input type="checkbox" checked="@Presentation.AutoNext" @onchange="SelectAutoNextAsync" />
+                Start the next exercise after @AutoNextSeconds seconds
+            </label>
+        </div>
+        <p class="control-note" role="status">@InputReadinessMessage</p>
+    </details>
+</details>
+
+@code {
+    private static readonly PracticeExerciseKind[] PracticeKinds = Enum.GetValues<PracticeExerciseKind>();
+
+    private static readonly DropdownOption[] ModeOptions = SightReadingLabels.LadderModes
+        .Select(mode => new DropdownOption(mode.ToString(), SightReadingLabels.Mode(mode), SightReadingLabels.ModeHint(mode)))
+        .ToArray();
+
+    private static readonly DropdownOption[] GuidedModeOptions = ModeOptions
+        .Where(option => option.Value != nameof(NoteReadingMode.RhythmOnly))
+        .ToArray();
+
+    private static readonly DropdownOption[] PacingOptions = Enum.GetValues<ExercisePacing>()
+        .Select(pacing => new DropdownOption(
+            pacing.ToString(),
+            SightReadingLabels.Pacing(pacing),
+            SightReadingLabels.PacingHint(pacing)))
+        .ToArray();
+
+    private static readonly DropdownOption[] RhythmPresetOptions = Enum.GetValues<SightReadingRhythmPreset>()
+        .Select(rhythm => new DropdownOption(
+            rhythm.ToString(),
+            SightReadingLabels.RhythmPreset(rhythm),
+            SightReadingLabels.RhythmPresetHint(rhythm)))
+        .ToArray();
+
+    [Parameter, EditorRequired]
+    public SightReadingExercisePresentation Presentation { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public EventCallback<SightReadingExerciseAction> OnAction { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback Hide { get; set; }
+
+    private bool IsNoteReading => Presentation.SelectedKind == PracticeExerciseKind.NoteReading;
+
+    private bool IsPlaying => Presentation.RunKind is not null && !Presentation.IsComplete;
+
+    private NoteReadingMode FeedbackMode => IsPlaying ? Presentation.RunMode : Presentation.Mode;
+
+    private ExercisePacing FeedbackPacing => IsPlaying ? Presentation.RunPacing : Presentation.Pacing;
+
+    private string NextExerciseLabel => Presentation.RunKind switch
+    {
+        PracticeExerciseKind.Scales when Presentation.NextScale is { } scale => $"Next scale: {scale.Name}",
+        PracticeExerciseKind.Chords when Presentation.NextChordExercise is { } chords => $"Next key: {chords.Key.TonicName}",
+        _ => "Next exercise",
+    };
+
+    private string PromptUnit => Presentation.RunKind == PracticeExerciseKind.Chords
+        ? Presentation.PromptCount == 1 ? "chord" : "chords"
+        : "notes";
+
+    private bool ShowsTimingBreakdown =>
+        SightReadingLabels.IsTimingGraded(Presentation.RunMode) && Presentation.CompletedPromptCount > 0;
+
+    private string TimingBreakdown => SightReadingLabels.DescribeTimingBreakdown(
+        Presentation.RunMode,
+        Presentation.PitchFirstTryCorrectCount,
+        Presentation.CompletedPromptCount,
+        Presentation.TimingMistakeCount);
+
+    // Always names the on-screen 88-key piano as a fallback, regardless of MIDI connection state, so this never
+    // reads as "you must have MIDI" — MIDI is simply the first-listed, not required, input method.
+    private string InputReadinessMessage
+    {
+        get
+        {
+            string fallback = Presentation.IsComputerPianoEnabled
+                ? "the on-screen 88-key piano or your computer keyboard"
+                : "the on-screen 88-key piano";
+
+            return Presentation.IsMidiInputConnected
+                ? $"MIDI piano connected — play each highlighted note on it, or on {fallback}."
+                : $"No MIDI piano connected — play each highlighted note on {fallback}.";
+        }
+    }
+
+    private static int AutoNextSeconds => (int)SightReadingExerciseCoordinator.AutoNextDelay.TotalSeconds;
+
+    private Task SelectRhythmPresetAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out SightReadingRhythmPreset rhythmPreset) &&
+        Enum.IsDefined(rhythmPreset)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectRhythmPreset(rhythmPreset))
+            : Task.CompletedTask;
+
+    private Task SelectModeAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out NoteReadingMode mode) && Enum.IsDefined(mode) && (IsNoteReading || mode != NoteReadingMode.RhythmOnly)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectMode(mode, Presentation.SelectedKind))
+            : Task.CompletedTask;
+
+    private Task SelectPacingAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out ExercisePacing pacing) && Enum.IsDefined(pacing)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectPacing(pacing, Presentation.SelectedKind))
+            : Task.CompletedTask;
+
+    private Task SelectTempoAsync(ChangeEventArgs eventArgs) =>
+        int.TryParse(eventArgs.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int pulses) &&
+        pulses is >= SightReadingExerciseOptions.MinimumTempoPulsesPerMinute
+            and <= SightReadingExerciseOptions.MaximumTempoPulsesPerMinute
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectTempo(pulses, Presentation.SelectedKind))
+            : Task.CompletedTask;
+
+    private Task SelectCoachHintsAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SetCoachHints(eventArgs.Value is true));
+
+    private Task SelectClickWhilePlayingAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SetClickWhilePlaying(eventArgs.Value is true));
+
+    private Task SelectAutoNextAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SetAutoNext(eventArgs.Value is true));
+
+    private Task CancelAutoNextAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.CancelAutoNext());
+
+    private Task SelectChordExerciseAsync(ChordExerciseOptions options) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SelectChordExercise(options));
+
+    private Task StartChordsAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartChords());
+
+    private Task StartNextAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartNextExercise());
+
+    private Task RetryAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.Retry());
+
+    private Task RetryMissedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.RetryMissed());
+
+    private Task EndAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.End());
+}

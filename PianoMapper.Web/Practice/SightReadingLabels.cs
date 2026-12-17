@@ -71,6 +71,14 @@ internal static class SightReadingLabels
 
     internal static string ScaleOctavesOption(int octaves) => octaves == 1 ? "1 octave" : $"{octaves} octaves";
 
+    internal static string PracticeKind(PracticeExerciseKind kind) => kind switch
+    {
+        PracticeExerciseKind.NoteReading => "Note reading",
+        PracticeExerciseKind.Scales => "Guided scales",
+        PracticeExerciseKind.Chords => "Guided chords",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
     internal static string Mode(NoteReadingMode mode) => mode switch
     {
         NoteReadingMode.Off => "Off",

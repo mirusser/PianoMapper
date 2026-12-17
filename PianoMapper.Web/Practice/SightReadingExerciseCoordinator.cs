@@ -9,7 +9,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     private readonly NoteReadingSession session = session ?? throw new ArgumentNullException(nameof(session));
     private readonly TimeProvider timeProvider = timeProvider ?? TimeProvider.System;
     private bool hasConsumedCurrentCompletionSummary;
-    private int? chosenTempoPulsesPerMinute;
+    private readonly Dictionary<PracticeExerciseKind, PracticeTimingOptions> timingByKind = [];
     private PlayAlongOutcome? playAlongOutcome;
     private TimeSpan playAlongElapsedTime;
     private int playAlongCompletedPromptCount;
@@ -53,8 +53,15 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// The tempo in pulses per minute (a quarter note, or a dotted quarter in 6/8) the next exercise will use: the
     /// learner's choice, or the beginner default for the rhythm preset's pulse unit. A durable setting.
     /// </summary>
-    internal int TempoPulsesPerMinute =>
-        chosenTempoPulsesPerMinute ?? SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(EffectiveRhythmPreset);
+    internal int TempoPulsesPerMinute => GetTempo(PracticeExerciseKind.NoteReading);
+
+    internal PracticeTimingOptions GetTiming(PracticeExerciseKind kind) =>
+        timingByKind.GetValueOrDefault(kind, PracticeTimingOptions.Default);
+
+    internal int GetTempo(PracticeExerciseKind kind) => GetTiming(kind).GetTempo(
+        kind == PracticeExerciseKind.NoteReading ? EffectiveRhythmPreset : SightReadingRhythmPreset.Fixed);
+
+    private PracticeTimingOptions NoteReadingTiming => GetTiming(PracticeExerciseKind.NoteReading);
 
     /// <summary>
     /// Rhythm only repeats one centre-line note per staff, so the range, key and grand-staff choices do not apply to it.
@@ -66,7 +73,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// Whether the exercise is graded on the beat, which is what gives it a click anchored on the first key (or, for
     /// play-along, a count-in) and lets it run play-along.
     /// </summary>
-    internal bool IsOnsetGraded => Mode.GetGradedAxes().HasFlag(GradedAxes.Onset);
+    internal bool IsOnsetGraded => NoteReadingTiming.IsOnsetGraded;
 
     /// <summary>
     /// A variable rhythm needs single notes on one staff, so a grand staff or chord exercise always plays fixed quarter
@@ -81,7 +88,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         IsRhythmPresetLocked ? SightReadingRhythmPreset.Fixed : RhythmPreset;
 
     /// <summary>What the next Generate, Retry or Retry missed will grade, a durable setting like <see cref="Staff"/>.</summary>
-    internal NoteReadingMode Mode { get; private set; } = NoteReadingMode.PitchAndOrder;
+    internal NoteReadingMode Mode => NoteReadingTiming.Mode;
 
     /// <summary>
     /// The mode the exercise on screen was generated or retried with, which it keeps (running or in review) whatever
@@ -120,9 +127,6 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// </summary>
     internal int ScaleOctavesApart { get; private set; } = 1;
 
-    /// <summary>A scale is read note by note, so rhythm only (which any key answers) does not offer it.</summary>
-    internal bool IsScaleAvailable => !IsPitchSetupIgnored;
-
     /// <summary>
     /// What follows the scale in review: the next key of its type, or the scale chosen meanwhile when the learner picked
     /// another scale, hand, number of octaves or spacing of the hands. Null when no finished scale is on screen, so
@@ -132,7 +136,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     {
         get
         {
-            if (scaleRun is null || Phase != SightReadingExercisePhase.Review || !IsScaleAvailable)
+            if (scaleRun is null || Phase != SightReadingExercisePhase.Review)
             {
                 return null;
             }
@@ -152,7 +156,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     {
         get
         {
-            if (chordRun is null || Phase != SightReadingExercisePhase.Review || IsPitchSetupIgnored)
+            if (chordRun is null || Phase != SightReadingExercisePhase.Review)
             {
                 return null;
             }
@@ -221,21 +225,28 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal Score? Score { get; private set; }
 
+    internal PracticeExerciseKind? RunKind => (Score, scaleRun, chordRun) switch
+    {
+        (null, _, _) => null,
+        (_, not null, _) => PracticeExerciseKind.Scales,
+        (_, _, not null) => PracticeExerciseKind.Chords,
+        _ => PracticeExerciseKind.NoteReading,
+    };
+
     internal NoteReadingSession Session => session;
 
     /// <summary>
     /// The learner's pacing choice, a durable setting. It only takes effect where it applies, see
     /// <see cref="EffectivePacing"/>.
     /// </summary>
-    internal ExercisePacing Pacing { get; private set; } = ExercisePacing.WaitForMe;
+    internal ExercisePacing Pacing => NoteReadingTiming.Pacing;
 
     /// <summary>
     /// The pacing the next exercise will really run with: play-along needs a beat to follow, so a non-onset-graded
     /// mode always waits for the learner whatever <see cref="Pacing"/> says (and goes back to play-along when an
     /// onset graded mode is chosen again). The exercise on screen keeps its own, see <see cref="RunPacing"/>.
     /// </summary>
-    internal ExercisePacing EffectivePacing =>
-        Pacing == ExercisePacing.PlayAlong && IsOnsetGraded ? ExercisePacing.PlayAlong : ExercisePacing.WaitForMe;
+    internal ExercisePacing EffectivePacing => NoteReadingTiming.EffectivePacing;
 
     /// <summary>
     /// The pacing the exercise on screen was generated or retried with, which it keeps (running or in review)
@@ -426,13 +437,13 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     {
         if (UsesCompoundPulse(rhythmPreset) != UsesCompoundPulse(RhythmPreset))
         {
-            chosenTempoPulsesPerMinute = null;
+            timingByKind[PracticeExerciseKind.NoteReading] = NoteReadingTiming with { ChosenTempo = null };
         }
 
         RhythmPreset = rhythmPreset;
     }
 
-    internal void SetTempoPulsesPerMinute(int pulsesPerMinute)
+    internal void SetTempoPulsesPerMinute(int pulsesPerMinute, PracticeExerciseKind kind = PracticeExerciseKind.NoteReading)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(
             pulsesPerMinute,
@@ -440,13 +451,21 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         ArgumentOutOfRangeException.ThrowIfGreaterThan(
             pulsesPerMinute,
             SightReadingExerciseOptions.MaximumTempoPulsesPerMinute);
-        chosenTempoPulsesPerMinute = pulsesPerMinute;
+        timingByKind[kind] = GetTiming(kind) with { ChosenTempo = pulsesPerMinute };
     }
 
     private static bool UsesCompoundPulse(SightReadingRhythmPreset rhythmPreset) =>
         rhythmPreset == SightReadingRhythmPreset.Compound;
 
-    internal void SetMode(NoteReadingMode mode) => Mode = mode;
+    internal void SetMode(NoteReadingMode mode, PracticeExerciseKind kind = PracticeExerciseKind.NoteReading)
+    {
+        if (kind != PracticeExerciseKind.NoteReading && mode == NoteReadingMode.RhythmOnly)
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "Guided exercises require pitch checking.");
+        }
+
+        timingByKind[kind] = GetTiming(kind) with { Mode = mode };
+    }
 
     internal void SetMotion(SightReadingMotion motion) => Motion = motion;
 
@@ -459,7 +478,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal void SetClickWhilePlaying(bool enabled) => ClickWhilePlaying = enabled;
 
-    internal void SetPacing(ExercisePacing pacing) => Pacing = pacing;
+    internal void SetPacing(ExercisePacing pacing, PracticeExerciseKind kind = PracticeExerciseKind.NoteReading) =>
+        timingByKind[kind] = GetTiming(kind) with { Pacing = pacing };
 
     internal void SetCoachHints(bool enabled) => CoachHints = enabled;
 
@@ -588,8 +608,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal void StartScale(TimeSpan timingTolerance)
     {
         SelectedScale = NextScale ?? SelectedScale;
-        int tempo = chosenTempoPulsesPerMinute ??
-            SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(SightReadingRhythmPreset.Fixed);
+        int tempo = GetTempo(PracticeExerciseKind.Scales);
         Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo, ScaleOctaves, ScaleOctavesApart);
         scaleRun = new ScaleRun(SelectedScale, ScaleHands, ScaleOctaves, ScaleOctavesApart, tempo);
         chordRun = null;
@@ -599,8 +618,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal void StartChords(TimeSpan timingTolerance)
     {
         ChordExerciseOptions options = NextChordExercise ?? SelectedChordExercise;
-        int tempo = chosenTempoPulsesPerMinute ??
-            SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(SightReadingRhythmPreset.Fixed);
+        int tempo = GetTempo(PracticeExerciseKind.Chords);
         Score = ChordExerciseComposer.Compose(options, tempo);
         SelectedChordExercise = options;
         chordRun = options;
@@ -663,7 +681,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             Mode,
             IsGrandStaff && !IsPitchSetupIgnored,
             EffectiveRhythmPreset,
-            chosenTempoPulsesPerMinute,
+            NoteReadingTiming.ChosenTempo,
             strategy,
             EffectiveMotion,
             IntervalSteps,
@@ -768,7 +786,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             .Select(result => (IReadOnlyList<ScoreNote>)result.ExpectedSourceNotes)
             .ToArray();
         // Onset-graded runs keep their rhythm. Guided chords keep one whole-note chord per measure in every mode.
-        Score missedScore = IsOnsetGraded || IsGuidedChordRun
+        Score missedScore = RunMode.GetGradedAxes().HasFlag(GradedAxes.Onset) || IsGuidedChordRun
             ? SightReadingExerciseComposer.ComposeFromMissedMeasures(
                 Score!,
                 missedPromptGroups.SelectMany(group => group).ToArray())
@@ -816,8 +834,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// </summary>
     private void StartRun(TimeSpan timingTolerance)
     {
-        runMode = Mode;
-        runPacing = EffectivePacing;
+        PracticeTimingOptions timing = GetTiming(RunKind!.Value);
+        runMode = timing.Mode;
+        runPacing = timing.EffectivePacing;
         session.Reset(Score, runMode, timingTolerance);
         ResetRunOutcome();
     }

@@ -647,14 +647,26 @@ kbd {
     background: rgb(20 15 42 / 62%);
 }
 
-.manual-metronome-section,
-.exercise-session-section {
+.manual-metronome-section {
     border-color: #625384;
     background: linear-gradient(145deg, rgb(43 33 78 / 78%), rgb(20 15 42 / 72%));
 }
 
-.exercise-guided-section {
-    grid-column: 1 / -1;
+.practice-picker,
+.practice-feedback {
+    margin-top: 0.75rem;
+}
+
+.practice-setup {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.practice-card .exercise-progress h3 {
+    margin-top: 0;
+}
+
+.practice-card .practice-feedback .controls {
+    margin-top: 0.55rem;
 }
 
 /* Radio buttons drawn as one row of joined buttons, like the sound source picker. Each input stays under its label, so
@@ -984,14 +996,8 @@ kbd {
     margin: 0.5rem 0 0;
 }
 
-.exercise-inline-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-    align-items: center;
-    margin: 0.6rem 0 0;
-    color: #f7eafa;
-    font-size: 0.9rem;
+.exercise-progress > .controls {
+    margin-top: 0.6rem;
 }
 
 .metronome-controls {
@@ -2301,7 +2307,8 @@ input[type="file"]::file-selector-button:hover {
     }
 
     .timing-metronome-layout,
-    .section-pair {
+    .section-pair,
+    .practice-setup {
         grid-template-columns: 1fr;
     }
 
@@ -2370,7 +2377,7 @@ input[type="file"]::file-selector-button:hover {
 
     .fingering-tools-card > summary,
     .loaded-score-card > summary,
-    .note-reading-card > summary,
+    .practice-card > summary,
     .progress-card > summary {
         flex-wrap: wrap;
         gap: 0.3rem 0.6rem;
@@ -2378,7 +2385,6 @@ input[type="file"]::file-selector-button:hover {
 
     /* After the chevron and Hide, so those two stay on the heading's first line. */
     .loaded-score-card > summary span,
-    .note-reading-card > summary span,
     .progress-card > summary span {
         flex-basis: 100%;
         order: 2;

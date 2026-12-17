@@ -1,4 +1,4 @@
-<section class="section-box exercise-guided-section" aria-labelledby="guided-chords-heading">
+<section class="section-box" aria-labelledby="guided-chords-heading">
     <span class="section-box-kicker" id="guided-chords-heading">Guided chords</span>
     <div class="control-grid control-grid-pairs">
         <div class="timing-field">
@@ -45,20 +45,11 @@
     }
     <p class="scale-summary"><strong>@ChordExerciseComposer.DescribeChords(Selection)</strong></p>
     <div class="button-row">
-        <button type="button" class="button-primary" @onclick="OnStart" disabled="@(!IsAvailable)">
+        <button type="button" class="button-primary" @onclick="OnStart">
             @(Next is null ? "Start chords" : $"Next key: {Next.Key.TonicName}")
         </button>
     </div>
-    <p class="control-note">
-        @if (IsAvailable)
-        {
-            <span>@InputInstructions Release before playing the next chord. Use Mode &amp; rhythm to set pacing and tempo.</span>
-        }
-        else
-        {
-            <span>Choose a mode that checks pitch to practice chords.</span>
-        }
-    </p>
+    <p class="control-note">@InputInstructions Release before playing the next chord.</p>
 </section>
 
 @code {
@@ -85,9 +76,6 @@
 
     [Parameter]
     public ChordExerciseOptions? Next { get; set; }
-
-    [Parameter, EditorRequired]
-    public bool IsAvailable { get; set; }
 
     [Parameter, EditorRequired]
     public EventCallback<ChordExerciseOptions> OnSelect { get; set; }

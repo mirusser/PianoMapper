@@ -17,7 +17,7 @@ public sealed class PanelMenuTests
         "Fingering tools",
         "Timing &amp; metronome",
         "88-key piano",
-        "Note reading exercise",
+        "Practice",
         "Progress",
         "Waveform",
         "Frequency spectrum",

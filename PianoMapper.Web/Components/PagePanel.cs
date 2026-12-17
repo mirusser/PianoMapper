@@ -12,7 +12,7 @@ public enum PagePanel
     Notation, // Stored panel-visibility key for Fingering tools.
     TimingAndMetronome,
     PianoKeyboard,
-    NoteReadingExercise,
+    NoteReadingExercise, // Stored panel-visibility key for Practice.
     Progress,
     Waveform,
     FrequencySpectrum,

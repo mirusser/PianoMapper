@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using PianoMapper.Web.Components;
+using PianoMapper.Web.Practice;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -49,13 +50,15 @@ public sealed class PianoCanvasTests
     }
 
     [Theory]
-    [InlineData(false, false, "Free play")]
-    [InlineData(true, false, "Loaded score")]
-    [InlineData(true, true, "Note-reading exercise")]
+    [InlineData(false, null, "Free play")]
+    [InlineData(true, null, "Loaded score")]
+    [InlineData(true, PracticeExerciseKind.NoteReading, "Note reading")]
+    [InlineData(true, PracticeExerciseKind.Scales, "Guided scales")]
+    [InlineData(true, PracticeExerciseKind.Chords, "Guided chords")]
     public async Task PianoCanvas_Rendered_KeepsStaffViewClosedBesideTheColorKey(
-        bool isScoreView, bool isExerciseView, string context)
+        bool isScoreView, PracticeExerciseKind? exerciseKind, string context)
     {
-        string html = await RenderCanvasAsync(isScoreView: isScoreView, isExerciseView: isExerciseView);
+        string html = await RenderCanvasAsync(isScoreView: isScoreView, exerciseKind: exerciseKind);
 
         Assert.Contains(context, html, StringComparison.Ordinal);
         Assert.Contains("aria-expanded=\"false\" aria-controls=\"grand-staff-view-options\"", html, StringComparison.Ordinal);
@@ -81,7 +84,7 @@ public sealed class PianoCanvasTests
         bool showsFrequencySpectrum = false,
         bool showsNotationHelp = true,
         bool isScoreView = false,
-        bool isExerciseView = false)
+        PracticeExerciseKind? exerciseKind = null)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -96,7 +99,7 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.ShowsFrequencySpectrum)] = showsFrequencySpectrum,
                 [nameof(PianoCanvas.ShowsNotationHelp)] = showsNotationHelp,
                 [nameof(PianoCanvas.IsScoreView)] = isScoreView,
-                [nameof(PianoCanvas.IsExerciseView)] = isExerciseView,
+                [nameof(PianoCanvas.ExerciseKind)] = exerciseKind,
             }))).ToHtmlString());
     }
 

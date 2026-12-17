@@ -391,7 +391,7 @@
     public bool IsScoreView { get; set; }
 
     [Parameter]
-    public bool IsExerciseView { get; set; }
+    public PracticeExerciseKind? ExerciseKind { get; set; }
 
     [Parameter]
     public RenderFragment? StaffViewOptions { get; set; }
@@ -540,12 +540,9 @@
     private bool ShowsAutoNextCountdown =>
         IsScoreView && Scene.Kind == PianoCanvasSceneKind.GrandStaff && AutoNextSecondsRemaining is not null;
 
-    private string SceneContext => (IsScoreView, IsExerciseView) switch
-    {
-        (_, true) => "Note-reading exercise",
-        (true, _) => "Loaded score",
-        _ => $"Free play · C{SelectedOctave}–C{SelectedOctave + 1}",
-    };
+    private string SceneContext => ExerciseKind is { } kind
+        ? SightReadingLabels.PracticeKind(kind)
+        : IsScoreView ? "Loaded score" : $"Free play · C{SelectedOctave}–C{SelectedOctave + 1}";
 
     private string SceneLabel => IsScoreView
         ? $"Grand staff for the {SceneContext.ToLowerInvariant()}"
