@@ -85,6 +85,16 @@ public sealed class GraderTests
                         used[nearest] = true;
                         expectedMatches[index] = performed[nearest];
                     }
+                    else if (requirePitch)
+                    {
+                        // A unison: the key of an earlier note of the same pitch and onset answers this one too.
+                        expectedMatches[index] = Enumerable.Range(0, index)
+                            .Where(earlier => expectedMatches[earlier] is not null &&
+                                expected[earlier].Pitch.MidiNumber == expected[index].Pitch.MidiNumber &&
+                                expected[earlier].OnsetBeats == expected[index].OnsetBeats)
+                            .Select(earlier => expectedMatches[earlier])
+                            .FirstOrDefault();
+                    }
                 }
             }
 
@@ -286,6 +296,45 @@ public sealed class GraderTests
 
         Assert.Equal(Verdict.Correct, result.Events[0].Verdict);
         Assert.Equal(Verdict.WrongPitch, result.Events[1].Verdict);
+    }
+
+    /// <summary>
+    /// Both hands on one key, as a contrary-motion scale starts: the piano has one key for the two notes, so one press
+    /// answers both, and a wrong key nearby is still an extra note instead of standing in for the second one.
+    /// </summary>
+    [Fact]
+    public void Grade_UnisonOfBothStavesPlayedWithOneKey_IsCorrectForBothNotes()
+    {
+        ScoreEvent[] expected =
+        [
+            new ScoreEvent(C4, 0, 1, Staff.Treble, []),
+            new ScoreEvent(C4, 0, 1, Staff.Bass, []),
+        ];
+        PerformedNote key = Completed(C4, Anchor, TimeSpan.FromSeconds(1));
+        PerformedNote wrongKey = Completed(new Pitch(NoteLetter.D, 0, 4), Anchor + TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1));
+
+        var result = Grader.Grade(expected, Tempo, [key, wrongKey], Anchor, Anchor + TimeSpan.FromSeconds(1));
+
+        Assert.Equal(
+            [(Verdict.Correct, key), (Verdict.Correct, key), (Verdict.Extra, wrongKey)],
+            result.Events.Select(gradedEvent => (gradedEvent.Verdict, gradedEvent.Performed)));
+    }
+
+    /// <summary>A key pressed twice for a unison is two answers, one for each note, as for any other chord.</summary>
+    [Fact]
+    public void Grade_UnisonPlayedWithTwoPresses_MatchesOnePressToEachNote()
+    {
+        ScoreEvent[] expected =
+        [
+            new ScoreEvent(C4, 0, 1, Staff.Treble, []),
+            new ScoreEvent(C4, 0, 1, Staff.Bass, []),
+        ];
+        PerformedNote first = Completed(C4, Anchor, TimeSpan.FromSeconds(1));
+        PerformedNote second = Completed(C4, Anchor + TimeSpan.FromMilliseconds(30), TimeSpan.FromSeconds(1));
+
+        var result = Grader.Grade(expected, Tempo, [first, second], Anchor, Anchor + TimeSpan.FromSeconds(1));
+
+        Assert.Equal([first, second], result.Events.Select(gradedEvent => gradedEvent.Performed));
     }
 
     [Fact]

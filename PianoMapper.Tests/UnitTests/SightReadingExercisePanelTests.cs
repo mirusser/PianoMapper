@@ -27,15 +27,18 @@ public sealed class SightReadingExercisePanelTests
         Assert.Matches("<option[^>]*selected[^>]*>D major \\(2 sharps\\)</option>", section);
     }
 
-    [Fact]
-    public async Task GuidedScales_HandSelect_OffersEachHandAndBoth()
+    [Theory]
+    [InlineData(ScaleHands.Together, "Both hands")]
+    [InlineData(ScaleHands.Divergent, "Both hands, divergent")]
+    [InlineData(ScaleHands.Convergent, "Both hands, convergent")]
+    public async Task GuidedScales_HandSelect_OffersEachHandAndBothInEachMotion(ScaleHands hands, string expectedSelected)
     {
-        string section = await RenderScalesSectionAsync(CreatePresentation() with { ScaleHands = ScaleHands.Together });
+        string select = GetSelect(await RenderScalesSectionAsync(CreatePresentation() with { ScaleHands = hands }), "Hands");
 
         Assert.Equal(
             Enum.GetNames<ScaleHands>(),
-            Regex.Matches(section, "<option value=\"(Right|Left|Together)\"").Select(match => match.Groups[1].Value));
-        Assert.Matches("<option[^>]*selected[^>]*>Both hands</option>", section);
+            Regex.Matches(select, "<option value=\"(\\w+)\"").Select(match => match.Groups[1].Value));
+        Assert.Matches($"<option[^>]*selected[^>]*>{expectedSelected}</option>", select);
     }
 
     [Fact]
@@ -54,7 +57,9 @@ public sealed class SightReadingExercisePanelTests
     [InlineData(ScaleHands.Together, false)]
     [InlineData(ScaleHands.Right, true)]
     [InlineData(ScaleHands.Left, true)]
-    public async Task GuidedScales_HandsApartSelect_OffersOneAndTwoOctavesAndOnlyForBothHands(
+    [InlineData(ScaleHands.Divergent, true)]
+    [InlineData(ScaleHands.Convergent, true)]
+    public async Task GuidedScales_HandsApartSelect_OffersOneAndTwoOctavesAndOnlyForBothHandsInSimilarMotion(
         ScaleHands hands,
         bool isDisabled)
     {

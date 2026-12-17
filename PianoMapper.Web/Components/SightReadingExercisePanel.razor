@@ -275,6 +275,8 @@
                         <option value="@ScaleHands.Right">Right hand</option>
                         <option value="@ScaleHands.Left">Left hand</option>
                         <option value="@ScaleHands.Together">Both hands</option>
+                        <option value="@ScaleHands.Divergent">Both hands, divergent</option>
+                        <option value="@ScaleHands.Convergent">Both hands, convergent</option>
                     </select>
                 </label>
                 <label class="timing-field">
@@ -305,7 +307,7 @@
             <p class="control-note" role="status">
                 @if (Presentation.IsScaleAvailable)
                 {
-                    <span>Up and down in quarter notes, with the standard fingering: turn on Show fingering to see it while you play. Both hands play an octave apart, as the ABRSM syllabus asks, or two. An octave apart over two octaves, the left hand's top octave is written an octave lower under an 8va line. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
+                    <span>Up and down in quarter notes, with the standard fingering: turn on Show fingering to see it while you play. Both hands play an octave apart, as the ABRSM syllabus asks, or two. An octave apart over two octaves, the left hand's top octave is written an octave lower under an 8va line. Divergent starts both hands on one key and moves them apart and back; convergent starts them apart and brings them together on that key. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
                 }
                 else
                 {

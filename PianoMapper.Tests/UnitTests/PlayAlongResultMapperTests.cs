@@ -344,6 +344,34 @@ public sealed class PlayAlongResultMapperTests
         Assert.Equal(0, outcome.ExtraNoteCount);
     }
 
+    /// <summary>
+    /// A divergent scale starts and ends with both hands on one key: played in time with one press per key, held for its
+    /// note, every prompt is clean and no press is left over.
+    /// </summary>
+    [Fact]
+    public void Map_DivergentScalePlayedInTime_IsCleanAtTheUnisonsToo()
+    {
+        Score score = ScaleExerciseComposer.Compose(
+            ScaleCatalog.Scales.Single(scale => scale.Name == "C major"),
+            ScaleHands.Divergent,
+            (int)Tempo.BeatsPerMinute);
+        IReadOnlyList<ScoreEvent> events = ScoreDerivation.Flatten(score);
+        PerformedNote[] performed = events
+            .DistinctBy(scoreEvent => (scoreEvent.OnsetBeats, scoreEvent.Pitch.MidiNumber))
+            .Select(scoreEvent => Played(
+                scoreEvent.Pitch,
+                (int)(scoreEvent.OnsetBeats * 1000),
+                (int)(scoreEvent.DurationBeats * 1000)))
+            .ToArray();
+        Assert.Equal(events.Count - 2, performed.Length);
+
+        PlayAlongOutcome outcome = Map(events, performed, NoteReadingMode.PitchHoldAndRhythm);
+
+        Assert.Equal(15, outcome.PromptResults.Count);
+        Assert.All(outcome.PromptResults, result => Assert.True(result.IsFirstTryCorrect));
+        Assert.Equal(0, outcome.ExtraNoteCount);
+    }
+
     private static PlayAlongOutcome Map(
         IReadOnlyList<ScoreEvent> events,
         IReadOnlyList<PerformedNote> performed,

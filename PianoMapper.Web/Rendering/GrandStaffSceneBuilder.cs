@@ -246,7 +246,38 @@ internal static class GrandStaffSceneBuilder
         bool drawRests = false,
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
-        bool showLengthBars = false)
+        bool showLengthBars = false) =>
+        BuildStaticScoreParts(
+            score,
+            firstVisibleMeasure,
+            verdicts,
+            showNoteLabels,
+            showFingerings,
+            expectedNotes,
+            visibleMeasureCount,
+            drawRests,
+            drawTies,
+            reviewMarks,
+            showLengthBars,
+            nameRowLift: null);
+
+    /// <param name="nameRowLift">
+    /// How far the treble staff goes over <see cref="GetTrebleLift"/> to keep its note names clear of the bass fingering
+    /// (<see cref="GetNameRowLift"/>), or null to measure that from this window and lay it out again when it needs some.
+    /// </param>
+    private static GrandStaffStaticScoreParts BuildStaticScoreParts(
+        Score score,
+        int firstVisibleMeasure,
+        IReadOnlyDictionary<ScoreNote, Verdict>? verdicts,
+        bool showNoteLabels,
+        bool showFingerings,
+        IReadOnlySet<ScoreNote>? expectedNotes,
+        int visibleMeasureCount,
+        bool drawRests,
+        bool drawTies,
+        IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks,
+        bool showLengthBars,
+        double? nameRowLift)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
         var visibleNotes = new List<(ScoreNote Note, ScoreNoteLayout Layout)>();
@@ -314,7 +345,7 @@ internal static class GrandStaffSceneBuilder
                 (item.Note, item.Layout with { X = measureLayout.GetHeadX(item.Note.BeatOffset) })));
         }
 
-        double trebleLift = GetTrebleLift(visibleNotes, keyFifthsByMeasure);
+        double trebleLift = GetTrebleLift(visibleNotes, keyFifthsByMeasure) + (nameRowLift ?? 0);
         var glyphs = CreateClefGlyphs(trebleLift);
         AddScoreSignatures(glyphs, score, keyFifthsByMeasure, clampedMeasure, trebleLift);
         AddKeyChangeGlyphs(
@@ -404,6 +435,36 @@ internal static class GrandStaffSceneBuilder
             (staff == Staff.Treble ? trebleNotationTopYByMeasure : bassNotationTopYByMeasure)[measureIndex] +
                 GrandStaffLayout.FingeringRowClearance;
         string?[] fingeringLabels = BuildFingeringLabels(visibleNotes, showFingerings);
+        // Everything on the treble staff moves with its lift, so its name row stands the lift over where it would without
+        // one, and one more layout at the right lift is enough.
+        if (nameRowLift is null && showFingerings && trebleAnnotationRows.LabelY is { } trebleNameRowY &&
+            GetNameRowLift(
+                trebleNameRowY - trebleLift,
+                visibleNotes,
+                fingeringLabels,
+                GetNotationTopYByMeasure(
+                    Staff.Bass,
+                    visibleNotes,
+                    beamOverrides,
+                    keyFifthsByMeasure,
+                    ties,
+                    trebleLift,
+                    includeOctaveShiftGuides: false)) is > 0 and var neededLift)
+        {
+            return BuildStaticScoreParts(
+                score,
+                firstVisibleMeasure,
+                verdicts,
+                showNoteLabels,
+                showFingerings,
+                expectedNotes,
+                visibleMeasureCount,
+                drawRests,
+                drawTies,
+                reviewMarks,
+                showLengthBars,
+                neededLift);
+        }
 
         // A simultaneous label stack this compressed (e.g. a 3-note chord) no longer has room for full-size,
         // legibly separated rows, and here the label font itself shrinks by the same ratio the row spacing
@@ -1448,7 +1509,8 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyList<int> keyFifthsByMeasure,
         IReadOnlyList<ScoreTie> ties,
-        double trebleLift)
+        double trebleLift,
+        bool includeOctaveShiftGuides = true)
     {
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
         double staffTopY = GrandStaffLayout.SeparateStaffY(staffLines[^1], staff, trebleLift);
@@ -1525,7 +1587,7 @@ internal static class GrandStaffSceneBuilder
         }
 
         foreach (int[] run in FindOctaveShiftRuns(staff, visibleNotes)
-            .Where(run => visibleNotes[run[0]].Note.SoundingOctavesAboveNotated > 0))
+            .Where(run => includeOctaveShiftGuides && visibleNotes[run[0]].Note.SoundingOctavesAboveNotated > 0))
         {
             double guideTopY = GetUpwardOctaveShiftTopY(
                 staff,
@@ -1739,6 +1801,47 @@ internal static class GrandStaffSceneBuilder
                             keyFifthsByMeasure,
                             trebleLift: 0));
             })
+            .Append(0)
+            .Max();
+    }
+
+    /// <summary>
+    /// How much further than <see cref="GetTrebleLift"/> a score window raises its treble staff so that, in every measure
+    /// where the treble staff has note names and the bass staff has fingering, that fingering's ink stays out of the room
+    /// the first row of names takes (one <see cref="GrandStaffLayout.LabelRowSeparation"/> under it, the band a row
+    /// hangs into): it keeps the air one row of names keeps from the next. A left hand up at E4 or F4 lifts its lane
+    /// over the ledger lines, up under the names, which would leave the two rows of text 2 px apart on the smallest canvas.
+    /// Canvas text does not shrink with the scene, so the ink is measured at that canvas, where a scene unit is fewest
+    /// pixels; a taller canvas only gets more air. Lower name rows of a chord are left to canvas.js, which closes a stack
+    /// up above a fingering it would reach.
+    /// </summary>
+    /// <param name="nameRowY">The treble staff's first row of note names, with no lift.</param>
+    /// <param name="bassNotationTopYByMeasure">
+    /// The top of the bass staff's notation in each measure, as written: without an 8va line, whose own room
+    /// <see cref="GetTrebleLift"/> adds on top, so the names stand at least as clear of the fingering as without it.
+    /// </param>
+    private static double GetNameRowLift(
+        double nameRowY,
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyList<string?> fingeringLabels,
+        IReadOnlyDictionary<int, double> bassNotationTopYByMeasure)
+    {
+        HashSet<int> measuresWithNames =
+        [
+            .. visibleNotes
+                .Where(item => item.Layout.Position.Staff == Staff.Treble)
+                .Select(item => item.Note.MeasureIndex),
+        ];
+        double fingeringInkReach = FingeringInkReachInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Bass);
+        return Enumerable.Range(0, visibleNotes.Count)
+            .Where(index => fingeringLabels[index] is not null && visibleNotes[index].Layout.Position.Staff == Staff.Bass)
+            .Select(index => visibleNotes[index].Note.MeasureIndex)
+            .Where(measuresWithNames.Contains)
+            .Select(measureIndex => bassNotationTopYByMeasure[measureIndex] + GrandStaffLayout.FingeringRowClearance)
+            // A lane level with the names or over them (a treble chord far under its staff over a bass voice with its stems
+            // up) does not hang into their room from below, and raising the treble staff past it would take a whole row.
+            .Where(laneY => laneY < nameRowY)
+            .Select(laneY => laneY + fingeringInkReach + GrandStaffLayout.LabelRowSeparation - nameRowY)
             .Append(0)
             .Max();
     }

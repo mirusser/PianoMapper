@@ -114,7 +114,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal int ScaleOctaves { get; private set; } = 1;
 
     /// <summary>
-    /// With both hands, how many octaves the left hand plays below the right, from 1 (the ABRSM spacing) to
+    /// With both hands in similar motion, how many octaves the left hand plays below the right, from 1 (the ABRSM spacing) to
     /// <see cref="ScaleExerciseComposer.MaximumOctavesApart"/>.
     /// </summary>
     internal int ScaleOctavesApart { get; private set; } = 1;
@@ -829,7 +829,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             PromptResults) with
         {
             RhythmPreset = (scaleRun is null ? EffectiveRhythmPreset : SightReadingRhythmPreset.Fixed).ToString(),
-            IsGrandStaff = !ranRhythmOnly && (scaleRun is null ? IsGrandStaff : scaleRun.Hands == ScaleHands.Together),
+            IsGrandStaff = !ranRhythmOnly &&
+                (scaleRun is null ? IsGrandStaff : scaleRun.Hands is not (ScaleHands.Right or ScaleHands.Left)),
             TempoBeatsPerMinute = SightReadingLabels.IsTimingGraded(RunMode)
                 ? scaleRun?.TempoPulsesPerMinute ?? TempoPulsesPerMinute
                 : null,

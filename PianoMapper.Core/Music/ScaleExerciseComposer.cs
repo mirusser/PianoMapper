@@ -2,8 +2,8 @@ namespace PianoMapper.Music;
 
 /// <summary>
 /// Writes a <see cref="Scale"/> as an exercise for one hand or both: one or two octaves up and back down in even quarter
-/// notes, without repeating the top note, the last note held to fill its measure. Nothing is random, so the same scale is
-/// always the same score.
+/// notes, without repeating the top note, the last note held to fill its measure. In contrary motion one hand goes down
+/// and back up instead. Nothing is random, so the same scale is always the same score.
 /// </summary>
 public static class ScaleExerciseComposer
 {
@@ -29,8 +29,8 @@ public static class ScaleExerciseComposer
     private static readonly int LettersPerOctave = Enum.GetValues<NoteLetter>().Length;
 
     /// <param name="octavesApart">
-    /// With both hands, how many octaves the left hand plays below the right: one, as the ABRSM piano syllabus asks, or two.
-    /// One hand alone ignores it.
+    /// With both hands in similar motion, how many octaves the left hand plays below the right: one, as the ABRSM piano
+    /// syllabus asks, or two. One hand alone and contrary motion, where the hands meet in unison, ignore it.
     /// </param>
     public static Score Compose(
         Scale scale,
@@ -49,7 +49,7 @@ public static class ScaleExerciseComposer
         {
             ScaleHands.Right => [Staff.Treble],
             ScaleHands.Left => [Staff.Bass],
-            ScaleHands.Together => [Staff.Treble, Staff.Bass],
+            ScaleHands.Together or ScaleHands.Divergent or ScaleHands.Convergent => [Staff.Treble, Staff.Bass],
             _ => throw new ArgumentOutOfRangeException(nameof(hands), hands, "Unsupported hands."),
         };
 
@@ -65,7 +65,7 @@ public static class ScaleExerciseComposer
             scale,
             staff,
             GetLowestOctave(scale, staff, hands, octaves, octavesApart),
-            degree,
+            StartsAtTheTop(hands, staff) ? topDegree - degree : degree,
             topDegree,
             index,
             index == degrees.Length - 1 ? lastNoteValue : QuarterNote,
@@ -85,6 +85,13 @@ public static class ScaleExerciseComposer
             KeepsWrittenStaves = true,
         };
     }
+
+    /// <summary>
+    /// In contrary motion one hand runs down while the other runs up: the left hand out from the unison, the right hand in
+    /// to it.
+    /// </summary>
+    private static bool StartsAtTheTop(ScaleHands hands, Staff staff) =>
+        (hands == ScaleHands.Divergent && staff == Staff.Bass) || (hands == ScaleHands.Convergent && staff == Staff.Treble);
 
     private static ScoreNote CreateNote(
         Scale scale,
@@ -134,10 +141,11 @@ public static class ScaleExerciseComposer
     }
 
     /// <summary>
-    /// The octave of the first note. One hand alone over one octave stays within one ledger line of its staff. With both
+    /// The octave of the lowest note. One hand alone over one octave stays within one ledger line of its staff. With both
     /// hands the right hand starts between G3 and F♯4, which takes up to two, and the left hand the given number of octaves
-    /// below it. Two octaves need up to three, with the right hand starting there too and the left hand alone two octaves
-    /// below it.
+    /// below it. In contrary motion the hands meet on that tonic, so the left hand's lowest note is as many octaves below it
+    /// as the scale runs over. Two octaves need up to three, with the right hand starting there too and the left hand alone
+    /// two octaves below it.
     /// </summary>
     private static int GetLowestOctave(Scale scale, Staff staff, ScaleHands hands, int octaves, int octavesApart)
     {
@@ -145,6 +153,11 @@ public static class ScaleExerciseComposer
         if (hands == ScaleHands.Together)
         {
             return staff == Staff.Treble ? lowRightHandOctave : lowRightHandOctave - octavesApart;
+        }
+
+        if (hands is ScaleHands.Divergent or ScaleHands.Convergent)
+        {
+            return staff == Staff.Treble ? lowRightHandOctave : lowRightHandOctave - octaves;
         }
 
         if (octaves > 1)

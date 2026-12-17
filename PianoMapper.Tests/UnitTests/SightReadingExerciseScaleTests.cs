@@ -291,6 +291,59 @@ public sealed class SightReadingExerciseScaleTests
         Assert.Equal(15, summary.PromptCount);
     }
 
+    /// <summary>Both thumbs share middle C, one key on the piano, so pressing it once answers both hands.</summary>
+    [Fact]
+    public void StartScale_Divergent_OneKeyAnswersTheUnisonAndThenBothHandsMoveApart()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScaleHands(ScaleHands.Divergent);
+
+        coordinator.StartScale(Tolerance);
+
+        Assert.Equal(15, coordinator.PromptCount);
+        coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 4));
+        Assert.Equal(1, coordinator.CompletedPromptCount);
+        coordinator.Session.Check(new Pitch(NoteLetter.D, 0, 4));
+        Assert.Equal(1, coordinator.CompletedPromptCount);
+        coordinator.Session.Check(new Pitch(NoteLetter.B, 0, 3));
+        Assert.Equal(2, coordinator.CompletedPromptCount);
+    }
+
+    [Theory]
+    [InlineData(ScaleHands.Divergent)]
+    [InlineData(ScaleHands.Convergent)]
+    public void ConsumeCompletionSummary_ContraryMotion_IsRecordedAsAGrandStaffScale(ScaleHands hands)
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScale(GetScale("G major"));
+        coordinator.SetScaleHands(hands);
+        coordinator.StartScale(Tolerance);
+        Finish(coordinator);
+
+        SightReadingSessionSummary summary = coordinator.ConsumeCompletionSummary()!;
+
+        Assert.Equal("GMajorScale", summary.PresetId);
+        Assert.Equal(Staff.Treble, summary.Staff);
+        Assert.True(summary.IsGrandStaff);
+        Assert.Equal(15, summary.PromptCount);
+    }
+
+    [Fact]
+    public void NextScale_ContraryMotionChosenDuringTheRun_IsTheSameScaleInThatMotion()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScaleHands(ScaleHands.Together);
+        coordinator.StartScale(Tolerance);
+        coordinator.SetScaleHands(ScaleHands.Convergent);
+        Finish(coordinator);
+
+        Assert.Equal("C major", coordinator.NextScale?.Name);
+        coordinator.StartScale(Tolerance);
+        Assert.Equal(
+            ["C3", "C5"],
+            GetNotes(coordinator).Where(note => note.MeasureIndex == 0 && note.BeatOffset == 0).Select(note => note.Pitch.ToString()).Order());
+    }
+
     /// <summary>The retry is a new score, and drawn by pitch its right-hand A3 would join the left hand on the bass staff.</summary>
     [Fact]
     public void RetryMissed_BothHands_KeepsBothNotesOnTheirOwnStavesAndFingers()

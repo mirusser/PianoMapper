@@ -411,6 +411,118 @@ public sealed class ScaleExerciseComposerTests
                 3));
     }
 
+    /// <summary>
+    /// ABRSM's contrary-motion scale: both hands start on the tonic in unison, here middle C, and move apart and back. In
+    /// C major the two hands then play the same finger at every note.
+    /// </summary>
+    [Fact]
+    public void Compose_DivergentCMajor_StartsBothHandsOnMiddleCAndMovesThemApartAndBack()
+    {
+        Score score = ScaleExerciseComposer.Compose(GetScale("C major"), ScaleHands.Divergent, Tempo);
+        ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+        ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+
+        Assert.Equal(
+            "C4 D4 E4 F4 G4 A4 B4 C5 B4 A4 G4 F4 E4 D4 C4".Split(' '),
+            right.Select(note => note.Pitch.ToString()));
+        Assert.Equal(
+            "C4 B3 A3 G3 F3 E3 D3 C3 D3 E3 F3 G3 A3 B3 C4".Split(' '),
+            left.Select(note => note.Pitch.ToString()));
+        Assert.Equal("123123454321321", string.Concat(right.Select(note => note.Fingering!.Number)));
+        Assert.Equal("123123454321321", string.Concat(left.Select(note => note.Fingering!.Number)));
+        Assert.Equal(
+            right.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)),
+            left.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)));
+    }
+
+    /// <summary>The way back of the divergent scale first: the hands start an octave either side of middle C and meet on it.</summary>
+    [Fact]
+    public void Compose_ConvergentCMajor_BringsBothHandsTogetherOnMiddleCAndBackOut()
+    {
+        Score score = ScaleExerciseComposer.Compose(GetScale("C major"), ScaleHands.Convergent, Tempo);
+        ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+        ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+
+        Assert.Equal(
+            "C5 B4 A4 G4 F4 E4 D4 C4 D4 E4 F4 G4 A4 B4 C5".Split(' '),
+            right.Select(note => note.Pitch.ToString()));
+        Assert.Equal(
+            "C3 D3 E3 F3 G3 A3 B3 C4 B3 A3 G3 F3 E3 D3 C3".Split(' '),
+            left.Select(note => note.Pitch.ToString()));
+        Assert.Equal("543213212312345", string.Concat(right.Select(note => note.Fingering!.Number)));
+        Assert.Equal("543213212312345", string.Concat(left.Select(note => note.Fingering!.Number)));
+        Assert.Equal(
+            right.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)),
+            left.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)));
+    }
+
+    /// <summary>
+    /// In contrary motion each hand plays the notes and fingers it plays in similar motion with the hands as far apart as
+    /// each one travels, one of them starting from its top note: the left hand out from the unison, the right hand in to it.
+    /// </summary>
+    [Theory]
+    [InlineData(ScaleHands.Divergent, 1)]
+    [InlineData(ScaleHands.Divergent, 2)]
+    [InlineData(ScaleHands.Convergent, 1)]
+    [InlineData(ScaleHands.Convergent, 2)]
+    public void Compose_ContraryMotion_PlaysEachHandsOwnNotesTheOtherWayAndMeetsInUnison(ScaleHands hands, int octaves)
+    {
+        int topIndex = 7 * octaves;
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            Score score = ScaleExerciseComposer.Compose(scale, hands, Tempo, octaves);
+            ScoreNote[] right = GetNotes(score).Where(note => note.Staff == Staff.Treble).ToArray();
+            ScoreNote[] left = GetNotes(score).Where(note => note.Staff == Staff.Bass).ToArray();
+            Score similar = ScaleExerciseComposer.Compose(scale, ScaleHands.Together, Tempo, octaves, octavesApart: octaves);
+            ScoreNote[] similarRight = GetNotes(similar).Where(note => note.Staff == Staff.Treble).ToArray();
+            ScoreNote[] similarLeft = GetNotes(similar).Where(note => note.Staff == Staff.Bass).ToArray();
+
+            (ScoreNote[] climbing, ScoreNote[] similarClimbing, ScoreNote[] falling, ScoreNote[] similarFalling) =
+                hands == ScaleHands.Divergent
+                    ? (right, similarRight, left, similarLeft)
+                    : (left, similarLeft, right, similarRight);
+            Assert.Equal(similarClimbing, climbing);
+            ScoreNote[] up = similarFalling[..(topIndex + 1)];
+            Assert.Equal(
+                [.. up.Reverse().Select(Played), .. up.Skip(1).Select(Played)],
+                falling.Select(Played));
+            Assert.Equal(
+                similarClimbing.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)),
+                falling.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)));
+            int unison = hands == ScaleHands.Divergent ? 0 : topIndex;
+            Assert.Equal(right[unison].Pitch, left[unison].Pitch);
+            Assert.All(GetNotes(score), note => Assert.Equal(0, note.SoundingOctavesAboveNotated));
+        });
+
+        static (Pitch, ScoreFingering?, ScoreAccidental?) Played(ScoreNote note) => (note.Pitch, note.Fingering, note.Accidental);
+    }
+
+    /// <summary>
+    /// The hands meet on the tonic between G3 and F♯4, so each hand needs as many ledger lines as with the hands an octave
+    /// apart: two over one octave, three over two. The spacing of similar motion does not apply.
+    /// </summary>
+    [Theory]
+    [InlineData(ScaleHands.Divergent, 1, 2)]
+    [InlineData(ScaleHands.Divergent, 2, 3)]
+    [InlineData(ScaleHands.Convergent, 1, 2)]
+    [InlineData(ScaleHands.Convergent, 2, 3)]
+    public void Compose_ContraryMotion_NeedsNoMoreLedgerLinesAndIgnoresTheHandsApart(
+        ScaleHands hands,
+        int octaves,
+        int maximumLedgerLines)
+    {
+        Assert.All(ScaleCatalog.Scales, scale =>
+        {
+            ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(scale, hands, Tempo, octaves));
+
+            Assert.All(notes, note => Assert.InRange(
+                GrandStaffLayout.GetStaffPosition(note.Pitch, note.Staff).LedgerLineOffsets.Count,
+                0,
+                maximumLedgerLines));
+            Assert.Equal(notes, GetNotes(ScaleExerciseComposer.Compose(scale, hands, Tempo, octaves, octavesApart: 2)));
+        });
+    }
+
     [Fact]
     public void Compose_NullScale_Throws()
     {

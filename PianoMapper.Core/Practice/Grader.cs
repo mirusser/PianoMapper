@@ -4,6 +4,8 @@ namespace PianoMapper.Practice;
 
 public static class Grader
 {
+    private const double BeatComparisonTolerance = 1e-9;
+
     public static GradingResult Grade(
         IReadOnlyList<ScoreEvent> expectedEvents,
         Tempo tempo,
@@ -37,6 +39,10 @@ public static class Grader
             {
                 matchedPerformed[performedIndex] = true;
                 matches[expectedIndex] = performedNotes[performedIndex];
+            }
+            else if (!options.IgnorePitch)
+            {
+                matches[expectedIndex] = FindUnisonMatch(expectedEvents, matches, expectedIndex);
             }
         }
 
@@ -210,6 +216,29 @@ public static class Grader
         }
 
         return nearestIndex;
+    }
+
+    /// <summary>
+    /// The key already matched to an earlier note of the same pitch and onset, such as both hands on one key: the piano has
+    /// one key for the two notes, so one press answers both. Null when there is none.
+    /// </summary>
+    private static PerformedNote? FindUnisonMatch(
+        IReadOnlyList<ScoreEvent> expectedEvents,
+        PerformedNote?[] matches,
+        int expectedIndex)
+    {
+        ScoreEvent expected = expectedEvents[expectedIndex];
+        for (int index = 0; index < expectedIndex; index++)
+        {
+            if (matches[index] is { } match &&
+                expectedEvents[index].Pitch.MidiNumber == expected.Pitch.MidiNumber &&
+                Math.Abs(expectedEvents[index].OnsetBeats - expected.OnsetBeats) <= BeatComparisonTolerance)
+            {
+                return match;
+            }
+        }
+
+        return null;
     }
 
     private static Verdict Classify(

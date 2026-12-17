@@ -181,6 +181,120 @@ public sealed partial class GrandStaffSceneBuilderTests
         }
     }
 
+    /// <summary>
+    /// A left hand that climbs to E4 or F4 lifts its fingering lane over the ledger lines, up under the right hand's note
+    /// names. On the smallest score canvas the two rows of text kept 2 px apart and read as one stack. The gap now grows
+    /// until the fingering keeps as much air from the names as one row of names keeps from the next.
+    /// </summary>
+    [Theory]
+    [InlineData(ScaleHands.Together, 1)]
+    [InlineData(ScaleHands.Together, 2)]
+    [InlineData(ScaleHands.Convergent, 1)]
+    [InlineData(ScaleHands.Convergent, 2)]
+    [InlineData(ScaleHands.Divergent, 1)]
+    [InlineData(ScaleHands.Divergent, 2)]
+    public void BuildScore_BothHandsReachingF4_KeepTheLeftHandsFingeringClearOfTheRightHandsNoteNames(
+        ScaleHands hands,
+        int octaves)
+    {
+        Score score = ScaleExerciseComposer.Compose(
+            ScaleCatalog.Scales.Single(scale => scale.Name == "F major"),
+            hands,
+            tempoQuarterNotesPerMinute: 60,
+            octaves);
+
+        for (int firstVisibleMeasure = 0;
+             firstVisibleMeasure < score.Measures.Count;
+             firstVisibleMeasure += GrandStaffLayout.DefaultVisibleMeasureCount)
+        {
+            AssertNameRowAirOverLeftHandFingering(GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure));
+        }
+    }
+
+    /// <summary>
+    /// The same gap holds an imported score's left hand: a low bass note keeps the rest of its measure on the bass staff,
+    /// so an arpeggio up to F4 raises the fingering lane just as a scale does.
+    /// </summary>
+    [Fact]
+    public void BuildScore_LeftHandArpeggioUpToF4_KeepsItsFingeringClearOfTheTrebleNoteNames()
+    {
+        ScoreNote[] notes =
+        [
+            FingeredNote(new Pitch(NoteLetter.C, 0, 5), Staff.Treble, beatOffset: 0, finger: 1),
+            FingeredNote(new Pitch(NoteLetter.D, 0, 5), Staff.Treble, beatOffset: 1, finger: 2),
+            FingeredNote(new Pitch(NoteLetter.E, 0, 5), Staff.Treble, beatOffset: 2, finger: 3),
+            FingeredNote(new Pitch(NoteLetter.F, 0, 5), Staff.Treble, beatOffset: 3, finger: 4),
+            FingeredNote(new Pitch(NoteLetter.F, 0, 2), Staff.Bass, beatOffset: 0, finger: 5),
+            FingeredNote(new Pitch(NoteLetter.C, 0, 3), Staff.Bass, beatOffset: 1, finger: 3),
+            FingeredNote(new Pitch(NoteLetter.A, 0, 3), Staff.Bass, beatOffset: 2, finger: 2),
+            FingeredNote(new Pitch(NoteLetter.F, 0, 4), Staff.Bass, beatOffset: 3, finger: 1),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.True(
+            scene.Notes.Single(note => note.Label == "F4").Y < StaffLineYsOf(scene, Staff.Bass).Max() + 0.2,
+            "F4 should stay on the bass staff.");
+        AssertNameRowAirOverLeftHandFingering(scene);
+    }
+
+    /// <summary>The gap stays as it was where there are no names, no fingering, or only one hand to keep apart.</summary>
+    [Theory]
+    [InlineData(ScaleHands.Together, true, false)]
+    [InlineData(ScaleHands.Together, false, true)]
+    [InlineData(ScaleHands.Right, true, true)]
+    [InlineData(ScaleHands.Left, true, true)]
+    public void BuildStaticScoreParts_NoNamesOverLeftHandFingering_LeavesTheTrebleStaffWhereItIs(
+        ScaleHands hands,
+        bool showNoteLabels,
+        bool showFingerings)
+    {
+        Score score = ScaleExerciseComposer.Compose(
+            ScaleCatalog.Scales.Single(scale => scale.Name == "F major"),
+            hands,
+            tempoQuarterNotesPerMinute: 60);
+
+        GrandStaffStaticScoreParts parts = GrandStaffSceneBuilder.BuildStaticScoreParts(
+            score,
+            firstVisibleMeasure: 0,
+            showNoteLabels: showNoteLabels,
+            showFingerings: showFingerings);
+
+        Assert.Equal(0, parts.TrebleLift);
+    }
+
+    // Measured on the 938 x 240 canvas (F major, both hands): a note name's ink ends 12 px under its row, a fingering's
+    // starts 5.7 px over its row.
+    private const double NoteNameInkPixels = 12;
+    private const double FingeringInkOverItsRowPixels = 5.7;
+
+    // In each measure with both, the treble staff's first row of note names stands over the left hand's fingering, on the
+    // smallest score canvas, with at least the air between one row of names and the next.
+    private static void AssertNameRowAirOverLeftHandFingering(GrandStaffScene scene)
+    {
+        double gapMiddleY = (StaffLineYsOf(scene, Staff.Treble).Min() + StaffLineYsOf(scene, Staff.Bass).Max()) / 2;
+        GrandStaffNote[] trebleNotes = [.. scene.Notes.Where(note => note.Y > gapMiddleY && note.LabelY is not null)];
+        double nameRowY = trebleNotes.Max(note => note.LabelY!.Value);
+        HashSet<int> measuresWithNames = [.. trebleNotes.Select(note => note.Address!.Value.MeasureIndex)];
+        double rowAirPixels = (GrandStaffLayout.LabelRowSeparation / SceneUnitsPerPixel) - NoteNameInkPixels;
+        var lanes = scene.Notes
+            .Where(note => note.Y < gapMiddleY && note.FingeringY is not null)
+            .GroupBy(note => note.Address!.Value.MeasureIndex)
+            .Where(measure => measuresWithNames.Contains(measure.Key))
+            .ToArray();
+
+        Assert.NotEmpty(lanes);
+        Assert.All(lanes, measure =>
+        {
+            double airPixels = ((nameRowY - measure.Max(note => note.FingeringY!.Value)) / SceneUnitsPerPixel)
+                - NoteNameInkPixels - FingeringInkOverItsRowPixels;
+            Assert.True(
+                airPixels >= rowAirPixels - 1e-6,
+                $"Over measure {measure.Key} the treble note names stand {airPixels:F1} px over the left hand's " +
+                $"fingering, less than the {rowAirPixels:F1} px between two rows of names.");
+        });
+    }
+
     private static GrandStaffStaticScoreParts BuildLiftTestParts(Score score) =>
         GrandStaffSceneBuilder.BuildStaticScoreParts(
             score,
