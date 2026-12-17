@@ -9,4 +9,6 @@ internal readonly record struct ScoreCursorAnchor(
     double AnchorSeconds,
     double BeatsPerMinute,
     double CompletionSeconds,
-    double? PausedBeats = null);
+    double? PausedBeats = null,
+    double? PracticeStartBeats = null,
+    double? PracticeEndBeats = null);

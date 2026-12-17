@@ -7,7 +7,7 @@ public static class NoteReadingModeExtensions
     {
         NoteReadingMode.Off => GradedAxes.None,
         NoteReadingMode.PitchAndOrder => GradedAxes.Pitch,
-        NoteReadingMode.PitchAndHold => GradedAxes.Pitch | GradedAxes.Duration,
+        NoteReadingMode.PitchAndHold or NoteReadingMode.PitchAndHoldWithCursor => GradedAxes.Pitch | GradedAxes.Duration,
         NoteReadingMode.PitchAndRhythm => GradedAxes.Pitch | GradedAxes.Onset,
         NoteReadingMode.PitchHoldAndRhythm => GradedAxes.Pitch | GradedAxes.Onset | GradedAxes.Duration,
         NoteReadingMode.RhythmOnly => GradedAxes.Onset,

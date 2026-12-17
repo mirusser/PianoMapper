@@ -1855,7 +1855,10 @@ function ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats)
     }
 
     const isAnalysisVisible = state.isWaveformVisible || state.isFrequencySpectrumVisible;
-    const shouldAnimate = (Number.isFinite(scorePlaybackBeats) && typeof state.scoreCursor?.pausedBeats !== "number")
+    const shouldAnimateScore = Number.isFinite(scorePlaybackBeats)
+        && typeof state.scoreCursor?.pausedBeats !== "number"
+        && !state.scoreCursorReachedPracticeEnd;
+    const shouldAnimate = shouldAnimateScore
         || Number.isFinite(liveGrandStaffPlaybackBeats)
         || state.pressedLengthBars.some(isFilling)
         || (isAnalysisVisible
@@ -1907,6 +1910,7 @@ function drawAnimationFrame(state, frameTimestamp) {
 // The beat of the notation that is playing. The audio clock gives the beat of what is played, where a repeated measure comes
 // again later: cursor.segments say where each run of it is in the notation (see ScorePerformance in C#).
 function getScorePlaybackBeats(state, frameTimestamp) {
+    state.scoreCursorReachedPracticeEnd = false;
     const cursor = state.scoreCursor;
     if (!cursor) {
         return undefined;
@@ -1918,11 +1922,20 @@ function getScorePlaybackBeats(state, frameTimestamp) {
     }
 
     const currentTime = getAudioTime(frameTimestamp);
-    if (currentTime === undefined || currentTime > cursor.completionSeconds) {
+    if (currentTime === undefined) {
         return undefined;
     }
 
-    return toWrittenBeats(cursor.segments, (currentTime - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute);
+    const playedBeats = (currentTime - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute;
+    if (typeof cursor.practiceEndBeats === "number") {
+        state.scoreCursorReachedPracticeEnd = currentTime >= cursor.completionSeconds;
+        const practiceBeats = state.scoreCursorReachedPracticeEnd
+            ? cursor.practiceEndBeats
+            : Math.max(cursor.practiceStartBeats, playedBeats);
+        return toWrittenBeats(cursor.segments, practiceBeats);
+    }
+
+    return currentTime > cursor.completionSeconds ? undefined : toWrittenBeats(cursor.segments, playedBeats);
 }
 
 // The audio time of a frame, or now without one; undefined while no audio runs.
@@ -2063,7 +2076,7 @@ function hasScorePlaybackHighlightsChanged(state, scorePlaybackBeats) {
 }
 
 function getScorePlaybackHighlightKey(state, scorePlaybackBeats) {
-    if (!Number.isFinite(scorePlaybackBeats)) {
+    if (!Number.isFinite(scorePlaybackBeats) || typeof state.scoreCursor?.practiceEndBeats === "number") {
         return undefined;
     }
 

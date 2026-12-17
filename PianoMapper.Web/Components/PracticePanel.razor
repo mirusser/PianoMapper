@@ -77,8 +77,10 @@
         <p>
             Select <strong>Pitch &amp; order</strong> to practice immediately, at your own pace, without timing or hold checks.
             <strong>Pitch, order &amp; holds</strong> also checks releases against written note values while leaving note
-            starts self-paced. <strong>Pitch, holds &amp; rhythm</strong> additionally checks later note starts against the
-            score tempo, anchored by your first correct pitch.
+            starts self-paced. <strong>Pitch, order &amp; holds (wait for me)</strong> adds a red cursor that moves at
+            the selected tempo and waits at each note or chord until you play it.
+            <strong>Pitch, holds &amp; rhythm</strong> also checks later note starts against the score tempo, anchored by
+            your first correct pitch.
         </p>
         <p>Staff selection applies to both timed practice and note checking. Repeating restarts the selected
             measures when all checked notes are correct, or after a timed run with no errors.</p>
@@ -89,8 +91,8 @@
         </p>
         <p>
             Turn on <strong>Note lengths</strong> in Staff view to fill each note's length bar behind the moving cursor
-            during a timed run. Note checking waits for you, so there a bar fills while you hold its key, at the score's
-            tempo, and keeps its fill until your next right key.
+            during a timed run. During note checking, a bar fills at the score's tempo while you hold its key and
+            keeps its fill until your next right key.
         </p>
         <p>When a timed run has finished, pressing any key on your MIDI piano starts it again, as <strong>T</strong>
             does. That key is not played or graded.</p>
@@ -128,6 +130,7 @@
         new(nameof(NoteReadingMode.Off), "Off"),
         new(nameof(NoteReadingMode.PitchAndOrder), "Pitch & order"),
         new(nameof(NoteReadingMode.PitchAndHold), "Pitch, order & holds"),
+        new(nameof(NoteReadingMode.PitchAndHoldWithCursor), "Pitch, order & holds (wait for me)"),
         new(nameof(NoteReadingMode.PitchHoldAndRhythm), "Pitch, holds & rhythm"),
     ];
 

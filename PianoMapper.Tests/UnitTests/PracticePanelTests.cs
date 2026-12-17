@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using PianoMapper.Music;
+using PianoMapper.Practice;
 using PianoMapper.Web.Components;
 
 namespace PianoMapper.Tests.UnitTests;
@@ -13,6 +14,19 @@ public sealed class PracticePanelTests
 {
     private const string PlayOtherStaffLabel = "Play the other staff in timed practice";
     private const string OtherStaffVolumeLabel = "Other staff volume";
+
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndHold, "Pitch, order & holds")]
+    [InlineData(NoteReadingMode.PitchAndHoldWithCursor, "Pitch, order & holds (wait for me)")]
+    public async Task PracticePanel_HoldCheckingSelected_ShowsItsMode(NoteReadingMode mode, string label)
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>
+        {
+            [nameof(PracticePanel.IdleNoteReadingMode)] = mode,
+        });
+
+        Assert.Equal(label, System.Net.WebUtility.HtmlDecode(GetListControl(html, "Note checking").Text));
+    }
 
     [Theory]
     [InlineData(Staff.Treble, true, true)]

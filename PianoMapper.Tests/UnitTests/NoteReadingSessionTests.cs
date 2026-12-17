@@ -7,6 +7,61 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class NoteReadingSessionTests
 {
+    [Theory]
+    [InlineData(250, Verdict.TooShort)]
+    [InlineData(750, Verdict.Correct)]
+    [InlineData(1500, Verdict.TooLong)]
+    public void PracticeCursor_DelayedSwitch_WaitsForTheRightPitchAndGradesActualHold(
+        int holdMilliseconds,
+        Verdict expectedVerdict)
+    {
+        ScoreNote first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 1);
+        ScoreNote second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 3);
+        Score score = CreateScore([first, second]) with { Tempo = new Tempo(80) };
+        var session = new NoteReadingSession();
+        session.Reset(score, NoteReadingMode.PitchAndHoldWithCursor, TimeSpan.FromMilliseconds(60));
+
+        TimeSpan firstAttack = TimeSpan.FromSeconds(10);
+        TimeSpan secondAttack = TimeSpan.FromSeconds(20);
+        Assert.Equal(1, session.PracticeCursor!.Value.GetBeats(firstAttack, score.Tempo));
+        Assert.True(session.Check(first.Pitch, firstAttack).DidAdvance);
+        Assert.Equal(1.5, session.PracticeCursor!.Value.GetBeats(firstAttack + TimeSpan.FromMilliseconds(375), score.Tempo));
+        Assert.Equal(Verdict.Correct, session.Release(first.Pitch, firstAttack + TimeSpan.FromMilliseconds(750)).DurationVerdict);
+        Assert.Equal(3, session.PracticeCursor!.Value.GetBeats(secondAttack, score.Tempo));
+        Assert.False(session.Check(first.Pitch, secondAttack).IsCorrect);
+        Assert.Equal(3, session.PracticeCursor!.Value.GetBeats(secondAttack, score.Tempo));
+
+        Assert.Equal(Verdict.Correct, session.Check(second.Pitch, secondAttack).Verdict);
+        Assert.Equal(3.5, session.PracticeCursor!.Value.GetBeats(secondAttack + TimeSpan.FromMilliseconds(375), score.Tempo));
+        Assert.Equal(4, session.PracticeCursor!.Value.GetBeats(secondAttack + TimeSpan.FromSeconds(5), score.Tempo));
+        Assert.Equal(expectedVerdict, session.Release(second.Pitch, secondAttack + TimeSpan.FromMilliseconds(holdMilliseconds)).DurationVerdict);
+        Assert.Null(session.PracticeCursor);
+    }
+
+    [Fact]
+    public void PracticeCursor_PartialChordAndEarlySwitch_WaitsForTheChordAndKeepsLongerHolds()
+    {
+        ScoreNote bass = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0, Staff.Bass, new NoteValue(2));
+        ScoreNote treble = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        ScoreNote next = CreateNote(NoteLetter.G, measureIndex: 0, beatOffset: 0.5, noteValue: new NoteValue(8));
+        Score score = CreateScore([bass, treble, next]);
+        var session = new NoteReadingSession();
+        session.Reset(score, NoteReadingMode.PitchAndHoldWithCursor, TimeSpan.FromMilliseconds(60));
+
+        Assert.False(session.Check(bass.Pitch, TimeSpan.Zero).DidAdvance);
+        Assert.Equal(0, session.PracticeCursor!.Value.GetBeats(TimeSpan.FromMilliseconds(100), score.Tempo));
+        Assert.True(session.Check(treble.Pitch, TimeSpan.FromMilliseconds(100)).DidAdvance);
+        Assert.Equal(0.25, session.PracticeCursor!.Value.GetBeats(TimeSpan.FromMilliseconds(225), score.Tempo));
+        Assert.Equal(Verdict.Correct, session.Check(next.Pitch, TimeSpan.FromMilliseconds(225)).Verdict);
+        Assert.Equal(0.5, session.PracticeCursor!.Value.GetBeats(TimeSpan.FromMilliseconds(225), score.Tempo));
+        Assert.Equal(2, session.PracticeCursor.Value.EndBeats);
+
+        Assert.Equal(Verdict.Correct, session.Release(next.Pitch, TimeSpan.FromMilliseconds(475)).DurationVerdict);
+        Assert.Equal(Verdict.Correct, session.Release(treble.Pitch, TimeSpan.FromMilliseconds(600)).DurationVerdict);
+        Assert.True(session.Release(bass.Pitch, TimeSpan.FromSeconds(1)).IsComplete);
+        Assert.Equal(0, session.TimingMistakeCount);
+    }
+
     [Fact]
     public void CurrentPromptPitches_HeldNoteAndRepeatedNextNote_ReportsOnlyTheNewPrompt()
     {
@@ -2077,16 +2132,13 @@ public sealed class NoteReadingSessionTests
     }
 
     [Fact]
-    public void Reset_NewModesWithUndefinedNeighbour_ThrowsForUndefinedValues()
+    public void Reset_UndefinedMode_ThrowsForUndefinedValue()
     {
         var session = new NoteReadingSession();
         Score score = CreateScore([CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0)]);
 
-        session.Reset(score, NoteReadingMode.RhythmOnly, TimeSpan.FromMilliseconds(60));
-        session.Reset(score, NoteReadingMode.PitchAndRhythm, TimeSpan.FromMilliseconds(60));
-
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => session.Reset(score, (NoteReadingMode)6, TimeSpan.FromMilliseconds(60)));
+            () => session.Reset(score, (NoteReadingMode)999, TimeSpan.FromMilliseconds(60)));
     }
 
     [Theory]

@@ -40,6 +40,7 @@ public sealed class NoteReadingSession
     private double? heldOnsetBeats;
     private int completedPromptCount;
     private TimeSpan? lastAttackCompletedAt;
+    private double lastNoteEndBeats;
 
     public NoteReadingSession(TimeProvider? timeProvider = null)
     {
@@ -64,6 +65,28 @@ public sealed class NoteReadingSession
     public double? CurrentOnsetBeats => stepIndex < steps.Count
         ? steps[stepIndex].OnsetBeats
         : null;
+
+    public NoteReadingCursor? PracticeCursor
+    {
+        get
+        {
+            if (mode != NoteReadingMode.PitchAndHoldWithCursor || IsComplete)
+            {
+                return null;
+            }
+
+            if (stepIndex == 0)
+            {
+                double firstOnset = steps[0].OnsetBeats;
+                return new NoteReadingCursor(firstOnset, firstOnset, StartedAt: null);
+            }
+
+            return new NoteReadingCursor(
+                steps[stepIndex - 1].OnsetBeats,
+                CurrentOnsetBeats ?? lastNoteEndBeats,
+                lastAttackCompletedAt);
+        }
+    }
 
     /// <summary>
     /// Where the learner is: the prompt just played while a right key is still held, until the next key goes down, right or
@@ -146,6 +169,9 @@ public sealed class NoteReadingSession
         rhythmAnchor = explicitRhythmAnchor;
         runningBeatOffset = 0;
         steps = BuildSteps(score);
+        lastNoteEndBeats = mode == NoteReadingMode.PitchAndHoldWithCursor && steps.Count > 0
+            ? steps.SelectMany(step => step.Events).Max(scoreEvent => scoreEvent.OnsetBeats + scoreEvent.DurationBeats)
+            : 0;
         mutableVerdicts.Clear();
         PublishVerdicts();
         matchedMidiNumbers.Clear();

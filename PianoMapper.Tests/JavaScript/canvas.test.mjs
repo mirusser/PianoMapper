@@ -726,6 +726,46 @@ test("score cursor follows an implicit pickup into its following page", async ()
     }
 });
 
+test("hold practice cursor stops at the next onset and stays visible while waiting", async () => {
+    const harness = await createScoreCursorHarness(10);
+    const cursorElement = { style: {} };
+    const canvas = harness.createCanvas(cursorElement);
+    const cursor = {
+        ...repeatedCursor,
+        segments: [],
+        anchorSeconds: 9,
+        completionSeconds: 11,
+        practiceStartBeats: 1,
+        practiceEndBeats: 2,
+    };
+    try {
+        startScoreCursor(canvas, { ...cursor, pausedBeats: 1 });
+        const start = cursorElement.style.transform;
+
+        startScoreCursor(canvas, cursor);
+        assert.equal(harness.animationFrames.length, 1);
+        harness.audioContext.currentTime = 10.5;
+        harness.animationFrames.shift().callback(500);
+        assert.notEqual(cursorElement.style.transform, start);
+        assert.equal(harness.animationFrames.length, 1);
+
+        harness.audioContext.currentTime = 15;
+        harness.animationFrames.shift().callback(5000);
+        assert.equal(cursorElement.style.display, "block");
+        assert.equal(harness.animationFrames.length, 0);
+        const waiting = cursorElement.style.transform;
+
+        render(canvas, createEditableScoreScene([]), false, false, undefined, false, undefined, repeatedCursor);
+        assert.equal(harness.animationFrames.length, 1, "regular playback can animate after hold practice stops");
+
+        startScoreCursor(canvas, { ...cursor, pausedBeats: 2 });
+        assert.equal(cursorElement.style.transform, waiting);
+        assert.notEqual(waiting, start);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("score cursor X reflects a non-default visibleMeasureCount", async () => {
     const harness = await createScoreCursorHarness(2);
     const defaultCanvas = harness.createCanvas();

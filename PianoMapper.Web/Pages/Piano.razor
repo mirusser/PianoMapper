@@ -1202,6 +1202,9 @@
         practiceCoordinator.State == PracticeSessionState.Idle &&
         !ScorePlaybackSession.IsActive;
 
+    private NoteReadingCursor? ActiveHoldPracticeCursor =>
+        IsIdleNoteCheckingActive ? noteReadingSession.PracticeCursor : null;
+
     // The staff grades what is played while it checks notes or a timed run counts in, plays or has finished, never in
     // plain playback.
     private bool CanShowGradeColors => IsIdleNoteCheckingActive || practiceCoordinator.State != PracticeSessionState.Idle;
@@ -2763,9 +2766,7 @@
         RefreshCanvasScene(GetAnchorTime());
     }
 
-    // The small set of numbers JS needs to animate the score cursor itself, every animation
-    // frame from audioContext.currentTime. Imported-score playback and timed practice share this
-    // path; C# continues to update only the practice verdict and held-note overlay.
+    // JS animates the cursor from the audio clock. C# follows the visible page and updates practice feedback.
     private ScoreCursorPlaybackState? BuildScoreCursorState(
         Score score,
         ScoreCursorAnchor anchor,
@@ -2799,6 +2800,8 @@
         {
             Segments = segments,
             FillsLengthBars = AreNoteLengthsChosen,
+            PracticeStartBeats = anchor.PracticeStartBeats,
+            PracticeEndBeats = anchor.PracticeEndBeats,
         };
     }
 
@@ -2820,7 +2823,8 @@
         }
 
         IReadOnlyList<ScorePerformanceSegment> segments =
-            ScorePlaybackSession.IsActive || practiceCoordinator.State == PracticeSessionState.Running
+            ScorePlaybackSession.IsActive || practiceCoordinator.State == PracticeSessionState.Running ||
+                anchor.PracticeEndBeats.HasValue
                 ? GetNotationPerformance(score, scorePerformance)?.Segments ?? []
                 : [];
         scoreCursorState = GetUpdatedScoreCursorState(
@@ -2853,6 +2857,8 @@
         current.BeatsPerMinute == anchor.BeatsPerMinute &&
         current.CompletionSeconds == anchor.CompletionSeconds &&
         current.PausedBeats == anchor.PausedBeats &&
+        current.PracticeStartBeats == anchor.PracticeStartBeats &&
+        current.PracticeEndBeats == anchor.PracticeEndBeats &&
         ReferenceEquals(current.Segments, segments) &&
         current.FirstVisibleMeasure == firstVisibleMeasure &&
         current.VisibleMeasureCount == visibleMeasureCount &&
@@ -2865,6 +2871,20 @@
         if (ScorePlaybackSession.IsActive && ScorePlaybackSession.GetCursorAnchor() is { } playbackAnchor)
         {
             return playbackAnchor;
+        }
+
+        if (ActiveHoldPracticeCursor is { } cursor)
+        {
+            double anchorSeconds = cursor.StartedAt is { } start
+                ? (start - MusicalTime.BeatsToDuration(cursor.StartBeats, score.Tempo)).TotalSeconds
+                : 0;
+            return new ScoreCursorAnchor(
+                anchorSeconds,
+                score.Tempo.BeatsPerMinute,
+                anchorSeconds + MusicalTime.BeatsToDuration(cursor.EndBeats, score.Tempo).TotalSeconds,
+                PausedBeats: cursor.StartedAt.HasValue ? null : cursor.StartBeats,
+                PracticeStartBeats: cursor.StartBeats,
+                PracticeEndBeats: cursor.EndBeats);
         }
 
         return practiceCoordinator.State == PracticeSessionState.Running
@@ -3539,6 +3559,8 @@
                 NoteReadingMode.Off => "Idle note checking disabled.",
                 NoteReadingMode.PitchAndOrder => "Pitch and order checking enabled. Play the highlighted score note.",
                 NoteReadingMode.PitchAndHold => "Hold checking enabled. Play and hold the highlighted score notes.",
+                NoteReadingMode.PitchAndHoldWithCursor =>
+                    "Hold checking enabled. The red cursor waits for each highlighted note or chord.",
                 NoteReadingMode.PitchHoldAndRhythm =>
                     "Rhythm checking enabled. Your first correct pitch starts the tempo timeline.",
                 _ => throw new InvalidOperationException($"Unsupported note reading mode: {mode}."),
@@ -4344,14 +4366,17 @@
         liveGrandStaffCursorState = null;
         secondaryLiveGrandStaffCursorState = null;
         bool isIdleNoteCheckingActive = IsIdleNoteCheckingActive;
+        NoteReadingCursor? holdPracticeCursor = ActiveHoldPracticeCursor;
         ScorePerformance? notationPerformance = GetNotationPerformance(notationScore, scorePerformance);
         bool hasTimedPracticeFeedback = practiceCoordinator.State is PracticeSessionState.Running or PracticeSessionState.Finished;
-        double? playedCursorBeats = cursorBeats ?? FollowedScoreCursorBeats;
-        if (ShouldScorePageFollowCursor(cursorBeats, playedCursorBeats, heldScorePageCursorBeats))
+        double? followedCursorBeats = FollowedScoreCursorBeats;
+        double? playedCursorBeats = cursorBeats ??
+            holdPracticeCursor?.GetBeats(currentTime, notationScore.Tempo) ?? followedCursorBeats;
+        if (ShouldScorePageFollowCursor(cursorBeats, cursorBeats ?? followedCursorBeats, heldScorePageCursorBeats))
         {
             heldScorePageCursorBeats = null;
             // The row of a note that is still held stays, to show how long it is held: the next note is on the other row.
-            double pageBeats = isIdleNoteCheckingActive
+            double pageBeats = isIdleNoteCheckingActive && holdPracticeCursor is null
                 ? noteReadingSession.ActiveOnsetBeats!.Value
                 : playedCursorBeats!.Value;
             UpdateScoreWindowPairFromCursor(pageBeats, notationPerformance);
@@ -4415,7 +4440,7 @@
             ? practiceCoordinator.GetPlayedBarSpans(notationPerformance ?? ScorePerformance.CreateLinear(notationScore))
             : null;
         IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null ? noteTimeline.Snapshot(currentTime) : [];
-        // Note checking waits and has no cursor to fill the length bars behind, so the learner's keys fill them.
+        // Fill note-checking length bars from the learner's own keys, including while the cursor is waiting.
         IReadOnlyList<NoteReadingPress>? presses = isIdleNoteCheckingActive && EffectiveShowLengthBars
             ? noteReadingSession.RecentPresses
             : null;
@@ -4436,7 +4461,7 @@
             : performedNotesToInclude is null
                 ? performedNotes
                 : performedNotes.Where(performedNotesToInclude.Contains).ToArray();
-        double? overlayCursorBeats = practiceCoordinator.State == PracticeSessionState.Running
+        double? overlayCursorBeats = practiceCoordinator.State == PracticeSessionState.Running || holdPracticeCursor.HasValue
             ? null
             : effectiveCursorBeats;
         GrandStaffScoreRenderState upperRenderState = BuildScoreRow(
@@ -4835,9 +4860,9 @@
         bool hasNotationScore) =>
         isVisualizationTickerRunning && !hasNotationScore;
 
-    // The cursor the score page follows outside playback: the next note to check, or the timed-practice position.
+    // A manually selected page stays in view until this practice position changes.
     private double? FollowedScoreCursorBeats => IsIdleNoteCheckingActive
-        ? noteReadingSession.CurrentOnsetBeats
+        ? noteReadingSession.PracticeCursor?.StartBeats ?? noteReadingSession.CurrentOnsetBeats
         : practiceCoordinator.State is PracticeSessionState.Running or PracticeSessionState.Finished
             ? practiceCoordinator.CursorBeats
             : null;
@@ -4864,9 +4889,8 @@
             ScorePlaybackSession.IsActive ||
             practiceCoordinator.IsActive ||
             visualizationTicker.IsRunning ||
-            !ShouldContinueVisualizationRefresh(
-                NotationScore is not null,
-                scheduledKeyboardNotes.Count > 0))
+            (ActiveHoldPracticeCursor?.StartedAt is null &&
+                !ShouldContinueVisualizationRefresh(NotationScore is not null, scheduledKeyboardNotes.Count > 0)))
         {
             return;
         }
@@ -4877,6 +4901,22 @@
     private async Task<bool> TickVisualizationAsync(CancellationToken cancellationToken)
     {
         TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync(cancellationToken);
+        if (ActiveHoldPracticeCursor is { } cursor && NotationScore is { } score)
+        {
+            // The browser animates the cursor. Redraw for page changes and scheduled keyboard notes.
+            double beats = cursor.GetBeats(currentTime, score.Tempo);
+            bool pageChanged = heldScorePageCursorBeats is null &&
+                UpdateScoreWindowPairFromCursor(beats, GetNotationPerformance(score, scorePerformance));
+            if ((pageChanged || scheduledKeyboardNotes.Count > 0) &&
+                (RefreshCanvasScene(currentTime) || pageChanged))
+            {
+                RefreshCanvasScene(currentTime);
+                await InvokeAsync(StateHasChanged);
+            }
+
+            return beats < cursor.EndBeats || scheduledKeyboardNotes.Count > 0;
+        }
+
         if (RefreshCanvasScene(currentTime))
         {
             await InvokeAsync(StateHasChanged);

@@ -84,6 +84,7 @@ internal static class SightReadingLabels
         NoteReadingMode.Off => "Off",
         NoteReadingMode.PitchAndOrder => "Pitch only",
         NoteReadingMode.PitchAndHold => "Pitch + hold",
+        NoteReadingMode.PitchAndHoldWithCursor => "Pitch + hold (wait for me)",
         NoteReadingMode.PitchHoldAndRhythm => "Pitch + hold + rhythm",
         NoteReadingMode.PitchAndRhythm => "Pitch + rhythm",
         NoteReadingMode.RhythmOnly => "Rhythm only",

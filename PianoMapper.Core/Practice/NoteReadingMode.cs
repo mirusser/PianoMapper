@@ -12,4 +12,5 @@ public enum NoteReadingMode
     PitchHoldAndRhythm,
     PitchAndRhythm,
     RhythmOnly,
+    PitchAndHoldWithCursor,
 }
