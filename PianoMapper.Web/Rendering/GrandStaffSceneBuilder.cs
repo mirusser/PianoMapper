@@ -15,7 +15,6 @@ internal static class GrandStaffSceneBuilder
 {
     private const double StaffX0 = -0.92;
     private const double StaffX1 = 0.96;
-    private const double EndingBarlineGap = 0.012;
     // The opening area left of GrandStaffLayout.ScoreX0, measured on the 240 px score canvas (451 px per scene-X unit):
     // the clef's ink starts 8 px after the staff, a key signature's first accidental 5 px after the clef's ink, and a time
     // signature after a key 13.5 px past the last accidental's centre (its 3.5 px half, 5 px of air, its own 5 px half).
@@ -493,23 +492,15 @@ internal static class GrandStaffSceneBuilder
                 continue;
             }
 
+            lines.Add(new GrandStaffLine(barlineX, barlineY0, barlineX, barlineY1, GrandStaffLineKind.Barline));
             bool isEndingBarline = boundary == barlineXs.Count - 1 && lastMeasureIndexExclusive == score.Measures.Count;
             if (isEndingBarline)
             {
-                lines.Add(new GrandStaffLine(
-                    barlineX - EndingBarlineGap,
-                    barlineY0,
-                    barlineX - EndingBarlineGap,
-                    barlineY1,
-                    GrandStaffLineKind.Barline));
+                // The thin line ends the last measure, as any barline does, and the final barline is marked at the same X.
+                // canvas.js draws its thick line after the thin one, outside the measure's time, in staff spaces (scene X
+                // and staff spaces do not scale alike), and runs a staff that ends there on to it.
+                lines.Add(new GrandStaffLine(barlineX, barlineY0, barlineX, barlineY1, GrandStaffLineKind.FinalBarline));
             }
-
-            lines.Add(new GrandStaffLine(
-                barlineX,
-                barlineY0,
-                barlineX,
-                barlineY1,
-                isEndingBarline ? GrandStaffLineKind.FinalBarline : GrandStaffLineKind.Barline));
         }
 
         foreach (var (measureIndex, layout) in notationMeasureLayouts)
@@ -647,7 +638,8 @@ internal static class GrandStaffSceneBuilder
                         ? DoubleSharpHeightInStaffSpaces
                         : AccidentalHeightInStaffSpaces) * GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff),
                     IsActive: expectedNotes?.Contains(note) == true,
-                    Verdict: verdict));
+                    Verdict: verdict,
+                    NoteX: layout.X));
             }
 
             if (note.Fermata is { } fermata)
@@ -2233,14 +2225,10 @@ internal static class GrandStaffSceneBuilder
             .DefaultIfEmpty(0)
             .Max();
         double startRoom = GetStartRoom(measureNotes, keyFifths, startsWithAnArrivingTie, chordOverrides);
-        // The thin line of the final double barline stands inside the last measure, where the last head may not stand on it.
-        bool endsWithAFinalBarline = signAfter is null && measureIndex == score.Measures.Count - 1;
-        double endRoom = Math.Max(
-            endsWithAFinalBarline ? EndingBarlineGap : 0,
-            GetEndRoom(
-                [.. measureNotes.Where(item => item.Note.BeatOffset == lastBeat)],
-                beamOverrides,
-                chordOverrides));
+        double endRoom = GetEndRoom(
+            [.. measureNotes.Where(item => item.Note.BeatOffset == lastBeat)],
+            beamOverrides,
+            chordOverrides);
         var (headAreaStartX, headAreaEndX) = ScoreHeadPlacement.GetLimits(startX, endX, startRoom, endRoom);
         double widthPerBeat = (endX - startX) / lengthInBeats;
         return new ScoreNotationMeasureLayout(
@@ -2581,7 +2569,8 @@ internal static class GrandStaffSceneBuilder
                         noteY,
                         GrandStaffGlyphKind.Accidental,
                         AccidentalHeightInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(position.Staff),
-                        IsActive: isActiveSegment));
+                        IsActive: isActiveSegment,
+                        NoteX: renderedX));
                 }
 
                 var notehead = new GrandStaffTieNotehead(

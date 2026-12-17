@@ -2065,7 +2065,7 @@ for (const width of [320, 640, 1400]) {
     });
 }
 
-test("final barline draws with a heavier stroke", () => {
+test("final barline draws its thick line as heavy as a repeat sign's", () => {
     const context = renderGrandStaffScene({
         kind: 0,
         lines: [{ x0: 0.8, y0: 0.5, x1: 0.8, y1: -0.5, kind: finalBarlineKind }],
@@ -2074,8 +2074,9 @@ test("final barline draws with a heavier stroke", () => {
         shouldClipNotesAtClefs: false,
     });
 
+    // A scene without staff lines has the 11 px default staff space.
     assert.equal(context.lineSegments.length, 1);
-    assert.equal(context.lineSegments[0].lineWidth, 3);
+    assertClose(context.lineSegments[0].lineWidth, 0.6 * 11, "thick line");
 });
 
 // A repeat sign on the 928 x 240 score canvas, where a staff space is 7.5276 px and one scene-X unit is 446 px. The scene's
@@ -2261,6 +2262,99 @@ test("a repeat sign at the staff's end stays inside it", () => {
 
         assertClose(sign.right, signPixelX(0.96), "the sign's right edge");
     }
+});
+
+// The scene's end of a score: a plain barline on the last measure's end and the final barline marked at the same X.
+function finalBarlineScene(x) {
+    const scene = repeatSignScene(barlineKind, x);
+    const thin = scene.lines.at(-1);
+    return { ...scene, lines: [...scene.lines, { ...thin, kind: finalBarlineKind }] };
+}
+
+const drawnStaffLines = context => context.lineSegments.filter(segment => segment.y === segment.y1);
+
+for (const [width, height, staffSpace] of [[928, 240, signStaffSpace], [1810, 304, 0.0738 * 134]]) {
+    test(`a final barline's thick line stands as far clear of its thin line as a repeat sign's lines on a ${height} px canvas`, () => {
+        const pixelX = x => 18 + ((x + 1) / 2 * (width - 36));
+        const { lines } = drawnRepeatSign(renderGrandStaffScene(finalBarlineScene(0.5), width, height));
+
+        assert.equal(lines.length, 2);
+        const [thin, thick] = lines;
+        assertClose((thin.left + thin.right) / 2, pixelX(0.5), "the thin line on the measure's end");
+        assertClose(thin.width, 1.5, "thin line");
+        assertClose(thick.width, 0.6 * staffSpace, "thick line, as heavy as a repeat sign's");
+        assertClose(thick.left - thin.right, 0.45 * staffSpace, "gap between the lines");
+    });
+}
+
+test("a final barline at the staff's end runs the staff on to its thick line", () => {
+    const context = renderGrandStaffScene(finalBarlineScene(0.96), 928);
+    const thick = drawnRepeatSign(context).lines[1];
+
+    const staffRows = Map.groupBy(drawnStaffLines(context), segment => segment.y);
+    assert.equal(staffRows.size, 10);
+    for (const [y, segments] of staffRows) {
+        assertClose(Math.max(...segments.map(segment => segment.x1)), thick.right, `the staff line at ${y}`);
+    }
+});
+
+// A stem-down note's accidental as the scene places it: 0.019 plus 0.005 scene-X left of its head, measured on a
+// 916 x 240 canvas (440 px per scene-X unit, 7.5276 px per staff space).
+const accidentalOffset = 0.024;
+const accidentalOffsetInStaffSpaces = (accidentalOffset * 440) / (0.0738 * 102);
+
+function accidentalScene(noteX, { withNoteX = true, note = {} } = {}) {
+    const y = signTrebleBottomY + (2 * 0.0738);
+    return {
+        ...repeatSignScene(barlineKind, 0.9),
+        notes: [{ x: noteX, y, isActive: false, isFilled: true, hasStem: false, flagCount: 0, label: "G#4", ...note }],
+        glyphs: [{
+            kind: accidentalGlyphKind,
+            text: "♯",
+            x: noteX - accidentalOffset,
+            y,
+            height: 2.6 * 0.0738,
+            ...(withNoteX ? { noteX } : {}),
+        }],
+    };
+}
+
+const drawnAccidentalX = context => context.fillTextCalls.find(call => call.args[0] === "♯").args[1];
+
+test("an accidental stands where the scene put it on the 916 x 240 canvas its offset was measured on", () => {
+    const context = renderGrandStaffScene(accidentalScene(0.1), 916, 240);
+
+    assertClose(drawnAccidentalX(context), 18 + ((0.1 - accidentalOffset + 1) / 2 * 880), "the sign's centre");
+});
+
+test("an accidental stands as many staff spaces left of its head on a wider canvas", () => {
+    const context = renderGrandStaffScene(accidentalScene(0.1), 1810, 304);
+
+    const headX = 18 + ((0.1 + 1) / 2 * 1774);
+    assertClose(drawnAccidentalX(context), headX - (accidentalOffsetInStaffSpaces * 0.0738 * 134), "the sign's centre");
+});
+
+test("an accidental on a narrower canvas stays where the scene put it, in the room the note spacing left for it", () => {
+    const context = renderGrandStaffScene(accidentalScene(0.1), 640, 240);
+
+    assertClose(drawnAccidentalX(context), 18 + ((0.1 - accidentalOffset + 1) / 2 * 604), "the sign's centre");
+});
+
+test("a review ring wraps an accidental where it is drawn", () => {
+    const note = { reviewMark: reviewMarkTiming, reviewMarkGroup: 0 };
+    const ringX = withNoteX => ringsOf(renderGrandStaffScene(accidentalScene(0.1, { withNoteX, note }), 1810, 304))[0].x;
+
+    const sceneX = 18 + ((0.1 - accidentalOffset + 1) / 2 * 1774);
+    const drawnX = 18 + ((0.1 + 1) / 2 * 1774) - (accidentalOffsetInStaffSpaces * 0.0738 * 134);
+    assertClose(ringX(true) - ringX(false), drawnX - sceneX, "the ring follows the sign");
+});
+
+test("a final barline inside the row leaves the staff as it is", () => {
+    const context = renderGrandStaffScene(finalBarlineScene(0.5), 928);
+
+    const staffLines = drawnStaffLines(context);
+    assert.equal(staffLines.length, 10);
+    staffLines.forEach(segment => assertClose(segment.x1, signPixelX(0.96), "the staff's end"));
 });
 
 test("a repeat sign follows a window that is moved and shrunk to fit", () => {

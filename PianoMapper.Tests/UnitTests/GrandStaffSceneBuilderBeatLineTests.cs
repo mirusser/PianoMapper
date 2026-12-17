@@ -24,7 +24,8 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var left = Assert.Single(scene.Lines, line =>
             line.Kind == GrandStaffLineKind.Barline && line.X0 == GrandStaffLayout.ScoreX0);
-        var right = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.FinalBarline);
+        // The measure ends on the thin line of the final barline; the thick one stands after it.
+        var right = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Barline && line.X0 > left.X0);
         GrandStaffLine[] beats = [.. scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Beat)];
         Assert.Equal(expectedCount, beats.Length);
         for (int index = 0; index < beats.Length; index++)

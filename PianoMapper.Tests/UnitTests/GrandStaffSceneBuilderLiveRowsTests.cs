@@ -222,6 +222,20 @@ public sealed partial class GrandStaffSceneBuilderTests
         AssertNotationInsideTheScene(lower);
     }
 
+    [Fact]
+    public void BuildLivePair_PlayedNoteThatPrintsAnAccidental_GivesTheSignItsHeadsX()
+    {
+        var (upper, lower) = BuildLiveRowsFor(selectedOctave: 4, LiveRowsContent.PianoEndsWithAccidentals);
+
+        GrandStaffScene[] rows = [upper, lower];
+        var accidentals = rows.SelectMany(row => row.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental)
+            .Select(glyph => (Row: row, Glyph: glyph))).ToArray();
+        Assert.NotEmpty(accidentals);
+        Assert.All(accidentals, item => Assert.Single(
+            item.Row.Notes,
+            note => note.X == item.Glyph.NoteX && note.Y == item.Glyph.Y));
+    }
+
     [Theory]
     [MemberData(nameof(LiveRowsOctavesAndContent))]
     public void BuildLivePair_SelectedOctave_KeepsBothRowsTheSameSizeAndPosition(

@@ -72,6 +72,10 @@ const canvasPadding = 18;
 const defaultStaffSpace = 11;
 const noteHeadWidthInStaffSpaces = 1.2;
 const noteHeadHeightInStaffSpaces = 0.8;
+// The scene places a note's accidental left of its head in scene X, tuned on a 916 x 240 canvas: 440 px per scene-X unit
+// and 7.5276 px per staff space. The head and the sign are drawn in staff spaces, so the sign keeps that distance from its
+// head in staff spaces on any canvas, though never further left than the scene put it, in the room the note spacing left.
+const accidentalOffsetStaffSpacesPerSceneX = 440 / 7.5276;
 const ledgerLineWidthInStaffSpaces = 2;
 const noteHeadRotationRadians = -Math.PI / 8;
 // A stem is drawn slightly inside the rotated oval. This avoids the hairline gap that appears
@@ -158,7 +162,6 @@ const arpeggioMarkBracketTickWidthInStaffSpaces = 0.35;
 const octaveShiftDashLengthInStaffSpaces = 0.7;
 const octaveShiftDashGapInStaffSpaces = 0.45;
 const staffLineWidth = 1.5;
-const finalBarlineWidth = staffLineWidth * 2;
 const lengthBarHeightInStaffSpaces = 1;
 const lengthBarStartHeightInStaffSpaces = 1.3;
 const lengthBarFrameWidth = 1;
@@ -182,6 +185,11 @@ const repeatLineGapInStaffSpaces = 0.45;
 const repeatThinLineInStaffSpaces = 0.13;
 const repeatThinLineMinimumPixels = 1.5;
 const repeatThinLineToDotInStaffSpaces = 0.57;
+// A final barline's thin line is the scene's plain barline on the last measure's end, stroked as drawLine strokes one, and
+// its thick line stands after it, as heavy as a repeat sign's and as far clear of the thin line as a repeat sign's lines are.
+const thinBarlineWidth = 1.5;
+const finalBarlineThickLineInStaffSpaces = repeatHeavyLineInStaffSpaces;
+const finalBarlineGapInStaffSpaces = repeatLineGapInStaffSpaces;
 // A score beat line nearer than this to a repeat sign's ink is left out: against the sign it reads as another of its lines.
 const beatLineRepeatSignClearancePixels = 3;
 const staffLineCount = 5;
@@ -1045,6 +1053,11 @@ function drawGrandStaff(context, state, width, height) {
             continue;
         }
 
+        if (line.kind === finalBarlineKind) {
+            drawFinalBarline(context, line, scene, width, height, staffSpace, palette);
+            continue;
+        }
+
         drawLine(context, line, width, height, staffSpace, palette);
     }
 
@@ -1539,7 +1552,9 @@ function getReviewMarkInkBox(note, accidentals, width, height, staffSpace) {
         && note.x - glyph.x <= reviewMarkAccidentalSearchWidth);
     if (accidental) {
         const accidentalHeight = mapHeight(accidental.height, height);
-        box.left = Math.min(box.left, mapX(accidental.x, width) - (accidentalHeight * reviewMarkAccidentalHalfWidthInGlyphHeights));
+        box.left = Math.min(
+            box.left,
+            getAccidentalX(accidental, width, staffSpace) - (accidentalHeight * reviewMarkAccidentalHalfWidthInGlyphHeights));
         box.top = Math.min(box.top, y - (accidentalHeight / 2));
         box.bottom = Math.max(box.bottom, y + (accidentalHeight / 2));
     }
@@ -2606,17 +2621,15 @@ function drawLine(context, line, width, height, staffSpace, palette = darkGrandS
         ? palette.cursor
         : line.kind === beatLineKind
             ? palette.beatLine
-            : line.kind === barlineKind || line.kind === finalBarlineKind
+            : line.kind === barlineKind
             ? palette.barline
             : line.kind === staffLineKind
                 ? palette.staffLine
                 : line.kind === glissandoLineKind
                     ? palette.glissando
                     : line.kind === octaveShiftLineKind ? palette.octaveShift : palette.ledgerLine;
-    context.lineWidth = line.kind === finalBarlineKind
-        ? finalBarlineWidth
-        : line.kind === staffLineKind
-            ? staffLineWidth
+    context.lineWidth = line.kind === staffLineKind
+        ? staffLineWidth
         : line.kind === cursorLineKind
             ? 2
             : line.kind === beatLineKind
@@ -2658,10 +2671,16 @@ function isBarline(line) {
     return line.kind === barlineKind || line.kind === finalBarlineKind || isRepeatSign(line);
 }
 
-// Where a barline starts and ends: one X for a plain or final one, the outer edges of a repeat sign.
+// Where a barline starts and ends: one X for a plain one, from the thin line to the thick line's right edge for a final
+// one, the outer edges of a repeat sign.
 function getBarlineSpan(line, scene, width, staffSpace) {
     if (isRepeatSign(line)) {
         return getRepeatSignShape(line, scene, width, staffSpace);
+    }
+
+    if (line.kind === finalBarlineKind) {
+        const thickWidth = staffSpace * finalBarlineThickLineInStaffSpaces;
+        return { left: mapX(line.x0, width), right: getFinalBarlineThickX(line, width, staffSpace) + (thickWidth / 2) };
     }
 
     const x = mapX(line.x0, width);
@@ -2703,6 +2722,41 @@ function getRepeatSignShape(line, scene, width, staffSpace) {
         dotXs: [...(hasLeftSide ? [left + dotRadius] : []), ...(hasRightSide ? [right - dotRadius] : [])],
         dotRadius,
     };
+}
+
+// Where a final barline's thick line is centred, in pixels: after the thin line on the scene's X.
+function getFinalBarlineThickX(line, width, staffSpace) {
+    const thickWidth = staffSpace * finalBarlineThickLineInStaffSpaces;
+    return mapX(line.x0, width) + (thinBarlineWidth / 2) + (staffSpace * finalBarlineGapInStaffSpaces) + (thickWidth / 2);
+}
+
+/**
+ * A final barline's thick line. Its gap is in staff spaces, so the scene cannot end the staff there: a staff that ends at the
+ * final barline (a score that fills its row) runs on from the thin line's right edge to the thick line's.
+ */
+function drawFinalBarline(context, line, scene, width, height, staffSpace, palette) {
+    const thickWidth = staffSpace * finalBarlineThickLineInStaffSpaces;
+    const thickX = getFinalBarlineThickX(line, width, staffSpace);
+    const right = thickX + (thickWidth / 2);
+    const thinRight = mapX(line.x0, width) + (thinBarlineWidth / 2);
+    context.strokeStyle = palette.staffLine;
+    context.lineWidth = staffLineWidth;
+    for (const staffLine of scene.lines) {
+        if (staffLine.kind === staffLineKind && staffLine.x1 >= line.x0 - 1e-6 && mapX(staffLine.x1, width) < right) {
+            const y = mapY(staffLine.y0, height);
+            context.beginPath();
+            context.moveTo(Math.max(thinRight, mapX(staffLine.x1, width)), y);
+            context.lineTo(right, y);
+            context.stroke();
+        }
+    }
+
+    context.strokeStyle = palette.barline;
+    context.lineWidth = thickWidth;
+    context.beginPath();
+    context.moveTo(thickX, mapY(line.y0, height));
+    context.lineTo(thickX, mapY(line.y1, height));
+    context.stroke();
 }
 
 function drawRepeatSign(context, line, scene, width, height, staffSpace, palette) {
@@ -2847,6 +2901,17 @@ function getGlyphFontSize(context, kind, text, targetHeight) {
     return measurementFontSize * targetHeight / Math.max(measuredHeight, minimumMeasuredHeight);
 }
 
+// Where a note's accidental is drawn, in pixels (see accidentalOffsetStaffSpacesPerSceneX).
+function getAccidentalX(glyph, width, staffSpace) {
+    const sceneX = mapX(glyph.x, width);
+    if (!Number.isFinite(glyph.noteX)) {
+        return sceneX;
+    }
+
+    const offset = (glyph.noteX - glyph.x) * accidentalOffsetStaffSpacesPerSceneX * staffSpace;
+    return Math.max(sceneX, mapX(glyph.noteX, width) - offset);
+}
+
 function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalette, staffSpace = defaultStaffSpace) {
     if (glyph.kind === accidentalGlyphKind) {
         context.fillStyle = Number.isInteger(glyph.verdict)
@@ -2856,7 +2921,7 @@ function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalett
         context.fillStyle = glyph.kind === clefGlyphKind ? palette.clefGlyph : palette.glyph;
     }
     context.textAlign = "center";
-    const x = mapX(glyph.x, width);
+    const x = glyph.kind === accidentalGlyphKind ? getAccidentalX(glyph, width, staffSpace) : mapX(glyph.x, width);
     const y = mapY(glyph.y, height);
     if (glyph.height > 0) {
         const fontSize = getGlyphFontSize(context, glyph.kind, glyph.text, mapHeight(glyph.height, height));

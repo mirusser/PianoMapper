@@ -57,6 +57,18 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
+    public void BuildScore_NoteThatPrintsAnAccidental_GivesTheSignItsHeadsX()
+    {
+        var score = KeyChangeScore(initialKey: 0, changedKey: 1, changeMeasure: 1, measureCount: 2);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        // canvas.js draws the sign a distance in staff spaces left of this head, as it draws the head in staff spaces.
+        var sharp = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Accidental);
+        Assert.Single(scene.Notes, note => note.X == sharp.NoteX && note.Y == sharp.Y);
+    }
+
+    [Fact]
     public void BuildScore_WindowOpeningAfterAKeyChange_ShowsTheKeyInEffectAtTheClef()
     {
         var score = KeyChangeScore(initialKey: 0, changedKey: 2, changeMeasure: 1, measureCount: 4);

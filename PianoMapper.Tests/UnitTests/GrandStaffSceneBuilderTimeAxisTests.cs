@@ -286,7 +286,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         var scene = GrandStaffSceneBuilder.BuildScore(TimedScore(sixteenths, sixteenths), firstVisibleMeasure: 0);
 
         double thinLineX = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Barline).Max(line => line.X0);
-        Assert.Equal(0.012, scene.Lines.Single(line => line.Kind == GrandStaffLineKind.FinalBarline).X0 - thinLineX, precision: 6);
+        Assert.Equal(thinLineX, scene.Lines.Single(line => line.Kind == GrandStaffLineKind.FinalBarline).X0, precision: 6);
         // Half a head is 0.0101 wide, and 0.0045 is the 2 px of air that a head keeps from any barline.
         Assert.Equal(thinLineX - 0.0146, HeadXs(scene, 1)[^1], precision: 6);
         // The other measure ends at a plain barline.

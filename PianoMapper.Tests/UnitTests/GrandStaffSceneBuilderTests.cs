@@ -3115,10 +3115,48 @@ public sealed partial class GrandStaffSceneBuilderTests
         var barlines = scene.Lines
             .Where(line => line.Kind is GrandStaffLineKind.Barline or GrandStaffLineKind.FinalBarline)
             .ToArray();
-        Assert.Equal(2, barlines.Count(line => line.X0 > finalBarlineX - 0.02 && line.X0 <= finalBarlineX));
-        Assert.Single(barlines, line => line.Kind == GrandStaffLineKind.FinalBarline);
+        // The thin line is where the last measure ends, as every barline is. The final barline is marked at the same X:
+        // canvas.js draws its thick line after the thin one, in staff spaces, outside the measure.
+        var thin = Assert.Single(barlines, line => line.Kind == GrandStaffLineKind.Barline && line.X0 > finalBarlineX - 0.02);
+        Assert.Equal(finalBarlineX, thin.X0, precision: 6);
+        var thick = Assert.Single(barlines, line => line.Kind == GrandStaffLineKind.FinalBarline);
+        Assert.Equal(finalBarlineX, thick.X0, precision: 6);
         double staffRightEdge = scene.Lines.First(line => line.Kind == GrandStaffLineKind.Staff).X1;
         Assert.DoesNotContain(barlines, line => line.X0 > staffRightEdge - 0.02);
+    }
+
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(1, 1)]
+    public void BuildScore_ScoreEndsAtTheEndOfTheRow_MarksTheFinalBarlineAtTheStaffsEnd(
+        int measureCount,
+        int visibleMeasureCount)
+    {
+        var score = CreateScore(measureCount);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            score,
+            firstVisibleMeasure: measureCount - visibleMeasureCount,
+            visibleMeasureCount: visibleMeasureCount);
+
+        // canvas.js runs the staff on to the thick line, which it places in staff spaces.
+        var finalBarline = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.FinalBarline);
+        Assert.Equal(GrandStaffLayout.ScoreX1, finalBarline.X0, precision: 6);
+        GrandStaffLine[] staffLines = [.. scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff)];
+        Assert.Equal(10, staffLines.Length);
+        Assert.All(staffLines, line => Assert.Equal(GrandStaffLayout.ScoreX1, line.X1, precision: 6));
+    }
+
+    [Fact]
+    public void BuildScore_RowBeforeTheLastOne_EndsItsStaffAtItsLastBarline()
+    {
+        var score = CreateScore(measureCount: 10);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.All(
+            scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff),
+            line => Assert.Equal(GrandStaffLayout.ScoreX1, line.X1, precision: 6));
     }
 
     [Fact]
