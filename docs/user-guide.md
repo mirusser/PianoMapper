@@ -8,7 +8,7 @@ The menu button at the top left (☰) shows or hides each panel: the score, free
 
 ## On-screen piano
 
-Turn on **88-key piano** in the panel menu, then use **Note labels** to choose all note names, all names with octave numbers, or just numbered C keys. Labels start off; black keys use sharp names. Closing the options keeps the chosen labels visible.
+Turn on **88-key piano** in the panel menu, then open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
 
 ## Note-reading exercises
 
@@ -20,7 +20,7 @@ The exercise panel starts with plain reading and adds rhythm, timing, and durati
 
 After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional guided path picks the next exercise from your progress history.
 
-Names, fingering, next-key highlighting, note lengths, and coach hints give answers away, so each one is opt-in during a run. **Show note lengths** draws each note's length as a colored bar, in review too. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
+Names, fingering, next-key highlighting, note lengths, and coach hints give answers away, so each one is opt-in during a run. Before generating an exercise, open **Staff view** → **Aids for the next exercise** to choose what the staff will show. Use **Staff view** during the run, **Key options** on the 88-key piano for next-key highlighting, and **Practice feedback** in the exercise panel for coach hints. **Note lengths** draws each note's length as a colored bar, including in review. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
 
 ### Guided scales
 
@@ -111,10 +111,10 @@ Choose a measure range and pick both staves, treble, or bass for playback and pr
 
 ### Display options
 
-Both live under **Notation** and reset on reload.
+Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Measures per page** for scores and exercises. **Previous measures** and **Next measures** sit beneath the notation. Display settings reset on reload.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
-- **Note lengths** (off by default, for scores; exercises have their own **Show note lengths**) draw a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. Note checking has no moving cursor, so a bar fills while you hold its key, as in a **Wait for me** exercise, on every pass of a repeat.
+- **Note lengths** (off by default and set separately for scores and exercises) draws a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. Note checking has no moving cursor, so a bar fills while you hold its key, as in a **Wait for me** exercise, on every pass of a repeat.
 
 ### Saved scores
 
@@ -146,7 +146,7 @@ Each hand's fingering stands above its own staff. When the left hand climbs over
 
 ### Editing
 
-Turn on **Edit fingering** under **Notation** to change single notes.
+Turn on **Edit fingering** under **Fingering tools** to change single notes.
 
 - **Regenerate all fingerings** writes deterministic, ergonomic suggestions for every note, keeps the score's right- and left-hand assignments, and clears your locks.
 - **Lock fingering** keeps a corrected number for the loaded score; the note list marks locked notes. Loading another score drops the locks.
@@ -157,7 +157,7 @@ The generator doesn't move notes between hands, roll chords, assume pedal, or ma
 
 ### Reach profile
 
-**Fingering reach profile** (under **Notation**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings.
+**Fingering reach profile** (under **Fingering tools**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings.
 
 - The default for both hands is 6.5 comfortable and 9 maximum (a tenth, C4–E5). C4–D5 is eight spacings and shows as an upper-reach reference, not a measured comfort value.
 - Other finger pairs keep generic limits of 5 comfortable and 7 maximum (an octave) and never exceed your 1–5 span.
@@ -174,7 +174,7 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 
 - **Audio** holds **Connect MIDI piano** and device status. MIDI input reads velocity and note-on/note-off.
 - **Free play** turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
-- **Notation** sets the notation focus and holds the notation and fingering options.
+- In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 
 The browser listener belongs to the focused play surface and leaves form editing and browser navigation keys alone.
 

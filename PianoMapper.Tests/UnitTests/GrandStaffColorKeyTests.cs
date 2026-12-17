@@ -101,7 +101,7 @@ public sealed class GrandStaffColorKeyTests
 
         Assert.Contains("aria-expanded=\"false\"", html, StringComparison.Ordinal);
         Assert.Contains("Color key", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("grand-staff-color-key", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("id=\"grand-staff-color-key\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Pressed by you", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Other score note", html, StringComparison.Ordinal);
     }

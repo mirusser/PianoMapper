@@ -285,19 +285,6 @@ p {
     align-items: center;
 }
 
-.controls .staff-theme-toggle {
-    flex: 0 0 auto;
-    min-width: 0;
-    white-space: nowrap;
-}
-
-.staff-theme-actions {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0.45rem;
-    align-items: center;
-}
-
 .sound-source-picker {
     display: grid;
     grid-template-columns: repeat(3, minmax(4.5rem, 1fr));
@@ -409,14 +396,6 @@ kbd {
     font-family: inherit;
     font-size: 0.72rem;
     text-align: center;
-}
-
-.octave-controls {
-    flex-wrap: nowrap;
-}
-
-.octave-controls button {
-    min-width: 5.5rem;
 }
 
 .octave-picker {
@@ -1578,11 +1557,6 @@ input[type="file"]::file-selector-button:hover {
     font-size: 0.78rem;
 }
 
-.measure-window {
-    color: #ded1eb;
-    font-size: 0.875rem;
-}
-
 .visualization-stack {
     display: grid;
     gap: 0.85rem;
@@ -1629,11 +1603,41 @@ input[type="file"]::file-selector-button:hover {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem 2.5rem;
+}
+
+.color-key,
+.view-options {
     margin-top: 0.75rem;
     padding: 0.65rem 0.9rem;
     border: 1px solid #51436c;
     border-radius: 0.7rem;
     background: rgb(27 21 52 / 65%);
+}
+
+.view-options {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.view-options .control-note {
+    margin: 0;
+}
+
+.view-option-controls {
+    align-items: end;
+}
+
+.view-option-controls .control-checkbox {
+    flex: 0 1 auto;
+}
+
+.measures-per-page {
+    width: 8rem;
+}
+
+.score-page-navigation {
+    justify-content: flex-end;
+    margin-top: 0.75rem;
 }
 
 .color-key-section {
@@ -1652,14 +1656,14 @@ input[type="file"]::file-selector-button:hover {
 }
 
 /* A chevron like the learning disclosures': down when closed, up when open. */
-.color-key-toggle {
+.disclosure-toggle {
     display: inline-flex;
     gap: 0.5rem;
     align-items: center;
     white-space: nowrap;
 }
 
-.color-key-toggle::after {
+.disclosure-toggle::after {
     width: 0.4rem;
     height: 0.4rem;
     margin-top: -0.2rem;
@@ -1670,7 +1674,7 @@ input[type="file"]::file-selector-button:hover {
     transition: transform 120ms ease;
 }
 
-.color-key-toggle[aria-expanded="true"]::after {
+.disclosure-toggle[aria-expanded="true"]::after {
     margin-top: 0.2rem;
     transform: rotate(225deg);
 }
@@ -2364,12 +2368,7 @@ input[type="file"]::file-selector-button:hover {
         flex-basis: 100%;
     }
 
-    /* Light mode, Reset highlights and Color key do not fit one phone-width row. */
-    .staff-theme-actions {
-        flex-wrap: wrap;
-    }
-
-    .notation-card > summary,
+    .fingering-tools-card > summary,
     .loaded-score-card > summary,
     .note-reading-card > summary,
     .progress-card > summary {
@@ -2378,7 +2377,6 @@ input[type="file"]::file-selector-button:hover {
     }
 
     /* After the chevron and Hide, so those two stay on the heading's first line. */
-    .notation-card > summary span,
     .loaded-score-card > summary span,
     .note-reading-card > summary span,
     .progress-card > summary span {
@@ -2442,10 +2440,6 @@ input[type="file"]::file-selector-button:hover {
 
     .button-row {
         grid-auto-flow: row;
-    }
-
-    .octave-controls {
-        flex-wrap: wrap;
     }
 
     .control-card-groups {

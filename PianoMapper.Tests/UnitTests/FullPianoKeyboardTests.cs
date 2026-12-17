@@ -43,7 +43,7 @@ public sealed class FullPianoKeyboardTests
                 typeof(ComponentBase).GetMethod("StateHasChanged", flags)!.Invoke(keyboard, null);
             }
 
-            Invoke("ToggleNoteLabels");
+            Invoke("ToggleKeyOptions");
             Assert.Contains("aria-expanded=\"true\"", root.ToHtmlString(), StringComparison.Ordinal);
             Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "Names" });
             html = root.ToHtmlString();
@@ -64,7 +64,7 @@ public sealed class FullPianoKeyboardTests
             Assert.Contains(">C1</span>", html, StringComparison.Ordinal);
             Assert.Contains(">C8</span>", html, StringComparison.Ordinal);
             Assert.DoesNotContain(">C#4</span>", html, StringComparison.Ordinal);
-            Invoke("ToggleNoteLabels");
+            Invoke("ToggleKeyOptions");
             Assert.Contains("aria-expanded=\"false\"", root.ToHtmlString(), StringComparison.Ordinal);
             Assert.Contains(">C4</span>", root.ToHtmlString(), StringComparison.Ordinal);
             await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(keyboard, [false])!;
@@ -94,12 +94,50 @@ public sealed class FullPianoKeyboardTests
                 [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
             }));
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            typeof(FullPianoKeyboard).GetMethod("ToggleNoteLabels", flags)!.Invoke(host!.Keyboard, null);
+            typeof(FullPianoKeyboard).GetMethod("ToggleKeyOptions", flags)!.Invoke(host!.Keyboard, null);
             host.Render();
 
             string html = root.ToHtmlString();
             Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
             Assert.Matches("role=\"combobox\"[^>]*aria-label=\"Show note names\"[^>]*>\\s*<span[^>]*>Off</span>", html);
+            Assert.Contains("Highlight next keys", html, StringComparison.Ordinal);
+            Assert.Contains("Highlight next keys during exercises", html, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task Keyboard_KeyOptionsOpen_SwitchesToTheExerciseHintWhenTheRunStarts()
+    {
+        var runtime = new RecordingJsRuntime();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? capturedHost = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => capturedHost = captured),
+            }));
+            var host = capturedHost!;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [true])!;
+            typeof(FullPianoKeyboard).GetMethod("ToggleKeyOptions", flags)!.Invoke(host.Keyboard, null);
+            host.Hints = new KeyboardHintOptions(true, false, false, false);
+            host.Render();
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [false])!;
+            Assert.Contains("Highlight next keys during exercises", root.ToHtmlString(), StringComparison.Ordinal);
+
+            host.Hints = host.Hints with { IsExerciseView = true, IsExerciseInProgress = true };
+            host.Render();
+
+            string html = root.ToHtmlString();
+            Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*Highlight next keys\\s*</label>", html);
+            Assert.DoesNotContain("<input type=\"checkbox\" checked", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("Highlight next keys during exercises", html, StringComparison.Ordinal);
         });
     }
 
@@ -242,6 +280,7 @@ public sealed class FullPianoKeyboardTests
 
         public HashSet<int> Active { get; } = [];
         public HashSet<int> Next { get; } = [];
+        public KeyboardHintOptions Hints { get; set; }
         public FullPianoKeyboard? Keyboard { get; private set; }
         public int RenderCount { get; private set; }
 
@@ -254,7 +293,8 @@ public sealed class FullPianoKeyboardTests
             builder.OpenComponent<FullPianoKeyboard>(0);
             builder.AddComponentParameter(1, nameof(FullPianoKeyboard.ActiveMidiNumbers), Active);
             builder.AddComponentParameter(2, nameof(FullPianoKeyboard.NextMidiNumbers), Next);
-            builder.AddComponentReferenceCapture(3, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
+            builder.AddComponentParameter(3, nameof(FullPianoKeyboard.HintOptions), Hints);
+            builder.AddComponentReferenceCapture(4, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
             builder.CloseComponent();
         }
     }

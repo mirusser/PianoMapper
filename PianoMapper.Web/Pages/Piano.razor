@@ -145,24 +145,6 @@
                                     </label>
                                 }
                             </div>
-                            <div class="controls" role="group" aria-label="Score navigation">
-                                <span class="measure-window">
-                                    Measures @(selectedFirstMeasure + ActiveScoreFirstMeasure + 1)–@(
-                                        selectedFirstMeasure + Math.Min(
-                                            ActiveScoreFirstMeasure + visibleMeasureCount,
-                                            selectedScore.Measures.Count))
-                                </span>
-                                <div class="controls">
-                                    <button type="button" @onclick="ShowPreviousMeasures" disabled="@(!CanShowPreviousMeasures)">
-                                        Previous <kbd>[</kbd>
-                                    </button>
-                                    <button type="button"
-                                            @onclick="ShowNextMeasures"
-                                            disabled="@(!CanShowNextMeasures)">
-                                        Next <kbd>]</kbd>
-                                    </button>
-                                </div>
-                            </div>
                         </section>
                         <section class="section-box" aria-labelledby="score-practice-heading">
                             <span class="section-box-kicker" id="score-practice-heading">Practice</span>
@@ -244,6 +226,10 @@
                                 Play notes with the keyboard
                             </label>
                         </div>
+                        @if (NotationScore is not null)
+                        {
+                            @OctaveControls
+                        }
                         <p class="control-note" id="computer-piano-help">
                             Optional — MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
                             White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
@@ -253,12 +239,11 @@
                 </div>
             </details>
 
-            <details class="control-card control-card-wide settings-card notation-card"
-                     aria-labelledby="notation-controls-heading"
+            <details class="control-card control-card-wide settings-card fingering-tools-card"
+                     aria-labelledby="fingering-tools-heading"
                      hidden="@(!panelVisibility.IsVisible(PagePanel.Notation))">
                 <summary class="control-card-heading">
-                    <h2 id="notation-controls-heading">Notation</h2>
-                    <span>Notation focus: C@(keyboardState.CurrentOctave)–C@(keyboardState.CurrentOctave + 1)</span>
+                    <h2 id="fingering-tools-heading">Fingering tools</h2>
                     <button class="button-quiet panel-hide-button"
                             type="button"
                             @onclick="() => HidePanel(PagePanel.Notation)"
@@ -267,92 +252,11 @@
                     </button>
                 </summary>
                 <div class="section-pair">
-                    <section class="section-box" aria-labelledby="notation-section-heading">
-                        <span class="section-box-kicker" id="notation-section-heading">Notation</span>
-                        <div role="group" aria-labelledby="keyboard-range-heading">
-                            <span class="control-group-label" id="keyboard-range-heading">Notation focus</span>
-                            <div class="controls octave-controls">
-                                <div class="octave-picker">
-                                    <span>Octave</span>
-                                    <DropdownSelect Label="Octave"
-                                                    Options="OctaveOptions"
-                                                    Value="@keyboardState.CurrentOctave.ToString(CultureInfo.InvariantCulture)"
-                                                    OnChange="SelectOctaveAsync" />
-                                </div>
-                                <button type="button"
-                                        @onclick="OctaveDownAsync"
-                                        disabled="@(keyboardState.CurrentOctave == 1)"
-                                        aria-label="Select the previous octave">
-                                    Down
-                                </button>
-                                <button type="button"
-                                        @onclick="OctaveUpAsync"
-                                        disabled="@(keyboardState.CurrentOctave == 8)"
-                                        aria-label="Select the next octave">
-                                    Up
-                                </button>
-                            </div>
-                            <p class="control-note">Sets the live staff focus and the computer keyboard's starting octave. MIDI notes keep their actual piano octaves.</p>
-                        </div>
-                        <div class="control-grid">
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@showNoteLabels"
-                                       disabled="@IsSightReadingExerciseActive"
-                                       @onchange="SetShowNoteLabelsAsync" />
-                                Note names
-                            </label>
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@showBeatLines"
-                                       @onchange="SetShowBeatLines" />
-                                Beat lines
-                            </label>
-                            @if (IsSightReadingExerciseActive || loadedScore is not null)
-                            {
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@showLengthBars"
-                                           disabled="@IsSightReadingExerciseActive"
-                                           @onchange="SetShowLengthBarsAsync" />
-                                    Note lengths
-                                </label>
-                            }
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@showNextKeyHints"
-                                       disabled="@IsSightReadingExerciseActive"
-                                       @onchange="SetShowNextKeyHintsAsync" />
-                                Highlight next keys
-                            </label>
-                            <label class="timing-field">
-                                <span>Measures per page</span>
-                                <input type="number"
-                                       min="@MinimumVisibleMeasureCount"
-                                       max="@MaximumVisibleMeasureCount"
-                                       step="1"
-                                       value="@visibleMeasureCount"
-                                       @onchange="SelectVisibleMeasureCountAsync" />
-                            </label>
-                        </div>
-                        @if (IsSightReadingExerciseActive)
+                    <div class="section-box play-card-full-row">
+                        @if (loadedScore is not null && selectedScore is not null &&
+                            sightReadingExerciseCoordinator.Score is null)
                         {
-                            <p class="control-note">The active exercise controls note names, note lengths, fingering and next-key hints.</p>
-                        }
-                    </section>
-                    <section class="section-box" aria-labelledby="fingering-section-heading">
-                        <span class="section-box-kicker" id="fingering-section-heading">Fingering</span>
-                        <div class="control-grid">
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@showFingerings"
-                                       disabled="@(isFingeringEditing || IsSightReadingExerciseActive)"
-                                       @onchange="SetShowFingeringsAsync" />
-                                Fingering
-                            </label>
-                            @if (loadedScore is not null && selectedScore is not null &&
-                                sightReadingExerciseCoordinator.Score is null)
-                            {
+                            <div class="control-grid">
                                 <label class="control-checkbox">
                                     <input type="checkbox"
                                            checked="@isFingeringEditing"
@@ -371,14 +275,7 @@
                                         @onclick="RegenerateLockedFingeringsAsync">
                                     Regenerate preserving locked fingerings
                                 </button>
-                            }
-                        </div>
-                        @if (!IsSightReadingExerciseActive && isFingeringEditing)
-                        {
-                            <p class="control-note">Fingering stays visible while editing.</p>
-                        }
-                        @if (loadedScore is not null && selectedScore is not null && sightReadingExerciseCoordinator.Score is null)
-                        {
+                            </div>
                             <p class="control-note">Regenerating replaces finger numbers. To preserve selected numbers, edit a fingering and lock it first.</p>
                             <p class="control-note">@fingeringGenerationStatus</p>
                         }
@@ -483,7 +380,7 @@
                                 <p class="control-note" role="status">@FingeringEditStatus</p>
                             </div>
                         }
-                    </section>
+                    </div>
                 </div>
             </details>
         </div>
@@ -675,6 +572,7 @@
                      SecondaryScene="@secondaryCanvasScene"
                      SelectedOctave="@keyboardState.CurrentOctave"
                      IsScoreView="@(NotationScore is not null)"
+                     IsExerciseView="@IsSightReadingExerciseActive"
                      ShowsGradeColors="@CanShowGradeColors"
                      ShowsReviewRings="@(sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review)"
                      ShowBeatLines="@showBeatLines"
@@ -698,6 +596,13 @@
                      SecondaryScoreRowStatus="@SecondaryScoreRowStatus"
                      ActiveKeyboardMidiNumbers="@activeKeyboardMidiNumbers"
                      NextKeyboardMidiNumbers="@nextKeyboardMidiNumbers"
+                     KeyboardHintOptions="@(new KeyboardHintOptions(
+                         showNextKeyHints,
+                         sightReadingExerciseCoordinator.RevealKeysWhileActive,
+                         IsSightReadingExerciseActive,
+                         IsSightReadingExerciseInProgress))"
+                     ScoreKeyHintsChanged="SetShowNextKeyHintsAsync"
+                     ExerciseKeyHintsChanged="value => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealKeys(value))"
                      PointerNoteOn="HandlePointerNoteOnAsync"
                      PointerNoteOff="HandlePointerNoteOffAsync"
                      ShowsKeyboard="@panelVisibility.IsVisible(PagePanel.PianoKeyboard)"
@@ -705,6 +610,108 @@
                      ShowsFrequencySpectrum="@panelVisibility.IsVisible(PagePanel.FrequencySpectrum)"
                      ShowsNotationHelp="@panelVisibility.IsVisible(PagePanel.NotationHelp)"
                      HidePanel="HidePanel">
+            <StaffViewOptions>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@EffectiveShowNoteLabels"
+                           disabled="@(IsSightReadingExerciseActive && !IsSightReadingExerciseInProgress)"
+                           @onchange="SetShowNoteLabelsAsync" />
+                    Note names
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox" checked="@showBeatLines" @onchange="SetShowBeatLines" />
+                    Beat lines
+                </label>
+                @if (NotationScore is not null)
+                {
+                    <label class="control-checkbox">
+                        <input type="checkbox"
+                               checked="@EffectiveShowFingerings"
+                               disabled="@(isFingeringEditing || (IsSightReadingExerciseActive && !IsSightReadingExerciseInProgress))"
+                               @onchange="SetShowFingeringsAsync" />
+                        Fingering
+                    </label>
+                    <label class="control-checkbox">
+                        <input type="checkbox"
+                               checked="@AreNoteLengthsChosen"
+                               @onchange="SetShowLengthBarsAsync" />
+                        Note lengths
+                    </label>
+                    <label class="timing-field measures-per-page">
+                        <span>Measures per page</span>
+                        <input type="number"
+                               min="@MinimumVisibleMeasureCount"
+                               max="@MaximumVisibleMeasureCount"
+                               step="1"
+                               value="@visibleMeasureCount"
+                               @onchange="SelectVisibleMeasureCountAsync" />
+                    </label>
+                }
+                else
+                {
+                    @OctaveControls
+                }
+            </StaffViewOptions>
+            <StaffViewDetails>
+                @if (NotationScore is null)
+                {
+                    <p class="control-note">Octave also sets where the computer keyboard starts.</p>
+                }
+                @if (isFingeringEditing)
+                {
+                    <p class="control-note">Fingering stays visible while editing.</p>
+                }
+                @if (IsSightReadingExerciseActive && AreNoteLengthsChosen)
+                {
+                    <p class="control-note">In Play along, note lengths fill behind the red cursor. In Wait for me, hold the key until its bar fills.</p>
+                }
+                @if (!IsSightReadingExerciseInProgress)
+                {
+                    if (IsSightReadingExerciseActive)
+                    {
+                        <p class="control-note">Review uses your regular note name and fingering settings.</p>
+                    }
+                    <details class="learning-disclosure staff-exercise-options">
+                        <summary>Aids for the next exercise</summary>
+                        <div class="controls view-option-controls">
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@sightReadingExerciseCoordinator.RevealNoteNamesWhileActive"
+                                       @onchange="args => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealNoteNames(args.Value is true))" />
+                                Note names while playing
+                            </label>
+                            <label class="control-checkbox">
+                                <input type="checkbox"
+                                       checked="@sightReadingExerciseCoordinator.RevealFingeringWhileActive"
+                                       @onchange="args => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealFingering(args.Value is true))" />
+                                Fingering while playing
+                            </label>
+                            @if (!IsSightReadingExerciseActive)
+                            {
+                                <label class="control-checkbox">
+                                    <input type="checkbox"
+                                           checked="@sightReadingExerciseCoordinator.ShowNoteLengths"
+                                           @onchange="args => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetShowNoteLengths(args.Value is true))" />
+                                    Note lengths during exercises
+                                </label>
+                            }
+                        </div>
+                    </details>
+                }
+            </StaffViewDetails>
+            <ScoreNavigation>
+                @if (ShowsScoreNavigation)
+                {
+                    <div class="controls score-page-navigation" role="group" aria-label="Score navigation">
+                        <button type="button" @onclick="ShowPreviousMeasures" disabled="@(!CanShowPreviousMeasures)">
+                            Previous measures <kbd>[</kbd>
+                        </button>
+                        <button type="button" @onclick="ShowNextMeasures" disabled="@(!CanShowNextMeasures)">
+                            Next measures <kbd>]</kbd>
+                        </button>
+                    </div>
+                }
+            </ScoreNavigation>
             <PracticeContent>
                 @if (panelVisibility.IsVisible(PagePanel.NoteReadingExercise))
                 {
@@ -734,6 +741,22 @@
 </main>
 
 @code {
+    private RenderFragment OctaveControls => @<div class="controls" role="group" aria-label="Keyboard octave">
+        <div class="octave-picker">
+            <span>Octave</span>
+            <DropdownSelect Label="Octave"
+                            Options="OctaveOptions"
+                            Value="@keyboardState.CurrentOctave.ToString(CultureInfo.InvariantCulture)"
+                            OnChange="SelectOctaveAsync" />
+        </div>
+        <button type="button" @onclick="OctaveDownAsync"
+                disabled="@(keyboardState.CurrentOctave == 1)"
+                aria-label="Select the previous octave">Down</button>
+        <button type="button" @onclick="OctaveUpAsync"
+                disabled="@(keyboardState.CurrentOctave == 8)"
+                aria-label="Select the next octave">Up</button>
+    </div>;
+
     private const string TestNoteId = "test-note";
     private const int MinimumMeterNumerator = 1;
     private const int MaximumMeterNumerator = 12;
@@ -949,10 +972,6 @@
         RunPacing = sightReadingExerciseCoordinator.RunPacing,
         IsPacingAvailable = sightReadingExerciseCoordinator.IsOnsetGraded,
         IsPitchSetupIgnored = sightReadingExerciseCoordinator.IsPitchSetupIgnored,
-        RevealNoteNamesWhileActive = sightReadingExerciseCoordinator.RevealNoteNamesWhileActive,
-        RevealFingeringWhileActive = sightReadingExerciseCoordinator.RevealFingeringWhileActive,
-        RevealKeysWhileActive = sightReadingExerciseCoordinator.RevealKeysWhileActive,
-        ShowNoteLengths = sightReadingExerciseCoordinator.ShowNoteLengths,
         ClickWhilePlaying = sightReadingExerciseCoordinator.ClickWhilePlaying,
         CanChangeClickWhilePlaying = !IsExerciseMetronomeLocked,
         CoachHints = sightReadingExerciseCoordinator.CoachHints,
@@ -960,11 +979,6 @@
         AutoNextSecondsRemaining = sightReadingExerciseCoordinator.AutoNextRemaining is { } autoNextRemaining
             ? (int)Math.Ceiling(autoNextRemaining.TotalSeconds)
             : null,
-        ScorePageCount = sightReadingExerciseCoordinator.Score is { } exerciseScore
-            ? ScoreGrandStaffWindowPair.GetPageCount(exerciseScore.Measures.Count, visibleMeasureCount)
-            : 0,
-        CanShowPreviousMeasures = CanShowPreviousMeasures,
-        CanShowNextMeasures = CanShowNextMeasures,
         IsClickRunning = ExerciseClick.IsRunning,
         ReviewMistakes = sightReadingExerciseCoordinator.ReviewMistakes,
         PlayAlongVerdictCounts = sightReadingExerciseCoordinator.PlayAlongVerdictCounts,
@@ -1147,6 +1161,12 @@
     private bool CanShowPreviousMeasures => CanPageScore(pageDelta: -1);
 
     private bool CanShowNextMeasures => CanPageScore(pageDelta: 1);
+
+    private bool ShowsScoreNavigation =>
+        NotationScore is { } score &&
+        (!IsSightReadingExerciseActive ||
+            (sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review &&
+                score.Measures.Count > 2 * visibleMeasureCount));
 
     // A loaded score pages freely. An exercise in progress turns the pages itself as the learner plays, so it pages by
     // hand only once it is in review: a long exercise does not fit on the two score rows, and review marks on earlier
@@ -2286,12 +2306,6 @@
             case SightReadingExerciseAction.CancelAutoNext:
                 sightReadingExerciseCoordinator.CancelAutoNext();
                 break;
-            case SightReadingExerciseAction.ShowPreviousMeasures:
-                ShowPreviousMeasures();
-                break;
-            case SightReadingExerciseAction.ShowNextMeasures:
-                ShowNextMeasures();
-                break;
             case SightReadingExerciseAction.Generate:
                 await GenerateSightReadingExerciseAsync();
                 break;
@@ -3188,6 +3202,11 @@
 
     private Task SetShowNoteLabelsAsync(ChangeEventArgs eventArgs)
     {
+        if (IsSightReadingExerciseInProgress)
+        {
+            return HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealNoteNames(eventArgs.Value is true));
+        }
+
         showNoteLabels = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
@@ -3196,19 +3215,29 @@
 
     private Task SetShowFingeringsAsync(ChangeEventArgs eventArgs)
     {
+        if (IsSightReadingExerciseInProgress)
+        {
+            return HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealFingering(eventArgs.Value is true));
+        }
+
         showFingerings = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
 
     private Task SetShowLengthBarsAsync(ChangeEventArgs eventArgs)
     {
+        if (IsSightReadingExerciseActive)
+        {
+            return HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetShowNoteLengths(eventArgs.Value is true));
+        }
+
         showLengthBars = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
 
-    private Task SetShowNextKeyHintsAsync(ChangeEventArgs eventArgs)
+    private Task SetShowNextKeyHintsAsync(bool value)
     {
-        showNextKeyHints = eventArgs.Value is true;
+        showNextKeyHints = value;
         return RefreshNotationVisibilityAsync();
     }
 
@@ -3219,7 +3248,7 @@
     // score is preserved across the count change.
     private Task SelectVisibleMeasureCountAsync(ChangeEventArgs eventArgs)
     {
-        int oldFirstMeasure = scoreWindowPair?.UpperFirstMeasure ?? 0;
+        int oldFirstMeasure = ActiveScoreFirstMeasure;
         int previousVisibleMeasureCount = visibleMeasureCount;
         visibleMeasureCount = ParseClampedInteger(
             eventArgs,
@@ -3231,7 +3260,7 @@
             playbackScorePageCaches.Clear();
         }
 
-        if (selectedScore is { Measures.Count: > 0 } score)
+        if (NotationScore is { Measures.Count: > 0 } score)
         {
             scoreWindowPair = ScoreGrandStaffWindowPair.FromPageIndex(
                 score.Measures.Count,

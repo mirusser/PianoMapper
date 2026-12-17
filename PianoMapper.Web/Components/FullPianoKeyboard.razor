@@ -6,21 +6,41 @@
         <h2 id="full-piano-keyboard-heading">88-key piano</h2>
         <div class="controls">
             <span class="panel-context">A0–C8</span>
-            <button class="button-quiet color-key-toggle" type="button"
-                    aria-expanded="@(isNoteLabelsOpen ? "true" : "false")"
-                    aria-controls="piano-note-label-options"
-                    @onclick="ToggleNoteLabels">Note labels</button>
+            <button class="button-quiet disclosure-toggle" type="button"
+                    aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
+                    aria-controls="piano-key-options"
+                    @onclick="ToggleKeyOptions">Key options</button>
             <button class="button-quiet" type="button" @onclick="Hide">Hide</button>
         </div>
     </div>
-    @if (isNoteLabelsOpen)
+    @if (isKeyOptionsOpen)
     {
-        <div class="color-key" id="piano-note-label-options">
-            <span>Show note names</span>
-            <DropdownSelect Label="Show note names"
-                            Options="NoteLabelModeOptions"
-                            Value="@noteLabelMode"
-                            OnChange="SetNoteLabelMode" />
+        <div class="view-options" id="piano-key-options" role="group" aria-label="Key options">
+            <div class="controls view-option-controls">
+                <div class="timing-field">
+                    <span>Show note names</span>
+                    <DropdownSelect Label="Show note names"
+                                    Options="NoteLabelModeOptions"
+                                    Value="@noteLabelMode"
+                                    OnChange="SetNoteLabelMode" />
+                </div>
+                @if (!HintOptions.IsExerciseInProgress)
+                {
+                    <label class="control-checkbox">
+                        <input type="checkbox"
+                               checked="@HintOptions.ShowScoreHints"
+                               disabled="@HintOptions.IsExerciseView"
+                               @onchange="args => ScoreKeyHintsChanged.InvokeAsync(args.Value is true)" />
+                        Highlight next keys
+                    </label>
+                }
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@HintOptions.ShowExerciseHints"
+                           @onchange="args => ExerciseKeyHintsChanged.InvokeAsync(args.Value is true)" />
+                    @(HintOptions.IsExerciseInProgress ? "Highlight next keys" : "Highlight next keys during exercises")
+                </label>
+            </div>
         </div>
     }
     <p class="panel-description">
@@ -74,7 +94,8 @@
     private HashSet<int>? renderedNextMidiNumbers;
     private bool shouldRender;
     private bool needsOptionsRender;
-    private bool isNoteLabelsOpen;
+    private bool isKeyOptionsOpen;
+    private KeyboardHintOptions lastHintOptions;
     private string noteLabelMode = "None";
     private ElementReference keyboardSurface;
     private ElementReference nextNoteHint;
@@ -86,6 +107,15 @@
 
     [Parameter]
     public IReadOnlySet<int> NextMidiNumbers { get; set; } = new HashSet<int>();
+
+    [Parameter]
+    public KeyboardHintOptions HintOptions { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ScoreKeyHintsChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ExerciseKeyHintsChanged { get; set; }
 
     [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }
@@ -108,8 +138,12 @@
         }
     }
 
-    protected override Task OnParametersSetAsync() =>
-        SetNotes(ActiveMidiNumbers, NextMidiNumbers) ? PushNotesAsync() : Task.CompletedTask;
+    protected override Task OnParametersSetAsync()
+    {
+        needsOptionsRender |= isKeyOptionsOpen && lastHintOptions != HintOptions;
+        lastHintOptions = HintOptions;
+        return SetNotes(ActiveMidiNumbers, NextMidiNumbers) ? PushNotesAsync() : Task.CompletedTask;
+    }
 
     internal async Task UpdateNotesAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
     {
@@ -153,9 +187,9 @@
 
     protected override bool ShouldRender() => (shouldRender && module is null) || needsOptionsRender;
 
-    private void ToggleNoteLabels()
+    private void ToggleKeyOptions()
     {
-        isNoteLabelsOpen = !isNoteLabelsOpen;
+        isKeyOptionsOpen = !isKeyOptionsOpen;
         needsOptionsRender = true;
     }
 

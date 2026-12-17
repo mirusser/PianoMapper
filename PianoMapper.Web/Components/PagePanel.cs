@@ -9,7 +9,7 @@ public enum PagePanel
     ImportedScore,
     LoadedScore,
     FreePlay,
-    Notation,
+    Notation, // Stored panel-visibility key for Fingering tools.
     TimingAndMetronome,
     PianoKeyboard,
     NoteReadingExercise,

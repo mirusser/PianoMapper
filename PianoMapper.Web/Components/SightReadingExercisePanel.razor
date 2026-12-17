@@ -192,33 +192,9 @@
             </p>
         </section>
 
-        <section class="section-box" aria-labelledby="sight-reading-reveal-heading">
-            <span class="section-box-kicker" id="sight-reading-reveal-heading">While playing</span>
+        <section class="section-box" aria-labelledby="sight-reading-feedback-heading">
+            <span class="section-box-kicker" id="sight-reading-feedback-heading">Practice feedback</span>
             <div class="control-grid control-grid-pairs control-grid-tiles">
-                <label class="control-checkbox">
-                    <input type="checkbox"
-                           checked="@Presentation.RevealNoteNamesWhileActive"
-                           @onchange="SelectRevealNoteNamesWhileActiveAsync" />
-                    Show note names
-                </label>
-                <label class="control-checkbox">
-                    <input type="checkbox"
-                           checked="@Presentation.RevealFingeringWhileActive"
-                           @onchange="SelectRevealFingeringWhileActiveAsync" />
-                    Show fingering
-                </label>
-                <label class="control-checkbox">
-                    <input type="checkbox"
-                           checked="@Presentation.RevealKeysWhileActive"
-                           @onchange="SelectRevealKeysWhileActiveAsync" />
-                    Highlight next keys
-                </label>
-                <label class="control-checkbox">
-                    <input type="checkbox"
-                           checked="@Presentation.ShowNoteLengths"
-                           @onchange="SelectShowNoteLengthsAsync" />
-                    Show note lengths
-                </label>
                 <label class="control-checkbox">
                     <input type="checkbox"
                            checked="@Presentation.CoachHints"
@@ -237,11 +213,6 @@
                     </label>
                 }
             </div>
-            <p class="control-note" role="status">@HiddenAnswersMessage</p>
-            @if (Presentation.ShowNoteLengths)
-            {
-                <p class="control-note">Note lengths fill up behind the red cursor in Play along. In Wait for me a note's bar fills while you hold its key, at the exercise's tempo: let go when it is full. It keeps its fill until your next right key.</p>
-            }
         </section>
 
         <section class="section-box exercise-guided-section" aria-labelledby="sight-reading-scales-heading">
@@ -344,7 +315,7 @@
             <p class="control-note" role="status">
                 @if (Presentation.IsScaleAvailable)
                 {
-                    <span>Up and down in quarter notes, with the standard fingering: turn on Show fingering to see it while you play. Both hands play an octave apart, as the ABRSM syllabus asks, or two. An octave apart over two octaves, the left hand's top octave is written an octave lower under an 8va line. Divergent starts both hands on one key and moves them apart and back; convergent starts them apart and brings them together on that key. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
+                    <span>Up and down in quarter notes, with the standard fingering. Use Fingering in Staff view to see it while you play. Both hands play an octave apart, as the ABRSM syllabus asks, or two. An octave apart over two octaves, the left hand's top octave is written an octave lower under an 8va line. Divergent starts both hands on one key and moves them apart and back; convergent starts them apart and brings them together on that key. Mode, pacing and tempo come from Mode &amp; rhythm.</span>
                 }
                 else
                 {
@@ -419,17 +390,6 @@
             <span>The countdown is shown on the grand staff.</span>
             <button class="button-quiet" type="button" @onclick="CancelAutoNextAsync">Stay here</button>
         </p>
-    }
-    @if (Presentation.IsComplete && Presentation.ScorePageCount > MeasureRowsOnScreen)
-    {
-        <div class="exercise-inline-actions" role="group" aria-label="Review the exercise page by page">
-            <button type="button" @onclick="ShowPreviousMeasuresAsync" disabled="@(!Presentation.CanShowPreviousMeasures)">
-                Previous measures <kbd>[</kbd>
-            </button>
-            <button type="button" @onclick="ShowNextMeasuresAsync" disabled="@(!Presentation.CanShowNextMeasures)">
-                Next measures <kbd>]</kbd>
-            </button>
-        </div>
     }
 </details>
 
@@ -535,36 +495,6 @@
         }
     }
 
-    private string HiddenAnswersMessage => Presentation.RevealKeysWhileActive
-        ? $"{NamesAndFingeringsMessage} The next keys on the piano stay highlighted."
-        : NamesAndFingeringsMessage;
-
-    private string NamesAndFingeringsMessage
-    {
-        get
-        {
-            if (Presentation.RevealNoteNamesWhileActive && Presentation.RevealFingeringWhileActive)
-            {
-                return "Note names and fingerings stay visible the whole time, based on the options above.";
-            }
-
-            if (Presentation.RevealNoteNamesWhileActive)
-            {
-                return "Note names stay visible the whole time; fingerings stay hidden until review, based on " +
-                    "the options above.";
-            }
-
-            if (Presentation.RevealFingeringWhileActive)
-            {
-                return "Fingerings stay visible the whole time; note names stay hidden until review, based on " +
-                    "the options above.";
-            }
-
-            return "Note names and fingerings stay hidden while the exercise is active and are revealed for " +
-                "review once you complete it.";
-        }
-    }
-
     private Task SelectStaffAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectStaff(staff))
@@ -574,9 +504,6 @@
         Enum.TryParse(eventArgs.Value?.ToString(), out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectPreset(presetId))
             : Task.CompletedTask;
-
-    // The score draws two rows of measure pages, so an exercise of up to two pages is always fully on screen.
-    private const int MeasureRowsOnScreen = 2;
 
     private static int AutoNextSeconds => (int)SightReadingExerciseCoordinator.AutoNextDelay.TotalSeconds;
 
@@ -655,18 +582,6 @@
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectTempo(pulses))
             : Task.CompletedTask;
 
-    private Task SelectRevealNoteNamesWhileActiveAsync(ChangeEventArgs eventArgs) =>
-        OnAction.InvokeAsync(new SightReadingExerciseAction.SetRevealNoteNames(eventArgs.Value is true));
-
-    private Task SelectRevealFingeringWhileActiveAsync(ChangeEventArgs eventArgs) =>
-        OnAction.InvokeAsync(new SightReadingExerciseAction.SetRevealFingering(eventArgs.Value is true));
-
-    private Task SelectRevealKeysWhileActiveAsync(ChangeEventArgs eventArgs) =>
-        OnAction.InvokeAsync(new SightReadingExerciseAction.SetRevealKeys(eventArgs.Value is true));
-
-    private Task SelectShowNoteLengthsAsync(ChangeEventArgs eventArgs) =>
-        OnAction.InvokeAsync(new SightReadingExerciseAction.SetShowNoteLengths(eventArgs.Value is true));
-
     private Task SelectCoachHintsAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetCoachHints(eventArgs.Value is true));
 
@@ -677,10 +592,6 @@
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetAutoNext(eventArgs.Value is true));
 
     private Task CancelAutoNextAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.CancelAutoNext());
-
-    private Task ShowPreviousMeasuresAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.ShowPreviousMeasures());
-
-    private Task ShowNextMeasuresAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.ShowNextMeasures());
 
     private Task GenerateAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.Generate());
 

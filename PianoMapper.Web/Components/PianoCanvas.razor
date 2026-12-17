@@ -11,11 +11,7 @@
             {
                 <div class="controls">
                     <span class="panel-context">@SceneContext</span>
-                    <div class="staff-theme-actions">
-                        <label class="control-checkbox staff-theme-toggle">
-                            <input type="checkbox" @bind="isLightMode" />
-                            Light mode
-                        </label>
+                    <div class="controls">
                         @if (IsScoreView)
                         {
                             <button class="button-quiet"
@@ -25,9 +21,17 @@
                                 Reset highlights
                             </button>
                         }
-                        <button class="button-quiet color-key-toggle"
+                        <button class="button-quiet disclosure-toggle"
+                                type="button"
+                                aria-expanded="@(isStaffViewOpen ? "true" : "false")"
+                                aria-controls="grand-staff-view-options"
+                                @onclick="ToggleStaffView">
+                            Staff view
+                        </button>
+                        <button class="button-quiet disclosure-toggle"
                                 type="button"
                                 aria-expanded="@(isColorKeyOpen ? "true" : "false")"
+                                aria-controls="grand-staff-color-key"
                                 @onclick="ToggleColorKey">
                             Color key
                         </button>
@@ -39,6 +43,19 @@
                 <span class="panel-context">@SceneContext</span>
             }
         </div>
+        @if (Scene.Kind == PianoCanvasSceneKind.GrandStaff && isStaffViewOpen)
+        {
+            <div id="grand-staff-view-options" class="view-options" role="group" aria-label="Staff view">
+                <div class="controls view-option-controls">
+                    <label class="control-checkbox">
+                        <input type="checkbox" @bind="isLightMode" />
+                        Light mode
+                    </label>
+                    @StaffViewOptions
+                </div>
+                @StaffViewDetails
+            </div>
+        }
         @if (isColorKeyOpen)
         {
             <GrandStaffColorKey IsScoreView="@IsScoreView"
@@ -105,6 +122,7 @@
                 </div>
             </div>
         </div>
+        @ScoreNavigation
     </section>
 
     @if (ShowsKeyboard)
@@ -112,6 +130,9 @@
         <FullPianoKeyboard @ref="fullPianoKeyboard"
                            ActiveMidiNumbers="@ActiveKeyboardMidiNumbers"
                            NextMidiNumbers="@NextKeyboardMidiNumbers"
+                           HintOptions="@KeyboardHintOptions"
+                           ScoreKeyHintsChanged="ScoreKeyHintsChanged"
+                           ExerciseKeyHintsChanged="ExerciseKeyHintsChanged"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
                            Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
@@ -237,7 +258,7 @@
             </div>
             <div>
                 <dt>Beat line</dt>
-                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there. Beside a repeat sign, a gray line marks where the measure's beats start or end, if there is room for it. Turn off Beat lines in Notation to hide them.</dd>
+                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there. Beside a repeat sign, a gray line marks where the measure's beats start or end, if there is room for it. Turn off Beat lines in Staff view to hide them.</dd>
             </div>
             <div>
                 <dt>Tie</dt>
@@ -250,7 +271,7 @@
             <div>
                 <dt>Note length bar</dt>
                 <dd>
-                    Turn on Note lengths for a loaded score, or Show note lengths in a note reading exercise, to see how
+                    Turn on Note lengths in Staff view to see how
                     long to hold each key. The bars then fill behind the moving cursor or, when the app waits for you,
                     while you hold the key. Timed practice always shows them. A tie continues the same bar. A pitch
                     keeps its color across octaves, and repeated strikes of the same key alternate shades.
@@ -293,6 +314,7 @@
     private FullPianoKeyboard? fullPianoKeyboard;
     private IJSObjectReference? module;
     private bool isLightMode = true;
+    private bool isStaffViewOpen;
     // The color key starts closed on every visit; it is opened to look a color up.
     private bool isColorKeyOpen;
     // The written pages the browser holds, by page index, and each page's index: either row shows a held page by index.
@@ -367,6 +389,18 @@
 
     [Parameter]
     public bool IsScoreView { get; set; }
+
+    [Parameter]
+    public bool IsExerciseView { get; set; }
+
+    [Parameter]
+    public RenderFragment? StaffViewOptions { get; set; }
+
+    [Parameter]
+    public RenderFragment? StaffViewDetails { get; set; }
+
+    [Parameter]
+    public RenderFragment? ScoreNavigation { get; set; }
 
     /// <summary>Whether the staff can show grade colors now, so the color key lists them.</summary>
     [Parameter]
@@ -444,6 +478,15 @@
     public IReadOnlySet<int> NextKeyboardMidiNumbers { get; set; } = new HashSet<int>();
 
     [Parameter]
+    public KeyboardHintOptions KeyboardHintOptions { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ScoreKeyHintsChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ExerciseKeyHintsChanged { get; set; }
+
+    [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }
 
     [Parameter]
@@ -497,20 +540,23 @@
     private bool ShowsAutoNextCountdown =>
         IsScoreView && Scene.Kind == PianoCanvasSceneKind.GrandStaff && AutoNextSecondsRemaining is not null;
 
-    private string SceneContext => IsScoreView
-        ? "Imported score"
-        : $"Keyboard C{SelectedOctave}–C{SelectedOctave + 1}";
+    private string SceneContext => (IsScoreView, IsExerciseView) switch
+    {
+        (_, true) => "Note-reading exercise",
+        (true, _) => "Loaded score",
+        _ => $"Free play · C{SelectedOctave}–C{SelectedOctave + 1}",
+    };
 
     private string SceneLabel => IsScoreView
-        ? "Grand staff for the imported score"
+        ? $"Grand staff for the {SceneContext.ToLowerInvariant()}"
         : $"Live grand staff focused on keyboard octave {SelectedOctave}";
 
     private string PrimarySceneLabel => IsScoreView && PrimaryScoreRangeLabel is not null
-        ? $"Grand staff for imported score, {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"
+        ? $"{SceneLabel}, {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"
         : SceneLabel;
 
     private string SecondarySceneLabel => IsScoreView
-        ? $"Grand staff for imported score, {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
+        ? $"{SceneLabel}, {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
         : $"Live grand staff, second row, focused on keyboard octave {SelectedOctave}";
 
     private double GetGrandStaffVerticalFitScale(IPianoCanvasScene scene) =>
@@ -747,6 +793,8 @@
             await ScoreNoteSelected.InvokeAsync(address.Value);
         }
     }
+
+    private void ToggleStaffView() => isStaffViewOpen = !isStaffViewOpen;
 
     private void ToggleColorKey() => isColorKeyOpen = !isColorKeyOpen;
 

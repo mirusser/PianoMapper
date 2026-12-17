@@ -48,6 +48,23 @@ public sealed class PianoCanvasTests
         Assert.Equal(!showsNotationHelp, html.Contains(HiddenNotationHelp, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false, false, "Free play")]
+    [InlineData(true, false, "Loaded score")]
+    [InlineData(true, true, "Note-reading exercise")]
+    public async Task PianoCanvas_Rendered_KeepsStaffViewClosedBesideTheColorKey(
+        bool isScoreView, bool isExerciseView, string context)
+    {
+        string html = await RenderCanvasAsync(isScoreView: isScoreView, isExerciseView: isExerciseView);
+
+        Assert.Contains(context, html, StringComparison.Ordinal);
+        Assert.Contains("aria-expanded=\"false\" aria-controls=\"grand-staff-view-options\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"grand-staff-view-options\"", html, StringComparison.Ordinal);
+        Assert.Contains("Staff view", html, StringComparison.Ordinal);
+        Assert.Contains("Color key", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Light mode", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PianoCanvas_Rendered_LeavesShowingPanelsToThePanelMenu()
     {
@@ -62,7 +79,9 @@ public sealed class PianoCanvasTests
         bool showsKeyboard = false,
         bool showsWaveform = false,
         bool showsFrequencySpectrum = false,
-        bool showsNotationHelp = true)
+        bool showsNotationHelp = true,
+        bool isScoreView = false,
+        bool isExerciseView = false)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -76,6 +95,8 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.ShowsWaveform)] = showsWaveform,
                 [nameof(PianoCanvas.ShowsFrequencySpectrum)] = showsFrequencySpectrum,
                 [nameof(PianoCanvas.ShowsNotationHelp)] = showsNotationHelp,
+                [nameof(PianoCanvas.IsScoreView)] = isScoreView,
+                [nameof(PianoCanvas.IsExerciseView)] = isExerciseView,
             }))).ToHtmlString());
     }
 

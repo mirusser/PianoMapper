@@ -71,14 +71,6 @@ public sealed record SightReadingExercisePresentation
 
     public required bool IsPitchSetupIgnored { get; init; }
 
-    public required bool RevealNoteNamesWhileActive { get; init; }
-
-    public required bool RevealFingeringWhileActive { get; init; }
-
-    public required bool RevealKeysWhileActive { get; init; }
-
-    public required bool ShowNoteLengths { get; init; }
-
     public required bool ClickWhilePlaying { get; init; }
 
     /// <summary>
@@ -96,16 +88,6 @@ public sealed record SightReadingExercisePresentation
     /// null when no countdown is running.
     /// </summary>
     public required int? AutoNextSecondsRemaining { get; init; }
-
-    /// <summary>
-    /// How many pages of measures the exercise spans. The score shows two pages at once, so past two the panel offers
-    /// paging through the review.
-    /// </summary>
-    public required int ScorePageCount { get; init; }
-
-    public required bool CanShowPreviousMeasures { get; init; }
-
-    public required bool CanShowNextMeasures { get; init; }
 
     public required bool IsClickRunning { get; init; }
 

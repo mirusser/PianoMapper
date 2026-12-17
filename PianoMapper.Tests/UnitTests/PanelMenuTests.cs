@@ -14,7 +14,7 @@ public sealed class PanelMenuTests
         "Imported score",
         "Loaded score",
         "Free play",
-        "Notation",
+        "Fingering tools",
         "Timing &amp; metronome",
         "88-key piano",
         "Note reading exercise",
@@ -55,7 +55,7 @@ public sealed class PanelMenuTests
         string html = await RenderMenuAsync(visibility, hasLoadedScore: true);
 
         Assert.True(IsChecked(html, "Imported score"));
-        Assert.False(IsChecked(html, "Notation"));
+        Assert.False(IsChecked(html, "Fingering tools"));
         Assert.True(IsChecked(html, "Waveform"));
         Assert.False(IsChecked(html, "Frequency spectrum"));
     }
