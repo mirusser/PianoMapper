@@ -68,6 +68,20 @@ public static class ScaleCatalog
     /// <summary>The scale with this <see cref="Scale.Id"/>, or null when there is none.</summary>
     public static Scale? Find(string id) => Scales.FirstOrDefault(scale => scale.Id == id);
 
+    /// <summary>
+    /// The scale of <paramref name="type"/> written with the key signature of <paramref name="scale"/>: its relative
+    /// major or minor, or between the two minors the same tonic. Six sharps and six flats sound the same, and the catalog
+    /// writes F♯ major and E♭ minor, so each of those two gets the other.
+    /// </summary>
+    public static Scale GetSameKeySignature(Scale scale, ScaleType type)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        int enharmonicFifths = scale.KeyFifths > 0 ? scale.KeyFifths - 12 : scale.KeyFifths + 12;
+        Scale[] sameType = Scales.Where(candidate => candidate.Type == type).ToArray();
+        return sameType.FirstOrDefault(candidate => candidate.KeyFifths == scale.KeyFifths)
+            ?? sameType.First(candidate => candidate.KeyFifths == enharmonicFifths);
+    }
+
     /// <summary>The next key of the same type; the last one is followed by the first.</summary>
     public static Scale GetNext(Scale scale)
     {

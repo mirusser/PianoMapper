@@ -16,13 +16,11 @@
     @if (isNoteLabelsOpen)
     {
         <div class="color-key" id="piano-note-label-options">
-            <label for="piano-note-label-mode">Show note names</label>
-            <select id="piano-note-label-mode" value="@noteLabelMode" @onchange="SetNoteLabelMode">
-                <option value="None">Off</option>
-                <option value="Names">All notes</option>
-                <option value="NamesWithOctaves">All notes with octaves</option>
-                <option value="CNotes">C notes with octaves</option>
-            </select>
+            <span>Show note names</span>
+            <DropdownSelect Label="Show note names"
+                            Options="NoteLabelModeOptions"
+                            Value="@noteLabelMode"
+                            OnChange="SetNoteLabelMode" />
         </div>
     }
     <p class="panel-description">
@@ -63,6 +61,14 @@
 </section>
 
 @code {
+    private static readonly DropdownOption[] NoteLabelModeOptions =
+    [
+        new("None", "Off"),
+        new("Names", "All notes"),
+        new("NamesWithOctaves", "All notes with octaves"),
+        new("CNotes", "C notes with octaves"),
+    ];
+
     private IReadOnlyList<PianoKeyboardKey> keys = [];
     private HashSet<int>? renderedActiveMidiNumbers;
     private HashSet<int>? renderedNextMidiNumbers;

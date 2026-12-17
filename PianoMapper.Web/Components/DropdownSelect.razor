@@ -1,0 +1,184 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The app's own select list, because Firefox draws a native select's open list itself and the page cannot style it.
+   A select-only combobox (WAI-ARIA): focus stays on the control, the list is a popover anchored under it, and the
+   option the keys are on is pointed at with aria-activedescendant. The options are rendered only while it is open. *@
+<div class="dropdown-select">
+    <div @ref="control"
+         class="dropdown-select-control"
+         role="combobox"
+         tabindex="@(Disabled ? null : "0")"
+         aria-label="@Label"
+         aria-haspopup="listbox"
+         aria-expanded="@(state.IsOpen ? "true" : "false")"
+         aria-controls="@ListboxId"
+         aria-activedescendant="@(state.IsOpen && state.ActiveIndex >= 0 ? OptionId(state.ActiveIndex) : null)"
+         aria-disabled="@(Disabled ? "true" : null)"
+         style="@($"anchor-name: --{id}")"
+         @onclick="ToggleAsync"
+         @onkeydown="HandleKeyDownAsync">
+        <span class="dropdown-select-label">@SelectedLabel</span>
+    </div>
+    <div @ref="listbox"
+         id="@ListboxId"
+         class="dropdown-select-list"
+         role="listbox"
+         aria-label="@Label"
+         popover="manual"
+         style="@($"position-anchor: --{id}")"
+         @onmousedown:preventDefault>
+        @if (state.IsOpen)
+        {
+            int selectedIndex = SelectedIndex;
+            @for (int index = 0; index < Options.Count; index++)
+            {
+                int optionIndex = index;
+                DropdownOption option = Options[index];
+                <div id="@OptionId(index)"
+                     class="@(index == state.ActiveIndex ? "dropdown-select-option dropdown-select-option-active" : "dropdown-select-option")"
+                     role="option"
+                     aria-selected="@(index == selectedIndex ? "true" : "false")"
+                     @onclick="() => ChooseAsync(optionIndex)">
+                    <span>@option.Label</span>
+                    @if (option.Hint is not null)
+                    {
+                        <span class="dropdown-select-hint">@option.Hint</span>
+                    }
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private static int lastId;
+
+    private readonly string id = $"dropdown-select-{Interlocked.Increment(ref lastId)}";
+    private readonly DropdownSelectState state = new();
+    private ElementReference control;
+    private ElementReference listbox;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<DropdownSelect>? selfReference;
+    private (bool IsOpen, int ActiveIndex) shownState = (false, -1);
+
+    /// <summary>The control's accessible name, normally the text of the visible label beside it.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DropdownOption> Options { get; set; } = [];
+
+    /// <summary>The <see cref="DropdownOption.Value"/> of the chosen option.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Raised when another option is chosen, with its value, as a native select's change event is.</summary>
+    [Parameter]
+    public EventCallback<ChangeEventArgs> OnChange { get; set; }
+
+    private string ListboxId => $"{id}-list";
+
+    private int SelectedIndex
+    {
+        get
+        {
+            for (int index = 0; index < Options.Count; index++)
+            {
+                if (string.Equals(Options[index].Value, Value, StringComparison.Ordinal))
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    private string SelectedLabel => SelectedIndex is >= 0 and var index ? Options[index].Label : string.Empty;
+
+    private string OptionId(int index) => $"{id}-option-{index}";
+
+    protected override void OnParametersSet()
+    {
+        if (Disabled)
+        {
+            state.Close();
+        }
+    }
+
+    internal Task ToggleAsync()
+    {
+        if (!Disabled)
+        {
+            state.Toggle(Options, SelectedIndex);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    internal Task HandleKeyDownAsync(KeyboardEventArgs eventArgs)
+    {
+        // Ctrl, Alt and Meta shortcuts belong to the browser.
+        if (Disabled || eventArgs.CtrlKey || eventArgs.AltKey || eventArgs.MetaKey)
+        {
+            return Task.CompletedTask;
+        }
+
+        return state.HandleKeyDown(eventArgs.Key, Options, SelectedIndex) is { } chosen
+            ? ReportAsync(chosen)
+            : Task.CompletedTask;
+    }
+
+    internal Task ChooseAsync(int index)
+    {
+        state.Close();
+        return ReportAsync(index);
+    }
+
+    /// <summary>Called by the page script when a press lands outside the open list and its control.</summary>
+    [JSInvokable]
+    public void CloseFromOutside()
+    {
+        if (state.IsOpen)
+        {
+            state.Close();
+            StateHasChanged();
+        }
+    }
+
+    private Task ReportAsync(int index) =>
+        index != SelectedIndex
+            ? OnChange.InvokeAsync(new ChangeEventArgs { Value = Options[index].Value })
+            : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/dropdown-select.js");
+            selfReference = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("attach", control, listbox, selfReference);
+        }
+
+        if (module is not null && shownState != (state.IsOpen, state.ActiveIndex))
+        {
+            shownState = (state.IsOpen, state.ActiveIndex);
+            await module.InvokeVoidAsync("show", control, state.IsOpen);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+        {
+            await module.InvokeVoidAsync("detach", control);
+            await module.DisposeAsync();
+        }
+
+        selfReference?.Dispose();
+    }
+}

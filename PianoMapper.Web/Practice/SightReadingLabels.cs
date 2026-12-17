@@ -28,20 +28,19 @@ internal static class SightReadingLabels
         _ => throw new ArgumentOutOfRangeException(nameof(presetId)),
     };
 
-    internal static string PresetOption(SightReadingPresetId presetId) => WithHint(
-        Preset(presetId),
-        presetId switch
-        {
-            SightReadingPresetId.FiveNote => "starter",
-            SightReadingPresetId.GMajor => "one sharp",
-            SightReadingPresetId.FMajor => "one flat",
-            SightReadingPresetId.DMajor => "two sharps",
-            SightReadingPresetId.BFlatMajor => "two flats",
-            SightReadingPresetId.AMinor => "natural minor",
-            SightReadingPresetId.Accidentals => "sharps and flats",
-            SightReadingPresetId.Chords => "I, IV, V",
-            _ => null,
-        });
+    /// <summary>A second line for the Range list, or null.</summary>
+    internal static string? PresetHint(SightReadingPresetId presetId) => presetId switch
+    {
+        SightReadingPresetId.FiveNote => "starter",
+        SightReadingPresetId.GMajor => "one sharp",
+        SightReadingPresetId.FMajor => "one flat",
+        SightReadingPresetId.DMajor => "two sharps",
+        SightReadingPresetId.BFlatMajor => "two flats",
+        SightReadingPresetId.AMinor => "natural minor",
+        SightReadingPresetId.Accidentals => "sharps and flats",
+        SightReadingPresetId.Chords => "I, IV, V",
+        _ => null,
+    };
 
     internal static string ScaleType(ScaleType type) => type switch
     {
@@ -62,6 +61,14 @@ internal static class SightReadingLabels
                 : string.Create(CultureInfo.InvariantCulture, $"{count} {accidental}{(count == 1 ? string.Empty : "s")}"));
     }
 
+    /// <summary>A key signature in short, as the key buttons show it under their tonic: "none", "2♯" or "6♭".</summary>
+    internal static string KeySignature(int keyFifths) => keyFifths switch
+    {
+        0 => "none",
+        > 0 => string.Create(CultureInfo.InvariantCulture, $"{keyFifths}♯"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{-keyFifths}♭"),
+    };
+
     internal static string ScaleOctavesOption(int octaves) => octaves == 1 ? "1 octave" : $"{octaves} octaves";
 
     internal static string Mode(NoteReadingMode mode) => mode switch
@@ -75,17 +82,16 @@ internal static class SightReadingLabels
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 
-    internal static string ModeOption(NoteReadingMode mode) => WithHint(
-        Mode(mode),
-        mode switch
-        {
-            NoteReadingMode.PitchAndOrder => "self-paced",
-            NoteReadingMode.PitchAndHold => "written duration",
-            NoteReadingMode.PitchHoldAndRhythm => "on the beat, held",
-            NoteReadingMode.PitchAndRhythm => "on the beat",
-            NoteReadingMode.RhythmOnly => "tap on any key",
-            _ => null,
-        });
+    /// <summary>A second line for the Mode list, or null.</summary>
+    internal static string? ModeHint(NoteReadingMode mode) => mode switch
+    {
+        NoteReadingMode.PitchAndOrder => "self-paced",
+        NoteReadingMode.PitchAndHold => "written duration",
+        NoteReadingMode.PitchHoldAndRhythm => "on the beat, held",
+        NoteReadingMode.PitchAndRhythm => "on the beat",
+        NoteReadingMode.RhythmOnly => "tap on any key",
+        _ => null,
+    };
 
     internal static string Motion(SightReadingMotion motion) => motion switch
     {
@@ -95,15 +101,14 @@ internal static class SightReadingLabels
         _ => throw new ArgumentOutOfRangeException(nameof(motion)),
     };
 
-    internal static string MotionOption(SightReadingMotion motion) => WithHint(
-        Motion(motion),
-        motion switch
-        {
-            SightReadingMotion.Random => "every note of the range",
-            SightReadingMotion.Melodic => "steps and repeats",
-            SightReadingMotion.Intervallic => "jumps of one size",
-            _ => null,
-        });
+    /// <summary>A second line for the Pattern list, or null.</summary>
+    internal static string? MotionHint(SightReadingMotion motion) => motion switch
+    {
+        SightReadingMotion.Random => "every note of the range",
+        SightReadingMotion.Melodic => "steps and repeats",
+        SightReadingMotion.Intervallic => "jumps of one size",
+        _ => null,
+    };
 
     /// <summary>The name of an interval of <paramref name="diatonicSteps"/> steps, for the intervallic pattern.</summary>
     internal static string IntervalSize(int diatonicSteps) => diatonicSteps switch
@@ -216,14 +221,13 @@ internal static class SightReadingLabels
         _ => throw new ArgumentOutOfRangeException(nameof(pacing)),
     };
 
-    internal static string PacingOption(ExercisePacing pacing) => WithHint(
-        Pacing(pacing),
-        pacing switch
-        {
-            ExercisePacing.WaitForMe => "waits for the right key",
-            ExercisePacing.PlayAlong => "keeps going, grades missed and extra notes",
-            _ => null,
-        });
+    /// <summary>A second line for the Pacing list, or null.</summary>
+    internal static string? PacingHint(ExercisePacing pacing) => pacing switch
+    {
+        ExercisePacing.WaitForMe => "waits for the right key",
+        ExercisePacing.PlayAlong => "keeps going, grades missed and extra notes",
+        _ => null,
+    };
 
     internal static string RhythmPreset(SightReadingRhythmPreset rhythmPreset) => rhythmPreset switch
     {
@@ -237,17 +241,16 @@ internal static class SightReadingLabels
         _ => throw new ArgumentOutOfRangeException(nameof(rhythmPreset)),
     };
 
-    internal static string RhythmPresetOption(SightReadingRhythmPreset rhythmPreset) => WithHint(
-        RhythmPreset(rhythmPreset),
-        rhythmPreset switch
-        {
-            SightReadingRhythmPreset.Basic => "half, quarter, eighths",
-            SightReadingRhythmPreset.Extended => "dotted notes, whole note, eighth rest",
-            SightReadingRhythmPreset.ThreeFour => "dotted half, quarter rest",
-            SightReadingRhythmPreset.TwoFour => "short bars",
-            SightReadingRhythmPreset.Syncopated => "off-beats and ties",
-            _ => null,
-        });
+    /// <summary>A second line for the Rhythm list, or null.</summary>
+    internal static string? RhythmPresetHint(SightReadingRhythmPreset rhythmPreset) => rhythmPreset switch
+    {
+        SightReadingRhythmPreset.Basic => "half, quarter, eighths",
+        SightReadingRhythmPreset.Extended => "dotted notes, whole note, eighth rest",
+        SightReadingRhythmPreset.ThreeFour => "dotted half, quarter rest",
+        SightReadingRhythmPreset.TwoFour => "short bars",
+        SightReadingRhythmPreset.Syncopated => "off-beats and ties",
+        _ => null,
+    };
 
     internal static string StaffName(Staff staff) => staff switch
     {

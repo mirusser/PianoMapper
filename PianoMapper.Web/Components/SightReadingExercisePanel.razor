@@ -1,11 +1,11 @@
-<section class="control-card" aria-labelledby="sight-reading-heading">
-    <div class="control-card-heading">
+<details class="control-card settings-card note-reading-card" aria-labelledby="sight-reading-heading" open>
+    <summary class="control-card-heading">
         <h2 id="sight-reading-heading">Note reading exercise</h2>
-        <div class="controls">
-            <span>Pitch and rhythm practice</span>
-            <button class="button-quiet" type="button" @onclick="Hide">Hide</button>
-        </div>
-    </div>
+        <span>Pitch and rhythm practice</span>
+        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
+            Hide
+        </button>
+    </summary>
     <div class="section-pair">
         <section class="section-box exercise-session-section" aria-labelledby="sight-reading-session-heading">
             <span class="section-box-kicker" id="sight-reading-session-heading">Session</span>
@@ -58,52 +58,47 @@
         <section class="section-box" aria-labelledby="sight-reading-setup-heading">
             <span class="section-box-kicker" id="sight-reading-setup-heading">Notes</span>
             <div class="control-grid control-grid-pairs">
-                <label class="timing-field">
+                <div class="timing-field">
                     <span>Staff</span>
-                    <select value="@Presentation.SelectedStaff" @onchange="SelectStaffAsync" disabled="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)">
-                        <option value="@Staff.Treble">Treble / right hand</option>
-                        <option value="@Staff.Bass">Bass / left hand</option>
-                    </select>
-                </label>
-                <label class="timing-field">
+                    <DropdownSelect Label="Staff"
+                                    Options="StaffOptions"
+                                    Value="@Presentation.SelectedStaff.ToString()"
+                                    Disabled="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
+                                    OnChange="SelectStaffAsync" />
+                </div>
+                <div class="timing-field">
                     <span>Range</span>
-                    <select value="@Presentation.PresetId" @onchange="SelectPresetIdAsync" disabled="@Presentation.IsPitchSetupIgnored">
-                        @foreach (SightReadingPresetId presetOption in Enum.GetValues<SightReadingPresetId>())
-                        {
-                            <option value="@presetOption">@SightReadingLabels.PresetOption(presetOption)</option>
-                        }
-                    </select>
-                </label>
-                <label class="timing-field">
+                    <DropdownSelect Label="Range"
+                                    Options="PresetOptions"
+                                    Value="@Presentation.PresetId.ToString()"
+                                    Disabled="@Presentation.IsPitchSetupIgnored"
+                                    OnChange="SelectPresetIdAsync" />
+                </div>
+                <div class="timing-field">
                     <span>Pattern</span>
-                    <select value="@Presentation.Motion" @onchange="SelectMotionAsync" disabled="@(!Presentation.IsMotionAvailable)">
-                        @foreach (SightReadingMotion motionOption in Enum.GetValues<SightReadingMotion>())
-                        {
-                            <option value="@motionOption">@SightReadingLabels.MotionOption(motionOption)</option>
-                        }
-                    </select>
-                </label>
+                    <DropdownSelect Label="Pattern"
+                                    Options="MotionOptions"
+                                    Value="@Presentation.Motion.ToString()"
+                                    Disabled="@(!Presentation.IsMotionAvailable)"
+                                    OnChange="SelectMotionAsync" />
+                </div>
                 @if (Presentation.Motion == SightReadingMotion.Intervallic)
                 {
-                    <label class="timing-field">
+                    <div class="timing-field">
                         <span>Interval</span>
-                        <select value="@Presentation.IntervalSteps" @onchange="SelectIntervalStepsAsync">
-                            @for (int steps = SightReadingExerciseOptions.MinimumIntervalSteps; steps <= SightReadingExerciseOptions.MaximumIntervalSteps; steps++)
-                            {
-                                <option value="@steps">@SightReadingLabels.IntervalSize(steps)</option>
-                            }
-                        </select>
-                    </label>
+                        <DropdownSelect Label="Interval"
+                                        Options="IntervalOptions"
+                                        Value="@Presentation.IntervalSteps.ToString(CultureInfo.InvariantCulture)"
+                                        OnChange="SelectIntervalStepsAsync" />
+                    </div>
                 }
-                <label class="timing-field">
+                <div class="timing-field">
                     <span>Length</span>
-                    <select value="@Presentation.PromptCountOption" @onchange="SelectPromptCountOptionAsync">
-                        @foreach (int promptCountChoice in SightReadingLabels.PromptCountChoices)
-                        {
-                            <option value="@promptCountChoice">@SightReadingLabels.PromptCountOption(promptCountChoice)</option>
-                        }
-                    </select>
-                </label>
+                    <DropdownSelect Label="Length"
+                                    Options="PromptCountOptions"
+                                    Value="@Presentation.PromptCountOption.ToString(CultureInfo.InvariantCulture)"
+                                    OnChange="SelectPromptCountOptionAsync" />
+                </div>
             </div>
             <div class="control-grid control-grid-pairs control-grid-tiles">
                 <label class="control-checkbox">
@@ -140,33 +135,29 @@
         <section class="section-box" aria-labelledby="sight-reading-mode-heading">
             <span class="section-box-kicker" id="sight-reading-mode-heading">Mode &amp; rhythm</span>
             <div class="control-grid control-grid-pairs">
-                <label class="timing-field">
+                <div class="timing-field">
                     <span>Mode</span>
-                    <select value="@Presentation.Mode" @onchange="SelectModeAsync">
-                        @foreach (NoteReadingMode modeOption in SightReadingLabels.LadderModes)
-                        {
-                            <option value="@modeOption">@SightReadingLabels.ModeOption(modeOption)</option>
-                        }
-                    </select>
-                </label>
-                <label class="timing-field">
+                    <DropdownSelect Label="Mode"
+                                    Options="ModeOptions"
+                                    Value="@Presentation.Mode.ToString()"
+                                    OnChange="SelectModeAsync" />
+                </div>
+                <div class="timing-field">
                     <span>Pacing</span>
-                    <select value="@Presentation.Pacing" @onchange="SelectPacingAsync" disabled="@(!Presentation.IsPacingAvailable)">
-                        @foreach (ExercisePacing pacingOption in Enum.GetValues<ExercisePacing>())
-                        {
-                            <option value="@pacingOption">@SightReadingLabels.PacingOption(pacingOption)</option>
-                        }
-                    </select>
-                </label>
-                <label class="timing-field">
+                    <DropdownSelect Label="Pacing"
+                                    Options="PacingOptions"
+                                    Value="@Presentation.Pacing.ToString()"
+                                    Disabled="@(!Presentation.IsPacingAvailable)"
+                                    OnChange="SelectPacingAsync" />
+                </div>
+                <div class="timing-field">
                     <span>Rhythm</span>
-                    <select value="@Presentation.RhythmPreset" @onchange="SelectRhythmPresetAsync" disabled="@Presentation.IsRhythmPresetLocked">
-                        @foreach (SightReadingRhythmPreset rhythmOption in Enum.GetValues<SightReadingRhythmPreset>())
-                        {
-                            <option value="@rhythmOption">@SightReadingLabels.RhythmPresetOption(rhythmOption)</option>
-                        }
-                    </select>
-                </label>
+                    <DropdownSelect Label="Rhythm"
+                                    Options="RhythmPresetOptions"
+                                    Value="@Presentation.RhythmPreset.ToString()"
+                                    Disabled="@Presentation.IsRhythmPresetLocked"
+                                    OnChange="SelectRhythmPresetAsync" />
+                </div>
                 @if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
                 {
                     <label class="timing-field">
@@ -254,51 +245,96 @@
 
         <section class="section-box exercise-scales-section" aria-labelledby="sight-reading-scales-heading">
             <span class="section-box-kicker" id="sight-reading-scales-heading">Guided scales</span>
+            <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-type-label">
+                <span id="sight-reading-scale-type-label">Scale</span>
+                <div class="segmented-picker">
+                    @foreach (ScaleType scaleType in Enum.GetValues<ScaleType>())
+                    {
+                        <label>
+                            <input type="radio"
+                                   name="sight-reading-scale-type"
+                                   value="@scaleType"
+                                   checked="@(Presentation.SelectedScale.Type == scaleType)"
+                                   @onchange="SelectScaleTypeAsync" />
+                            @SightReadingLabels.ScaleType(scaleType)
+                        </label>
+                    }
+                </div>
+            </div>
+            <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-key-label">
+                <span id="sight-reading-scale-key-label">Key</span>
+                <div class="scale-key-picker">
+                    @foreach (Scale scale in ScaleCatalog.Scales.Where(scale => scale.Type == Presentation.SelectedScale.Type))
+                    {
+                        <label title="@SightReadingLabels.ScaleOption(scale)">
+                            <input type="radio"
+                                   name="sight-reading-scale-key"
+                                   value="@scale.Id"
+                                   aria-label="@SightReadingLabels.ScaleOption(scale)"
+                                   checked="@(scale == Presentation.SelectedScale)"
+                                   @onchange="SelectScaleAsync" />
+                            <strong>@scale.TonicName</strong>
+                            <small>@SightReadingLabels.KeySignature(scale.KeyFifths)</small>
+                        </label>
+                    }
+                </div>
+            </div>
+            <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-hands-label">
+                <span id="sight-reading-scale-hands-label">Hands</span>
+                <div class="segmented-picker segmented-picker-wrap">
+                    @foreach ((ScaleHands hands, string label) in ScaleHandsChoices)
+                    {
+                        <label>
+                            <input type="radio"
+                                   name="sight-reading-scale-hands"
+                                   value="@hands"
+                                   checked="@(Presentation.ScaleHands == hands)"
+                                   @onchange="SelectScaleHandsAsync" />
+                            @label
+                        </label>
+                    }
+                </div>
+            </div>
             <div class="control-grid control-grid-pairs">
-                <label class="timing-field">
-                    <span>Scale</span>
-                    <select value="@Presentation.SelectedScale.Id" @onchange="SelectScaleAsync">
-                        @foreach (IGrouping<ScaleType, Scale> scales in ScaleCatalog.Scales.GroupBy(scale => scale.Type))
-                        {
-                            <optgroup label="@SightReadingLabels.ScaleType(scales.Key)">
-                                @foreach (Scale scale in scales)
-                                {
-                                    <option value="@scale.Id">@SightReadingLabels.ScaleOption(scale)</option>
-                                }
-                            </optgroup>
-                        }
-                    </select>
-                </label>
-                <label class="timing-field">
-                    <span>Hands</span>
-                    <select value="@Presentation.ScaleHands" @onchange="SelectScaleHandsAsync">
-                        <option value="@ScaleHands.Right">Right hand</option>
-                        <option value="@ScaleHands.Left">Left hand</option>
-                        <option value="@ScaleHands.Together">Both hands</option>
-                        <option value="@ScaleHands.Divergent">Both hands, divergent</option>
-                        <option value="@ScaleHands.Convergent">Both hands, convergent</option>
-                    </select>
-                </label>
-                <label class="timing-field">
-                    <span>Octaves</span>
-                    <select value="@Presentation.ScaleOctaves" @onchange="SelectScaleOctavesAsync">
+                <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-octaves-label">
+                    <span id="sight-reading-scale-octaves-label">Octaves</span>
+                    <div class="segmented-picker">
                         @foreach (int octaves in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctaves))
                         {
-                            <option value="@octaves">@SightReadingLabels.ScaleOctavesOption(octaves)</option>
+                            <label>
+                                <input type="radio"
+                                       name="sight-reading-scale-octaves"
+                                       value="@octaves"
+                                       checked="@(Presentation.ScaleOctaves == octaves)"
+                                       @onchange="SelectScaleOctavesAsync" />
+                                @SightReadingLabels.ScaleOctavesOption(octaves)
+                            </label>
                         }
-                    </select>
-                </label>
-                <label class="timing-field">
-                    <span>Hands apart</span>
-                    <select value="@Presentation.ScaleOctavesApart" @onchange="SelectScaleOctavesApartAsync"
-                            disabled="@(Presentation.ScaleHands != ScaleHands.Together)">
+                    </div>
+                </div>
+                <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-apart-label">
+                    <span id="sight-reading-scale-apart-label">Hands apart</span>
+                    <div class="segmented-picker">
                         @foreach (int octavesApart in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctavesApart))
                         {
-                            <option value="@octavesApart">@SightReadingLabels.ScaleOctavesOption(octavesApart)</option>
+                            <label>
+                                <input type="radio"
+                                       name="sight-reading-scale-apart"
+                                       value="@octavesApart"
+                                       checked="@(Presentation.ScaleOctavesApart == octavesApart)"
+                                       disabled="@(Presentation.ScaleHands != ScaleHands.Together)"
+                                       @onchange="SelectScaleOctavesApartAsync" />
+                                @SightReadingLabels.ScaleOctavesOption(octavesApart)
+                            </label>
                         }
-                    </select>
-                </label>
+                    </div>
+                </div>
             </div>
+            <p class="scale-summary">
+                Selected: <strong>@Presentation.SelectedScale.Name</strong>,
+                @SelectedScaleHandsLabel.ToLowerInvariant(),
+                @SightReadingLabels.ScaleOctavesOption(Presentation.ScaleOctaves)
+            </p>
             <div class="button-row">
                 <button type="button" @onclick="StartScaleAsync" disabled="@(!Presentation.IsScaleAvailable)">
                     @(Presentation.NextScale is { } nextScale ? $"Next scale: {nextScale.Name}" : "Start scale")
@@ -389,9 +425,69 @@
             </button>
         </div>
     }
-</section>
+</details>
 
 @code {
+    private static readonly (ScaleHands Hands, string Label)[] ScaleHandsChoices =
+    [
+        (ScaleHands.Right, "Right hand"),
+        (ScaleHands.Left, "Left hand"),
+        (ScaleHands.Together, "Both hands"),
+        (ScaleHands.Divergent, "Both hands, divergent"),
+        (ScaleHands.Convergent, "Both hands, convergent"),
+    ];
+
+    private static readonly DropdownOption[] StaffOptions =
+    [
+        new(nameof(Staff.Treble), "Treble / right hand"),
+        new(nameof(Staff.Bass), "Bass / left hand"),
+    ];
+
+    private static readonly DropdownOption[] PresetOptions = Enum.GetValues<SightReadingPresetId>()
+        .Select(preset => new DropdownOption(
+            preset.ToString(),
+            SightReadingLabels.Preset(preset),
+            SightReadingLabels.PresetHint(preset)))
+        .ToArray();
+
+    private static readonly DropdownOption[] MotionOptions = Enum.GetValues<SightReadingMotion>()
+        .Select(motion => new DropdownOption(
+            motion.ToString(),
+            SightReadingLabels.Motion(motion),
+            SightReadingLabels.MotionHint(motion)))
+        .ToArray();
+
+    private static readonly DropdownOption[] IntervalOptions = Enumerable
+        .Range(
+            SightReadingExerciseOptions.MinimumIntervalSteps,
+            SightReadingExerciseOptions.MaximumIntervalSteps - SightReadingExerciseOptions.MinimumIntervalSteps + 1)
+        .Select(steps => new DropdownOption(steps.ToString(CultureInfo.InvariantCulture), SightReadingLabels.IntervalSize(steps)))
+        .ToArray();
+
+    private static readonly DropdownOption[] PromptCountOptions = SightReadingLabels.PromptCountChoices
+        .Select(count => new DropdownOption(
+            count.ToString(CultureInfo.InvariantCulture),
+            SightReadingLabels.PromptCountOption(count)))
+        .ToArray();
+
+    private static readonly DropdownOption[] ModeOptions = SightReadingLabels.LadderModes
+        .Select(mode => new DropdownOption(mode.ToString(), SightReadingLabels.Mode(mode), SightReadingLabels.ModeHint(mode)))
+        .ToArray();
+
+    private static readonly DropdownOption[] PacingOptions = Enum.GetValues<ExercisePacing>()
+        .Select(pacing => new DropdownOption(
+            pacing.ToString(),
+            SightReadingLabels.Pacing(pacing),
+            SightReadingLabels.PacingHint(pacing)))
+        .ToArray();
+
+    private static readonly DropdownOption[] RhythmPresetOptions = Enum.GetValues<SightReadingRhythmPreset>()
+        .Select(rhythm => new DropdownOption(
+            rhythm.ToString(),
+            SightReadingLabels.RhythmPreset(rhythm),
+            SightReadingLabels.RhythmPresetHint(rhythm)))
+        .ToArray();
+
     [Parameter, EditorRequired]
     public SightReadingExercisePresentation Presentation { get; set; } = null!;
 
@@ -400,6 +496,9 @@
 
     [Parameter, EditorRequired]
     public EventCallback Hide { get; set; }
+
+    private string SelectedScaleHandsLabel =>
+        ScaleHandsChoices.Single(choice => choice.Hands == Presentation.ScaleHands).Label;
 
     private bool ShowsTimingBreakdown =>
         SightReadingLabels.IsTimingGraded(Presentation.RunMode) && Presentation.CompletedPromptCount > 0;
@@ -497,6 +596,13 @@
     private Task SelectScaleAsync(ChangeEventArgs eventArgs) =>
         eventArgs.Value?.ToString() is { } id && ScaleCatalog.Find(id) is { } scale
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScale(scale))
+            : Task.CompletedTask;
+
+    // Switching type keeps the key signature, and with it the key's button: C major becomes A minor.
+    private Task SelectScaleTypeAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out ScaleType type) && Enum.IsDefined(type)
+            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectScale(
+                ScaleCatalog.GetSameKeySignature(Presentation.SelectedScale, type)))
             : Task.CompletedTask;
 
     private Task SelectScaleHandsAsync(ChangeEventArgs eventArgs) =>

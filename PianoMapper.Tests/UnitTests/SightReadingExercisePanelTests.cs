@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using PianoMapper.Music;
 using PianoMapper.Practice;
 using PianoMapper.Web.Components;
@@ -15,42 +16,64 @@ public sealed class SightReadingExercisePanelTests
 {
     private const string ScalesHeadingId = "sight-reading-scales-heading";
 
-    [Fact]
-    public async Task GuidedScales_OffersEveryScaleGroupedByTypeWithTheChosenOneSelected()
+    [Theory]
+    [InlineData("D major", "Major")]
+    [InlineData("F♯ harmonic minor", "HarmonicMinor")]
+    public async Task GuidedScales_ScaleType_OffersEachTypeWithTheChosenScalesTypeChecked(string scale, string expectedChecked)
     {
-        string section = await RenderScalesSectionAsync(CreatePresentation() with { SelectedScale = GetScale("D major") });
+        IReadOnlyList<Radio> radios = GetRadios(
+            await RenderScalesSectionAsync(CreatePresentation() with { SelectedScale = GetScale(scale) }),
+            "Scale");
 
         Assert.Equal(
-            ["Major", "Natural minor", "Harmonic minor"],
-            Regex.Matches(section, "<optgroup label=\"([^\"]+)\"").Select(match => match.Groups[1].Value));
-        Assert.Equal(ScaleCatalog.Scales.Count, Regex.Count(section, "<option[^>]*Scale\""));
-        Assert.Matches("<option[^>]*selected[^>]*>D major \\(2 sharps\\)</option>", section);
+            [("Major", "Major"), ("NaturalMinor", "Natural minor"), ("HarmonicMinor", "Harmonic minor")],
+            radios.Select(radio => (radio.Value, radio.Text)));
+        Assert.Equal(expectedChecked, Assert.Single(radios, radio => radio.IsChecked).Value);
+    }
+
+    [Theory]
+    [InlineData("D major", "D 2♯")]
+    [InlineData("C major", "C none")]
+    [InlineData("E♭ natural minor", "E♭ 6♭")]
+    public async Task GuidedScales_Key_OffersTheTwelveKeysOfTheTypeInCircleOfFifthsOrderWithTheirKeySignatures(
+        string scale,
+        string expectedCheckedText)
+    {
+        Scale selected = GetScale(scale);
+        IReadOnlyList<Radio> radios = GetRadios(
+            await RenderScalesSectionAsync(CreatePresentation() with { SelectedScale = selected }),
+            "Key");
+
+        Assert.Equal(
+            ScaleCatalog.Scales.Where(candidate => candidate.Type == selected.Type).Select(candidate => candidate.Id),
+            radios.Select(radio => radio.Value));
+        Radio checkedRadio = Assert.Single(radios, radio => radio.IsChecked);
+        Assert.Equal((selected.Id, expectedCheckedText), (checkedRadio.Value, checkedRadio.Text));
     }
 
     [Theory]
     [InlineData(ScaleHands.Together, "Both hands")]
     [InlineData(ScaleHands.Divergent, "Both hands, divergent")]
     [InlineData(ScaleHands.Convergent, "Both hands, convergent")]
-    public async Task GuidedScales_HandSelect_OffersEachHandAndBothInEachMotion(ScaleHands hands, string expectedSelected)
+    public async Task GuidedScales_Hands_OffersEachHandAndBothInEachMotion(ScaleHands hands, string expectedChecked)
     {
-        string select = GetSelect(await RenderScalesSectionAsync(CreatePresentation() with { ScaleHands = hands }), "Hands");
+        IReadOnlyList<Radio> radios = GetRadios(
+            await RenderScalesSectionAsync(CreatePresentation() with { ScaleHands = hands }),
+            "Hands");
 
-        Assert.Equal(
-            Enum.GetNames<ScaleHands>(),
-            Regex.Matches(select, "<option value=\"(\\w+)\"").Select(match => match.Groups[1].Value));
-        Assert.Matches($"<option[^>]*selected[^>]*>{expectedSelected}</option>", select);
+        Assert.Equal(Enum.GetNames<ScaleHands>(), radios.Select(radio => radio.Value));
+        Assert.Equal(expectedChecked, Assert.Single(radios, radio => radio.IsChecked).Text);
     }
 
     [Fact]
-    public async Task GuidedScales_OctaveSelect_OffersOneAndTwoOctavesWithTheChosenOneSelected()
+    public async Task GuidedScales_Octaves_OffersOneAndTwoOctavesWithTheChosenOneChecked()
     {
-        string select = GetSelect(await RenderScalesSectionAsync(CreatePresentation() with { ScaleOctaves = 2 }), "Octaves");
+        IReadOnlyList<Radio> radios = GetRadios(
+            await RenderScalesSectionAsync(CreatePresentation() with { ScaleOctaves = 2 }),
+            "Octaves");
 
-        Assert.Equal(
-            [("1", "1 octave"), ("2", "2 octaves")],
-            Regex.Matches(select, "<option value=\"(\\d)\"[^>]*>([^<]+)</option>")
-                .Select(match => (match.Groups[1].Value, match.Groups[2].Value)));
-        Assert.Matches("<option[^>]*selected[^>]*>2 octaves</option>", select);
+        Assert.Equal([("1", "1 octave"), ("2", "2 octaves")], radios.Select(radio => (radio.Value, radio.Text)));
+        Assert.Equal("2", Assert.Single(radios, radio => radio.IsChecked).Value);
     }
 
     [Theory]
@@ -59,20 +82,47 @@ public sealed class SightReadingExercisePanelTests
     [InlineData(ScaleHands.Left, true)]
     [InlineData(ScaleHands.Divergent, true)]
     [InlineData(ScaleHands.Convergent, true)]
-    public async Task GuidedScales_HandsApartSelect_OffersOneAndTwoOctavesAndOnlyForBothHandsInSimilarMotion(
+    public async Task GuidedScales_HandsApart_OffersOneAndTwoOctavesAndOnlyForBothHandsInSimilarMotion(
         ScaleHands hands,
         bool isDisabled)
     {
-        string select = GetSelect(
+        IReadOnlyList<Radio> radios = GetRadios(
             await RenderScalesSectionAsync(CreatePresentation() with { ScaleHands = hands, ScaleOctavesApart = 2 }),
             "Hands apart");
 
-        Assert.Equal(
-            [("1", "1 octave"), ("2", "2 octaves")],
-            Regex.Matches(select, "<option value=\"(\\d)\"[^>]*>([^<]+)</option>")
-                .Select(match => (match.Groups[1].Value, match.Groups[2].Value)));
-        Assert.Matches("<option[^>]*selected[^>]*>2 octaves</option>", select);
-        Assert.Equal(isDisabled, Regex.IsMatch(select, "<select[^>]*disabled"));
+        Assert.Equal([("1", "1 octave"), ("2", "2 octaves")], radios.Select(radio => (radio.Value, radio.Text)));
+        Assert.Equal("2", Assert.Single(radios, radio => radio.IsChecked).Value);
+        Assert.All(radios, radio => Assert.Equal(isDisabled, radio.IsDisabled));
+    }
+
+    /// <summary>A switch of type changes the tonic too (C major becomes A minor), so the box names the whole choice.</summary>
+    [Theory]
+    [InlineData("B natural minor", ScaleHands.Right, 1, "Selected: B natural minor, right hand, 1 octave")]
+    [InlineData("F♯ major", ScaleHands.Divergent, 2, "Selected: F♯ major, both hands, divergent, 2 octaves")]
+    public async Task GuidedScales_Summary_NamesTheChosenScaleHandsAndOctaves(
+        string scale,
+        ScaleHands hands,
+        int octaves,
+        string expected)
+    {
+        string section = await RenderScalesSectionAsync(CreatePresentation() with
+        {
+            SelectedScale = GetScale(scale),
+            ScaleHands = hands,
+            ScaleOctaves = octaves,
+        });
+
+        Match summary = Regex.Match(section, "<p class=\"scale-summary\">(.*?)</p>", RegexOptions.Singleline);
+        Assert.True(summary.Success);
+        Assert.Equal(expected, Regex.Replace(Regex.Replace(summary.Groups[1].Value, "<[^>]+>", string.Empty), "\\s+", " ").Trim());
+    }
+
+    [Fact]
+    public async Task GuidedScales_Rendered_HasNoSelectLists()
+    {
+        string section = await RenderScalesSectionAsync(CreatePresentation());
+
+        Assert.DoesNotContain("<select", section, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -116,15 +166,99 @@ public sealed class SightReadingExercisePanelTests
         Assert.Equal(expected, GetButton(html[html.IndexOf("button-primary", StringComparison.Ordinal)..], "").Text);
     }
 
+    [Fact]
+    public async Task Panel_Rendered_HasNoNativeSelectLists()
+    {
+        string html = await RenderAsync(CreatePresentation() with { Motion = SightReadingMotion.Intervallic });
+
+        Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>The closed lists show the short name only; a hint such as "self-paced" is for the open list.</summary>
+    [Theory]
+    [InlineData("Staff", "Bass / left hand")]
+    [InlineData("Range", "Five notes")]
+    [InlineData("Pattern", "Same interval")]
+    [InlineData("Interval", "Thirds")]
+    [InlineData("Length", "16 notes")]
+    [InlineData("Mode", "Pitch + rhythm")]
+    [InlineData("Pacing", "Play along")]
+    [InlineData("Rhythm", "3/4 time")]
+    public async Task ListControl_Closed_ShowsTheChosenOptionsShortLabel(string label, string expected)
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedStaff = Staff.Bass,
+            Motion = SightReadingMotion.Intervallic,
+            IntervalSteps = 2,
+            PromptCountOption = 16,
+            Mode = NoteReadingMode.PitchAndRhythm,
+            Pacing = ExercisePacing.PlayAlong,
+            IsPacingAvailable = true,
+            RhythmPreset = SightReadingRhythmPreset.ThreeFour,
+        });
+
+        Assert.Equal(expected, GetListControl(html, label).Text);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Pacing_OnlyForTimedModes_IsDisabledOtherwise(bool isPacingAvailable, bool expectedDisabled)
+    {
+        string html = await RenderAsync(CreatePresentation() with { IsPacingAvailable = isPacingAvailable });
+
+        Assert.Equal(expectedDisabled, GetListControl(html, "Pacing").IsDisabled);
+    }
+
+    /// <summary>Like the Loaded score card, the panel folds away from its heading and starts open.</summary>
+    [Fact]
+    public async Task Panel_IsACollapsibleCardThatStartsOpen_WithTheTitleAndHideInItsHeading()
+    {
+        string html = await RenderAsync(CreatePresentation());
+
+        Match card = Regex.Match(html, "^\\s*<details([^>]*)>\\s*<summary([^>]*)>(.*?)</summary>", RegexOptions.Singleline);
+        Assert.True(card.Success, "The panel is not a <details> card with a <summary> heading.");
+        Assert.Contains("settings-card", card.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Matches("\\sopen[\\s>=]|\\sopen$", card.Groups[1].Value);
+        Assert.Contains("control-card-heading", card.Groups[2].Value, StringComparison.Ordinal);
+        Assert.Contains("Note reading exercise</h2>", card.Groups[3].Value, StringComparison.Ordinal);
+        Assert.Matches("<button[^>]*panel-hide-button[^>]*>\\s*Hide\\s*</button>", card.Groups[3].Value);
+        Assert.EndsWith("</details>", html.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The closed list control with this accessible name: its text and whether it is disabled.</summary>
+    private static (string Text, bool IsDisabled) GetListControl(string html, string label)
+    {
+        Match control = Regex.Matches(html, "<div([^>]*role=\"combobox\"[^>]*)>(.*?)</div>", RegexOptions.Singleline)
+            .Single(match => match.Groups[1].Value.Contains($"aria-label=\"{label}\"", StringComparison.Ordinal));
+        return (
+            Regex.Replace(control.Groups[2].Value, "<[^>]+>", string.Empty).Trim(),
+            control.Groups[1].Value.Contains("aria-disabled=\"true\"", StringComparison.Ordinal));
+    }
+
     private static Scale GetScale(string name) => ScaleCatalog.Scales.Single(scale => scale.Name == name);
 
-    /// <summary>A labelled select of the section, from its label text to the end of its options.</summary>
-    private static string GetSelect(string section, string label)
+    /// <summary>
+    /// The radio buttons of the group labelled <paramref name="label"/>, in page order, up to the next group. Text is
+    /// what the button shows, its tags dropped.
+    /// </summary>
+    private static IReadOnlyList<Radio> GetRadios(string section, string label)
     {
-        int start = section.IndexOf($"<span>{label}</span>", StringComparison.Ordinal);
-        Assert.InRange(start, 0, int.MaxValue);
-        return section[start..section.IndexOf("</select>", start, StringComparison.Ordinal)];
+        Match heading = Regex.Match(section, $"role=\"radiogroup\"[^>]*>\\s*<span[^>]*>{Regex.Escape(label)}</span>");
+        Assert.True(heading.Success, $"No radio group labelled {label}.");
+        int end = section.IndexOf("role=\"radiogroup\"", heading.Index + heading.Length, StringComparison.Ordinal);
+        string group = section[heading.Index..(end < 0 ? section.Length : end)];
+        return Regex.Matches(group, "<label[^>]*>\\s*(<input[^>]*type=\"radio\"[^>]*>)(.*?)</label>", RegexOptions.Singleline)
+            .Select(match => new Radio(
+                Regex.Match(match.Groups[1].Value, "value=\"([^\"]*)\"").Groups[1].Value,
+                Regex.Replace(Regex.Replace(match.Groups[2].Value, "<[^>]+>", " "), "\\s+", " ").Trim(),
+                Regex.IsMatch(match.Groups[1].Value, "\\schecked[\\s>=/]"),
+                Regex.IsMatch(match.Groups[1].Value, "\\sdisabled[\\s>=/]")))
+            .ToArray();
     }
+
+    private sealed record Radio(string Value, string Text, bool IsChecked, bool IsDisabled);
 
     private static (string Text, bool IsDisabled) GetButton(string html, string start = "<button")
     {
@@ -146,7 +280,10 @@ public sealed class SightReadingExercisePanelTests
 
     private static async Task<string> RenderAsync(SightReadingExercisePresentation presentation)
     {
-        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         var parameters = new Dictionary<string, object?>
         {
@@ -216,4 +353,13 @@ public sealed class SightReadingExercisePanelTests
         FirstTryAccuracyPercent = 0,
         ElapsedTime = TimeSpan.Zero,
     };
+
+    private sealed class UnusedJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            throw new InvalidOperationException("JavaScript should not run during static rendering.");
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            throw new InvalidOperationException("JavaScript should not run during static rendering.");
+    }
 }

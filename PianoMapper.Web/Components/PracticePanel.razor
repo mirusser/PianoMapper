@@ -8,27 +8,22 @@
         </button>
     </div>
     <div class="control-grid">
-        <label class="timing-field">
+        <div class="timing-field">
             <span>Note checking</span>
-            <select value="@IdleNoteReadingMode"
-                    @onchange="SetIdleNoteReadingModeAsync"
-                    disabled="@IsActive">
-                <option value="@NoteReadingMode.Off">Off</option>
-                <option value="@NoteReadingMode.PitchAndOrder">Pitch &amp; order</option>
-                <option value="@NoteReadingMode.PitchAndHold">Pitch, order &amp; holds</option>
-                <option value="@NoteReadingMode.PitchHoldAndRhythm">Pitch, holds &amp; rhythm</option>
-            </select>
-        </label>
-        <label class="timing-field">
+            <DropdownSelect Label="Note checking"
+                            Options="NoteCheckingOptions"
+                            Value="@IdleNoteReadingMode.ToString()"
+                            Disabled="@IsActive"
+                            OnChange="SetIdleNoteReadingModeAsync" />
+        </div>
+        <div class="timing-field">
             <span>Practice staff</span>
-            <select value="@(SelectedStaff?.ToString() ?? string.Empty)"
-                    @onchange="SetStaffAsync"
-                    disabled="@(!CanChangeStaff)">
-                <option value="">Both staves</option>
-                <option value="@Staff.Treble">Treble</option>
-                <option value="@Staff.Bass">Bass</option>
-            </select>
-        </label>
+            <DropdownSelect Label="Practice staff"
+                            Options="StaffOptions"
+                            Value="@(SelectedStaff?.ToString() ?? string.Empty)"
+                            Disabled="@(!CanChangeStaff)"
+                            OnChange="SetStaffAsync" />
+        </div>
         <label class="control-checkbox">
             <input type="checkbox"
                    checked="@PlayOtherStaff"
@@ -36,16 +31,14 @@
                    @onchange="SetPlayOtherStaffAsync" />
             Play the other staff in timed practice
         </label>
-        <label class="timing-field">
+        <div class="timing-field">
             <span>Other staff volume</span>
-            <select value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
-                    @onchange="SetOtherStaffVolumeAsync"
-                    disabled="@(!CanPlayOtherStaff || !PlayOtherStaff)">
-                <option value="0.3">Quiet</option>
-                <option value="0.6">Medium</option>
-                <option value="1">Full</option>
-            </select>
-        </label>
+            <DropdownSelect Label="Other staff volume"
+                            Options="VolumeOptions"
+                            Value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
+                            Disabled="@(!CanPlayOtherStaff || !PlayOtherStaff)"
+                            OnChange="SetOtherStaffVolumeAsync" />
+        </div>
         <label class="control-checkbox">
             <input type="checkbox" checked="@RepeatPassage" @onchange="SetRepeatPassageAsync" />
             Repeat selected measures when complete
@@ -130,6 +123,28 @@
 </section>
 
 @code {
+    private static readonly DropdownOption[] NoteCheckingOptions =
+    [
+        new(nameof(NoteReadingMode.Off), "Off"),
+        new(nameof(NoteReadingMode.PitchAndOrder), "Pitch & order"),
+        new(nameof(NoteReadingMode.PitchAndHold), "Pitch, order & holds"),
+        new(nameof(NoteReadingMode.PitchHoldAndRhythm), "Pitch, holds & rhythm"),
+    ];
+
+    private static readonly DropdownOption[] StaffOptions =
+    [
+        new(string.Empty, "Both staves"),
+        new(nameof(Staff.Treble), "Treble"),
+        new(nameof(Staff.Bass), "Bass"),
+    ];
+
+    private static readonly DropdownOption[] VolumeOptions =
+    [
+        new("0.3", "Quiet"),
+        new("0.6", "Medium"),
+        new("1", "Full"),
+    ];
+
     [Parameter]
     public PracticeSessionState State { get; set; }
 

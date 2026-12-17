@@ -386,7 +386,7 @@ button:active:not(:disabled) {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible,
+.dropdown-select-control:focus-visible,
 summary:focus-visible {
     outline: 3px solid #fbc86d;
     outline-offset: 0.2rem;
@@ -429,12 +429,18 @@ kbd {
     font-weight: 700;
 }
 
-select {
+/* DropdownSelect, the app's own select list. Closed it keeps the "Filled" select look. */
+.dropdown-select {
+    min-width: 0;
+}
+
+.dropdown-select-control {
+    display: flex;
+    align-items: center;
     min-height: 2.55rem;
     padding: 0.55rem 2.4rem 0.55rem 0.85rem;
     border: 1px solid #65547e;
     border-radius: 0.6rem;
-    appearance: none;
     background-color: #251c42;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23ff7bd5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
@@ -442,26 +448,97 @@ select {
     background-size: 0.8rem 0.55rem;
     color: #fff8ff;
     cursor: pointer;
+    user-select: none;
     transition: border-color 120ms ease, background-color 120ms ease;
 }
 
-select:hover:not(:disabled) {
+.dropdown-select-control:hover:not([aria-disabled="true"]) {
     border-color: #8d79ad;
     background-color: #2d2250;
 }
 
-select:focus {
+.dropdown-select-control:focus,
+.dropdown-select-control[aria-expanded="true"] {
     border-color: #ff7bd5;
 }
 
-select:disabled {
+.dropdown-select-control[aria-expanded="true"] {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 6.5l5-5 5 5' fill='none' stroke='%23ff7bd5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.dropdown-select-control[aria-disabled="true"] {
     cursor: not-allowed;
     opacity: 0.5;
 }
 
-select option {
-    background: #1b1534;
+.dropdown-select-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The open list: a popover in the top layer, so no card clips it, looking like the panel menu. It opens under its
+   control, or above when there is no room below; without anchor positioning it is centred on the screen. */
+.dropdown-select-list {
+    max-width: min(26rem, calc(100vw - 1rem));
+    max-height: min(22rem, 60vh);
+    padding: 0.35rem;
+    overflow: auto;
+    border: 1px solid #51436c;
+    border-radius: 0.75rem;
+    background: #1d1638;
     color: #fff8ff;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-align: left;
+}
+
+@supports (anchor-name: --dropdown-select) {
+    .dropdown-select-list {
+        inset: auto;
+        top: anchor(bottom);
+        left: anchor(left);
+        min-width: anchor-size(width);
+        margin: 0.35rem 0 0;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+}
+
+.dropdown-select-option {
+    display: grid;
+    gap: 0.05rem;
+    align-content: center;
+    min-height: 2.15rem;
+    padding: 0.4rem 0.75rem 0.4rem 2rem;
+    border-radius: 0.45rem;
+    background: transparent no-repeat 0.65rem center / 0.8rem;
+    color: #ded1eb;
+    cursor: pointer;
+}
+
+.dropdown-select-option:hover,
+.dropdown-select-option-active {
+    background-color: #463264;
+    color: #fff8ff;
+}
+
+/* The option the arrow keys are on; focus itself stays on the control. */
+.dropdown-select-option-active {
+    outline: 2px solid #fbc86d;
+    outline-offset: -2px;
+}
+
+.dropdown-select-option[aria-selected="true"] {
+    background-color: rgb(189 51 143 / 22%);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23ff7bd5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    color: #fff8ff;
+}
+
+.dropdown-select-hint {
+    color: #b9accf;
+    font-size: 0.72rem;
+    font-weight: 500;
 }
 
 .control-note {
@@ -556,10 +633,6 @@ select option {
     font-weight: 700;
 }
 
-.fingering-note-picker select {
-    width: 100%;
-}
-
 .fingering-editor .control-note {
     margin: 0;
 }
@@ -604,6 +677,124 @@ select option {
 /* The fifth box of the two-column exercise setup takes a row of its own. */
 .exercise-scales-section {
     grid-column: 1 / -1;
+}
+
+/* Radio buttons drawn as one row of joined buttons, like the sound source picker. Each input stays under its label, so
+   the arrow keys and screen readers treat the row as one radio group. */
+.segmented-picker {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    overflow: hidden;
+    border: 1px solid #65547e;
+    border-radius: 0.6rem;
+    background: #251c42;
+}
+
+.segmented-picker label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.45rem;
+    padding: 0.4rem 0.55rem;
+    color: #ded1eb;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 120ms ease;
+}
+
+.segmented-picker label + label {
+    border-left: 1px solid #65547e;
+}
+
+.segmented-picker label:hover:not(:has(input:disabled, input:checked)) {
+    background: #463264;
+}
+
+.segmented-picker label:has(input:checked) {
+    background: #bd338f;
+    color: #fff8ff;
+}
+
+.segmented-picker:has(input:disabled) {
+    opacity: 0.5;
+}
+
+.segmented-picker label:has(input:disabled) {
+    cursor: not-allowed;
+}
+
+.segmented-picker input,
+.scale-key-picker input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.segmented-picker label:has(input:focus-visible),
+.scale-key-picker label:has(input:focus-visible) {
+    outline: 3px solid #fbc86d;
+    outline-offset: -3px;
+}
+
+/* The 12 keys of one scale type in circle-of-fifths order, each with its key signature under its tonic. */
+.scale-key-picker {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+.scale-key-picker label {
+    position: relative;
+    display: grid;
+    gap: 0.1rem;
+    place-items: center;
+    min-height: 3.2rem;
+    padding: 0.35rem 0.2rem;
+    border: 1px solid #51436c;
+    border-radius: 0.65rem;
+    background: #1d1638;
+    color: #fff8ff;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.scale-key-picker label:hover {
+    border-color: #8d79ad;
+}
+
+.scale-key-picker label:has(input:checked) {
+    border-color: #ff7bd5;
+    background: rgb(189 51 143 / 22%);
+}
+
+.scale-key-picker strong {
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.scale-key-picker small {
+    color: #b9accf;
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.scale-summary {
+    margin: 0;
+    color: #b9accf;
+    font-size: 0.78rem;
+}
+
+.scale-summary strong {
+    color: #fff8ff;
 }
 
 .timing-section-heading {
@@ -712,12 +903,8 @@ select option {
     font-weight: 700;
 }
 
-.timing-field input,
-.timing-field select {
-    width: 100%;
-}
-
 .timing-field input {
+    width: 100%;
     min-height: 2.55rem;
     padding: 0.55rem 0.65rem;
     border: 1px solid #65547e;
@@ -2125,12 +2312,29 @@ input[type="file"]::file-selector-button:hover {
         display: block;
     }
 
-    /* Half a row no longer holds the longest scale names: the scale gets a row of its own, the other three share one. */
-    .exercise-scales-section .control-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+    .scale-key-picker {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
     }
 
-    .exercise-scales-section .control-grid > :first-child {
+    /* Five hands do not fit one row: two to a row, the last one across. */
+    .segmented-picker-wrap {
+        grid-auto-flow: row;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .segmented-picker-wrap label + label {
+        border-left: 0;
+    }
+
+    .segmented-picker-wrap label:nth-child(even) {
+        border-left: 1px solid #65547e;
+    }
+
+    .segmented-picker-wrap label:nth-child(n + 3) {
+        border-top: 1px solid #65547e;
+    }
+
+    .segmented-picker-wrap label:last-child:nth-child(odd) {
         grid-column: 1 / -1;
     }
 
@@ -2167,14 +2371,18 @@ input[type="file"]::file-selector-button:hover {
     }
 
     .notation-card > summary,
-    .loaded-score-card > summary {
+    .loaded-score-card > summary,
+    .note-reading-card > summary,
+    .progress-card > summary {
         flex-wrap: wrap;
         gap: 0.3rem 0.6rem;
     }
 
     /* After the chevron and Hide, so those two stay on the heading's first line. */
     .notation-card > summary span,
-    .loaded-score-card > summary span {
+    .loaded-score-card > summary span,
+    .note-reading-card > summary span,
+    .progress-card > summary span {
         flex-basis: 100%;
         order: 2;
     }
@@ -2229,8 +2437,7 @@ input[type="file"]::file-selector-button:hover {
         width: 100%;
     }
 
-    .control-grid-pairs,
-    .exercise-scales-section .control-grid {
+    .control-grid-pairs {
         grid-template-columns: 1fr;
     }
 

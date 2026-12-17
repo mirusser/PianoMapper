@@ -106,34 +106,28 @@
                                 </button>
                             </div>
                             <div class="control-grid">
-                                <label class="timing-field">
+                                <div class="timing-field">
                                     <span>From measure</span>
-                                    <select value="@(selectedFirstMeasure + 1)" @onchange="SelectFirstMeasureAsync">
-                                        @for (int measureNumber = 1; measureNumber <= loadedScore.Measures.Count; measureNumber++)
-                                        {
-                                            <option value="@measureNumber">@measureNumber</option>
-                                        }
-                                    </select>
-                                </label>
-                                <label class="timing-field">
+                                    <DropdownSelect Label="From measure"
+                                                    Options="MeasureOptions"
+                                                    Value="@((selectedFirstMeasure + 1).ToString(CultureInfo.InvariantCulture))"
+                                                    OnChange="SelectFirstMeasureAsync" />
+                                </div>
+                                <div class="timing-field">
                                     <span>To measure</span>
-                                    <select value="@(selectedLastMeasure + 1)" @onchange="SelectLastMeasureAsync">
-                                        @for (int measureNumber = 1; measureNumber <= loadedScore.Measures.Count; measureNumber++)
-                                        {
-                                            <option value="@measureNumber">@measureNumber</option>
-                                        }
-                                    </select>
-                                </label>
-                                <label class="timing-field">
+                                    <DropdownSelect Label="To measure"
+                                                    Options="MeasureOptions"
+                                                    Value="@((selectedLastMeasure + 1).ToString(CultureInfo.InvariantCulture))"
+                                                    OnChange="SelectLastMeasureAsync" />
+                                </div>
+                                <div class="timing-field">
                                     <span>Playback staff</span>
-                                    <select value="@(playbackStaff?.ToString() ?? string.Empty)"
-                                            @onchange="SetPlaybackStaff"
-                                            disabled="@ScorePlaybackSession.IsActive">
-                                        <option value="">Both staves</option>
-                                        <option value="@Staff.Treble">Treble</option>
-                                        <option value="@Staff.Bass">Bass</option>
-                                    </select>
-                                </label>
+                                    <DropdownSelect Label="Playback staff"
+                                                    Options="StaffOptions"
+                                                    Value="@(playbackStaff?.ToString() ?? string.Empty)"
+                                                    Disabled="@ScorePlaybackSession.IsActive"
+                                                    OnChange="SetPlaybackStaff" />
+                                </div>
                                 <label class="control-checkbox">
                                     <input type="checkbox"
                                            @bind="playScoreWithClick"
@@ -278,15 +272,13 @@
                         <div role="group" aria-labelledby="keyboard-range-heading">
                             <span class="control-group-label" id="keyboard-range-heading">Notation focus</span>
                             <div class="controls octave-controls">
-                                <label class="octave-picker">
-                                    Octave
-                                    <select value="@keyboardState.CurrentOctave" @onchange="SelectOctaveAsync">
-                                        @for (int octave = 1; octave <= 8; octave++)
-                                        {
-                                            <option value="@octave">@octave</option>
-                                        }
-                                    </select>
-                                </label>
+                                <div class="octave-picker">
+                                    <span>Octave</span>
+                                    <DropdownSelect Label="Octave"
+                                                    Options="OctaveOptions"
+                                                    Value="@keyboardState.CurrentOctave.ToString(CultureInfo.InvariantCulture)"
+                                                    OnChange="SelectOctaveAsync" />
+                                </div>
                                 <button type="button"
                                         @onclick="OctaveDownAsync"
                                         disabled="@(keyboardState.CurrentOctave == 1)"
@@ -436,19 +428,13 @@
                         @if (isFingeringEditing)
                         {
                             <div class="fingering-editor" aria-label="Fingering editor">
-                                <label class="fingering-note-picker">
-                                    Note
-                                    <select value="@SelectedScoreNoteAddressValue"
-                                            @onchange="SelectVisibleScoreNote">
-                                        <option value="">Select a visible note</option>
-                                        @foreach (var option in GetVisibleFingeringNotes())
-                                        {
-                                            <option value="@FormatScoreNoteAddress(option.Address)">
-                                                @FormatFingeringNote(option.Address, option.Note)@(IsFingeringLocked(option.Address) ? " (locked)" : string.Empty)
-                                            </option>
-                                        }
-                                    </select>
-                                </label>
+                                <div class="fingering-note-picker">
+                                    <span>Note</span>
+                                    <DropdownSelect Label="Note"
+                                                    Options="GetFingeringNoteOptions()"
+                                                    Value="@SelectedScoreNoteAddressValue"
+                                                    OnChange="SelectVisibleScoreNote" />
+                                </div>
                                 <div>
                                     <span class="control-group-label" id="fingering-number-heading">Finger</span>
                                     <div class="controls" role="group" aria-labelledby="fingering-number-heading">
@@ -533,18 +519,14 @@
                                    @oninput="RememberTypedMeterNumerator"
                                    @onchange="SelectMeterNumeratorAsync" />
                         </label>
-                        <label class="timing-field">
+                        <div class="timing-field">
                             <span>One beat is a</span>
-                            <select value="@displayTimeSignature.BeatNoteValue.Denominator"
-                                    disabled="@IsSightReadingExerciseActive"
-                                    @onchange="SelectBeatNoteAsync">
-                                <option value="1">Whole note (1)</option>
-                                <option value="2">Half note (2)</option>
-                                <option value="4">Quarter note (4)</option>
-                                <option value="8">Eighth note (8)</option>
-                                <option value="16">Sixteenth note (16)</option>
-                            </select>
-                        </label>
+                            <DropdownSelect Label="One beat is a"
+                                            Options="BeatNoteOptions"
+                                            Value="@displayTimeSignature.BeatNoteValue.Denominator.ToString(CultureInfo.InvariantCulture)"
+                                            Disabled="@IsSightReadingExerciseActive"
+                                            OnChange="SelectBeatNoteAsync" />
+                        </div>
                         <label class="timing-field">
                             <span>Tempo (BPM)</span>
                             <input type="number"
@@ -556,15 +538,13 @@
                                    @oninput="RememberTypedTempo"
                                    @onchange="SelectTempoAsync" />
                         </label>
-                        <label class="timing-field">
+                        <div class="timing-field">
                             <span>On-time tolerance</span>
-                            <select value="@OnTimeToleranceMilliseconds"
-                                    @onchange="SelectOnTimeToleranceAsync">
-                                <option value="@StrictToleranceMilliseconds">Strict (30 ms)</option>
-                                <option value="@NormalToleranceMilliseconds">Normal (60 ms)</option>
-                                <option value="@RelaxedToleranceMilliseconds">Relaxed (100 ms)</option>
-                            </select>
-                        </label>
+                            <DropdownSelect Label="On-time tolerance"
+                                            Options="ToleranceOptions"
+                                            Value="@OnTimeToleranceMilliseconds.ToString(CultureInfo.InvariantCulture)"
+                                            OnChange="SelectOnTimeToleranceAsync" />
+                        </div>
                     </div>
                     <p class="timing-section-note">
                         Changing timing stops score or practice playback. A running manual click restarts on the new grid.
@@ -581,38 +561,32 @@
                                         Feedback="@tempoFeedbackTracker"
                                         Toggle="ToggleMetronomeAsync" />
                     <div class="timing-controls metronome-options" aria-label="Manual metronome options">
-                        <label class="timing-field">
+                        <div class="timing-field">
                             <span>Click volume</span>
-                            <select value="@manualMetronomeVolume"
-                                    disabled="@(!CanChangeManualMetronomeSound)"
-                                    @onchange="SelectManualMetronomeVolume">
-                                <option value="0.3">Quiet</option>
-                                <option value="0.6">Medium</option>
-                                <option value="1">Full</option>
-                            </select>
-                        </label>
-                        <label class="timing-field">
+                            <DropdownSelect Label="Click volume"
+                                            Options="ClickVolumeOptions"
+                                            Value="@manualMetronomeVolume.ToString(CultureInfo.InvariantCulture)"
+                                            Disabled="@(!CanChangeManualMetronomeSound)"
+                                            OnChange="SelectManualMetronomeVolume" />
+                        </div>
+                        <div class="timing-field">
                             <span>Click timbre</span>
-                            <select value="@manualMetronomeTimbre"
-                                    disabled="@(!CanChangeManualMetronomeSound)"
-                                    @onchange="SelectManualMetronomeTimbre">
-                                <option value="@MetronomeTimbre.Sine">Soft</option>
-                                <option value="@MetronomeTimbre.Triangle">Bright</option>
-                            </select>
-                        </label>
+                            <DropdownSelect Label="Click timbre"
+                                            Options="ClickTimbreOptions"
+                                            Value="@manualMetronomeTimbre.ToString()"
+                                            Disabled="@(!CanChangeManualMetronomeSound)"
+                                            OnChange="SelectManualMetronomeTimbre" />
+                        </div>
                         @if (ManualMetronomeGroupingOptions.Count > 0)
                         {
-                            <label class="timing-field">
+                            <div class="timing-field">
                                 <span>Beat grouping</span>
-                                <select value="@SelectedManualMetronomeGrouping"
-                                        disabled="@(!CanConfigureManualMetronome)"
-                                        @onchange="SelectManualMetronomeGrouping">
-                                    @foreach (ManualMetronomeGroupingOption grouping in ManualMetronomeGroupingOptions)
-                                    {
-                                        <option value="@grouping.Value">@grouping.Label</option>
-                                    }
-                                </select>
-                            </label>
+                                <DropdownSelect Label="Beat grouping"
+                                                Options="ManualMetronomeGroupingDropdownOptions"
+                                                Value="@SelectedManualMetronomeGrouping"
+                                                Disabled="@(!CanConfigureManualMetronome)"
+                                                OnChange="SelectManualMetronomeGrouping" />
+                            </div>
                         }
                     </div>
                     <div class="metronome-actions">
@@ -773,6 +747,41 @@
     private const int StrictToleranceMilliseconds = 30;
     private const int NormalToleranceMilliseconds = 60;
     private const int RelaxedToleranceMilliseconds = 100;
+    private static readonly DropdownOption[] StaffOptions =
+    [
+        new(string.Empty, "Both staves"),
+        new(nameof(Staff.Treble), "Treble"),
+        new(nameof(Staff.Bass), "Bass"),
+    ];
+    private static readonly DropdownOption[] OctaveOptions = Enumerable.Range(1, 8)
+        .Select(octave => octave.ToString(CultureInfo.InvariantCulture))
+        .Select(octave => new DropdownOption(octave, octave))
+        .ToArray();
+    private static readonly DropdownOption[] BeatNoteOptions =
+    [
+        new("1", "Whole note (1)"),
+        new("2", "Half note (2)"),
+        new("4", "Quarter note (4)"),
+        new("8", "Eighth note (8)"),
+        new("16", "Sixteenth note (16)"),
+    ];
+    private static readonly DropdownOption[] ToleranceOptions =
+    [
+        new(StrictToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Strict", "30 ms"),
+        new(NormalToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Normal", "60 ms"),
+        new(RelaxedToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Relaxed", "100 ms"),
+    ];
+    private static readonly DropdownOption[] ClickVolumeOptions =
+    [
+        new("0.3", "Quiet"),
+        new("0.6", "Medium"),
+        new("1", "Full"),
+    ];
+    private static readonly DropdownOption[] ClickTimbreOptions =
+    [
+        new(nameof(MetronomeTimbre.Sine), "Soft"),
+        new(nameof(MetronomeTimbre.Triangle), "Bright"),
+    ];
     private static readonly Pitch TestPitch = new(NoteLetter.A, 0, 4);
     private static readonly TimeSpan BrowserSchedulingLead = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan CanvasRefreshInterval = TimeSpan.FromMilliseconds(16);
@@ -835,6 +844,7 @@
     private Score? importedScore;
     private SavedScoreLibrary? savedScoreLibrary;
     private Score? loadedScore;
+    private DropdownOption[] measureOptions = [];
     private Score? selectedScore;
     // What is played of selectedScore. Only what sounds or is graded uses it: what is drawn, edited, addressed or saved is the
     // written score (selectedScore, loadedScore, importedScore). Selection changes go through SetSelectedScoreAsync.
@@ -1050,6 +1060,10 @@
             }
             : [];
 
+    private DropdownOption[] ManualMetronomeGroupingDropdownOptions => ManualMetronomeGroupingOptions
+        .Select(grouping => new DropdownOption(grouping.Value, grouping.Label))
+        .ToArray();
+
     private string SelectedManualMetronomeGrouping => ManualMetronomeGroupingOptions
         .FirstOrDefault(grouping => grouping.Value == manualMetronomeGrouping)
         ?.Value ?? ManualMetronomeGroupingOptions.FirstOrDefault()?.Value ?? string.Empty;
@@ -1227,6 +1241,33 @@
             : pair.IsOtherRowNext
                 ? "Look ahead"
                 : "Previous";
+
+    // One option per measure of the loaded score, built again only when the number of measures changes.
+    private IReadOnlyList<DropdownOption> MeasureOptions
+    {
+        get
+        {
+            int measureCount = loadedScore?.Measures.Count ?? 0;
+            if (measureOptions.Length != measureCount)
+            {
+                measureOptions = Enumerable.Range(1, measureCount)
+                    .Select(number => number.ToString(CultureInfo.InvariantCulture))
+                    .Select(number => new DropdownOption(number, number))
+                    .ToArray();
+            }
+
+            return measureOptions;
+        }
+    }
+
+    private IReadOnlyList<DropdownOption> GetFingeringNoteOptions() =>
+    [
+        new(string.Empty, "Select a visible note"),
+        .. GetVisibleFingeringNotes().Select(option => new DropdownOption(
+            FormatScoreNoteAddress(option.Address),
+            FormatFingeringNote(option.Address, option.Note),
+            IsFingeringLocked(option.Address) ? "locked" : null)),
+    ];
 
     private IReadOnlyList<(ScoreNoteAddress Address, ScoreNote Note)> GetVisibleFingeringNotes()
     {

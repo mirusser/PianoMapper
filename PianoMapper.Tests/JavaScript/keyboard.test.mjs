@@ -40,7 +40,7 @@ test("handled shortcuts from non-editable inputs reach the play surface", () => 
     globalThis.HTMLSelectElement = class { };
 
     try {
-        for (const inputType of ["checkbox", "file"]) {
+        for (const inputType of ["checkbox", "file", "radio"]) {
             const playSurface = new FakeElement();
             const calls = [];
             const dotNetReference = {
@@ -70,6 +70,51 @@ test("handled shortcuts from non-editable inputs reach the play surface", () => 
         }
     } finally {
         dispose();
+        restoreGlobal("document", originalDocument);
+        restoreGlobal("HTMLInputElement", originalInputElement);
+        restoreGlobal("HTMLTextAreaElement", originalTextAreaElement);
+        restoreGlobal("HTMLSelectElement", originalSelectElement);
+    }
+});
+
+test("a focused list control keeps its keys, so typing searches its list instead of playing notes", () => {
+    const originalDocument = globalThis.document;
+    const originalInputElement = globalThis.HTMLInputElement;
+    const originalTextAreaElement = globalThis.HTMLTextAreaElement;
+    const originalSelectElement = globalThis.HTMLSelectElement;
+    globalThis.document = new FakeElement();
+    globalThis.HTMLInputElement = FakeInputElement;
+    globalThis.HTMLTextAreaElement = class { };
+    globalThis.HTMLSelectElement = class { };
+    try {
+        const playSurface = new FakeElement();
+        const calls = [];
+        const dotNetReference = {
+            invokeMethodAsync(methodName, argument) {
+                calls.push({ methodName, argument });
+                return Promise.resolve();
+            },
+        };
+        attach(playSurface, dotNetReference, ["KeyC"]);
+        const listControl = { getAttribute: name => name === "role" ? "combobox" : null };
+        let wasPrevented = false;
+        const event = {
+            target: listControl,
+            code: "KeyC",
+            repeat: false,
+            timeStamp: 125,
+            preventDefault() {
+                wasPrevented = true;
+            },
+        };
+
+        playSurface.listeners.get("keydown")(event);
+        playSurface.listeners.get("keyup")(event);
+
+        assert.equal(calls.length, 0);
+        assert.equal(wasPrevented, false);
+        dispose();
+    } finally {
         restoreGlobal("document", originalDocument);
         restoreGlobal("HTMLInputElement", originalInputElement);
         restoreGlobal("HTMLTextAreaElement", originalTextAreaElement);

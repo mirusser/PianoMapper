@@ -1,11 +1,11 @@
-<section class="control-card" aria-labelledby="sight-reading-history-heading">
-    <div class="control-card-heading">
+<details class="control-card settings-card progress-card" aria-labelledby="sight-reading-history-heading" open>
+    <summary class="control-card-heading">
         <h2 id="sight-reading-history-heading">Progress</h2>
-        <div class="controls">
-            <span>History and pitch mastery</span>
-            <button class="button-quiet" type="button" @onclick="Hide">Hide</button>
-        </div>
-    </div>
+        <span>History and pitch mastery</span>
+        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
+            Hide
+        </button>
+    </summary>
     @if (StatusMessage is not null)
     {
         <p class="control-note" role="status">@StatusMessage</p>
@@ -124,7 +124,7 @@
     <button class="button-quiet" type="button" @onclick="ClearHistoryAsync" disabled="@(RecentSessions.Count == 0)">
         Clear history
     </button>
-</section>
+</details>
 
 @code {
     [Parameter]

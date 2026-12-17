@@ -19,12 +19,14 @@ public sealed record Scale(
     /// </summary>
     public string Id => $"{TonicLetter}{TonicAlter switch { > 0 => "Sharp", < 0 => "Flat", _ => string.Empty }}{Type}Scale";
 
+    /// <summary>The tonic as the learner reads it, e.g. "F♯".</summary>
+    public string TonicName => $"{TonicLetter}{TonicAlter switch { > 0 => "♯", < 0 => "♭", _ => string.Empty }}";
+
     /// <summary>The learner-facing name, e.g. "F♯ harmonic minor".</summary>
     public string Name
     {
         get
         {
-            string accidental = TonicAlter switch { > 0 => "♯", < 0 => "♭", _ => string.Empty };
             string type = Type switch
             {
                 ScaleType.Major => "major",
@@ -32,7 +34,7 @@ public sealed record Scale(
                 ScaleType.HarmonicMinor => "harmonic minor",
                 _ => throw new InvalidOperationException($"Unsupported scale type: {Type}."),
             };
-            return $"{TonicLetter}{accidental} {type}";
+            return $"{TonicName} {type}";
         }
     }
 }

@@ -1,6 +1,7 @@
 import { toAudioTime } from "./audio-clock.js";
 
 let attachedKeyboard;
+const pianoKeyInputTypes = new Set(["checkbox", "file", "radio"]);
 
 export function attach(element, dotNetReference, handledCodes) {
     dispose();
@@ -68,10 +69,13 @@ function createKeyboardEvent(event) {
     };
 }
 
+// Inputs that take no typing keep the piano keys. A list control (the app's own select, role "combobox") keeps its
+// keys: letters search its list.
 function isEditableTarget(target) {
-    return (target instanceof HTMLInputElement && target.type !== "checkbox" && target.type !== "file") ||
+    return (target instanceof HTMLInputElement && !pianoKeyInputTypes.has(target.type)) ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
+        target?.getAttribute?.("role") === "combobox" ||
         target?.isContentEditable === true;
 }
 

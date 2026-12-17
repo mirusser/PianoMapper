@@ -7,61 +7,63 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class SightReadingLabelsTests
 {
     [Fact]
-    public void Preset_EveryMember_HasDistinctNonBlankLabelAndOption()
+    public void Preset_EveryMember_HasDistinctNonBlankLabelAndNoBlankHint()
     {
-        SightReadingPresetId[] presets = Enum.GetValues<SightReadingPresetId>();
+        SightReadingPresetId[] members = Enum.GetValues<SightReadingPresetId>();
 
-        string[] labels = presets.Select(SightReadingLabels.Preset).ToArray();
-        string[] options = presets.Select(SightReadingLabels.PresetOption).ToArray();
+        string[] labels = members.Select(SightReadingLabels.Preset).ToArray();
 
         Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
         Assert.Equal(labels.Length, labels.Distinct().Count());
-        Assert.Equal(options.Length, options.Distinct().Count());
-        Assert.All(presets, preset => Assert.StartsWith(SightReadingLabels.Preset(preset), SightReadingLabels.PresetOption(preset)));
+        Assert.All(members, member => Assert.True(SightReadingLabels.PresetHint(member) is null or { Length: > 0 }));
     }
 
     [Fact]
-    public void Mode_EveryMember_HasDistinctNonBlankLabelAndOption()
+    public void Mode_EveryMember_HasDistinctNonBlankLabelAndNoBlankHint()
     {
-        NoteReadingMode[] modes = Enum.GetValues<NoteReadingMode>();
+        NoteReadingMode[] members = Enum.GetValues<NoteReadingMode>();
 
-        string[] labels = modes.Select(SightReadingLabels.Mode).ToArray();
-        string[] options = modes.Select(SightReadingLabels.ModeOption).ToArray();
+        string[] labels = members.Select(SightReadingLabels.Mode).ToArray();
 
         Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
         Assert.Equal(labels.Length, labels.Distinct().Count());
-        Assert.Equal(options.Length, options.Distinct().Count());
-        Assert.All(modes, mode => Assert.StartsWith(SightReadingLabels.Mode(mode), SightReadingLabels.ModeOption(mode)));
+        Assert.All(members, member => Assert.True(SightReadingLabels.ModeHint(member) is null or { Length: > 0 }));
     }
 
     [Fact]
-    public void RhythmPreset_EveryMember_HasDistinctNonBlankLabelAndOption()
+    public void RhythmPreset_EveryMember_HasDistinctNonBlankLabelAndNoBlankHint()
     {
-        SightReadingRhythmPreset[] presets = Enum.GetValues<SightReadingRhythmPreset>();
+        SightReadingRhythmPreset[] members = Enum.GetValues<SightReadingRhythmPreset>();
 
-        string[] labels = presets.Select(SightReadingLabels.RhythmPreset).ToArray();
-        string[] options = presets.Select(SightReadingLabels.RhythmPresetOption).ToArray();
+        string[] labels = members.Select(SightReadingLabels.RhythmPreset).ToArray();
 
         Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
         Assert.Equal(labels.Length, labels.Distinct().Count());
-        Assert.Equal(options.Length, options.Distinct().Count());
-        Assert.All(
-            presets,
-            preset => Assert.StartsWith(SightReadingLabels.RhythmPreset(preset), SightReadingLabels.RhythmPresetOption(preset)));
+        Assert.All(members, member => Assert.True(SightReadingLabels.RhythmPresetHint(member) is null or { Length: > 0 }));
     }
 
     [Fact]
-    public void Motion_EveryMember_HasDistinctNonBlankLabelAndOption()
+    public void Motion_EveryMember_HasDistinctNonBlankLabelAndNoBlankHint()
     {
-        SightReadingMotion[] motions = Enum.GetValues<SightReadingMotion>();
+        SightReadingMotion[] members = Enum.GetValues<SightReadingMotion>();
 
-        string[] labels = motions.Select(SightReadingLabels.Motion).ToArray();
-        string[] options = motions.Select(SightReadingLabels.MotionOption).ToArray();
+        string[] labels = members.Select(SightReadingLabels.Motion).ToArray();
 
         Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
         Assert.Equal(labels.Length, labels.Distinct().Count());
-        Assert.Equal(options.Length, options.Distinct().Count());
-        Assert.All(motions, motion => Assert.StartsWith(SightReadingLabels.Motion(motion), SightReadingLabels.MotionOption(motion)));
+        Assert.All(members, member => Assert.True(SightReadingLabels.MotionHint(member) is null or { Length: > 0 }));
+    }
+
+    /// <summary>The hints the select lists show on a second line, which used to follow the label in brackets.</summary>
+    [Fact]
+    public void Hints_ForTheListsSecondLine_KeepTheirWording()
+    {
+        Assert.Equal("self-paced", SightReadingLabels.ModeHint(NoteReadingMode.PitchAndOrder));
+        Assert.Equal("keeps going, grades missed and extra notes", SightReadingLabels.PacingHint(ExercisePacing.PlayAlong));
+        Assert.Equal("dotted half, quarter rest", SightReadingLabels.RhythmPresetHint(SightReadingRhythmPreset.ThreeFour));
+        Assert.Equal("starter", SightReadingLabels.PresetHint(SightReadingPresetId.FiveNote));
+        Assert.Equal("jumps of one size", SightReadingLabels.MotionHint(SightReadingMotion.Intervallic));
+        Assert.Null(SightReadingLabels.RhythmPresetHint(SightReadingRhythmPreset.Fixed));
     }
 
     [Fact]
@@ -294,17 +296,15 @@ public sealed class SightReadingLabelsTests
     }
 
     [Fact]
-    public void Pacing_EveryMember_HasDistinctNonBlankLabelAndOption()
+    public void Pacing_EveryMember_HasDistinctNonBlankLabelAndNoBlankHint()
     {
-        ExercisePacing[] pacings = Enum.GetValues<ExercisePacing>();
+        ExercisePacing[] members = Enum.GetValues<ExercisePacing>();
 
-        string[] labels = pacings.Select(SightReadingLabels.Pacing).ToArray();
-        string[] options = pacings.Select(SightReadingLabels.PacingOption).ToArray();
+        string[] labels = members.Select(SightReadingLabels.Pacing).ToArray();
 
         Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
         Assert.Equal(labels.Length, labels.Distinct().Count());
-        Assert.Equal(options.Length, options.Distinct().Count());
-        Assert.All(pacings, pacing => Assert.StartsWith(SightReadingLabels.Pacing(pacing), SightReadingLabels.PacingOption(pacing)));
+        Assert.All(members, member => Assert.True(SightReadingLabels.PacingHint(member) is null or { Length: > 0 }));
     }
 
     [Fact]

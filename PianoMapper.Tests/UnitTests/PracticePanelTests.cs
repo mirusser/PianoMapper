@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using PianoMapper.Music;
 using PianoMapper.Web.Components;
 
@@ -54,8 +56,7 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.PlayOtherStaff)] = playOtherStaff,
         });
 
-        string select = GetSelectAfter(html, OtherStaffVolumeLabel);
-        Assert.Equal(!expectedEnabled, select.Contains("disabled", StringComparison.Ordinal));
+        Assert.Equal(!expectedEnabled, GetListControl(html, OtherStaffVolumeLabel).IsDisabled);
     }
 
     [Theory]
@@ -72,7 +73,7 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.OtherStaffVolume)] = volume,
         });
 
-        Assert.Equal(expectedOption, GetSelectedOption(html, OtherStaffVolumeLabel));
+        Assert.Equal(expectedOption, GetListControl(html, OtherStaffVolumeLabel).Text);
     }
 
     [Fact]
@@ -85,34 +86,43 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.PlayOtherStaff)] = true,
         });
 
-        Assert.Equal("Medium", GetSelectedOption(html, OtherStaffVolumeLabel));
+        Assert.Equal("Medium", GetListControl(html, OtherStaffVolumeLabel).Text);
+    }
+
+    [Theory]
+    [InlineData(null, "Both staves")]
+    [InlineData(Staff.Bass, "Bass")]
+    public async Task PracticePanel_PracticeStaff_ShowsTheChosenStaff(Staff? selectedStaff, string expected)
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>
+        {
+            [nameof(PracticePanel.SelectedStaff)] = selectedStaff,
+            [nameof(PracticePanel.CanChangeStaff)] = true,
+        });
+
+        Assert.Equal(expected, GetListControl(html, "Practice staff").Text);
+        Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
     }
 
     private static async Task<string> RenderAsync(Dictionary<string, object?> parameters)
     {
-        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<PracticePanel>(ParameterView.FromDictionary(parameters))).ToHtmlString());
     }
 
-    private static string GetSelectAfter(string html, string label)
+    /// <summary>The closed list control with this accessible name: its text and whether it is disabled.</summary>
+    private static (string Text, bool IsDisabled) GetListControl(string html, string label)
     {
-        int labelIndex = html.IndexOf(label, StringComparison.Ordinal);
-        Assert.InRange(labelIndex, 0, int.MaxValue);
-        int selectIndex = html.IndexOf("<select", labelIndex, StringComparison.Ordinal);
-        Assert.InRange(selectIndex, 0, int.MaxValue);
-        return html[selectIndex..html.IndexOf('>', selectIndex)];
-    }
-
-    private static string GetSelectedOption(string html, string label)
-    {
-        int selectIndex = html.IndexOf(GetSelectAfter(html, label), StringComparison.Ordinal);
-        string options = html[selectIndex..html.IndexOf("</select>", selectIndex, StringComparison.Ordinal)];
-        int selectedIndex = options.IndexOf("selected", StringComparison.Ordinal);
-        Assert.InRange(selectedIndex, 0, int.MaxValue);
-        int textStart = options.IndexOf('>', selectedIndex) + 1;
-        return options[textStart..options.IndexOf('<', textStart)];
+        Match control = Regex.Matches(html, "<div([^>]*role=\"combobox\"[^>]*)>(.*?)</div>", RegexOptions.Singleline)
+            .Single(match => match.Groups[1].Value.Contains($"aria-label=\"{label}\"", StringComparison.Ordinal));
+        return (
+            Regex.Replace(control.Groups[2].Value, "<[^>]+>", string.Empty).Trim(),
+            control.Groups[1].Value.Contains("aria-disabled=\"true\"", StringComparison.Ordinal));
     }
 
     private static string GetCheckboxBefore(string html, string label)
@@ -122,5 +132,14 @@ public sealed class PracticePanelTests
         int inputIndex = html.LastIndexOf("<input", labelIndex, StringComparison.Ordinal);
         Assert.InRange(inputIndex, 0, int.MaxValue);
         return html[inputIndex..html.IndexOf('>', inputIndex)];
+    }
+
+    private sealed class UnusedJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            throw new InvalidOperationException("JavaScript should not run during static rendering.");
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            throw new InvalidOperationException("JavaScript should not run during static rendering.");
     }
 }

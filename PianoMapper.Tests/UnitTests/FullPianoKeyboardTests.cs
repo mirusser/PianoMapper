@@ -78,6 +78,32 @@ public sealed class FullPianoKeyboardTests
     }
 
     [Fact]
+    public async Task Keyboard_NoteLabelOptionsOpened_OffersTheModesInTheAppsListControl()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? host = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
+            }));
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(FullPianoKeyboard).GetMethod("ToggleNoteLabels", flags)!.Invoke(host!.Keyboard, null);
+            host.Render();
+
+            string html = root.ToHtmlString();
+            Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
+            Assert.Matches("role=\"combobox\"[^>]*aria-label=\"Show note names\"[^>]*>\\s*<span[^>]*>Off</span>", html);
+        });
+    }
+
+    [Fact]
     public async Task Keyboard_InteractiveNoteChanges_UpdateBrowserWithoutRenderingTheKeyTree()
     {
         var runtime = new RecordingJsRuntime();
