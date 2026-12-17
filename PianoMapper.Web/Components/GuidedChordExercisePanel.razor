@@ -1,0 +1,133 @@
+<section class="section-box exercise-guided-section" aria-labelledby="guided-chords-heading">
+    <span class="section-box-kicker" id="guided-chords-heading">Guided chords</span>
+    <div class="control-grid control-grid-pairs">
+        <div class="timing-field">
+            <span>Chord pattern</span>
+            <DropdownSelect Label="Chord pattern"
+                            Options="PatternOptions"
+                            Value="@Selection.Pattern.ToString()"
+                            OnChange="SelectPatternAsync" />
+        </div>
+        <div class="timing-field">
+            <span>Hands</span>
+            <DropdownSelect Label="Chord hands"
+                            Options="HandOptions"
+                            Value="@Selection.Hands.ToString()"
+                            OnChange="SelectHandAsync" />
+        </div>
+    </div>
+    <div class="timing-field" role="radiogroup" aria-labelledby="guided-chords-key-label">
+        <span id="guided-chords-key-label">@KeyLabel</span>
+        <div class="scale-key-picker">
+            @foreach (Scale key in ChordExerciseComposer.GetKeys(Selection.Pattern))
+            {
+                <label>
+                    <input type="radio"
+                           name="guided-chords-key"
+                           value="@key.Id"
+                           checked="@(key == Selection.Key)"
+                           @onchange="() => SelectAsync(Selection with { Key = key })" />
+                    <strong>@key.TonicName</strong>
+                </label>
+            }
+        </div>
+    </div>
+    @if (!Selection.IsGrandStaff)
+    {
+        <label class="control-checkbox">
+            <input type="checkbox" checked="@Selection.FitsOneOctave" @onchange="SelectVoicingAsync" />
+            Fit within one octave for computer keys
+        </label>
+        @if (Selection.FitsOneOctave)
+        {
+            <p class="control-note">Set the computer piano to octave @(Selection.Hands == ChordExerciseHands.Right ? "4" : "3"). Some chords place the root above another note to fit.</p>
+        }
+    }
+    <p class="scale-summary"><strong>@ChordExerciseComposer.DescribeChords(Selection)</strong></p>
+    <div class="button-row">
+        <button type="button" class="button-primary" @onclick="OnStart" disabled="@(!IsAvailable)">
+            @(Next is null ? "Start chords" : $"Next key: {Next.Key.TonicName}")
+        </button>
+    </div>
+    <p class="control-note">
+        @if (IsAvailable)
+        {
+            <span>@InputInstructions Release before playing the next chord. Use Mode &amp; rhythm to set pacing and tempo.</span>
+        }
+        else
+        {
+            <span>Choose a mode that checks pitch to practice chords.</span>
+        }
+    </p>
+</section>
+
+@code {
+    private static readonly DropdownOption[] PatternOptions =
+    [
+        new(nameof(ChordExercisePattern.MajorTriad), "Major triad"),
+        new(nameof(ChordExercisePattern.MinorTriad), "Minor triad"),
+        new(nameof(ChordExercisePattern.DiminishedTriad), "Diminished triad"),
+        new(nameof(ChordExercisePattern.AugmentedTriad), "Augmented triad"),
+        new(nameof(ChordExercisePattern.MajorCadence), "Major cadence", "I–IV–V–I"),
+        new(nameof(ChordExercisePattern.MinorCadence), "Minor cadence", "i–iv–V–i"),
+        new(nameof(ChordExercisePattern.PopProgression), "Pop progression", "I–V–vi–IV"),
+    ];
+
+    private static readonly DropdownOption[] HandOptions =
+    [
+        new(nameof(ChordExerciseHands.Right), "Right hand"),
+        new(nameof(ChordExerciseHands.Left), "Left hand"),
+        new(nameof(ChordExerciseHands.Both), "Both hands"),
+    ];
+
+    [Parameter, EditorRequired]
+    public ChordExerciseOptions Selection { get; set; } = null!;
+
+    [Parameter]
+    public ChordExerciseOptions? Next { get; set; }
+
+    [Parameter, EditorRequired]
+    public bool IsAvailable { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<ChordExerciseOptions> OnSelect { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnStart { get; set; }
+
+    private string KeyLabel => Selection.Pattern switch
+    {
+        ChordExercisePattern.MajorCadence or ChordExercisePattern.PopProgression => "Major key",
+        ChordExercisePattern.MinorCadence => "Minor key",
+        _ => "Chord root",
+    };
+
+    private string InputInstructions => Selection.IsGrandStaff
+        ? "Play the bass note with your left hand and the three chord notes with your right, all together. " +
+            "Use a MIDI piano or the on-screen piano with multitouch."
+        : "Play all three notes together using MIDI, computer keys, or the on-screen piano with multitouch.";
+
+    private Task SelectAsync(ChordExerciseOptions options) => OnSelect.InvokeAsync(options);
+
+    private Task SelectPatternAsync(ChangeEventArgs args)
+    {
+        if (!Enum.TryParse(args.Value?.ToString(), out ChordExercisePattern pattern) || !Enum.IsDefined(pattern))
+        {
+            return Task.CompletedTask;
+        }
+
+        // Keep the sounding tonic when crossing between the major and minor key lists (e.g. D♭ to C♯).
+        Pitch tonic = new(Selection.Key.TonicLetter, Selection.Key.TonicAlter, 4);
+        Scale key = ChordExerciseComposer.GetKeys(pattern).Single(candidate =>
+            new Pitch(candidate.TonicLetter, candidate.TonicAlter, 4).MidiNumber == tonic.MidiNumber);
+        return SelectAsync(Selection with { Pattern = pattern, Key = key });
+    }
+
+    private Task SelectHandAsync(ChangeEventArgs args) =>
+        Enum.TryParse(args.Value?.ToString(), out ChordExerciseHands hands) && Enum.IsDefined(hands)
+            ? SelectAsync(Selection with { Hands = hands })
+            : Task.CompletedTask;
+
+    private Task SelectVoicingAsync(ChangeEventArgs args) =>
+        SelectAsync(Selection with { FitsOneOctave = args.Value is true });
+}

@@ -20,6 +20,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     /// <summary>What the scale on screen was started with, or null while the exercise on screen is not a scale.</summary>
     private ScaleRun? scaleRun;
+    private ChordExerciseOptions? chordRun;
 
     internal Staff Staff { get; private set; } = Staff.Treble;
 
@@ -140,6 +141,25 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 ScaleOctavesApart == scaleRun.OctavesApart
                 ? ScaleCatalog.GetNext(SelectedScale)
                 : SelectedScale;
+        }
+    }
+
+    internal ChordExerciseOptions SelectedChordExercise { get; private set; } = ChordExerciseOptions.Default;
+
+    internal bool IsGuidedChordRun => chordRun is not null;
+
+    internal ChordExerciseOptions? NextChordExercise
+    {
+        get
+        {
+            if (chordRun is null || Phase != SightReadingExercisePhase.Review || IsPitchSetupIgnored)
+            {
+                return null;
+            }
+
+            return SelectedChordExercise == chordRun
+                ? chordRun with { Key = ScaleCatalog.GetNext(chordRun.Key) }
+                : SelectedChordExercise;
         }
     }
 
@@ -390,6 +410,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal void SetScaleOctavesApart(int octavesApart) => ScaleOctavesApart = octavesApart;
 
+    internal void SetChordExercise(ChordExerciseOptions options) => SelectedChordExercise = options;
+
     internal void SetPromptCountOption(int promptCount) => PromptCountOption = promptCount;
 
     internal void SetIsGrandStaff(bool isGrandStaff) => IsGrandStaff = isGrandStaff;
@@ -570,6 +592,19 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(SightReadingRhythmPreset.Fixed);
         Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo, ScaleOctaves, ScaleOctavesApart);
         scaleRun = new ScaleRun(SelectedScale, ScaleHands, ScaleOctaves, ScaleOctavesApart, tempo);
+        chordRun = null;
+        StartRun(timingTolerance);
+    }
+
+    internal void StartChords(TimeSpan timingTolerance)
+    {
+        ChordExerciseOptions options = NextChordExercise ?? SelectedChordExercise;
+        int tempo = chosenTempoPulsesPerMinute ??
+            SightReadingExerciseOptions.GetDefaultTempoPulsesPerMinute(SightReadingRhythmPreset.Fixed);
+        Score = ChordExerciseComposer.Compose(options, tempo);
+        SelectedChordExercise = options;
+        chordRun = options;
+        scaleRun = null;
         StartRun(timingTolerance);
     }
 
@@ -638,6 +673,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             composed,
             new ScoreFingeringGenerationOptions(fingeringProfile));
         scaleRun = null;
+        chordRun = null;
         StartRun(timingTolerance);
     }
 
@@ -700,6 +736,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
         Score = null;
         scaleRun = null;
+        chordRun = null;
         session.Reset(null);
         ResetRunOutcome();
         return true;
@@ -730,15 +767,14 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             .Where(result => !result.IsFirstTryCorrect)
             .Select(result => (IReadOnlyList<ScoreNote>)result.ExpectedSourceNotes)
             .ToArray();
-        // In an onset-graded mode the rhythm is part of what was missed, so the retry replays whole measures with
-        // it; otherwise the missed notes are simply flattened into quarter notes as before.
-        Score missedScore = IsOnsetGraded
+        // Onset-graded runs keep their rhythm. Guided chords keep one whole-note chord per measure in every mode.
+        Score missedScore = IsOnsetGraded || IsGuidedChordRun
             ? SightReadingExerciseComposer.ComposeFromMissedMeasures(
                 Score!,
                 missedPromptGroups.SelectMany(group => group).ToArray())
             : SightReadingExerciseComposer.ComposeFromMissedPrompts(Score!, missedPromptGroups);
-        // A scale's missed notes come back with the finger the scale plays them with, not one chosen for them alone.
-        Score = scaleRun is null
+        // Guided exercises keep their own notation. Generated exercises can fit fingering to the shorter retry.
+        Score = scaleRun is null && !IsGuidedChordRun
             ? ScoreFingeringGenerator.Generate(missedScore, new ScoreFingeringGenerationOptions(fingeringProfile))
             : missedScore;
         StartRun(timingTolerance);
@@ -819,23 +855,30 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         // Rhythm only ignores the range and the grand staff (Generate composes it on the five-note range), so the run
         // is recorded as what was played: the range and layout of the ladder's rhythm levels, not the leftover setup.
         bool ranRhythmOnly = RunMode == NoteReadingMode.RhythmOnly;
+        bool isGuided = scaleRun is not null || IsGuidedChordRun;
+        string presetId = chordRun is { } chords
+            ? ChordExerciseComposer.GetTitle(chords)
+            : scaleRun?.Scale.Id ?? PresetId.ToString();
+        Staff runStaff = chordRun?.TriadStaff ??
+            (scaleRun is null ? Staff : scaleRun.Hands == ScaleHands.Left ? Staff.Bass : Staff.Treble);
+        int runTempo = IsGuidedChordRun
+            ? (int)Score!.Tempo.BeatsPerMinute
+            : scaleRun?.TempoPulsesPerMinute ?? TempoPulsesPerMinute;
         return SightReadingSessionSummary.Create(
             Guid.NewGuid(),
             timeProvider.GetUtcNow(),
-            ranRhythmOnly ? nameof(SightReadingPresetId.FiveNote) : scaleRun?.Scale.Id ?? PresetId.ToString(),
-            scaleRun is null ? Staff : scaleRun.Hands == ScaleHands.Left ? Staff.Bass : Staff.Treble,
+            ranRhythmOnly ? nameof(SightReadingPresetId.FiveNote) : presetId,
+            runStaff,
             RunMode,
             ElapsedTime,
             PromptResults) with
         {
-            RhythmPreset = (scaleRun is null ? EffectiveRhythmPreset : SightReadingRhythmPreset.Fixed).ToString(),
-            IsGrandStaff = !ranRhythmOnly &&
-                (scaleRun is null ? IsGrandStaff : scaleRun.Hands is not (ScaleHands.Right or ScaleHands.Left)),
-            TempoBeatsPerMinute = SightReadingLabels.IsTimingGraded(RunMode)
-                ? scaleRun?.TempoPulsesPerMinute ?? TempoPulsesPerMinute
-                : null,
+            RhythmPreset = (isGuided ? SightReadingRhythmPreset.Fixed : EffectiveRhythmPreset).ToString(),
+            IsGrandStaff = !ranRhythmOnly && (chordRun?.IsGrandStaff ??
+                (scaleRun is null ? IsGrandStaff : scaleRun.Hands is not (ScaleHands.Right or ScaleHands.Left))),
+            TempoBeatsPerMinute = SightReadingLabels.IsTimingGraded(RunMode) ? runTempo : null,
             Pacing = RunPacing == ExercisePacing.PlayAlong ? PlayAlongPacingName : null,
-            Motion = scaleRun is null ? EffectiveMotion.ToString() : null,
+            Motion = isGuided ? null : EffectiveMotion.ToString(),
         };
     }
 

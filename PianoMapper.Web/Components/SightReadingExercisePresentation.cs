@@ -44,6 +44,12 @@ public sealed record SightReadingExercisePresentation
     /// <summary>The scale that follows the finished one on screen, or null when no finished scale is on screen.</summary>
     public required Scale? NextScale { get; init; }
 
+    public ChordExerciseOptions SelectedChordExercise { get; init; } = ChordExerciseOptions.Default;
+
+    public ChordExerciseOptions? NextChordExercise { get; init; }
+
+    public bool IsGuidedChordRun { get; init; }
+
     public required SightReadingRhythmPreset RhythmPreset { get; init; }
 
     /// <summary>What the Mode select chooses for the next exercise.</summary>

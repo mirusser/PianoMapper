@@ -17,6 +17,38 @@ public sealed class SightReadingExercisePanelTests
     private const string ScalesHeadingId = "sight-reading-scales-heading";
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuidedChords_PitchMode_ShowsTheStarterProgressionAndRequiresPitch(bool rhythmOnly)
+    {
+        string html = await RenderAsync(CreatePresentation() with { IsPitchSetupIgnored = rhythmOnly });
+        int start = html.IndexOf("id=\"guided-chords-heading\"", StringComparison.Ordinal);
+        Assert.True(start >= 0, "The Guided chords section is missing.");
+        string section = html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
+
+        Assert.Equal(("Major cadence", false), GetListControl(section, "Chord pattern"));
+        Assert.Contains("C major → F major → G major → C major", section, StringComparison.Ordinal);
+        Assert.Equal(("Start chords", rhythmOnly), GetButton(section, "<button type=\"button\" class=\"button-primary\""));
+    }
+
+    [Fact]
+    public async Task GuidedChords_BothHands_ShowsBothHandsAndItsInputInstructions()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedChordExercise = ChordExerciseOptions.Default with
+            {
+                Hands = ChordExerciseHands.Both,
+                FitsOneOctave = true,
+            },
+        });
+
+        Assert.Equal(("Both hands", false), GetListControl(html, "Chord hands"));
+        Assert.Contains("bass note with your left hand", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fit within one octave for computer keys", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("D major", "Major")]
     [InlineData("F♯ harmonic minor", "HarmonicMinor")]
     public async Task GuidedScales_ScaleType_OffersEachTypeWithTheChosenScalesTypeChecked(string scale, string expectedChecked)

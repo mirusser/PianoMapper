@@ -937,6 +937,9 @@
         ScaleOctavesApart = sightReadingExerciseCoordinator.ScaleOctavesApart,
         IsScaleAvailable = sightReadingExerciseCoordinator.IsScaleAvailable,
         NextScale = sightReadingExerciseCoordinator.NextScale,
+        SelectedChordExercise = sightReadingExerciseCoordinator.SelectedChordExercise,
+        NextChordExercise = sightReadingExerciseCoordinator.NextChordExercise,
+        IsGuidedChordRun = sightReadingExerciseCoordinator.IsGuidedChordRun,
         RhythmPreset = sightReadingExerciseCoordinator.EffectiveRhythmPreset,
         Mode = sightReadingExerciseCoordinator.Mode,
         RunMode = sightReadingExerciseCoordinator.RunMode,
@@ -1479,10 +1482,8 @@
     }
 
     /// <summary>
-    /// Redraws the countdown and, when it runs out, starts the next scale after a guided scale, or else generates the next
-    /// exercise, exactly as their buttons do. The
-    /// loop ends by itself once the countdown is gone (cancelled, or a new run started), so nothing has to stop it, which
-    /// matters because generating from inside the loop must not await the loop.
+    /// Redraws the countdown and starts the next guided or generated exercise when it runs out. The loop ends by
+    /// itself when the countdown ends, so starting the next exercise from inside the loop can proceed without awaiting it.
     /// </summary>
     private async Task<bool> TickAutoNextAsync(CancellationToken cancellationToken)
     {
@@ -1493,9 +1494,19 @@
 
         if (sightReadingExerciseCoordinator.IsAutoNextDue)
         {
-            await (sightReadingExerciseCoordinator.NextScale is null
-                ? GenerateSightReadingExerciseAsync()
-                : StartScaleExerciseAsync());
+            if (sightReadingExerciseCoordinator.NextChordExercise is not null)
+            {
+                await StartChordsExerciseAsync();
+            }
+            else if (sightReadingExerciseCoordinator.NextScale is not null)
+            {
+                await StartScaleExerciseAsync();
+            }
+            else
+            {
+                await GenerateSightReadingExerciseAsync();
+            }
+
             await InvokeAsync(StateHasChanged);
             return false;
         }
@@ -2228,6 +2239,9 @@
             case SightReadingExerciseAction.SelectScaleOctavesApart selectScaleOctavesApart:
                 sightReadingExerciseCoordinator.SetScaleOctavesApart(selectScaleOctavesApart.Value);
                 break;
+            case SightReadingExerciseAction.SelectChordExercise selectChords:
+                sightReadingExerciseCoordinator.SetChordExercise(selectChords.Value);
+                break;
             case SightReadingExerciseAction.SelectRhythmPreset selectRhythmPreset:
                 sightReadingExerciseCoordinator.SetRhythmPreset(selectRhythmPreset.Value);
                 break;
@@ -2283,6 +2297,9 @@
                 break;
             case SightReadingExerciseAction.StartScale:
                 await StartScaleExerciseAsync();
+                break;
+            case SightReadingExerciseAction.StartChords:
+                await StartChordsExerciseAsync();
                 break;
             case SightReadingExerciseAction.DrillWeakNotes:
                 await DrillWeakSightReadingNotesAsync();
@@ -2412,6 +2429,21 @@
         await FinishSightReadingTransitionAsync(
             currentTime,
             $"{sightReadingExerciseCoordinator.SelectedScale.Name} scale ready. Play the highlighted note.");
+    }
+
+    private async Task StartChordsExerciseAsync()
+    {
+        if (sightReadingExerciseCoordinator.IsPitchSetupIgnored)
+        {
+            return;
+        }
+
+        TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
+        sightReadingExerciseCoordinator.StartChords(onTimeTolerance);
+        ResetScoreWindowPair();
+        await FinishSightReadingTransitionAsync(
+            currentTime,
+            $"{sightReadingExerciseCoordinator.Score!.Title} ready. Play the highlighted notes together.");
     }
 
     /// <summary>An explicit drill on the weak notes of the current range; ordinary generation is untouched.</summary>
@@ -4632,6 +4664,13 @@
 
         if (isSightReading)
         {
+            if (sightReadingExerciseCoordinator.IsGuidedChordRun && !result.IsComplete)
+            {
+                return result.DidAdvance
+                    ? "Correct chord. Release the keys, then play the next chord."
+                    : "Keep this key held and play the rest of the chord.";
+            }
+
             return result.IsComplete
                 ? "Correct. Note reading exercise complete."
                 : "Correct. Play the next highlighted note.";

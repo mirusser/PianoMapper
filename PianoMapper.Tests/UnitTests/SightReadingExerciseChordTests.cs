@@ -1,0 +1,123 @@
+using Microsoft.Extensions.Time.Testing;
+using PianoMapper.Music;
+using PianoMapper.Practice;
+using PianoMapper.Web.Practice;
+
+namespace PianoMapper.Tests.UnitTests;
+
+public sealed class SightReadingExerciseChordTests
+{
+    private static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(60);
+
+    [Fact]
+    public void StartChords_ReleasedPartialChord_DoesNotAdvanceUntilAllThreeKeysAreHeld()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.StartChords(Tolerance);
+        var c = new Pitch(NoteLetter.C, 0, 4);
+        var e = new Pitch(NoteLetter.E, 0, 4);
+        var g = new Pitch(NoteLetter.G, 0, 4);
+
+        coordinator.Session.Check(c);
+        coordinator.Session.Release(c);
+        coordinator.Session.Check(e);
+        coordinator.Session.Check(g);
+        Assert.Equal(0, coordinator.CompletedPromptCount);
+
+        Assert.True(coordinator.Session.Check(c).DidAdvance);
+        Assert.Equal(1, coordinator.CompletedPromptCount);
+        Assert.Equal(4, coordinator.PromptCount);
+        Assert.Equal([65, 69, 72], coordinator.Session.ExpectedNotes.Select(note => note.Pitch.MidiNumber).Order());
+    }
+
+    [Fact]
+    public void StartChords_BothHands_RequiresTheBassAndTrebleTogether()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both });
+        coordinator.StartChords(Tolerance);
+
+        coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 4));
+        coordinator.Session.Check(new Pitch(NoteLetter.E, 0, 4));
+        coordinator.Session.Check(new Pitch(NoteLetter.G, 0, 4));
+        Assert.Equal(0, coordinator.CompletedPromptCount);
+
+        Assert.True(coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 3)).DidAdvance);
+        Assert.Equal([53, 65, 69, 72], coordinator.Session.ExpectedNotes.Select(note => note.Pitch.MidiNumber).Order());
+    }
+
+    [Fact]
+    public void RetryMissed_OneChordMissed_RetainsTheChordAndItsWholeMeasure()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.StartChords(Tolerance);
+        coordinator.Session.Check(new Pitch(NoteLetter.D, 0, 4));
+        Finish(coordinator);
+
+        Assert.True(coordinator.RetryMissed(Tolerance));
+
+        Assert.Equal(1, coordinator.PromptCount);
+        ScoreMeasure missedChord = Assert.Single(coordinator.Score!.Measures);
+        Assert.Equal([60, 64, 67], missedChord.Notes.Select(note => note.Pitch.MidiNumber));
+        Assert.All(missedChord.Notes, note => Assert.Equal(new NoteValue(1), note.NoteValue));
+    }
+
+    [Theory]
+    [InlineData(ChordExerciseHands.Left, Staff.Bass, false)]
+    [InlineData(ChordExerciseHands.Both, Staff.Treble, true)]
+    public void Complete_ChordProgression_PreservesRunSettingsInHistoryAndOffersTheNextKey(
+        ChordExerciseHands hands,
+        Staff staff,
+        bool isGrandStaff)
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { Hands = hands });
+        coordinator.SetStaff(Staff.Treble);
+        coordinator.SetMode(NoteReadingMode.PitchAndRhythm);
+        coordinator.SetPacing(ExercisePacing.WaitForMe);
+        coordinator.SetTempoPulsesPerMinute(90);
+        coordinator.SetAutoNext(true);
+        coordinator.StartChords(Tolerance);
+        Finish(coordinator);
+
+        SightReadingSessionSummary summary = Assert.IsType<SightReadingSessionSummary>(coordinator.ConsumeCompletionSummary());
+        Assert.Equal("C major · I–IV–V–I", summary.PresetId);
+        Assert.Equal(staff, summary.Staff);
+        Assert.Equal(90, summary.TempoBeatsPerMinute);
+        Assert.Equal(isGrandStaff, summary.IsGrandStaff);
+        Assert.NotNull(coordinator.AutoNextRemaining);
+        Assert.Equal("G", coordinator.NextChordExercise?.Key.TonicName);
+        Assert.Equal(hands, coordinator.NextChordExercise?.Hands);
+
+        coordinator.StartChords(Tolerance);
+        Assert.Equal("G major · I–IV–V–I", coordinator.Score!.Title);
+        Assert.Null(coordinator.NextScale);
+    }
+
+    private static SightReadingExerciseCoordinator CreateCoordinator()
+    {
+        var time = new FakeTimeProvider();
+        return new SightReadingExerciseCoordinator(new NoteReadingSession(time), time);
+    }
+
+    private static void Finish(SightReadingExerciseCoordinator coordinator)
+    {
+        Score score = coordinator.Score!;
+        for (int index = 0; index < score.Measures.Count; index++)
+        {
+            ScoreMeasure measure = score.Measures[index];
+            var onset = TimeSpan.FromMinutes(index * 4.0 / score.Tempo.BeatsPerMinute);
+            foreach (ScoreNote note in measure.Notes)
+            {
+                coordinator.Session.Check(note.Pitch, onset);
+            }
+
+            foreach (ScoreNote note in measure.Notes)
+            {
+                coordinator.Session.Release(note.Pitch, onset);
+            }
+        }
+
+        Assert.Equal(SightReadingExercisePhase.Review, coordinator.Phase);
+    }
+}

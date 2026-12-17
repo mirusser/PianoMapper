@@ -43,6 +43,16 @@ Sources:
 - **Both hands an octave apart:** the [ABRSM piano specification](https://www.abrsm.org/sites/default/files/2026-06/Piano%20Practical%20Grades%20Qualification%20Specification%202027%20&%202028.pdf), whose hands-together scales are played one octave apart.
 - **Fingering:** the piano proficiency packets of [Utah Valley University](https://www.uvu.edu/music/docs/students/group-piano-1-proficiency-exam-packet.pdf) and [Arkansas Tech University](https://www.atu.edu/humanities/music/docs/ATU%20Piano%20Proficiency%20Packet%20-%20updated%207-2025.pdf), which agree on every major and harmonic minor scale. Their charts run two octaves, and the second octave repeats the first one's fingering. Natural minors use the harmonic minor's fingering, except G♯ in the left hand, which follows [Robert Kelley's chart](https://robertkelleyphd.com/home/scalfing.htm). Other fingerings are also taught, and ABRSM accepts any that works.
 
+### Guided chords
+
+Show **Note reading exercise** from the **Panels** menu, then open **Guided chords** and choose a chord pattern, a key or root, and a hand. Starting with **Major cadence** in **C** gives you C major → F major → G major → C major (I–IV–V–I). The minor cadence ends with a major V before returning to minor i. In A minor, that V is E major, spelled E–G♯–B. The **Pop progression** uses I–V–vi–IV. [ABRSM Music Theory syllabus](https://www.abrsm.org/sites/default/files/2024-01/music-theory-syllabus-outline-grades-1-5-from-2020.pdf), [Multimodal Musicianship](https://pressbooks.macalester.digital/multimodalmusicianship/chapter/harmonic-function-cadences/), [Open Music Theory on four-chord patterns](https://human.libretexts.org/Bookshelves/Music/Music_Theory/Open_Music_Theory_2e_%28Gotham_et_al.%29/07%3A_Popular_Music/7.09%3A_Four-Chord_Schemas).
+
+A triad has three notes. For a single C triad, try C–E–G (major), C–E♭–G (minor), C–E♭–G♭ (diminished), or C–E–G♯ (augmented). Each chord occupies one measure. Play all three keys together, then release them before the next chord. Turn on **Highlight next keys** for a visual guide. [Open Music Theory on triads](https://viva.pressbooks.pub/openmusictheory/chapter/triads/).
+
+Choose **Both hands** to add the chord's root in the left hand while the right hand plays the triad. In C major, play C3 in the bass together with C4–E4–G4 on the treble staff. Use a MIDI piano or multitouch on the on-screen **88-key piano** to play all four notes together. [Royal Conservatory keyboard-style chord progressions](https://teacherportal.rcmusic.com/getattachment/ca8bb6d9-8334-4eef-b876-c8e1f17afaea/rcm-musicianship-addendum-2024.pdf#page=25).
+
+For one-hand practice, **Fit within one octave for computer keys** uses inversions where needed, placing all notes between C4 and B4 for the right hand, or C3 and B3 for the left. Set the computer piano's **Octave** to match. The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths.
+
 ## Timing
 
 Timed exercises have an adjustable tempo, a beat indicator, and an optional continuing click.

@@ -674,8 +674,7 @@ kbd {
     background: linear-gradient(145deg, rgb(43 33 78 / 78%), rgb(20 15 42 / 72%));
 }
 
-/* The fifth box of the two-column exercise setup takes a row of its own. */
-.exercise-scales-section {
+.exercise-guided-section {
     grid-column: 1 / -1;
 }
 

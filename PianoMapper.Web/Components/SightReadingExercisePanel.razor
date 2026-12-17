@@ -11,7 +11,8 @@
             <span class="section-box-kicker" id="sight-reading-session-heading">Session</span>
             <div class="button-row" role="group" aria-label="Start an exercise">
                 <button class="button-primary" type="button" @onclick="GenerateAsync">
-                    @(Presentation.IsComplete && Presentation.NextScale is null ? "Next exercise" : "Generate new exercise")
+                    @(Presentation.IsComplete && Presentation.NextScale is null && Presentation.NextChordExercise is null
+                        ? "Next exercise" : "Generate new exercise")
                 </button>
                 <button type="button"
                         @onclick="StartRecommendedAsync"
@@ -243,7 +244,7 @@
             }
         </section>
 
-        <section class="section-box exercise-scales-section" aria-labelledby="sight-reading-scales-heading">
+        <section class="section-box exercise-guided-section" aria-labelledby="sight-reading-scales-heading">
             <span class="section-box-kicker" id="sight-reading-scales-heading">Guided scales</span>
             <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-type-label">
                 <span id="sight-reading-scale-type-label">Scale</span>
@@ -351,6 +352,11 @@
                 }
             </p>
         </section>
+        <GuidedChordExercisePanel Selection="@Presentation.SelectedChordExercise"
+                                  Next="@Presentation.NextChordExercise"
+                                  IsAvailable="@(!Presentation.IsPitchSetupIgnored)"
+                                  OnSelect="SelectChordExerciseAsync"
+                                  OnStart="StartChordsAsync" />
     </div>
     @if (Presentation.IsActive)
     {
@@ -379,7 +385,7 @@
             else
             {
                 <span>
-                    Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount notes ·
+                    Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount @PromptUnit ·
                     @Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)% first-try accuracy ·
                     @Presentation.WrongAttemptCount mistake(s)
                     @if (ShowsTimingBreakdown)
@@ -499,6 +505,10 @@
 
     private string SelectedScaleHandsLabel =>
         ScaleHandsChoices.Single(choice => choice.Hands == Presentation.ScaleHands).Label;
+
+    private string PromptUnit => Presentation.IsGuidedChordRun
+        ? Presentation.PromptCount == 1 ? "chord" : "chords"
+        : "notes";
 
     private bool ShowsTimingBreakdown =>
         SightReadingLabels.IsTimingGraded(Presentation.RunMode) && Presentation.CompletedPromptCount > 0;
@@ -677,6 +687,11 @@
     private Task StartRecommendedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartRecommended());
 
     private Task StartScaleAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartScale());
+
+    private Task SelectChordExerciseAsync(ChordExerciseOptions options) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SelectChordExercise(options));
+
+    private Task StartChordsAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartChords());
 
     private Task DrillWeakNotesAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.DrillWeakNotes());
 

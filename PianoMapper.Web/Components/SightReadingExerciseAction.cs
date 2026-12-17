@@ -29,6 +29,8 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SelectScaleOctavesApart(int Value) : SightReadingExerciseAction;
 
+    public sealed record SelectChordExercise(ChordExerciseOptions Value) : SightReadingExerciseAction;
+
     public sealed record SelectRhythmPreset(SightReadingRhythmPreset Value) : SightReadingExerciseAction;
 
     public sealed record SelectMode(NoteReadingMode Value) : SightReadingExerciseAction;
@@ -60,6 +62,8 @@ public abstract record SightReadingExerciseAction
     public sealed record Generate : SightReadingExerciseAction;
 
     public sealed record StartScale : SightReadingExerciseAction;
+
+    public sealed record StartChords : SightReadingExerciseAction;
 
     public sealed record DrillWeakNotes : SightReadingExerciseAction;
 
