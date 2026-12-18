@@ -1,8 +1,9 @@
 namespace PianoMapper.Web.Components;
 
 /// <summary>
-/// Which panels the page shows. A new page shows the settings cards and the notation help and keeps the extra views
-/// hidden, as the page always has; <see cref="BrowserPanelVisibilityStore"/> remembers the learner's choice.
+/// Which panels the page shows. A new page shows Practice, the 88-key piano, the settings cards and the notation help,
+/// and keeps the extra views hidden; <see cref="BrowserPanelVisibilityStore"/> remembers the learner's choice, which
+/// wins over these defaults.
 /// </summary>
 public sealed class PagePanelVisibility
 {
@@ -13,6 +14,8 @@ public sealed class PagePanelVisibility
         PagePanel.FreePlay,
         PagePanel.Notation,
         PagePanel.TimingAndMetronome,
+        PagePanel.PianoKeyboard,
+        PagePanel.NoteReadingExercise,
         PagePanel.NotationHelp,
     ];
 

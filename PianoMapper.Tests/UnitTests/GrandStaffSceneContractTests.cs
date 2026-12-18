@@ -104,8 +104,8 @@ public sealed class GrandStaffSceneContractTests
         Assert.Equal(6, (int)Verdict.Missed);
         Assert.Equal(7, (int)Verdict.Extra);
 
-        // A new Verdict value needs a matching entry appended to canvas.js's verdictColors array,
-        // or verdictColors[note.verdict] resolves to undefined for that verdict at draw time.
+        // A new Verdict value needs a matching entry appended to canvas.js's verdictColors and verdictMarks arrays,
+        // or verdictColors[note.verdict] resolves to undefined for that verdict at draw time and its head gets no mark.
         Assert.Equal(8, Enum.GetValues<Verdict>().Length);
     }
 }

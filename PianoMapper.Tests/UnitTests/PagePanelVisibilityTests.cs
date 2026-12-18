@@ -10,13 +10,13 @@ public sealed class PagePanelVisibilityTests
     [InlineData(PagePanel.FreePlay, true)]
     [InlineData(PagePanel.Notation, true)]
     [InlineData(PagePanel.TimingAndMetronome, true)]
-    [InlineData(PagePanel.PianoKeyboard, false)]
-    [InlineData(PagePanel.NoteReadingExercise, false)]
+    [InlineData(PagePanel.PianoKeyboard, true)]
+    [InlineData(PagePanel.NoteReadingExercise, true)]
     [InlineData(PagePanel.Progress, false)]
     [InlineData(PagePanel.Waveform, false)]
     [InlineData(PagePanel.FrequencySpectrum, false)]
     [InlineData(PagePanel.NotationHelp, true)]
-    public void IsVisible_NewPage_ShowsTheCardsAndKeepsTheExtraPanelsHidden(PagePanel panel, bool expected)
+    public void IsVisible_NewPage_ShowsPracticeThePianoAndTheCardsAndKeepsTheExtraPanelsHidden(PagePanel panel, bool expected)
     {
         var visibility = new PagePanelVisibility();
 

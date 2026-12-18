@@ -46,7 +46,7 @@
     <p class="scale-summary"><strong>@ChordExerciseComposer.DescribeChords(Selection)</strong></p>
     <div class="button-row">
         <button type="button" class="button-primary" @onclick="OnStart">
-            @(Next is null ? "Start chords" : $"Next key: {Next.Key.TonicName}")
+            @(Next is not null ? $"Next key: {Next.Key.TonicName}" : IsRestart ? "Restart chords" : "Start chords")
         </button>
     </div>
     <p class="control-note">@InputInstructions Release before playing the next chord.</p>
@@ -76,6 +76,10 @@
 
     [Parameter]
     public ChordExerciseOptions? Next { get; set; }
+
+    /// <summary>A chords run with keys played is on the staff, so starting replaces it.</summary>
+    [Parameter]
+    public bool IsRestart { get; set; }
 
     [Parameter, EditorRequired]
     public EventCallback<ChordExerciseOptions> OnSelect { get; set; }

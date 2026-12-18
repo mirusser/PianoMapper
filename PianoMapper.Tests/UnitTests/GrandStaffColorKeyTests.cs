@@ -10,7 +10,13 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class GrandStaffColorKeyTests
 {
     private static readonly string[] ScoreCues = ["Next note", "Other score note", "Playing now"];
-    private static readonly string[] Grades = ["Correct", "Early / late", "Too short / long", "Wrong pitch", "Extra", "Missed"];
+    private static readonly string[] Grades =
+        ["Correct", "Wrong pitch", "Extra", "Missed", "Early", "Late", "Too short", "Too long"];
+    private static readonly string[] GradeMarks =
+    [
+        "grade-mark-correct", "grade-mark-wrong-pitch", "grade-mark-extra", "grade-mark-missed",
+        "grade-mark-early", "grade-mark-late", "grade-mark-too-short", "grade-mark-too-long",
+    ];
     private const string ReviewRingsHeading = "Review rings";
 
     [Fact]
@@ -29,10 +35,20 @@ public sealed class GrandStaffColorKeyTests
     {
         string html = await RenderKeyAsync(isScoreView: true, showsGrades: true);
 
-        int[] positions = Grades.Select(grade => html.IndexOf($"</span>{grade}</span>", StringComparison.Ordinal)).ToArray();
+        int[] positions = Grades.Select(grade => html.IndexOf($"</svg>{grade}</span>", StringComparison.Ordinal)).ToArray();
         Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
         Assert.Equal(positions.Order(), positions);
         Assert.DoesNotContain(ReviewRingsHeading, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GrandStaffColorKey_Grading_ShowsEachGradeWithTheMarkTheStaffDrawsBesideItsHead()
+    {
+        string html = await RenderKeyAsync(isScoreView: true, showsGrades: true);
+
+        int[] positions = GradeMarks.Select(mark => html.IndexOf($"grade-mark {mark}", StringComparison.Ordinal)).ToArray();
+        Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
+        Assert.Equal(positions.Order(), positions);
     }
 
     [Fact]

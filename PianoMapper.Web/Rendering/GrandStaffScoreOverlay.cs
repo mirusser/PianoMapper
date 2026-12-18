@@ -1,7 +1,7 @@
 namespace PianoMapper.Web.Rendering;
 
 /// <summary>
-/// The practice cursor, held notes, played bars, and feedback colors that can change within a score window.
+/// The practice cursor, held notes, played bars, wrong keys, and feedback colors that can change within a score window.
 /// </summary>
 public sealed record GrandStaffScoreOverlay(
     GrandStaffLine? Cursor,
@@ -17,4 +17,7 @@ public sealed record GrandStaffScoreOverlay(
 
     /// <summary>The length bars that fill with the learner's keys in an exercise that waits for them.</summary>
     public IReadOnlyList<GrandStaffLengthBarFill> LengthBarFills { get; init; } = [];
+
+    /// <summary>The wrong keys note checking shows beside the note they were graded against, until the next key.</summary>
+    public IReadOnlyList<GrandStaffWrongKey> WrongKeys { get; init; } = [];
 }

@@ -84,7 +84,7 @@ internal static class SightReadingLabels
         NoteReadingMode.Off => "Off",
         NoteReadingMode.PitchAndOrder => "Pitch only",
         NoteReadingMode.PitchAndHold => "Pitch + hold",
-        NoteReadingMode.PitchAndHoldWithCursor => "Pitch + hold (wait for me)",
+        NoteReadingMode.PitchAndHoldWithCursor => "Pitch + hold with cursor",
         NoteReadingMode.PitchHoldAndRhythm => "Pitch + hold + rhythm",
         NoteReadingMode.PitchAndRhythm => "Pitch + rhythm",
         NoteReadingMode.RhythmOnly => "Rhythm only",
@@ -96,6 +96,7 @@ internal static class SightReadingLabels
     {
         NoteReadingMode.PitchAndOrder => "self-paced",
         NoteReadingMode.PitchAndHold => "written duration",
+        NoteReadingMode.PitchAndHoldWithCursor => "written duration, moving cursor",
         NoteReadingMode.PitchHoldAndRhythm => "on the beat, held",
         NoteReadingMode.PitchAndRhythm => "on the beat",
         NoteReadingMode.RhythmOnly => "tap on any key",

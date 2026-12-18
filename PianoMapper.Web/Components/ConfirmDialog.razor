@@ -1,0 +1,87 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* A question asked before a run is lost. A modal <dialog> on the page, not the browser's confirm: it keeps the app's look,
+   focus stays inside it, Escape cancels it, and the safe answer has the focus. It sits inside the play surface, so
+   opening it is no focus loss there (that would stop a timed run), and the piano keys ignore keys pressed in it. *@
+<dialog @ref="dialog"
+        class="confirm-dialog"
+        aria-labelledby="confirm-dialog-title"
+        aria-describedby="confirm-dialog-detail">
+    <form method="dialog">
+        <h2 id="confirm-dialog-title">@question?.Title</h2>
+        <p id="confirm-dialog-detail">@question?.Detail</p>
+        <div class="confirm-dialog-actions">
+            <button type="submit" value="cancel" autofocus>@question?.CancelLabel</button>
+            <button class="button-primary" type="submit" value="confirm">@question?.ConfirmLabel</button>
+        </div>
+    </form>
+</dialog>
+
+@code {
+    private ElementReference dialog;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<ConfirmDialog>? selfReference;
+    private ConfirmQuestion? question;
+    private TaskCompletionSource<bool>? answer;
+    private bool shouldOpen;
+
+    /// <summary>Asks <paramref name="toAsk"/> and returns whether the learner chose its confirm button.</summary>
+    internal Task<bool> AskAsync(ConfirmQuestion toAsk)
+    {
+        ArgumentNullException.ThrowIfNull(toAsk);
+        answer?.TrySetResult(false);
+        question = toAsk;
+        answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        shouldOpen = true;
+        StateHasChanged();
+        return answer.Task;
+    }
+
+    [JSInvokable]
+    public void HandleClosed(bool isConfirmed)
+    {
+        answer?.TrySetResult(isConfirmed);
+        answer = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!shouldOpen)
+        {
+            return;
+        }
+
+        shouldOpen = false;
+        try
+        {
+            module ??= await JS.ImportModuleAsync("./js/confirm-dialog.js");
+            selfReference ??= DotNetObjectReference.Create(this);
+            await module.InvokeModuleVoidAsync("open", dialog, selfReference);
+        }
+        catch (JSException)
+        {
+            // Without the dialog nothing is lost by keeping the run: the question counts as answered no.
+            HandleClosed(isConfirmed: false);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        answer?.TrySetResult(false);
+        if (module is not null)
+        {
+            try
+            {
+                await module.InvokeModuleVoidAsync("close", dialog);
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The page is going away with the dialog.
+            }
+        }
+
+        selfReference?.Dispose();
+    }
+}

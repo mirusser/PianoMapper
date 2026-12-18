@@ -65,7 +65,7 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 1. Run `make` and open the printed URL.
 2. Select **Enable audio**. Browsers block sound until you click something.
 3. Select **Connect MIDI piano** (optional). On a Roland FP-10, use the square **USB COMPUTER** port and a data-capable cable.
-4. Load a score and press **Play**, or open the note-reading exercise from the panel menu (☰, top left) and pick a mode.
+4. Load a score and press **Play**, or start an exercise from **Practice**. The grand staff and **Start recommended** offer the guided path's next level.
 
 Web MIDI needs HTTPS or localhost. The on-screen piano and computer keys work without MIDI.
 
@@ -78,6 +78,8 @@ Web MIDI needs HTTPS or localhost. The on-screen piano and computer keys work wi
 | **Pitch + rhythm** | The right key on the beat |
 | **Pitch + hold** | The right key for its written length |
 | **Pitch + hold + rhythm** | All three |
+
+For scores, **Pitch + hold with cursor** also shows a moving cursor that pauses until you play each note or chord.
 
 **Wait for me** starts the clock on your first correct key and waits for each right note. **Play along** counts in one measure and keeps going, scoring missed and extra notes. Timing rules, scores, notation, and fingering: [docs/user-guide.md](docs/user-guide.md).
 

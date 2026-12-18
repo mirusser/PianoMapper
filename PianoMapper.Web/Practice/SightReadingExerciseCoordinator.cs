@@ -348,6 +348,14 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal bool IsActive => Phase != SightReadingExercisePhase.Inactive;
 
+    /// <summary>
+    /// Whether a running exercise has something to lose: a key was played, or the play-along cursor has passed a note.
+    /// Starting another exercise then asks first. A finished run has nothing to lose: it is already saved.
+    /// </summary>
+    internal bool HasProgressToLose =>
+        Phase == SightReadingExercisePhase.Active &&
+        (CompletedPromptCount > 0 || WrongAttemptCount > 0 || session.RecentPresses.Count > 0);
+
     /// <summary>The persisted name of play-along pacing in history; wait-for-me is stored as no pacing at all.</summary>
     internal const string PlayAlongPacingName = "playAlong";
 

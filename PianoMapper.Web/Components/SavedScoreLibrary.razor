@@ -145,6 +145,10 @@
     [Parameter]
     public EventCallback<SavedScoreDetails> ScoreLoaded { get; set; }
 
+    /// <summary>Asked before a saved score is fetched: false keeps what is on the staff (an exercise in progress, say).</summary>
+    [Parameter]
+    public Func<Task<bool>>? ConfirmReplaceAsync { get; set; }
+
     [Parameter]
     public EventCallback<SavedScoreDetails> ScoreSaved { get; set; }
 
@@ -238,6 +242,11 @@
 
     private async Task LoadAsync(Guid id)
     {
+        if (ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync())
+        {
+            return;
+        }
+
         isBusy = true;
         isLoadingScore = true;
         status = null;

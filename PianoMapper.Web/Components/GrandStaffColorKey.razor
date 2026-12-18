@@ -33,16 +33,15 @@
     </div>
     @if (IsScoreView && ShowsGrades)
     {
-        @* Two columns: timing grades, then grades of the wrong or missing note. *@
+        @* Two columns: whether the right note was played, then its timing. Each grade shows the mark the staff draws
+           beside its head, as Early and Late (and Too short and Too long) share a color. *@
         <div class="color-key-section">
             <span class="section-box-kicker">Grades</span>
-            <div class="legend" aria-label="Grade colors">
-                <span><span class="legend-mark legend-mark-correct"></span>Correct</span>
-                <span><span class="legend-mark legend-mark-timing"></span>Early / late</span>
-                <span><span class="legend-mark legend-mark-duration"></span>Too short / long</span>
-                <span><span class="legend-mark legend-mark-wrong-pitch"></span>Wrong pitch</span>
-                <span><span class="legend-mark legend-mark-extra"></span>Extra</span>
-                <span><span class="legend-mark legend-mark-missed"></span>Missed</span>
+            <div class="legend legend-grades" aria-label="Grade colors and marks">
+                @foreach (Verdict grade in KeyGrades)
+                {
+                    <span><GradeMark Verdict="grade" />@SightReadingLabels.Verdict(grade)</span>
+                }
             </div>
         </div>
     }
@@ -60,6 +59,12 @@
 </div>
 
 @code {
+    private static readonly Verdict[] KeyGrades =
+    [
+        Verdict.Correct, Verdict.WrongPitch, Verdict.Extra, Verdict.Missed,
+        Verdict.Early, Verdict.Late, Verdict.TooShort, Verdict.TooLong,
+    ];
+
     [Parameter]
     public bool IsScoreView { get; set; }
 

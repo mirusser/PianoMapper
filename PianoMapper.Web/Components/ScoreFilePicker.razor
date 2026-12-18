@@ -1,5 +1,6 @@
 @inject ScoreFileImporter Importer
 @inject SavedScoreClient SavedScores
+@inject ILogger<ScoreFilePicker> Logger
 
 <div class="score-file-picker">
     <div class="score-file-input">
@@ -8,8 +9,13 @@
                    id="score-file"
                    OnChange="SelectFileAsync"
                    disabled="@isLoadingScore"
-                   accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf" />
+                   accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
+                   aria-describedby="@(error is null ? null : ErrorId)" />
     </div>
+    @if (error is not null)
+    {
+        <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
+    }
     @if (aiImport.IsAvailable)
     {
         <label class="control-checkbox">
@@ -66,10 +72,13 @@
 
 @code {
     internal const long MaximumFileSizeBytes = ScoreImageApi.MaximumImageBytes;
+    private const string ErrorId = "score-file-error";
 
     private AiScoreImportFlow aiImport = null!;
     private int inputGeneration;
     private string? status;
+    // Why the last file could not be loaded, shown as an alert under the input; the technical detail goes to the log.
+    private string? error;
     private IReadOnlyList<string> manualFixes = [];
     private byte[]? failedImage;
     private string? failedImageName;
@@ -85,6 +94,10 @@
     [Parameter]
     public bool HasLoadedScore { get; set; }
 
+    /// <summary>Asked before a file is read: false keeps what is on the staff (an exercise in progress, say).</summary>
+    [Parameter]
+    public Func<Task<bool>>? ConfirmReplaceAsync { get; set; }
+
     protected override void OnInitialized() => aiImport = new AiScoreImportFlow(Importer, SavedScores);
 
     // The AI option appears only when the server can review: never in the standalone PWA or with AI review unset.
@@ -96,6 +109,7 @@
         {
             inputGeneration++;
             status = null;
+            error = null;
             manualFixes = [];
             failedImage = null;
             aiImport.Reset();
@@ -109,13 +123,22 @@
         var file = eventArgs.File;
         if (file.Size > MaximumFileSizeBytes)
         {
-            status = $"Could not load score: {file.Name} exceeds the 10 MiB limit.";
+            status = null;
+            error = $"Could not load score: {file.Name} exceeds the 10 MiB limit.";
             manualFixes = [];
+            return;
+        }
+
+        if (!await CanReplaceAsync())
+        {
+            // A fresh input, so choosing the same file again asks again.
+            inputGeneration++;
             return;
         }
 
         isLoadingScore = true;
         status = null;
+        error = null;
         manualFixes = [];
         failedImage = null;
         bool isAiImport = aiImport.Handles(file.Name);
@@ -152,7 +175,9 @@
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
-            status = $"Could not load score: {exception.Message}";
+            Logger.LogWarning(exception, "Could not load the score file {FileName}", file.Name);
+            status = null;
+            error = ScoreImportFailure.Describe(exception);
             if (imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
             {
                 failedImage = imageBytes;
@@ -165,8 +190,15 @@
         }
     }
 
+    private async Task<bool> CanReplaceAsync() => ConfirmReplaceAsync is null || await ConfirmReplaceAsync();
+
     private async Task RetryAiImportAsync()
     {
+        if (!await CanReplaceAsync())
+        {
+            return;
+        }
+
         isLoadingScore = true;
         status = $"Converting the {aiImport.RetryFileKind}, then reviewing the recognized score with AI. This may take a while.";
         try
@@ -196,6 +228,11 @@
 
     private async Task OpenOriginalAsync()
     {
+        if (!await CanReplaceAsync())
+        {
+            return;
+        }
+
         isLoadingScore = true;
         try
         {
@@ -215,7 +252,7 @@
     // The second attempt is only ever started by the learner, from the offer shown after the standard one failed.
     private async Task TryAlternateRecognizerAsync()
     {
-        if (failedImage is null || failedImageName is null)
+        if (failedImage is null || failedImageName is null || !await CanReplaceAsync())
         {
             return;
         }
@@ -225,6 +262,7 @@
         failedImage = null;
         isLoadingScore = true;
         status = "Running the alternate recognizer. This can take several minutes.";
+        error = null;
         manualFixes = [];
         try
         {
@@ -235,7 +273,9 @@
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
-            status = $"Could not load score with the alternate recognizer: {exception.Message}";
+            Logger.LogWarning(exception, "The alternate recognizer could not load {FileName}", imageName);
+            status = null;
+            error = ScoreImportFailure.Describe(exception);
         }
         finally
         {

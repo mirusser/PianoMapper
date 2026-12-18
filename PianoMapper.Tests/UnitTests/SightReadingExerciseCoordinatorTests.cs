@@ -1607,6 +1607,71 @@ public sealed class SightReadingExerciseCoordinatorTests
     }
 
     [Fact]
+    public void HasProgressToLose_ExerciseNotPlayedYet_IsFalse()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateWaitForMeCoordinator();
+
+        Assert.False(coordinator.HasProgressToLose);
+    }
+
+    [Fact]
+    public void HasProgressToLose_AfterAWrongKey_IsTrue()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateWaitForMeCoordinator();
+
+        PlayWrongKeys(coordinator, count: 1);
+
+        Assert.True(coordinator.HasProgressToLose);
+    }
+
+    [Fact]
+    public void HasProgressToLose_AfterARightKey_IsTrue()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateWaitForMeCoordinator();
+        ScoreNote first = coordinator.Score!.Measures.SelectMany(measure => measure.Notes).First();
+
+        coordinator.Session.Check(first.Pitch);
+
+        Assert.True(coordinator.HasProgressToLose);
+    }
+
+    [Fact]
+    public void HasProgressToLose_WhileFirstCorrectNoteIsStillHeld_IsTrue()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetMode(NoteReadingMode.PitchAndHold);
+        coordinator.SetPromptCountOption(8);
+        coordinator.Generate(new Random(11), Tolerance);
+        ScoreNote first = coordinator.Score!.Measures.SelectMany(measure => measure.Notes).First();
+
+        coordinator.Session.Check(first.Pitch);
+
+        Assert.Equal(0, coordinator.CompletedPromptCount);
+        Assert.True(coordinator.HasProgressToLose);
+    }
+
+    [Fact]
+    public void HasProgressToLose_PlayAlongCursorPastANote_IsTrue()
+    {
+        SightReadingExerciseCoordinator coordinator = CreatePlayAlongCoordinator();
+        coordinator.Generate(new Random(4), Tolerance);
+        bool hadProgress = coordinator.HasProgressToLose;
+
+        coordinator.UpdatePlayAlongProgress(1);
+
+        Assert.False(hadProgress);
+        Assert.True(coordinator.HasProgressToLose);
+    }
+
+    [Fact]
+    public void HasProgressToLose_NoExercise_IsFalse()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.False(coordinator.HasProgressToLose);
+    }
+
+    [Fact]
     public void GetCoachHint_UsingAHintNeverChangesFirstTryAccuracy()
     {
         SightReadingExerciseCoordinator coordinator = CreateWaitForMeCoordinator();

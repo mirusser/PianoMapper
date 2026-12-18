@@ -73,15 +73,14 @@
             <span> Hands together plays both hands at once and is not available for chords.</span>
         }
     </p>
-    <div class="button-row" role="group" aria-label="Start an exercise">
-        <button class="button-primary" type="button" @onclick="GenerateAsync">
-            @(Presentation.IsComplete && Presentation.RunKind == PracticeExerciseKind.NoteReading
-                ? "Next exercise" : "Generate new exercise")
+    <div class="button-row note-reading-start-actions" role="group" aria-label="Start an exercise">
+        <button class="button-primary" type="button"
+                @onclick="GenerateAsync">
+            @StartVerb: @SelectedExerciseDescription
         </button>
-        <button type="button"
-                @onclick="StartRecommendedAsync"
+        <button type="button" @onclick="StartRecommendedAsync"
                 title="@Presentation.RecommendedExerciseDescription">
-            Start recommended exercise
+            Start recommended: @Presentation.RecommendedLevelName
         </button>
         <button type="button"
                 @onclick="DrillWeakNotesAsync"
@@ -90,7 +89,11 @@
             Drill my weak notes
         </button>
     </div>
-    <p class="control-note">@Presentation.RecommendedExerciseDescription</p>
+    @* The recommendation button names the level already; the note adds how the recent sessions went, when there are any. *@
+    @if (Presentation.RecommendedExerciseDescription != $"Next: {Presentation.RecommendedLevelName}")
+    {
+        <p class="control-note">@Presentation.RecommendedExerciseDescription</p>
+    }
     @if (!Presentation.CanDrillWeakNotes && !string.IsNullOrEmpty(Presentation.DrillUnavailableReason))
     {
         <p class="control-note">Drill my weak notes: @Presentation.DrillUnavailableReason</p>
@@ -136,6 +139,56 @@
 
     [Parameter, EditorRequired]
     public EventCallback<SightReadingExerciseAction> OnAction { get; set; }
+
+    // A note-reading run with keys played: starting another would replace it.
+    private bool IsRestart => Presentation.HasProgressToLose && Presentation.RunKind == PracticeExerciseKind.NoteReading;
+
+    private string StartVerb => IsRestart
+        ? "Restart"
+        : Presentation.IsComplete && Presentation.RunKind == PracticeExerciseKind.NoteReading ? "Next" : "Start";
+
+    private string SelectedExerciseDescription
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!Presentation.IsPitchSetupIgnored)
+            {
+                parts.Add(SightReadingLabels.Preset(Presentation.PresetId));
+            }
+
+            parts.Add(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored
+                ? "Grand staff"
+                : SightReadingLabels.StaffName(Presentation.SelectedStaff));
+            if (Presentation.IsHandsTogether && !Presentation.IsPitchSetupIgnored)
+            {
+                parts.Add("Hands together");
+            }
+
+            parts.Add(SightReadingLabels.Mode(Presentation.Mode));
+            parts.Add(SightReadingLabels.PromptCountOption(Presentation.PromptCountOption));
+            if (Presentation.IsMotionAvailable)
+            {
+                string motion = SightReadingLabels.Motion(Presentation.Motion);
+                parts.Add(Presentation.Motion == SightReadingMotion.Intervallic
+                    ? $"{motion} ({SightReadingLabels.IntervalSize(Presentation.IntervalSteps)})"
+                    : motion);
+            }
+
+            parts.Add(SightReadingLabels.RhythmPreset(Presentation.RhythmPreset));
+            if (Presentation.IsPacingAvailable)
+            {
+                parts.Add(SightReadingLabels.Pacing(Presentation.Pacing));
+            }
+
+            if (SightReadingLabels.IsTimingGraded(Presentation.Mode))
+            {
+                parts.Add(SightReadingLabels.Tempo(Presentation.TempoPulsesPerMinute, Presentation.RhythmPreset));
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
 
     private Task SelectStaffAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)

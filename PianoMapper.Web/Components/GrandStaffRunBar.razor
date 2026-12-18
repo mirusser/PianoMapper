@@ -1,0 +1,32 @@
+@* The run on the staff at a glance, beside the staff's heading: how far it got, its latest grade, and its start or end,
+   so a learner whose eyes are on the staff never has to look for the page's status or scroll to a card. *@
+<div class="run-bar" role="group" aria-label="Run">
+    @if (State.Progress is { } progress)
+    {
+        <span class="run-bar-progress">@progress</span>
+    }
+    @if (State.LastGrade is { } grade)
+    {
+        <span class="run-bar-grade @(IsLightMode ? "legend-light" : null)">
+            <GradeMark Verdict="grade" />@SightReadingLabels.Verdict(grade)
+        </span>
+    }
+    <button class="button-quiet run-bar-command"
+            type="button"
+            disabled="@(!State.CanRunCommand)"
+            @onclick="() => OnCommand.InvokeAsync(State.Command)">
+        @State.CommandLabel
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public GrandStaffRunBarState State { get; set; } = null!;
+
+    /// <summary>Whether the staff is drawn on white, so the grade's swatch takes the light staff's color.</summary>
+    [Parameter]
+    public bool IsLightMode { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<GrandStaffRunBarCommand> OnCommand { get; set; }
+}

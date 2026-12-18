@@ -9,6 +9,7 @@ import {
     cursorLineKind,
     dispose,
     finalBarlineKind,
+    getGradeMark,
     glissandoLineKind,
     hitTestScoreNote,
     initialize,
@@ -30,6 +31,7 @@ import {
     stopScoreCursor,
     updateScoreOverlay,
     verdictColors,
+    verdictMarks,
 } from "../../PianoMapper.Web/wwwroot/js/canvas.js";
 import {
     dispose as disposeAudio,
@@ -2862,6 +2864,43 @@ test("score overlay updates share the queued playback frame", async () => {
     }
 });
 
+for (const [mode, isLightMode] of [["dark", false], ["light", true]]) {
+    test(`a ${mode} wrong key stands beside its note's head with its sign, in the wrong-pitch style`, async () => {
+        const harness = await createScoreCursorHarness(0);
+        const canvas = harness.createCanvas();
+
+        try {
+            render(canvas, { kind: 0, lines: [], glyphs: [], notes: [] }, false, false, undefined, isLightMode);
+            updateScoreOverlay(canvas, {
+                notes: [],
+                ledgerLines: [],
+                wrongKeys: [{ x: 0, y: 0, accidental: "♯", ledgerLineYs: [0.1] }],
+            });
+            harness.animationFrames.shift().callback();
+
+            // 640 x 240 canvas with no staff lines: an 11 px staff space, x 0 at 320 px, y 0 at 120 px. The note it was
+            // graded against has its head there, 6.6 px either side.
+            const context = canvas.context;
+            const wrongColor = isLightMode ? "#a21a1e" : verdictColors[1];
+            const head = context.ellipseCalls.at(-1);
+            const headLeft = head[0] - head[2];
+            const sign = context.fillTextCalls.find(call => call.args[0] === "♯");
+            assert.equal(context.ellipseStyles.at(-1), wrongColor);
+            assert.equal(sign.fillStyle, wrongColor);
+            assert.ok(sign.args[1] >= 320 + 6.6, "the sign is clear of the written head");
+            assert.ok(sign.args[1] + 50 <= headLeft, "the sign stands before the wrong key's head");
+            assert.equal(head[1], 120);
+            const crossLines = context.lineSegments.filter(segment =>
+                segment.strokeStyle === wrongColor && segment.x > head[0] && segment.y !== segment.y1);
+            assert.equal(crossLines.length, 2, "the wrong-pitch cross");
+            const ledger = context.lineSegments.find(segment => segment.y === segment.y1 && segment.strokeStyle === wrongColor);
+            assert.ok(ledger.x < head[0] && ledger.x1 > head[0], "its ledger line runs through its own head");
+        } finally {
+            await harness.dispose();
+        }
+    });
+}
+
 test("a played bar draws a translucent band between solid edges at its press and release", async () => {
     const harness = await createScoreCursorHarness(0);
     const canvas = harness.createCanvas();
@@ -3378,6 +3417,77 @@ for (const [mode, isLightMode, canvasBackground] of [["dark", false, "#0d0a1c"],
         assert.ok(oklabDistance(correct, wrongPitch) >= 0.06, `Correct and Wrong pitch as a deuteranope sees them`);
     });
 }
+
+// Early and Late share a color, as do Too short and Too long: each grade's own mark beside its head tells them apart.
+test("every grade has a mark of its own, including correct notes", () => {
+    const kinds = verdictMarks.map((_, verdict) => getGradeMark(verdict, 100, 50, 10).kind);
+
+    assert.equal(kinds[0], "check");
+    assert.equal(new Set(kinds).size, verdictMarks.length);
+    const mark = getGradeMark(0, 100, 50, 10);
+    assert.equal(mark.segments.length, 2);
+    assert.deepEqual(mark.segments[0].slice(2), mark.segments[1].slice(0, 2));
+    assert.ok(mark.segments[0][1] < mark.segments[0][3]);
+    assert.ok(mark.segments[1][1] > mark.segments[1][3]);
+});
+
+test("an early mark points left and a late one right, both clear of the head", () => {
+    const headRight = 100;
+    const [early, late] = [2, 3].map(verdict => getGradeMark(verdict, headRight, 50, 10));
+    const tipX = mark => mark.polygon.find(([, y]) => y === 50)[0];
+    const baseX = mark => mark.polygon.find(([, y]) => y !== 50)[0];
+
+    assert.ok(tipX(early) < baseX(early), "early points back, to the left");
+    assert.ok(tipX(late) > baseX(late), "late points on, to the right");
+    for (const mark of [early, late]) {
+        assert.ok(Math.min(...mark.polygon.map(([x]) => x)) >= headRight + 2, "air between the head and its mark");
+    }
+});
+
+test("a too-long mark reaches further from its head than a too-short one", () => {
+    const [short, long] = [4, 5].map(verdict => getGradeMark(verdict, 100, 50, 10));
+    const tickX = mark => mark.segments.find(([x0, , x1]) => x0 === x1)[0];
+
+    assert.ok(tickX(long) - 100 >= 2 * (tickX(short) - 100));
+});
+
+test("grade marks are sized in staff spaces, with a pixel floor for a small canvas", () => {
+    const width = mark => Math.max(...mark.segments.flatMap(([x0, , x1]) => [x0, x1])) -
+        Math.min(...mark.segments.flatMap(([x0, , x1]) => [x0, x1]));
+    const [small, large, tiny] = [8, 16, 2].map(staffSpace => getGradeMark(1, 0, 0, staffSpace));
+
+    assert.ok(Math.abs(width(large) - (2 * width(small))) < 1e-9);
+    assert.ok(width(tiny) >= 4, "still readable when the staff is tiny");
+    assert.ok(large.lineWidth > small.lineWidth);
+});
+
+for (const [mode, isLightMode, palette] of [["dark", false, verdictColors], ["light", true, undefined]]) {
+    test(`grand staff ${mode} draws a late note's wedge and a wrong one's cross in their grade colors`, () => {
+        const context = renderGrandStaffScene(
+            reviewMarkScene([{ x: -0.3, y: 0, verdict: 3 }, { x: 0.3, y: 0, verdict: 1 }]),
+            640,
+            240,
+            undefined,
+            isLightMode);
+        const [lateColor, wrongColor] = context.ellipseStyles;
+
+        assert.equal(context.fillCalls.filter(call => call.fillStyle === lateColor).length, 2, "the head and its wedge");
+        const crossLines = context.lineSegments.filter(segment =>
+            segment.strokeStyle === wrongColor && segment.x !== segment.x1 && segment.y !== segment.y1);
+        assert.equal(crossLines.length, 2);
+        if (palette) {
+            assert.deepEqual([lateColor, wrongColor], [palette[3], palette[1]]);
+        }
+    });
+}
+
+test("a missed note's head is drawn hollow and dashed, and the dash is put away after it", () => {
+    const context = renderGrandStaffScene(reviewMarkScene([{ x: 0, y: 0, verdict: 6 }]));
+
+    assert.equal(context.fillCalls.length, 0, "a missed head is not filled");
+    assert.ok(context.lineDashCalls.some(pattern => pattern.length === 2), "a dashed outline");
+    assert.deepEqual(context.lineDashCalls.at(-1), [], "the dash is cleared for whatever is drawn next");
+});
 
 test("grand staff draws score beams", () => {
     const context = renderGrandStaffScene({

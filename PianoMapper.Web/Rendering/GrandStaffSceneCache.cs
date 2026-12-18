@@ -107,7 +107,8 @@ internal sealed class GrandStaffSceneCache
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
         bool showLengthBars = false,
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
-        IReadOnlyList<NoteReadingPress>? presses = null)
+        IReadOnlyList<NoteReadingPress>? presses = null,
+        IReadOnlyList<WrongKeyPress>? wrongKeys = null)
     {
         ArgumentNullException.ThrowIfNull(score);
 
@@ -157,7 +158,7 @@ internal sealed class GrandStaffSceneCache
 
         // The browser advances the timed-practice cursor and held bars between snapshots.
         bool canReusePracticeOverlay = playedBarSpans is not null && cursorBeats is null &&
-            performedNotes is null or { Count: 0 } && presses is null or { Count: 0 };
+            performedNotes is null or { Count: 0 } && presses is null or { Count: 0 } && wrongKeys is null or { Count: 0 };
         GrandStaffScoreOverlay overlay = canReusePracticeOverlay &&
             ReferenceEquals(cachedPracticeSpans, playedBarSpans) && cachedPracticeOverlay is { } practiceOverlay
                 ? practiceOverlay
@@ -172,7 +173,8 @@ internal sealed class GrandStaffSceneCache
                     visibleMeasureCount,
                     drawTies,
                     playedBarSpans,
-                    presses);
+                    presses,
+                    wrongKeys);
         if (canReusePracticeOverlay)
         {
             cachedPracticeSpans = playedBarSpans;

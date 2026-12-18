@@ -1981,7 +1981,8 @@ internal static class GrandStaffSceneBuilder
         int visibleMeasureCount = GrandStaffLayout.DefaultVisibleMeasureCount,
         bool drawTies = false,
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
-        IReadOnlyList<NoteReadingPress>? presses = null)
+        IReadOnlyList<NoteReadingPress>? presses = null,
+        IReadOnlyList<WrongKeyPress>? wrongKeys = null)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
         double? cursorX = GetVisibleScoreX(staticParts, cursorBeats, clampedMeasure, visibleMeasureCount);
@@ -1997,8 +1998,13 @@ internal static class GrandStaffSceneBuilder
             playedBarSpans ?? [], score, staticParts, clampedMeasure, visibleMeasureCount);
         IReadOnlyList<GrandStaffLengthBarFill> lengthBarFills = GrandStaffLengthBarFills.Build(
             presses ?? [], staticParts.LengthBars, score);
+        IReadOnlyList<GrandStaffWrongKey> wrongKeyGhosts = GrandStaffPlayedBars.BuildWrongKeys(
+            wrongKeys ?? [],
+            score,
+            staticParts,
+            beats => GetVisibleScoreX(staticParts, beats, clampedMeasure, visibleMeasureCount, useNoteColumn: true));
         if (!cursorX.HasValue && (!canShowHeldNotes || heldNotes.Length == 0) &&
-            playedBars.Count == 0 && lengthBarFills.Count == 0)
+            playedBars.Count == 0 && lengthBarFills.Count == 0 && wrongKeyGhosts.Count == 0)
         {
             return GrandStaffScoreOverlay.Empty;
         }
@@ -2057,6 +2063,7 @@ internal static class GrandStaffSceneBuilder
         {
             PlayedBars = playedBars,
             LengthBarFills = lengthBarFills,
+            WrongKeys = wrongKeyGhosts,
         };
     }
 

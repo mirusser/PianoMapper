@@ -5,8 +5,12 @@
 <div class="visualization-stack">
     <section class="visualization-panel" aria-labelledby="piano-view-heading">
         <div class="visualization-panel-header">
-            <div>
+            <div class="visualization-panel-title">
                 <h2 id="piano-view-heading">Grand staff</h2>
+                @if (RunBar is not null && Scene.Kind == PianoCanvasSceneKind.GrandStaff)
+                {
+                    <GrandStaffRunBar State="RunBar" IsLightMode="@isLightMode" OnCommand="OnRunBarCommand" />
+                }
             </div>
             @if (Scene.Kind == PianoCanvasSceneKind.GrandStaff)
             {
@@ -393,6 +397,13 @@
 
     [Parameter]
     public PracticeExerciseKind? ExerciseKind { get; set; }
+
+    /// <summary>The run on the staff, shown beside the heading; null shows no run bar.</summary>
+    [Parameter]
+    public GrandStaffRunBarState? RunBar { get; set; }
+
+    [Parameter]
+    public EventCallback<GrandStaffRunBarCommand> OnRunBarCommand { get; set; }
 
     [Parameter]
     public RenderFragment? StaffViewOptions { get; set; }

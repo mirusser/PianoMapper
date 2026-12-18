@@ -99,8 +99,17 @@ public sealed record SightReadingExercisePresentation
     /// <summary>True when the current range has notes the learner misses often, which a drill needs.</summary>
     public required bool CanDrillWeakNotes { get; init; }
 
-    /// <summary>The ladder's next step in words, shown beside "Start recommended exercise".</summary>
+    /// <summary>The ladder's next step in words, shown under the start buttons.</summary>
     public required string RecommendedExerciseDescription { get; init; }
+
+    /// <summary>The name of the level the guided path recommends, which names the recommendation button.</summary>
+    public required string RecommendedLevelName { get; init; }
+
+    /// <summary>
+    /// True while the exercise on screen is running and a key was played (or the play-along cursor passed a note), so
+    /// starting another would lose it: its own start button reads "Restart", and every start asks first.
+    /// </summary>
+    public bool HasProgressToLose { get; init; }
 
     /// <summary>Why the weak-note drill is unavailable; null when it is available.</summary>
     public required string? DrillUnavailableReason { get; init; }

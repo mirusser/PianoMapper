@@ -32,6 +32,7 @@ import {
     staffLineKind,
     stemDirectionUp,
     verdictColors,
+    verdictMarks,
 } from "../../PianoMapper.Web/wwwroot/js/canvas.js";
 
 test("scene kind constants match PianoCanvasSceneKind ordinals", () => {
@@ -84,6 +85,20 @@ test("verdict colors array has one entry per Verdict ordinal, in order", () => {
     // Must stay length 8, in Verdict's declared order: Correct, WrongPitch, Early, Late,
     // TooShort, TooLong, Missed, Extra. A new Verdict value needs a new entry appended here.
     assert.equal(verdictColors.length, 8);
+});
+
+test("verdict marks have one entry per Verdict ordinal, in order", () => {
+    // The shape beside a graded head, so a grade never rests on its color alone. Same order as verdictColors.
+    assert.deepEqual(verdictMarks, [
+        "check", // Correct
+        "cross", // WrongPitch
+        "earlyWedge", // Early
+        "lateWedge", // Late
+        "shortEndTick", // TooShort
+        "longEndTick", // TooLong
+        "dashedHead", // Missed
+        "plus", // Extra
+    ]);
 });
 
 test("score cursor X mapping mirrors GrandStaffLayout.ScoreX0/ScoreX1/VisibleMeasureCount", () => {

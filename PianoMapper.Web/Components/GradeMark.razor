@@ -1,0 +1,56 @@
+@* A grade as the staff draws it: the head in the grade's color and, beside it, the grade's own mark (canvas.js
+   verdictMarks), so the color key and the run bar teach the same shapes. One staff space is 6 units here, as in the
+   canvas: a 1.2 x 0.8 head turned 22.5 degrees, then the mark 0.3 staff space to its right. *@
+<svg class="grade-mark @CssClass" viewBox="0 0 20 12" aria-hidden="true" focusable="false">
+    @if (Verdict == Verdict.Missed)
+    {
+        <ellipse cx="5" cy="6" rx="3.6" ry="2.4" transform="rotate(-22.5 5 6)"
+                 fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="3 1.8" />
+    }
+    else
+    {
+        <ellipse cx="5" cy="6" rx="3.6" ry="2.4" transform="rotate(-22.5 5 6)" fill="currentColor" />
+    }
+    @switch (Verdict)
+    {
+        case Verdict.Correct:
+            <path d="M10.4 6 L12.1 8.4 L15.2 3.6" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+            break;
+        case Verdict.WrongPitch:
+            <path d="M10.4 3.6 L15.2 8.4 M10.4 8.4 L15.2 3.6" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
+            break;
+        case Verdict.Extra:
+            <path d="M10.4 6 L15.2 6 M12.8 3.6 L12.8 8.4" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
+            break;
+        case Verdict.Early:
+            <path d="M10.4 6 L13.8 3.6 L13.8 8.4 Z" fill="currentColor" />
+            break;
+        case Verdict.Late:
+            <path d="M10.4 3.6 L13.8 6 L10.4 8.4 Z" fill="currentColor" />
+            break;
+        case Verdict.TooShort:
+            <path d="M10.4 6 L12.1 6 M12.1 3.6 L12.1 8.4" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
+            break;
+        case Verdict.TooLong:
+            <path d="M10.4 6 L17.1 6 M17.1 3.6 L17.1 8.4" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired]
+    public Verdict Verdict { get; set; }
+
+    private string CssClass => Verdict switch
+    {
+        Verdict.Correct => "grade-mark-correct",
+        Verdict.WrongPitch => "grade-mark-wrong-pitch",
+        Verdict.Early => "grade-mark-early",
+        Verdict.Late => "grade-mark-late",
+        Verdict.TooShort => "grade-mark-too-short",
+        Verdict.TooLong => "grade-mark-too-long",
+        Verdict.Missed => "grade-mark-missed",
+        Verdict.Extra => "grade-mark-extra",
+        _ => throw new ArgumentOutOfRangeException(nameof(Verdict)),
+    };
+}

@@ -95,6 +95,7 @@
             case PracticeExerciseKind.Chords:
                 <GuidedChordExercisePanel Selection="@Presentation.SelectedChordExercise"
                                           Next="@Presentation.NextChordExercise"
+                                          IsRestart="@(Presentation.HasProgressToLose && Presentation.RunKind == PracticeExerciseKind.Chords)"
                                           OnSelect="SelectChordExerciseAsync"
                                           OnStart="StartChordsAsync" />
                 break;

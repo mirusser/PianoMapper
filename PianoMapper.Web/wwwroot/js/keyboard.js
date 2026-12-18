@@ -70,12 +70,13 @@ function createKeyboardEvent(event) {
 }
 
 // Inputs that take no typing keep the piano keys. A list control (the app's own select, role "combobox") keeps its
-// keys: letters search its list.
+// keys: letters search its list. So does an open confirmation, which asks before a run is lost: no note plays behind it.
 function isEditableTarget(target) {
     return (target instanceof HTMLInputElement && !pianoKeyInputTypes.has(target.type)) ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
         target?.getAttribute?.("role") === "combobox" ||
+        target?.closest?.("dialog[open]") != null ||
         target?.isContentEditable === true;
 }
 

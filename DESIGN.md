@@ -1,0 +1,380 @@
+---
+name: PianoMapper
+description: A local-first piano practice studio in a deep violet room, where the keys and the grades light up.
+colors:
+  spotlight-magenta: "#bd338f"
+  spotlight-magenta-glow: "#ff7bd5"
+  cue-cyan: "#65e8f0"
+  cue-cyan-live: "#22d3ee"
+  cue-cyan-pale: "#86e8f3"
+  footlight-amber: "#fbc86d"
+  footlight-amber-deep: "#f5a524"
+  midnight-violet: "#100c21"
+  midnight-well: "#0d0a1c"
+  curtain-violet: "#1d1638"
+  riser-violet: "#251c42"
+  riser-violet-hover: "#463264"
+  plum: "#43326b"
+  plum-hover: "#695b89"
+  spotlight-magenta-hover: "#ca5ca5"
+  card-veil: "rgb(27 21 52 / 78%)"
+  box-veil: "rgb(20 15 42 / 62%)"
+  chosen-tint: "rgb(189 51 143 / 30%)"
+  ticked-tint: "rgb(189 51 143 / 16%)"
+  hairline-violet: "#51436c"
+  edge-violet: "#65547e"
+  edge-violet-hover: "#8d79ad"
+  house-white: "#fff8ff"
+  lilac-text: "#ded1eb"
+  muted-lilac: "#b9accf"
+  dim-lilac: "#9d8cb6"
+  alarm-red: "#c92a2a"
+  staff-paper: "#ffffff"
+  staff-ink: "#111827"
+  verdict-correct: "#5ed99e"
+  verdict-correct-light: "#007650"
+  verdict-wrong-pitch: "#ea6a64"
+  verdict-wrong-pitch-light: "#a21a1e"
+  verdict-timing: "#f2994e"
+  verdict-timing-light: "#ca6719"
+  verdict-hold: "#f2d76c"
+  verdict-hold-light: "#816500"
+  verdict-missed: "#878c96"
+  verdict-missed-light: "#6f757e"
+  verdict-extra: "#ed8ec0"
+  verdict-extra-light: "#911b6a"
+  alert-tint: "rgb(234 106 100 / 14%)"
+  dialog-backdrop: "rgb(13 10 28 / 62%)"
+  playback-violet: "#a78bfa"
+  playback-violet-light: "#6c3faf"
+  cursor-rose: "#fb7185"
+  cursor-rose-light: "#dc2626"
+typography:
+  wordmark:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 800
+    letterSpacing: "0.18em"
+  headline:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.1rem"
+    fontWeight: 800
+  title:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 700
+  control:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 700
+  label:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.82rem"
+    fontWeight: 700
+  note:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.78rem"
+    fontWeight: 400
+    lineHeight: 1.45
+  hint:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.72rem"
+    fontWeight: 500
+  kicker:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.68rem"
+    fontWeight: 900
+    letterSpacing: "0.1em"
+  notation:
+    fontFamily: "'Noto Music', 'Bravura Text', serif"
+  time-signature:
+    fontFamily: "'Noto Serif', Georgia, 'DejaVu Serif', serif"
+    fontWeight: 900
+rounded:
+  key: "0.18rem"
+  check: "0.35rem"
+  option: "0.45rem"
+  control: "0.6rem"
+  tile: "0.65rem"
+  box: "0.7rem"
+  card: "0.75rem"
+  pill: "999px"
+spacing:
+  tight: "0.4rem"
+  snug: "0.5rem"
+  card-gap: "0.65rem"
+  card: "0.75rem"
+  box: "0.95rem"
+  group: "1.5rem"
+  page: "clamp(0.75rem, 1.5vw, 1.5rem)"
+components:
+  button:
+    backgroundColor: "{colors.plum}"
+    textColor: "{colors.house-white}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "0.62rem 0.85rem"
+    height: "2.55rem"
+  button-hover:
+    backgroundColor: "{colors.plum-hover}"
+  button-primary:
+    backgroundColor: "{colors.spotlight-magenta}"
+    textColor: "{colors.house-white}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "0.62rem 0.85rem"
+    height: "2.55rem"
+  button-primary-hover:
+    backgroundColor: "{colors.spotlight-magenta-hover}"
+  button-quiet:
+    backgroundColor: "transparent"
+    textColor: "{colors.lilac-text}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "0.62rem 0.85rem"
+  button-danger:
+    backgroundColor: "{colors.alarm-red}"
+    textColor: "{colors.house-white}"
+    rounded: "{rounded.control}"
+  checkbox-tile:
+    backgroundColor: "{colors.curtain-violet}"
+    textColor: "{colors.lilac-text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tile}"
+    padding: "0.55rem 0.85rem"
+    height: "2.55rem"
+  checkbox-tile-checked:
+    backgroundColor: "{colors.ticked-tint}"
+    textColor: "{colors.house-white}"
+  segmented-picker:
+    backgroundColor: "{colors.riser-violet}"
+    textColor: "{colors.lilac-text}"
+    rounded: "{rounded.control}"
+    padding: "0.4rem 0.55rem"
+    height: "2.45rem"
+  segmented-picker-chosen:
+    backgroundColor: "{colors.chosen-tint}"
+    textColor: "{colors.house-white}"
+  practice-tab-chosen:
+    backgroundColor: "{colors.riser-violet}"
+    textColor: "{colors.house-white}"
+  dropdown-select:
+    backgroundColor: "{colors.riser-violet}"
+    textColor: "{colors.house-white}"
+    rounded: "{rounded.control}"
+    padding: "0.55rem 2.4rem 0.55rem 0.85rem"
+    height: "2.55rem"
+  popover:
+    backgroundColor: "{colors.curtain-violet}"
+    textColor: "{colors.house-white}"
+    rounded: "{rounded.card}"
+    padding: "0.85rem"
+  card:
+    backgroundColor: "{colors.card-veil}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.card}"
+  section-box:
+    backgroundColor: "{colors.box-veil}"
+    rounded: "{rounded.box}"
+    padding: "{spacing.box}"
+  status-chip:
+    backgroundColor: "rgb(37 28 66 / 80%)"
+    textColor: "#f7eafa"
+    rounded: "{rounded.pill}"
+    padding: "0.65rem 0.9rem"
+  run-bar:
+    textColor: "{colors.lilac-text}"
+    typography: "{typography.label}"
+  confirm-dialog:
+    backgroundColor: "{colors.curtain-violet}"
+    textColor: "{colors.house-white}"
+    rounded: "{rounded.card}"
+    padding: "1.1rem 1.2rem"
+  inline-alert:
+    backgroundColor: "{colors.alert-tint}"
+    textColor: "{colors.house-white}"
+    rounded: "{rounded.control}"
+    padding: "0.55rem 0.8rem"
+  staff-canvas-light:
+    backgroundColor: "{colors.staff-paper}"
+    textColor: "{colors.staff-ink}"
+    rounded: "{rounded.tile}"
+  staff-canvas-dark:
+    backgroundColor: "{colors.midnight-well}"
+    rounded: "{rounded.tile}"
+---
+
+# Design System: PianoMapper
+
+## Overview
+
+**Creative North Star: "Neon Night Session"**
+
+A late-night practice session in a dark violet room. The page itself is near-black violet (#100c21), lit from the top corners by two soft washes of magenta and cyan, and everything on it sits on see-through violet panels with thin lilac borders. Light comes only from what is happening at the piano: the key under your finger glows cyan, the next key to play glows amber, a run's grades appear in their own colors on the staff, and the wordmark and chosen tab carry the magenta-to-cyan gradient that the room is lit by. Color is live feedback, not decoration.
+
+The staff is the music on the stand. It spans almost the full width of the page, on white paper with near-black ink, or, if the learner picks it, on a darker well than the page. Ordinary notes are drawn in plain ink, so only the notes that mean something (pressed, playing, graded) are colored. The controls around it are dense and compact: small bold labels, boxed sections with cyan kicker headings, tiles and segmented switches. It reads like a well-labelled practice console in a dim room, made for a learner who glances away from the keys and needs to find their place at once.
+
+Rejected on purpose, by the user's own decisions: solid pink on every chosen option (it made the primary action, chosen options and tabs look the same), black beams (beams stay gray), a band painted behind note names, a legend that is always on screen, the browser's native select lists, and braces or flags drawn as approximate curves.
+
+**Key Characteristics:**
+- Deep violet room with see-through bordered panels; tonal layers instead of shadows.
+- One gradient (Spotlight Magenta Glow to Cue Cyan Pale) for the wordmark and the chosen tab only.
+- Glow is earned: only piano keys, the metronome pulse and live grades light up.
+- Compact, bold type: nearly every label is 0.68 to 1.1rem, at weight 700 or more.
+- The staff spans nearly the full page width, with engraved shapes traced from references.
+- Every grade has its own hue at one lightness per mode, never shown by color alone.
+
+## Colors
+
+A night palette: violet neutrals with a faint red-purple cast, three stage-light accents (magenta, cyan, amber), and a separate set of grade colors that belongs to the staff.
+
+### Primary
+- **Spotlight Magenta** (#bd338f): the one solid fill for the action that starts something (Enable audio, Start exercise), the ticked checkbox square, and, at 30% (`chosen-tint`), the fill under a chosen option. On hover it mixes 80% with white (#ca5ca5).
+- **Spotlight Magenta Glow** (#ff7bd5): the light magenta of rings and marks. It draws the 1px inset ring of a chosen option, a ticked tile's border, the tick in dropdown lists, every disclosure chevron and dropdown arrow, the pink panel kickers, and the play surface's focus outline. It starts the brand gradient.
+
+### Secondary
+- **Cue Cyan** (#65e8f0): the uppercase kicker headings of section boxes (SESSION, NOTES, PLAYBACK).
+- **Cue Cyan Live** (#22d3ee): what the learner is pressing right now. It fills the active piano key with a glow, and draws the active note, played bars and live ties on the dark staff (#0369a1 on the light staff). It is also the piano keys' focus ring.
+- **Cue Cyan Pale** (#86e8f3): the cyan end of the brand gradient.
+
+### Tertiary
+- **Footlight Amber** (#fbc86d): keyboard focus everywhere (a 3px outline) and the glow of a next-key hint on the piano.
+- **Footlight Amber Deep** (#f5a524): the solid lower edge of a next-key hint.
+
+### Neutral
+- **Midnight Violet** (#100c21): the page, under a magenta wash at the top left and a cyan one at the top right.
+- **Midnight Well** (#0d0a1c): the dark staff canvas, a step darker than the page.
+- **Curtain Violet** (#1d1638): popovers (panel menu, dropdown lists) and checkbox tiles.
+- **Riser Violet** (#251c42), hover #463264: segmented pickers, the closed dropdown, the chosen tab.
+- **Plum** (#43326b), hover #695b89: the default button fill.
+- **Card Veil** (rgb(27 21 52 / 78%)) and **Box Veil** (rgb(20 15 42 / 62%)): see-through fills for cards and the boxes inside them, so the room's light shows through.
+- **Hairline Violet** (#51436c), **Edge Violet** (#65547e), hover **#8d79ad**: card and box borders, control borders, and the border of a control under the pointer.
+- **House White** (#fff8ff), **Lilac Text** (#ded1eb), **Muted Lilac** (#b9accf), **Dim Lilac** (#9d8cb6): text from primary down to small counters.
+- **Alarm Red** (#c92a2a): the delete button only.
+
+### Staff and grades
+The staff has its own palette in `wwwroot/js/canvas.js` (dark and light versions, chosen with the staff's Light mode option). Paper is #ffffff with ink #111827; on the dark well the ink is #e2e8f0 and staff lines are #94a3b8. Barlines are dark and beat lines gray. The playback cursor is Cursor Rose (#fb7185, light #dc2626), and the note playing now is Playback Violet (#a78bfa, light #6c3faf). Note-length bars use one hue per pitch class, in a rainbow from C round to B.
+
+Grades, as dark/light pairs: correct #5ed99e / #007650 (a bluish green), wrong pitch #ea6a64 / #a21a1e, early or late #f2994e / #ca6719, too short or too long #f2d76c / #816500, missed #878c96 / #6f757e, extra #ed8ec0 / #911b6a. Review rings reuse these colors and add line weight and dashes: 3px for pitch, dashed for missed.
+
+### Named Rules
+**The One Solid Pink Rule.** A solid Spotlight Magenta fill means "this starts something" and appears only on `.button-primary`. A chosen option is tinted (`chosen-tint`) and ringed with Spotlight Magenta Glow; a chosen tab gets the gradient underline. To test: if two magenta fills sit side by side and only one of them is an action, one is wrong.
+
+**The Meaningful Ink Rule.** On the staff, ordinary notes stay in plain ink. Color is reserved for notes that carry a meaning: pressed, playing, or graded.
+
+**The One Lightness Rule.** Each grade color has one hue, and all grades share one lightness and chroma per mode (chosen in OKLCH). Different meanings stay at least 0.10 apart in Oklab, each grade reaches 3:1 against its canvas, and correct and wrong pitch also differ in lightness, so they stay apart for red-green color blindness. `canvas.test.mjs` enforces these checks.
+
+## Typography
+
+**UI Font:** Inter, then ui-sans-serif, system-ui, sans-serif. No font file ships with the app, so it renders in the system sans wherever Inter is not installed (Noto Sans on the developer's machine).
+**Notation Fonts:** Noto Music, then Bravura Text, for clefs, accidentals, rests and other glyphs; Noto Serif at weight 900 for time signatures.
+
+Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by default (700), and headings go heavier (800 to 900) instead of larger. Uppercase with wide letter spacing marks the labels of the page's structure.
+
+### Hierarchy
+- **Wordmark** (800, 1.25rem, 0.18em tracking, uppercase): "PianoER" in the page header, filled with the magenta-to-cyan gradient.
+- **Headline** (800, 1.1rem): the grand staff panel's heading.
+- **Title** (700, 1rem): card headings (Audio, Imported score, Free play), each followed by a muted 0.78rem context span ("4/4 · 120 BPM").
+- **Control** (700, 0.875rem): buttons and the status chip.
+- **Label** (700, 0.8 to 0.82rem): tiles, segmented options, dropdown items, field labels.
+- **Note** (400, 0.78rem, line-height 1.45, Muted Lilac): helper text under controls. It is used sparingly; PRODUCT.md keeps page copy minimal.
+- **Hint** (500, 0.72rem): second lines in dropdown options.
+- **Kicker** (900, 0.68rem, 0.1em tracking, uppercase): section-box headings in Cue Cyan. Panel kickers use 800, 0.75rem, 0.12em tracking, in Spotlight Magenta Glow.
+- **Staff labels**: note names are 16px text set on the canvas, shrunk to fit their row using `measureText`, never sized in scene units.
+
+## Layout
+
+The page uses the full browser width (`max-width: none`) with fluid page padding (`clamp(0.75rem, 1.5vw, 1.5rem)`). Cards stack in one column, 0.65rem apart, inside a dashboard grid that is three columns in principle, though almost every card spans the full row. Inside a card, content splits into `section-pair` boxes side by side (two equal columns) or a 2×2 grid. Tiles flow in rows with a 12rem flexible basis; button rows divide their width equally. The grand staff canvas is `clamp(25rem, 46vw, 34rem)` tall in free play, and the 88-key piano scrolls sideways under 64rem.
+
+Spacing is set by hand, not from a scale. The values that recur are 0.4 and 0.5rem between controls, 0.75rem for card padding and gaps between boxes, 0.95rem inside a section box, and 1.5rem between control groups.
+
+Breakpoints: **75rem** (narrow cards hide the context span in their heading), **56rem** (the dashboard and section pairs stack to one column), **48rem** (the header stacks, segmented pickers wrap two to a row, the 12 key buttons reflow), **32rem** (button rows stack, card headings wrap, and the timing gauge becomes a two-column grid). There is no phone layout beyond this.
+
+## Elevation & Depth
+
+Flat, with tonal layers. Depth comes from see-through violet fills over the lit page and from 1px lilac borders, never from cards casting shadows. Only things that float or glow get a shadow.
+
+**Shadow Vocabulary:**
+- **Popover** (`0 0.75rem 2rem rgb(0 0 0 / 45%)`): the panel menu and dropdown lists, which open in the top layer.
+- **Keyboard bed** (`inset 0 0 0 1px #65547e, 0 0.75rem 1.5rem rgb(0 0 0 / 24%)`): the 88-key piano's frame.
+- **Black key** (`0 0.35rem 0.3rem rgb(0 0 0 / 50%)`): black keys stand above the white keys.
+- **Active key glow** (`inset 0 0 1.1rem #fff, 0 0 0.85rem rgb(34 211 238 / 90%)`): a pressed white key.
+- **Next key glow** (`inset 0 -0.7rem 0 #f5a524, 0 0 0.85rem rgb(251 200 109 / 85%)`): a next-key hint.
+- **Light-mode mark rim** (`0 0 0 2px #fff`): the color key's swatches when the staff is in light mode.
+
+**The Earned Glow Rule.** A glow means "this is happening now": a pressed key, the next key, the metronome pulse. Cards, buttons and boxes never glow.
+
+## Shapes
+
+Gently rounded and consistent. Controls use 0.6rem corners, tiles and canvases 0.65rem, section boxes 0.7rem, cards and popovers 0.75rem, so each container is a little rounder than what it holds. The status chip, timing gauge and counters are pills (999px). Piano keys are square at the top with tiny 0.18rem corners at the bottom, like real keys. Inside a joined row (segmented pickers, the sound source picker), only the end segments are rounded, at `calc(0.6rem - 1px)`, so a chosen end segment's ring follows the corner.
+
+Marks are drawn by hand in CSS or SVG: chevrons are rotated 2px Spotlight Magenta Glow corners, the tick is an SVG path with round caps, and the ☰ icon is three 2px gradient bars. On the staff, the brace and the note flags are filled outlines traced from the user's reference engravings (`grand-staff-brace.js`, `grand-staff-flag.js`). Spacing on the staff is measured in staff spaces, not in canvas units.
+
+## Components
+
+### Buttons
+Solid and flat; you press them, they don't lift.
+- **Default** (Plum #43326b, House White, 0.6rem corners, 0.62rem × 0.85rem padding, 2.55rem minimum height, 700 at 0.875rem): a transparent 1px border keeps every button the same size. Hover mixes the fill 80% with white; a press moves the button down 1px; transitions run 140ms ease.
+- **Primary** (Spotlight Magenta): only for the action that starts something.
+- **Quiet** (transparent, Lilac Text, Hairline Violet border): secondary actions such as Hide, End exercise and the staff header's toggles. Hover brightens the border to #8d79ad and adds a 9% white tint.
+- **Danger** (Alarm Red): delete only.
+- **Focus**: a 3px Footlight Amber outline at a 0.2rem offset. **Disabled**: 45% opacity and a not-allowed cursor.
+
+### Checkbox tiles
+The whole label is the target, and the checkbox sits on the left. A Curtain Violet tile with a Hairline Violet border, 0.65rem corners, at least 2.55rem tall, holds a 1.25rem square (2px #7a679b border, 0.35rem corners). Ticked: the tile's border turns Spotlight Magenta Glow and its fill becomes `ticked-tint`, while the square fills Spotlight Magenta with a white SVG tick. Every checkbox in the app uses this tile (`.control-checkbox`).
+
+### Segmented pickers
+Radio groups drawn as one row of joined segments (Riser Violet, Edge Violet border and dividers, 0.6rem outer corners, labels at 700 and 0.8rem). A chosen segment gets `chosen-tint` and a 1px inset Spotlight Magenta Glow ring. The radio inputs stay in the markup, so arrow keys and screen readers treat the row as one group; focus is an inset amber outline. The 12-key scale picker uses separate key tiles with the same tint, plus a Spotlight Magenta Glow border on the chosen key.
+
+### Practice tabs
+The Practice card's activity picker (note reading, guided scales, guided chords) is drawn as tabs, not as another row of options. They sit on a bottom hairline, unselected tabs are Muted Lilac, and the chosen tab is Riser Violet with a 3px gradient underline.
+
+### Dropdown select
+`DropdownSelect` replaces every native select. Closed, it looks like a filled field: Riser Violet with an Edge Violet border, 0.6rem corners, and a Spotlight Magenta Glow chevron. Open, its list is a popover like the panel menu (Curtain Violet, 0.75rem corners, popover shadow). Options are 0.45rem rounded rows; the current choice gets a magenta tick and a 22% magenta fill, and the option under the arrow keys gets a 2px amber outline. A muted hint can sit on a second line.
+
+### Cards and section boxes
+Cards are `<details>` panels (Card Veil, Hairline Violet border, 0.75rem corners, 0.75rem padding). A card's summary row holds the title, a muted context span, and on the right a magenta chevron and a quiet Hide button. Inside a card, **section boxes** (Box Veil, 0.7rem corners, 0.95rem padding, 0.8rem gap) group related controls under a cyan kicker. The Manual metronome box gets a slightly lighter violet gradient.
+
+### Navigation
+The ☰ panel menu (a quiet square button at the left of the header) opens a popover anchored beneath it, listing every page section as a checkbox tile, with no note. The header also holds the gradient wordmark and, on the right, a pill-shaped status chip (`role="status"`).
+
+### Signature: the grand staff panel
+The panel with the widest canvas on the page: a 1.1rem headline, a muted context ("Free play · C4–C5"), and quiet dropdown toggles (Staff view, Color key) on the right. The Color key opens in place below the header, pushing the staff down; it is closed by default, not remembered between visits, and stays the app's purple even when the staff is light.
+
+### Staff run bar and grade marks
+`GrandStaffRunBar` wraps beside the staff heading. It shows progress in House White tabular numerals, the latest grade in Lilac Text with its mark, and one quiet start or end button. The Color key and run bar both use `GradeMark`. In light mode the mark sits on a small patch of staff paper. A correct note has a check, a wrong pitch a cross, early and late have wedges pointing left and right, short and long holds have end ticks at different distances, a missed note has a dashed hollow head, and an extra note has a plus. The same marks are drawn in staff spaces beside graded notation. A wrong key in note checking appears as a ghost head with its accidental beside the target note until the next key.
+
+### Run confirmation
+`ConfirmDialog` opens in the top layer over a Midnight Well tint. Its 26rem maximum width, Curtain Violet fill, Edge Violet border, 0.75rem corners and popover shadow match the existing controls. The answer that keeps the exercise receives focus. The confirm action uses the primary button, and Escape closes the dialog and restores focus.
+
+### Inline alert
+An import failure appears below its input in a full Wrong Pitch border and a 14% tint of that color, with House White 0.82rem text and 0.6rem corners. It is announced as an alert and describes how to recover.
+
+### Signature: the 88-key piano
+Keys are buttons on a near-black bed (#0b0819). White keys have a soft lilac-to-white side gradient; black keys are violet-black with a drop shadow. Pressed keys glow Cue Cyan Live, and next-key hints glow Footlight Amber with a solid amber lower edge. A known quirk is kept on purpose: hovering a key gives it the old button hover (a #463264 fill and a 1px lift), even over the pressed color.
+
+### Signature: the timing gauge
+A pill (rgb(13 10 28 / 70%), Hairline Violet border, 0.75rem bold text). It holds a 0.55rem track with a green on-time band (rgb(74 222 128 / 30%)), a 2px House White line for the beat, faded dots for earlier key presses, and a larger dot for the latest press, ringed in Midnight Violet. Beat counts use tabular numbers.
+
+### Known drift
+The Audio card's sound-source picker and the fingering editor's chosen buttons still use solid Spotlight Magenta for a chosen option, which goes against The One Solid Pink Rule.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep solid Spotlight Magenta (#bd338f) for the primary action only, and show a chosen option with `rgb(189 51 143 / 30%)` plus a 1px inset #ff7bd5 ring.
+- **Do** show keyboard focus as a 3px Footlight Amber (#fbc86d) outline everywhere except the piano keys, which use an inset Cue Cyan Live (#22d3ee) ring.
+- **Do** separate layers with see-through violet fills and 1px Hairline Violet (#51436c) borders instead of shadows.
+- **Do** make every checkbox a `.control-checkbox` tile with the checkbox on the left, and every select a `DropdownSelect`.
+- **Do** keep beams and beat lines gray in both staff modes, so barlines stand out.
+- **Do** measure staff marks in staff spaces and fit staff text from `measureText` in `canvas.js`, and check them on both the 240px and 304px canvases.
+- **Do** keep each grade's color at the shared lightness for its mode and show it with a shape or line style as well, never by color alone.
+
+### Don't:
+- **Don't** fill tabs, chosen options and the start button with the same solid pink.
+- **Don't** use black beams, a background band behind note names, or a legend that is always on screen.
+- **Don't** use the native `<select>`, or put a bordered box inside another bordered box (the octave picker lost its own border for this reason).
+- **Don't** add explanatory notes to the page or the menu; keep labels short and put detail in the docs.
+- **Don't** draw braces, flags or ties as approximate curves; use the traced outlines and conventional engraving placement.
+- **Don't** make cards, buttons or boxes glow; glows belong to keys and live feedback.
+- **Don't** add a second gradient. Spotlight Magenta Glow to Cue Cyan Pale (#ff7bd5 → #86e8f3) is the only one, for the wordmark and the chosen tab.

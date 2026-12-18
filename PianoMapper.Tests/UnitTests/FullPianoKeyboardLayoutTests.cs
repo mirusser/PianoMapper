@@ -126,6 +126,20 @@ public sealed class FullPianoKeyboardLayoutTests
         Assert.Contains(heldLiveNote.Pitch.MidiNumber, activeNotes);
     }
 
+    [Fact]
+    public void GetActiveKeyboardMidiNumbers_AudioClockLagsBehindLiveInput_UsesPhysicalKeyState()
+    {
+        var timeline = new NoteTimeline();
+        var released = timeline.Start(new Pitch(NoteLetter.C, 0, 4), TimeSpan.FromSeconds(1));
+        timeline.Complete(released, TimeSpan.FromMilliseconds(2005));
+        timeline.Start(new Pitch(NoteLetter.D, 0, 4), TimeSpan.FromMilliseconds(2006));
+
+        TimeSpan audioTime = TimeSpan.FromSeconds(2);
+        var active = Piano.GetActiveKeyboardMidiNumbers(timeline.Snapshot(audioTime), [], audioTime, null);
+
+        Assert.Equal([62], active);
+    }
+
     private static ScoreNote CreateNote(NoteLetter letter) =>
         new(new Pitch(letter, 0, 4), new NoteValue(4), 0, 0, Staff.Treble);
 }

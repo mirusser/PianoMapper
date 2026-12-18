@@ -251,36 +251,6 @@ public sealed class PianoTests
     }
 
     [Fact]
-    public void GetPerformedNotesForScoreRow_IdleNoteChecking_ReturnsOnlyWrongLiveMarkers()
-    {
-        var correctNote = new PerformedNote
-        {
-            Pitch = new Pitch(NoteLetter.C, 0, 4),
-            StartTime = TimeSpan.Zero,
-        };
-        var wrongNote = new PerformedNote
-        {
-            Pitch = new Pitch(NoteLetter.D, 0, 4),
-            StartTime = TimeSpan.Zero,
-        };
-        var windowPair = ScoreGrandStaffWindowPair.FromPageIndex(
-            measureCount: 10,
-            activePageIndex: 0);
-        var wrongNotes = new HashSet<PerformedNote>(ReferenceEqualityComparer.Instance)
-        {
-            wrongNote,
-        };
-
-        var result = Piano.GetPerformedNotesForScoreRow(
-            [correctNote, wrongNote],
-            windowPair,
-            ScoreGrandStaffWindowPair.PhysicalRow.Upper,
-            wrongNotes);
-
-        Assert.Same(wrongNote, Assert.Single(result));
-    }
-
-    [Fact]
     public void ScoreOverlaysEqual_DistinctEquivalentHeldNotes_ReturnsTrue()
     {
         var left = new GrandStaffScoreOverlay(
@@ -318,6 +288,16 @@ public sealed class PianoTests
 
         Assert.True(Piano.ScoreOverlaysEqual(Overlay(0.2), Overlay(0.2)));
         Assert.False(Piano.ScoreOverlaysEqual(Overlay(0.2), Overlay(0.3)));
+    }
+
+    [Fact]
+    public void ScoreOverlaysEqual_WrongKeys_ComparesThemByValue()
+    {
+        GrandStaffScoreOverlay Overlay(string? accidental) =>
+            new(null, [], []) { WrongKeys = [new GrandStaffWrongKey(0.1, 0.2, accidental) { LedgerLineYs = [0.4] }] };
+
+        Assert.True(Piano.ScoreOverlaysEqual(Overlay("♯"), Overlay("♯")));
+        Assert.False(Piano.ScoreOverlaysEqual(Overlay("♯"), Overlay(null)));
     }
 
     [Fact]

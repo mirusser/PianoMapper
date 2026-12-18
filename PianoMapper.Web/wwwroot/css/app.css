@@ -701,12 +701,24 @@ kbd {
     border-left: 1px solid #65547e;
 }
 
+/* Round the end segments like the row, so the ring of a chosen end segment follows its corners. */
+.segmented-picker label:first-child {
+    border-radius: calc(0.6rem - 1px) 0 0 calc(0.6rem - 1px);
+}
+
+.segmented-picker label:last-child {
+    border-radius: 0 calc(0.6rem - 1px) calc(0.6rem - 1px) 0;
+}
+
 .segmented-picker label:hover:not(:has(input:disabled, input:checked)) {
     background: #463264;
 }
 
+/* A chosen option is tinted and ringed, like the key tiles and ticked checkboxes; solid pink is kept for the
+   button that starts the exercise. */
 .segmented-picker label:has(input:checked) {
-    background: #bd338f;
+    background: rgb(189 51 143 / 30%);
+    box-shadow: inset 0 0 0 1px #ff7bd5;
     color: #fff8ff;
 }
 
@@ -732,6 +744,36 @@ kbd {
 .scale-key-picker label:has(input:focus-visible) {
     outline: 3px solid #fbc86d;
     outline-offset: -3px;
+}
+
+/* The Practice activity picker reads as tabs over the setup boxes, not as one more row of options. */
+.practice-picker {
+    border-width: 0 0 1px;
+    border-color: #51436c;
+    border-radius: 0;
+    background: transparent;
+}
+
+.practice-picker label,
+.practice-picker label:first-child,
+.practice-picker label:last-child {
+    border-radius: 0.6rem 0.6rem 0 0;
+    color: #b9accf;
+}
+
+.practice-picker label + label {
+    border-left: 0;
+}
+
+.practice-picker label:hover:not(:has(input:checked)) {
+    background: rgb(255 255 255 / 6%);
+    color: #fff8ff;
+}
+
+.practice-picker label:has(input:checked) {
+    background: linear-gradient(90deg, #ff7bd5, #86e8f3) bottom / 100% 3px no-repeat, #251c42;
+    box-shadow: none;
+    color: #fff8ff;
 }
 
 /* The 12 keys of one scale type in circle-of-fifths order, each with its key signature under its tonic. */
@@ -763,7 +805,7 @@ kbd {
 
 .scale-key-picker label:has(input:checked) {
     border-color: #ff7bd5;
-    background: rgb(189 51 143 / 22%);
+    background: rgb(189 51 143 / 30%);
 }
 
 .scale-key-picker strong {
@@ -954,6 +996,15 @@ kbd {
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: 0.45rem;
+}
+
+.note-reading-start-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+}
+
+.note-reading-start-actions .button-primary {
+    grid-column: 1 / -1;
 }
 
 .exercise-progress {
@@ -1323,6 +1374,20 @@ kbd {
     overflow-wrap: anywhere;
 }
 
+/* A readable problem with what was just tried, under the control that tried it: a full rose border on a faint rose tint. */
+.inline-alert,
+.score-file-picker .inline-alert {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid #ea6a64;
+    border-radius: 0.6rem;
+    background: rgb(234 106 100 / 14%);
+    color: #fff8ff;
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
 .score-loading-indicator {
     display: inline-flex;
     gap: 0.45rem;
@@ -1580,6 +1645,71 @@ input[type="file"]::file-selector-button:hover {
     font-weight: 800;
 }
 
+/* The heading and, beside it, the run bar: the run on the staff at a glance. */
+.visualization-panel-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+    align-items: center;
+    min-width: 0;
+}
+
+.run-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.85rem;
+    align-items: center;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.run-bar-progress {
+    color: #fff8ff;
+    font-variant-numeric: tabular-nums;
+}
+
+.run-bar-grade {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+/* Asked before a run is lost: a popover-like panel in the top layer over a dimmed page. */
+.confirm-dialog {
+    width: min(26rem, calc(100vw - 2rem));
+    padding: 1.1rem 1.2rem;
+    border: 1px solid #65547e;
+    border-radius: 0.75rem;
+    background: #1d1638;
+    color: #fff8ff;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+}
+
+.confirm-dialog::backdrop {
+    background: rgb(13 10 28 / 62%);
+}
+
+.confirm-dialog h2 {
+    margin: 0 0 0.45rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.confirm-dialog p {
+    margin: 0 0 1.1rem;
+    color: #b9accf;
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.confirm-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+}
+
 .panel-description {
     max-width: 55rem;
     margin: 0.6rem 0 0.8rem;
@@ -1737,28 +1867,41 @@ input[type="file"]::file-selector-button:hover {
     background: #a78bfa;
 }
 
-.legend-mark-correct {
-    background: #5ed99e;
+/* A grade as the staff draws it: its head and the mark beside it, in the grade's color (GradeMark.razor). */
+.grade-mark {
+    flex: none;
+    width: 1.55rem;
+    height: 0.93rem;
 }
 
-.legend-mark-wrong-pitch {
-    background: #ea6a64;
+.color-key .legend-grades {
+    grid-template-rows: repeat(4, auto);
 }
 
-.legend-mark-timing {
-    background: #f2994e;
+.grade-mark-correct {
+    color: #5ed99e;
 }
 
-.legend-mark-duration {
-    background: #f2d76c;
+.grade-mark-wrong-pitch {
+    color: #ea6a64;
 }
 
-.legend-mark-missed {
-    background: #878c96;
+.grade-mark-early,
+.grade-mark-late {
+    color: #f2994e;
 }
 
-.legend-mark-extra {
-    background: #ed8ec0;
+.grade-mark-too-short,
+.grade-mark-too-long {
+    color: #f2d76c;
+}
+
+.grade-mark-missed {
+    color: #878c96;
+}
+
+.grade-mark-extra {
+    color: #ed8ec0;
 }
 
 .legend-mark-review-timing,
@@ -1825,28 +1968,36 @@ input[type="file"]::file-selector-button:hover {
     background: #6c3faf;
 }
 
-.legend-light .legend-mark-correct {
-    background: #007650;
+/* A grade mark sits on a patch of the staff's white paper, as on the light staff. */
+.legend-light .grade-mark {
+    border-radius: 0.2rem;
+    background: #fff;
 }
 
-.legend-light .legend-mark-wrong-pitch {
-    background: #a21a1e;
+.legend-light .grade-mark-correct {
+    color: #007650;
 }
 
-.legend-light .legend-mark-timing {
-    background: #ca6719;
+.legend-light .grade-mark-wrong-pitch {
+    color: #a21a1e;
 }
 
-.legend-light .legend-mark-duration {
-    background: #816500;
+.legend-light .grade-mark-early,
+.legend-light .grade-mark-late {
+    color: #ca6719;
 }
 
-.legend-light .legend-mark-missed {
-    background: #6f757e;
+.legend-light .grade-mark-too-short,
+.legend-light .grade-mark-too-long {
+    color: #816500;
 }
 
-.legend-light .legend-mark-extra {
-    background: #911b6a;
+.legend-light .grade-mark-missed {
+    color: #6f757e;
+}
+
+.legend-light .grade-mark-extra {
+    color: #911b6a;
 }
 
 /* A review ring is drawn on the staff's white. */
@@ -2346,6 +2497,15 @@ input[type="file"]::file-selector-button:hover {
 
     .segmented-picker-wrap label:last-child:nth-child(odd) {
         grid-column: 1 / -1;
+        border-radius: 0 0 calc(0.6rem - 1px) calc(0.6rem - 1px);
+    }
+
+    .segmented-picker-wrap label:first-child {
+        border-radius: calc(0.6rem - 1px) 0 0 0;
+    }
+
+    .segmented-picker-wrap label:nth-child(2) {
+        border-radius: 0 calc(0.6rem - 1px) 0 0;
     }
 
     .status-chip {
@@ -2448,6 +2608,10 @@ input[type="file"]::file-selector-button:hover {
         grid-auto-flow: row;
     }
 
+    .note-reading-start-actions {
+        grid-template-columns: 1fr;
+    }
+
     .control-card-groups {
         flex-direction: column;
         gap: 1rem;
@@ -2462,6 +2626,11 @@ input[type="file"]::file-selector-button:hover {
 
     .visualization-panel-header {
         align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .visualization-panel-title {
+        flex-basis: 100%;
     }
 
     .piano-canvas {

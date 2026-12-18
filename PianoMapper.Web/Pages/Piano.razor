@@ -6,6 +6,7 @@
 @inject BrowserScorePlayback ScorePlaybackSession
 @inject IJSRuntime JS
 @inject ProgressStore ProgressStore
+@inject ILogger<Piano> Logger
 
 <PageTitle>PianoMapper</PageTitle>
 
@@ -51,12 +52,14 @@
                 <div class="score-library-column">
                     <ScoreFilePicker ScoreLoaded="HandleImportedScoreLoadedAsync"
                                      AiScoreLoaded="HandleAiScoreLoadedAsync"
-                                     HasLoadedScore="@(loadedScore is not null)" />
+                                     HasLoadedScore="@(loadedScore is not null)"
+                                     ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync" />
                     <SavedScoreLibrary @ref="savedScoreLibrary"
                                        CurrentScore="@loadedScore"
                                        ImportedScore="@importedScore"
                                        CurrentSavedScoreId="@loadedSavedScoreId"
                                        ScoreLoaded="HandleSavedScoreLoadedAsync"
+                                       ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync"
                                        ScoreSaved="HandleSavedScoreSaved"
                                        ScoreDeleted="HandleSavedScoreDeleted"
                                        ScoreRenamed="HandleSavedScoreRenamed" />
@@ -589,6 +592,8 @@
                      SecondaryLiveGrandStaffCursor="@secondaryLiveGrandStaffCursorState"
                      SecondaryScoreCursor="@secondaryScoreCursorState"
                      AutoNextSecondsRemaining="@ExercisePresentation.AutoNextSecondsRemaining"
+                     RunBar="@RunBarState"
+                     OnRunBarCommand="HandleRunBarCommandAsync"
                      TimingGauge="@TimingGauge"
                      PrimaryScoreRangeLabel="@PrimaryScoreRangeLabel"
                      SecondaryScoreRangeLabel="@SecondaryScoreRangeLabel"
@@ -737,6 +742,7 @@
                 }
             </PracticeContent>
         </PianoCanvas>
+        <ConfirmDialog @ref="confirmDialog" />
     </section>
 </main>
 
@@ -844,7 +850,9 @@
     private readonly SightReadingExerciseCoordinator sightReadingExerciseCoordinator;
     private ProgressViews progressViews = ProgressViews.Empty;
     private DrillAvailability drillAvailability;
-    private readonly HashSet<PerformedNote> wrongScoreInputNotes = new(ReferenceEqualityComparer.Instance);
+    private readonly ShownWrongKeys shownWrongKeys = new();
+    // The grade of the latest key note checking judged (an attack, or a release when holds count), for the run bar.
+    private Verdict? lastNoteCheckGrade;
     private ElementReference playSurface;
     private AudioClockAnchor? audioClockAnchor;
     private IJSObjectReference? keyboardModule;
@@ -866,6 +874,7 @@
     private IReadOnlyList<PerformedNote> scheduledKeyboardNotes = [];
     private Score? importedScore;
     private SavedScoreLibrary? savedScoreLibrary;
+    private ConfirmDialog? confirmDialog;
     private Score? loadedScore;
     private DropdownOption[] measureOptions = [];
     private Score? selectedScore;
@@ -990,6 +999,8 @@
         IsComplete = sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review,
         HasMissedPrompts = sightReadingExerciseCoordinator.HasMissedPrompts,
         RecommendedExerciseDescription = progressViews.RecommendedExerciseDescription,
+        RecommendedLevelName = progressViews.Ladder.Recommended.Level.Name,
+        HasProgressToLose = sightReadingExerciseCoordinator.HasProgressToLose,
         CanDrillWeakNotes = drillAvailability.IsAvailable,
         DrillUnavailableReason = drillAvailability.Reason,
         IsMidiInputConnected = midiInputNames.Count > 0,
@@ -1025,6 +1036,9 @@
     }
 
     private int OnTimeToleranceMilliseconds => (int)onTimeTolerance.TotalMilliseconds;
+
+    // The browser's own error goes to the log: its message carries JavaScript stack frames.
+    private const string AudioStartFailedStatus = "Audio could not start. Select Enable audio to try again.";
 
     private string AudioReadyStatus => soundSource switch
     {
@@ -1562,7 +1576,8 @@
         }
         catch (JSException exception)
         {
-            audioStatus = $"Audio could not start: {exception.Message} Select Enable audio to retry.";
+            Logger.LogWarning(exception, "Audio could not start when the page opened");
+            audioStatus = AudioStartFailedStatus;
             return;
         }
 
@@ -1581,7 +1596,8 @@
         }
         catch (JSException exception)
         {
-            audioStatus = $"Audio could not start: {exception.Message} Select Enable audio to retry.";
+            Logger.LogWarning(exception, "Audio could not start");
+            audioStatus = AudioStartFailedStatus;
         }
     }
 
@@ -1753,6 +1769,10 @@
         ResetNoteReadingSession();
         displayTimeSignature = score.TimeSignature;
         displayTempo = score.Tempo;
+        // A new score is a new context: what the status said about the exercise or the last score no longer holds.
+        string loadedStatus = string.IsNullOrWhiteSpace(score.Title) ? "Score loaded." : $"Loaded {score.Title}.";
+        audioStatus = AudioSession.IsInitialized ? loadedStatus : $"{loadedStatus} Select Enable audio to start audio.";
+
         if (metronomeWasRunning)
         {
             await StartMetronomeAsync();
@@ -1765,6 +1785,61 @@
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
     }
+
+    private GrandStaffRunBarState RunBarState => GrandStaffRunBarState.Create(new GrandStaffRunBarInput
+    {
+        ExercisePhase = sightReadingExerciseCoordinator.Phase,
+        ExerciseCompletedPromptCount = sightReadingExerciseCoordinator.CompletedPromptCount,
+        ExercisePromptCount = sightReadingExerciseCoordinator.PromptCount,
+        PracticeState = practiceCoordinator.State,
+        CountInTicksDue = practiceCoordinator.CountInTicksDue,
+        CountInTickCount = selectedScore?.TimeSignature.Numerator ?? 0,
+        PracticeDuePromptCount = practiceCoordinator.DuePromptCount,
+        PracticePromptCount = practiceCoordinator.PromptCount,
+        PracticeAccuracyPercent = practiceCoordinator.Summary?.AccuracyPercent,
+        IsNoteCheckingActive = IsIdleNoteCheckingActive,
+        NoteCheckingCompletedPromptCount = noteReadingSession.CompletedPromptCount,
+        NoteCheckingPromptCount = noteReadingSession.PromptCount,
+        HasScore = selectedScore is not null,
+        IsAudioReady = AudioSession.IsInitialized,
+        RecommendedLevelName = progressViews.Ladder.Recommended.Level.Name,
+        // A timed run (score practice or a play-along exercise) grades by the clock; the rest by note checking.
+        LastGrade = practiceCoordinator.State == PracticeSessionState.Idle
+            ? lastNoteCheckGrade
+            : GrandStaffRunBarState.GetLatestGrade(practiceCoordinator.GetVisibleVerdicts(
+                IsSightReadingExerciseActive ? sightReadingExerciseCoordinator.RunMode : null)),
+    });
+
+    private Task HandleRunBarCommandAsync(GrandStaffRunBarCommand command) => command switch
+    {
+        GrandStaffRunBarCommand.StartExercise =>
+            HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.StartRecommended()),
+        GrandStaffRunBarCommand.EndExercise => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.End()),
+        GrandStaffRunBarCommand.StartPractice => StartPracticeAsync(),
+        GrandStaffRunBarCommand.EndPractice => AbortPracticeFromControlAsync(),
+        _ => throw new ArgumentOutOfRangeException(nameof(command)),
+    };
+
+    /// <summary>
+    /// Asks before something replaces a running exercise, which an unfinished run would lose; true
+    /// when there is nothing to lose or the learner chose to go on.
+    /// </summary>
+    private async Task<bool> ConfirmRunLossAsync(Func<int, int, bool, ConfirmQuestion> question, bool hasRunToLose)
+    {
+        if (!hasRunToLose || confirmDialog is null)
+        {
+            return true;
+        }
+
+        return await confirmDialog.AskAsync(question(
+            sightReadingExerciseCoordinator.CompletedPromptCount,
+            sightReadingExerciseCoordinator.PromptCount,
+            sightReadingExerciseCoordinator.RunKind == PracticeExerciseKind.Chords));
+    }
+
+    private Task<bool> ConfirmScoreReplacesRunAsync() => ConfirmRunLossAsync(
+        RunLossQuestions.LoadScore,
+        sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active);
 
     private async Task HandleImportedScoreLoadedAsync(Score score)
     {
@@ -1828,6 +1903,10 @@
         await SetSelectedScoreAsync(null);
         loadedSavedScoreId = null;
         ResetNoteReadingSession();
+        audioStatus = AudioSession.IsInitialized
+            ? "Score unloaded."
+            : "Score unloaded. Select Enable audio to start audio.";
+
         selectedFirstMeasure = 0;
         selectedLastMeasure = 0;
         scoreWindowPair = null;
@@ -2228,6 +2307,16 @@
     private async Task ApplySightReadingExerciseActionAsync(SightReadingExerciseAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        // Every start replaces the exercise on the staff; a running one with keys played asks first.
+        if ((action is SightReadingExerciseAction.Generate or SightReadingExerciseAction.StartRecommended or
+                SightReadingExerciseAction.DrillWeakNotes or SightReadingExerciseAction.StartScale or
+                SightReadingExerciseAction.StartChords or SightReadingExerciseAction.StartNextExercise or
+                SightReadingExerciseAction.Retry or SightReadingExerciseAction.RetryMissed) &&
+            !await ConfirmRunLossAsync(RunLossQuestions.Restart, sightReadingExerciseCoordinator.HasProgressToLose))
+        {
+            return;
+        }
+
         switch (action)
         {
             case SightReadingExerciseAction.SelectPracticeKind selectKind:
@@ -2397,7 +2486,8 @@
             await AudioSession.ClearAsync(currentTime);
         }
 
-        wrongScoreInputNotes.Clear();
+        shownWrongKeys.Clear();
+        lastNoteCheckGrade = null;
         return currentTime;
     }
 
@@ -3978,12 +4068,21 @@
             velocity: command.Velocity).AsTask();
         if (IsIdleNoteCheckingActive)
         {
+            // What the key is graded against, before it can move the run on.
+            HashSet<ScoreNote> promptNotes = new(noteReadingSession.ExpectedNotes, ReferenceEqualityComparer.Instance);
+            double? promptBeats = noteReadingSession.CurrentOnsetBeats;
+            shownWrongKeys.KeyDown();
             NoteReadingSession.CheckResult result = noteReadingSession.Check(
                 command.Pitch.Value,
                 command.EventTime);
             if (!result.IsCorrect && !result.IsComplete && command.Note is { } wrongNote)
             {
-                wrongScoreInputNotes.Add(wrongNote);
+                shownWrongKeys.Add(wrongNote, promptNotes, promptBeats);
+            }
+
+            if (result.IsCorrect || !result.IsComplete)
+            {
+                lastNoteCheckGrade = result.IsCorrect ? result.Verdict ?? Verdict.Correct : Verdict.WrongPitch;
             }
 
             audioStatus = GetNoteReadingStatus(command.Pitch.Value, result);
@@ -4020,6 +4119,7 @@
             if (result.WasTracked && result.Verdict.HasValue)
             {
                 audioStatus = GetNoteReadingReleaseStatus(result);
+                lastNoteCheckGrade = result.Verdict;
             }
 
             await SaveSightReadingHistoryIfCompletedAsync();
@@ -4031,11 +4131,6 @@
                     await PulseNextPracticeHintAsync();
                 }
             }
-        }
-
-        if (command.Note is { } releasedNote)
-        {
-            wrongScoreInputNotes.Remove(releasedNote);
         }
 
         if (!IsIdleNoteCheckingActive)
@@ -4050,7 +4145,7 @@
     {
         midiInputState.Clear(command.EventTime);
         noteReadingSession.ReleaseAll(command.EventTime);
-        wrongScoreInputNotes.Clear();
+        shownWrongKeys.Clear();
         await StopScorePlaybackAsync();
         bool metronomeWasRunning = Metronome.IsRunning;
         if (metronomeWasRunning)
@@ -4081,7 +4176,7 @@
     private async Task HandleReleaseHeldNotesCommandAsync(BrowserInputCommand command)
     {
         noteReadingSession.ReleaseAll(command.EventTime);
-        wrongScoreInputNotes.Clear();
+        shownWrongKeys.Clear();
         await AudioSession.ClearAsync(command.EventTime);
         testNoteIsActive = false;
         if (!ScorePlaybackSession.IsActive)
@@ -4439,7 +4534,11 @@
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = hasTimedPracticeFeedback && !IsSightReadingExerciseActive
             ? practiceCoordinator.GetPlayedBarSpans(notationPerformance ?? ScorePerformance.CreateLinear(notationScore))
             : null;
-        IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null ? noteTimeline.Snapshot(currentTime) : [];
+        // Note checking marks a right key by its note's own color, and shows a wrong one beside the note it was graded
+        // against, in the wrong-pitch style, until the next key; neither needs the held-note marker.
+        IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null && !isIdleNoteCheckingActive
+            ? noteTimeline.Snapshot(currentTime)
+            : [];
         // Fill note-checking length bars from the learner's own keys, including while the cursor is waiting.
         IReadOnlyList<NoteReadingPress>? presses = isIdleNoteCheckingActive && EffectiveShowLengthBars
             ? noteReadingSession.RecentPresses
@@ -4448,19 +4547,16 @@
         {
             presses = PerformanceMarkMapper.MapPresses(notationPerformance, presses);
         }
-        IReadOnlySet<PerformedNote>? performedNotesToInclude = isIdleNoteCheckingActive
-            ? wrongScoreInputNotes
-            : null;
+        IReadOnlyList<WrongKeyPress> wrongKeys = isIdleNoteCheckingActive && !shownWrongKeys.IsEmpty
+            ? GetWrittenWrongKeyPresses(shownWrongKeys.Presses, notationPerformance)
+            : [];
         int upperFirstMeasure = scoreWindowPair?.UpperFirstMeasure ?? 0;
         IReadOnlyList<PerformedNote> upperPerformedNotes = scoreWindowPair is { } windowPair
             ? GetPerformedNotesForScoreRow(
                 performedNotes,
                 windowPair,
-                ScoreGrandStaffWindowPair.PhysicalRow.Upper,
-                performedNotesToInclude)
-            : performedNotesToInclude is null
-                ? performedNotes
-                : performedNotes.Where(performedNotesToInclude.Contains).ToArray();
+                ScoreGrandStaffWindowPair.PhysicalRow.Upper)
+            : performedNotes;
         double? overlayCursorBeats = practiceCoordinator.State == PracticeSessionState.Running || holdPracticeCursor.HasValue
             ? null
             : effectiveCursorBeats;
@@ -4475,7 +4571,8 @@
             expectedNotes,
             reviewMarks,
             playedBarSpans,
-            presses);
+            presses,
+            wrongKeys);
         canvasScene = upperRenderState.Scene;
         scoreOverlay = PreserveScoreOverlayReference(scoreOverlay, upperRenderState.Overlay);
         GrandStaffStaticScoreParts? lowerStaticParts = null;
@@ -4490,13 +4587,13 @@
                 GetPerformedNotesForScoreRow(
                     performedNotes,
                     scoreWindowPair.Value,
-                    ScoreGrandStaffWindowPair.PhysicalRow.Lower,
-                    performedNotesToInclude),
+                    ScoreGrandStaffWindowPair.PhysicalRow.Lower),
                 performedNoteBeats,
                 expectedNotes,
                 reviewMarks,
                 playedBarSpans,
-                presses);
+                presses,
+                wrongKeys);
             secondaryCanvasScene = lowerRenderState.Scene;
             secondaryScoreOverlay = PreserveScoreOverlayReference(secondaryScoreOverlay, lowerRenderState.Overlay);
             lowerStaticParts = lowerRenderState.StaticParts;
@@ -4527,7 +4624,8 @@
         IReadOnlySet<ScoreNote>? expectedNotes = null,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
-        IReadOnlyList<NoteReadingPress>? presses = null) =>
+        IReadOnlyList<NoteReadingPress>? presses = null,
+        IReadOnlyList<WrongKeyPress>? wrongKeys = null) =>
         cache.BuildScoreRenderState(
             score,
             firstMeasure,
@@ -4544,7 +4642,8 @@
             reviewMarks: reviewMarks,
             showLengthBars: EffectiveShowLengthBars,
             playedBarSpans: playedBarSpans,
-            presses: presses);
+            presses: presses,
+            wrongKeys: wrongKeys);
 
     private static GrandStaffScoreOverlay PreserveScoreOverlayReference(
         GrandStaffScoreOverlay? current,
@@ -4636,24 +4735,33 @@
         left.LedgerLines.SequenceEqual(right.LedgerLines) &&
         left.PlayedBars.SequenceEqual(right.PlayedBars) &&
         left.LengthBarFills.SequenceEqual(right.LengthBarFills) &&
+        left.WrongKeys.SequenceEqual(right.WrongKeys) &&
         (ReferenceEquals(left.Feedback, right.Feedback) || left.Feedback.SequenceEqual(right.Feedback)));
 
     internal static IReadOnlyList<PerformedNote> GetPerformedNotesForScoreRow(
         IReadOnlyList<PerformedNote> performedNotes,
         ScoreGrandStaffWindowPair.State windowPair,
-        ScoreGrandStaffWindowPair.PhysicalRow renderedRow,
-        IReadOnlySet<PerformedNote>? performedNotesToInclude = null)
+        ScoreGrandStaffWindowPair.PhysicalRow renderedRow)
     {
         ArgumentNullException.ThrowIfNull(performedNotes);
-        if (windowPair.ActiveRow != renderedRow)
-        {
-            return [];
-        }
-
-        return performedNotesToInclude is null
-            ? performedNotes
-            : performedNotes.Where(performedNotesToInclude.Contains).ToArray();
+        return windowPair.ActiveRow == renderedRow ? performedNotes : [];
     }
+
+    // The wrong keys on the written notes and beats on screen, where a measure played more than once is drawn once. Each row
+    // draws those of its own measures.
+    private static WrongKeyPress[] GetWrittenWrongKeyPresses(
+        IReadOnlyList<WrongKeyPress> presses,
+        ScorePerformance? notationPerformance) =>
+        notationPerformance is null or { IsLinear: true }
+            ? [.. presses]
+            : [.. presses.Select(press => press with
+            {
+                GradedNote = PerformanceMarkMapper.MapNotes(
+                    notationPerformance,
+                    new HashSet<ScoreNote>([press.GradedNote], ReferenceEqualityComparer.Instance)).FirstOrDefault()
+                    ?? press.GradedNote,
+                Beats = notationPerformance.ToWrittenBeats(press.Beats),
+            })];
 
     private void ResetNoteReadingSession()
     {
@@ -4668,7 +4776,8 @@
             IsNoteCheckingEnabled ? practiceScore : null,
             ActiveNoteReadingMode,
             onTimeTolerance);
-        wrongScoreInputNotes.Clear();
+        shownWrongKeys.Clear();
+        lastNoteCheckGrade = null;
     }
 
     internal static ScorePerformance? GetNotationPerformance(Score? score, ScorePerformance? performance) =>
@@ -4835,11 +4944,13 @@
         ArgumentNullException.ThrowIfNull(liveNotes);
         ArgumentNullException.ThrowIfNull(scoreNotes);
 
+        // Live input has already arrived, even when the audio clock has not caught up to its event timestamp.
+        // Scheduled score notes still follow their audible start and release times.
         var activeMidiNumbers = liveNotes
-            .Concat(scoreNotes)
-            .Where(note =>
+            .Where(note => !note.ReleaseTime.HasValue)
+            .Concat(scoreNotes.Where(note =>
                 note.StartTime <= currentTime &&
-                (!note.ReleaseTime.HasValue || note.ReleaseTime.Value > currentTime))
+                (!note.ReleaseTime.HasValue || note.ReleaseTime.Value > currentTime)))
             .Select(note => note.Pitch.MidiNumber)
             .ToHashSet();
         if (testPitch.HasValue)

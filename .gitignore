@@ -496,3 +496,9 @@ $RECYCLE.BIN/
 docs/images/
 docs/mxml
 score/
+
+# Impeccable design context (kept local)
+PRODUCT.md
+.impeccable/config.json
+.impeccable/config.local.json
+.impeccable/design.json

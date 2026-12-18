@@ -76,7 +76,7 @@ internal static class GrandStaffPlayedBars
     // A wrong key reads at the octave its note is written in (under an octave-shift line too), on the staff that needs fewer
     // ledger lines for it. Keys pressed together are paired with notes by time alone, so only around middle C, where both
     // staves need the same, does the staff of its note decide.
-    private static StaffPlacement GetWrongKeyPosition(Pitch key, ScoreNote gradedNote, Score score)
+    internal static StaffPlacement GetWrongKeyPosition(Pitch key, ScoreNote gradedNote, Score score)
     {
         var notated = new Pitch(key.Letter, key.Alter, key.Octave - gradedNote.SoundingOctavesAboveNotated);
         StaffPlacement treble = GrandStaffLayout.GetPosition(notated, Staff.Treble);
@@ -95,7 +95,7 @@ internal static class GrandStaffPlayedBars
     // black key as a sharp, so a black key always shows its sign (where the key signature has it too, that only repeats it).
     // A white key shows a natural where the key signature, or the altered note it was graded against on that same line or
     // space, would make it read altered; other accidentals earlier in the measure are not followed.
-    private static string? GetAccidental(Pitch key, ScoreNote? gradedNote, int keyFifths)
+    internal static string? GetAccidental(Pitch key, ScoreNote? gradedNote, int keyFifths)
     {
         if (key.Alter != 0)
         {
@@ -105,6 +105,47 @@ internal static class GrandStaffPlayedBars
         return gradedNote is { Pitch.Alter: not 0 } && gradedNote.Pitch.DiatonicIndex == key.DiatonicIndex
             ? GrandStaffSceneBuilder.GetAccidentalGlyph(ScoreAccidental.Natural)
             : GrandStaffSceneBuilder.GetScoreAccidentalGlyph(key, keyFifths);
+    }
+
+    /// <summary>
+    /// Places the wrong keys note checking shows, each at the column of the note it was graded against, at its own pitch on
+    /// the staff that reads it best, with the ledger lines and the sign its line or space needs (as a played bar's press).
+    /// A key whose note is outside the row is left out.
+    /// </summary>
+    internal static IReadOnlyList<GrandStaffWrongKey> BuildWrongKeys(
+        IReadOnlyList<WrongKeyPress> wrongKeys,
+        Score score,
+        GrandStaffStaticScoreParts staticParts,
+        Func<double, double?> getColumnX)
+    {
+        if (wrongKeys.Count == 0)
+        {
+            return [];
+        }
+
+        var ghosts = new List<GrandStaffWrongKey>(wrongKeys.Count);
+        foreach (WrongKeyPress wrongKey in wrongKeys)
+        {
+            if (getColumnX(wrongKey.Beats) is not double x)
+            {
+                continue;
+            }
+
+            StaffPlacement position = GetWrongKeyPosition(wrongKey.Key, wrongKey.GradedNote, score);
+            ghosts.Add(new GrandStaffWrongKey(
+                x,
+                staticParts.VerticalFit.Map(GrandStaffLayout.SeparateStaffY(position.Y, position.Staff, staticParts.TrebleLift)),
+                GetAccidental(
+                    wrongKey.Key,
+                    wrongKey.GradedNote,
+                    staticParts.Timing.KeyFifthsByMeasure[wrongKey.GradedNote.MeasureIndex]))
+            {
+                LedgerLineYs = [.. position.LedgerLineYs.Select(ledgerY => staticParts.VerticalFit.Map(
+                    GrandStaffLayout.SeparateStaffY(ledgerY, position.Staff, staticParts.TrebleLift)))],
+            });
+        }
+
+        return ghosts;
     }
 
     // A key nobody wrote stands on the staff its pitch falls on, at the octave that staff's octave-shift line, if one is in

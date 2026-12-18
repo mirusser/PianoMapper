@@ -47,6 +47,18 @@ public sealed class BrowserPanelVisibilityStoreTests
     }
 
     [Fact]
+    public void Load_StoredChoiceHidingPracticeAndThePiano_KeepsThemHidden()
+    {
+        var runtime = new FakeStorageRuntime();
+        runtime.Items[StorageKey] = """{"NoteReadingExercise":false,"PianoKeyboard":false}""";
+
+        PagePanelVisibility loaded = new BrowserPanelVisibilityStore(runtime).Load();
+
+        Assert.False(loaded.IsVisible(PagePanel.NoteReadingExercise));
+        Assert.False(loaded.IsVisible(PagePanel.PianoKeyboard));
+    }
+
+    [Fact]
     public void Load_StoredPanels_AppliesThemAndKeepsTheDefaultsForTheRest()
     {
         var runtime = new FakeStorageRuntime();

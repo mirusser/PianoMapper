@@ -15,10 +15,14 @@ public sealed class PracticePanelTests
     private const string PlayOtherStaffLabel = "Play the other staff in timed practice";
     private const string OtherStaffVolumeLabel = "Other staff volume";
 
+    /// <summary>Score note checking names its modes as the exercises do (SightReadingLabels), so one mode has one name.</summary>
     [Theory]
-    [InlineData(NoteReadingMode.PitchAndHold, "Pitch, order & holds")]
-    [InlineData(NoteReadingMode.PitchAndHoldWithCursor, "Pitch, order & holds (wait for me)")]
-    public async Task PracticePanel_HoldCheckingSelected_ShowsItsMode(NoteReadingMode mode, string label)
+    [InlineData(NoteReadingMode.Off, "Off")]
+    [InlineData(NoteReadingMode.PitchAndOrder, "Pitch only")]
+    [InlineData(NoteReadingMode.PitchAndHold, "Pitch + hold")]
+    [InlineData(NoteReadingMode.PitchAndHoldWithCursor, "Pitch + hold with cursor")]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, "Pitch + hold + rhythm")]
+    public async Task PracticePanel_NoteCheckingSelected_ShowsTheExercisesNameForItsMode(NoteReadingMode mode, string label)
     {
         string html = await RenderAsync(new Dictionary<string, object?>
         {

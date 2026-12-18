@@ -52,6 +52,43 @@ export const verdictColors = [
     "#878c96", // Missed
     "#ed8ec0", // Extra
 ];
+// The mark beside a graded head, indexed like verdictColors, so a grade never rests on its color alone: Early and Late
+// share a color, as do Too short and Too long. A wedge points back (early) or on (late) in time, an end tick stands close
+// to the head (released too soon) or at the end of a line (held too long), a cross is a wrong key, a plus one nobody
+// wrote, a missed note keeps only a dashed outline, and a check marks a correct note.
+export const verdictMarks = [
+    "check", // Correct
+    "cross", // WrongPitch
+    "earlyWedge", // Early
+    "lateWedge", // Late
+    "shortEndTick", // TooShort
+    "longEndTick", // TooLong
+    "dashedHead", // Missed
+    "plus", // Extra
+];
+const wrongPitchVerdict = 1;
+const missedVerdict = 6;
+// A wrong key note checking shows stands beside the note it was graded against, never over its head: this much air after
+// that head, then its sign (placed from measured ink) and its own head, all in staff spaces.
+const wrongKeyAirInStaffSpaces = 0.2;
+const wrongKeyAccidentalGapInStaffSpaces = 0.15;
+const wrongKeyMinimumGapPixels = 1.5;
+// Grade marks are measured in staff spaces, so they keep their size against the heads on the 240 px and 304 px canvases,
+// with pixel floors for a staff drawn very small.
+const gradeMarkHeightInStaffSpaces = 0.8;
+const gradeMarkMinimumHeightPixels = 5;
+const gradeMarkGapInStaffSpaces = 0.3;
+const gradeMarkMinimumGapPixels = 2;
+const gradeMarkLineWidthInStaffSpaces = 0.16;
+const gradeMarkMinimumLineWidthPixels = 1.5;
+const gradeMarkWedgeWidthInHeights = 0.7;
+const gradeMarkShortLineInHeights = 0.35;
+const gradeMarkLongLineInHeights = 1.4;
+// Four or five dashes round a head: shorter ones read as dots on the 240 px canvas.
+const missedHeadDashInStaffSpaces = [0.5, 0.3];
+const missedHeadMinimumDashPixels = [3, 2];
+const missedHeadLineWidthInStaffSpaces = 0.22;
+const missedHeadMinimumLineWidthPixels = 2;
 // Mirrors PianoMapper.Core/Rendering/GrandStaffLayout.cs's ScoreX0/ScoreX1 constants, so the
 // score-playback cursor can be positioned here every animation frame from the Web Audio clock,
 // instead of C# rebuilding the whole grand-staff scene every tick just to move the cursor line.
@@ -846,6 +883,56 @@ function drawScoreOverlay(context, state, width, height, staffSpace, palette) {
         drawNote(context, note, width, height, staffSpace, undefined, undefined, palette);
     }
     drawLedgerLines(context, { lines: overlay.ledgerLines ?? [] }, width, height, staffSpace, palette);
+    for (const wrongKey of overlay.wrongKeys ?? []) {
+        drawWrongKey(context, wrongKey, width, height, staffSpace, palette);
+    }
+}
+
+// A wrong key as a wrong-pitch grade: its head, cross and ledger lines in the wrong-pitch color, after its sign, right of the
+// column of the note it was graded against so that note's own head stays readable.
+function drawWrongKey(context, wrongKey, width, height, staffSpace, palette) {
+    const color = palette.verdictColors[wrongPitchVerdict];
+    const radiusX = staffSpace * noteHeadWidthInStaffSpaces / 2;
+    const y = mapY(wrongKey.y, height);
+    let left = mapX(wrongKey.x, width) + radiusX + Math.max(wrongKeyMinimumGapPixels, staffSpace * wrongKeyAirInStaffSpaces);
+    if (wrongKey.accidental) {
+        const fontSize = getGlyphFontSize(
+            context, accidentalGlyphKind, wrongKey.accidental, staffSpace * playedBarAccidentalHeightInStaffSpaces);
+        context.font = getGlyphFont(accidentalGlyphKind, fontSize);
+        const metrics = context.measureText(wrongKey.accidental);
+        const inkLeft = metrics.actualBoundingBoxLeft ?? 0;
+        context.fillStyle = color;
+        context.textAlign = "left";
+        context.textBaseline = "alphabetic";
+        context.fillText(
+            wrongKey.accidental,
+            left + inkLeft,
+            y + ((metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2));
+        left += inkLeft + metrics.actualBoundingBoxRight +
+            Math.max(wrongKeyMinimumGapPixels, staffSpace * wrongKeyAccidentalGapInStaffSpaces);
+    }
+
+    const headX = left + radiusX;
+    if (wrongKey.ledgerLineYs?.length) {
+        const halfWidth = staffSpace * ledgerLineWidthInStaffSpaces / 2;
+        context.strokeStyle = color;
+        context.lineWidth = 1.5;
+        context.beginPath();
+        for (const ledgerY of wrongKey.ledgerLineYs) {
+            const lineY = mapY(ledgerY, height);
+            context.moveTo(headX - halfWidth, lineY);
+            context.lineTo(headX + halfWidth, lineY);
+        }
+        context.stroke();
+    }
+
+    context.fillStyle = color;
+    context.strokeStyle = color;
+    context.beginPath();
+    context.ellipse(
+        headX, y, radiusX, staffSpace * noteHeadHeightInStaffSpaces / 2, noteHeadRotationRadians, 0, Math.PI * 2);
+    context.fill();
+    drawGradeMark(context, getGradeMark(wrongPitchVerdict, headX + radiusX, y, staffSpace));
 }
 
 function drawPlayedBars(context, state, height, staffSpace, palette) {
@@ -3083,19 +3170,117 @@ function drawNoteHead(context, note, width, height, staffSpace, colorOverride, p
     context.strokeStyle = getNoteColor(note, colorOverride, palette);
     context.fillStyle = context.strokeStyle;
     context.lineWidth = 2;
+    const x = mapX(note.x, width);
+    const y = mapY(note.y, height);
+    const radiusX = staffSpace * noteHeadWidthInStaffSpaces / 2;
+    // A playback or selection color draws over the grade, so its mark goes with it.
+    const verdict = colorOverride === undefined && Number.isInteger(note.verdict) ? note.verdict : undefined;
+    const isMissed = verdict === missedVerdict;
     context.beginPath();
     context.ellipse(
-        mapX(note.x, width),
-        mapY(note.y, height),
-        staffSpace * noteHeadWidthInStaffSpaces / 2,
+        x,
+        y,
+        radiusX,
         staffSpace * noteHeadHeightInStaffSpaces / 2,
         noteHeadRotationRadians,
         0,
         Math.PI * 2);
-    if (note.isFilled) {
+    if (isMissed) {
+        context.lineWidth = Math.max(missedHeadMinimumLineWidthPixels, staffSpace * missedHeadLineWidthInStaffSpaces);
+        context.setLineDash(missedHeadDashInStaffSpaces.map((length, index) =>
+            Math.max(missedHeadMinimumDashPixels[index], staffSpace * length)));
+        context.stroke();
+        context.setLineDash([]);
+    } else if (note.isFilled) {
         context.fill();
     } else {
         context.stroke();
+    }
+
+    if (verdict !== undefined) {
+        drawGradeMark(context, getGradeMark(verdict, getGradeMarkStartX(note, x, radiusX, staffSpace), y, staffSpace));
+    }
+}
+
+// Where a grade mark may start: right of the head, or of its dot when it has one.
+function getGradeMarkStartX(note, x, radiusX, staffSpace) {
+    if (!note.hasDot) {
+        return x + radiusX;
+    }
+
+    const dotRadius = Math.max(dotMinimumRadiusPixels, staffSpace * dotRadiusInStaffSpaces);
+    return x + radiusX + (staffSpace * dotClearanceInStaffSpaces) + (2 * dotRadius);
+}
+
+/**
+ * The mark of a grade (a Verdict ordinal) for a head whose ink ends at headRightX, centered on y, in pixels: line segments
+ * as [x0, y0, x1, y1] and, for a wedge, a filled polygon of [x, y] points.
+ */
+export function getGradeMark(verdict, headRightX, y, staffSpace) {
+    const kind = verdictMarks[verdict] ?? "none";
+    const size = Math.max(gradeMarkMinimumHeightPixels, staffSpace * gradeMarkHeightInStaffSpaces);
+    const left = headRightX + Math.max(gradeMarkMinimumGapPixels, staffSpace * gradeMarkGapInStaffSpaces);
+    const lineWidth = Math.max(gradeMarkMinimumLineWidthPixels, staffSpace * gradeMarkLineWidthInStaffSpaces);
+    const half = size / 2;
+    const segments = [];
+    let polygon = [];
+    switch (kind) {
+        case "check":
+            segments.push([left, y, left + size * 0.35, y + half], [left + size * 0.35, y + half, left + size, y - half]);
+            break;
+        case "cross":
+            segments.push([left, y - half, left + size, y + half], [left, y + half, left + size, y - half]);
+            break;
+        case "plus":
+            segments.push([left, y, left + size, y], [left + half, y - half, left + half, y + half]);
+            break;
+        case "earlyWedge": {
+            const right = left + (size * gradeMarkWedgeWidthInHeights);
+            polygon = [[left, y], [right, y - half], [right, y + half]];
+            break;
+        }
+        case "lateWedge": {
+            const right = left + (size * gradeMarkWedgeWidthInHeights);
+            polygon = [[left, y - half], [right, y], [left, y + half]];
+            break;
+        }
+        case "shortEndTick":
+        case "longEndTick": {
+            const tickX = left + (size * (kind === "longEndTick" ? gradeMarkLongLineInHeights : gradeMarkShortLineInHeights));
+            segments.push([left, y, tickX, y], [tickX, y - half, tickX, y + half]);
+            break;
+        }
+        default:
+            break;
+    }
+
+    return { kind, lineWidth, segments, polygon };
+}
+
+// Draws a grade mark in the color the head was just drawn in.
+function drawGradeMark(context, mark) {
+    if (mark.segments.length > 0) {
+        context.save();
+        context.lineWidth = mark.lineWidth;
+        context.lineCap = "round";
+        context.beginPath();
+        for (const [x0, y0, x1, y1] of mark.segments) {
+            context.moveTo(x0, y0);
+            context.lineTo(x1, y1);
+        }
+        context.stroke();
+        context.restore();
+    }
+
+    if (mark.polygon.length > 0) {
+        context.beginPath();
+        const [[firstX, firstY], ...rest] = mark.polygon;
+        context.moveTo(firstX, firstY);
+        for (const [x, y] of rest) {
+            context.lineTo(x, y);
+        }
+        context.closePath();
+        context.fill();
     }
 }
 

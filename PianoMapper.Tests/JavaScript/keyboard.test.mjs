@@ -122,6 +122,55 @@ test("a focused list control keeps its keys, so typing searches its list instead
     }
 });
 
+test("a key pressed in an open confirmation plays no note, so its buttons keep Space and Enter", () => {
+    const originalDocument = globalThis.document;
+    const originalInputElement = globalThis.HTMLInputElement;
+    const originalTextAreaElement = globalThis.HTMLTextAreaElement;
+    const originalSelectElement = globalThis.HTMLSelectElement;
+    globalThis.document = new FakeElement();
+    globalThis.HTMLInputElement = FakeInputElement;
+    globalThis.HTMLTextAreaElement = class { };
+    globalThis.HTMLSelectElement = class { };
+    try {
+        const playSurface = new FakeElement();
+        const calls = [];
+        const dotNetReference = {
+            invokeMethodAsync(methodName, argument) {
+                calls.push({ methodName, argument });
+                return Promise.resolve();
+            },
+        };
+        attach(playSurface, dotNetReference, ["KeyC", "Space"]);
+        // A button inside the open <dialog>: closest() finds the dialog, as the browser's would.
+        const dialogButton = {
+            getAttribute: () => null,
+            closest: selector => selector === "dialog[open]" ? {} : null,
+        };
+        let wasPrevented = false;
+        const event = {
+            target: dialogButton,
+            code: "KeyC",
+            repeat: false,
+            timeStamp: 125,
+            preventDefault() {
+                wasPrevented = true;
+            },
+        };
+
+        playSurface.listeners.get("keydown")(event);
+        playSurface.listeners.get("keyup")(event);
+
+        assert.equal(calls.length, 0);
+        assert.equal(wasPrevented, false);
+        dispose();
+    } finally {
+        restoreGlobal("document", originalDocument);
+        restoreGlobal("HTMLInputElement", originalInputElement);
+        restoreGlobal("HTMLTextAreaElement", originalTextAreaElement);
+        restoreGlobal("HTMLSelectElement", originalSelectElement);
+    }
+});
+
 test("keyup for a handled code invokes HandleKeyUpAsync at its audio-clock time and prevents default", async () => {
     const originalDocument = globalThis.document;
     const originalInputElement = globalThis.HTMLInputElement;

@@ -4,19 +4,21 @@ The details behind the [README](../README.md): how exercises judge timing, what 
 
 ## Panels
 
-The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. Each panel's **Hide** button hides it too. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
+The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. Practice and the piano are visible on a first visit. Each panel's **Hide** button hides it too. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
 
 ## On-screen piano
 
-Turn on **88-key piano** in the panel menu, then open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
+Open **Key options** on the 88-key piano to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
 
 ## Practice
 
-Open **Practice** from the **Panels** menu, then choose **Note reading**, **Guided scales**, or **Guided chords**. Each activity keeps its own setup, mode, pacing, and tempo while the page is open. Changing tabs shows a different setup. The current exercise stays on the grand staff until you start another one or end it. **Retry**, review, and automatic progression follow the exercise on the staff.
+In **Practice**, choose **Note reading**, **Guided scales**, or **Guided chords**. Each activity keeps its own setup, mode, pacing, and tempo while the page is open. Changing tabs shows a different setup. The current exercise stays on the grand staff until you start another one or end it. Restarting after playing a key or loading a score during an exercise asks for confirmation. **Retry**, review, and automatic progression follow the exercise on the staff.
+
+The grand staff header shows the run's progress, latest grade and a start or end button. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
 
 ### Note reading
 
-Start with plain reading and add rhythm, timing, and duration as you go. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
+Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the guided path's next level. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
 
 - **Patterns:** random, melodic, or fixed-interval.
 - **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions).
@@ -107,8 +109,8 @@ PianoMapper draws repeat signs and ending brackets as saved. In the browser, pla
 
 Choose a measure range and pick both staves, treble, or bass for playback and practice. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
 
-- **Pitch & order** note checking starts at once and waits for the right notes without judging timing.
-- **Pitch, order & holds (wait for me)** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
+- **Pitch only** note checking starts at once and waits for the right notes without judging timing.
+- **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
 - **Repeat selected measures when complete** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
 - **Play the other staff in timed practice** works when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, and endings, with the selected sound (browser piano or FP-10). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the FP-10 a quieter setting sends softer notes.
 - When a timed run has finished, pressing any key on your MIDI piano starts it again, as **T** does. That key is neither played nor graded.

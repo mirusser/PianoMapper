@@ -15,6 +15,8 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class SightReadingExercisePanelTests
 {
     private const string ScalesHeadingId = "sight-reading-scales-heading";
+    private const string RecommendedLevel = "Five notes · Bass · Pitch only";
+    private const string DefaultExercise = "Five notes · Treble · Pitch only · 8 notes · Melodic · Fixed quarter notes";
 
     [Fact]
     public async Task Practice_DefaultSelection_OnlyShowsNoteReadingSetup()
@@ -22,7 +24,9 @@ public sealed class SightReadingExercisePanelTests
         string html = await RenderAsync(CreatePresentation());
 
         Assert.Contains(">Practice</h2>", html, StringComparison.Ordinal);
-        Assert.Contains("Generate new exercise", html, StringComparison.Ordinal);
+        Assert.Equal(
+            [$"Start: {DefaultExercise}", $"Start recommended: {RecommendedLevel}", "Drill my weak notes"],
+            GetButtonTexts(html[html.IndexOf("id=\"sight-reading-setup-heading\"", StringComparison.Ordinal)..]).Take(3));
         Assert.DoesNotContain($"id=\"{ScalesHeadingId}\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"guided-chords-heading\"", html, StringComparison.Ordinal);
     }
@@ -191,14 +195,112 @@ public sealed class SightReadingExercisePanelTests
 
         Assert.Contains(start, html, StringComparison.Ordinal);
         Assert.DoesNotContain(otherStart, html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Generate new exercise", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Start recommended:", html, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Rhythm\"", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task NoteReadingStart_ChangedSetup_NamesTheSelectedExercise()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedStaff = Staff.Bass,
+            PresetId = SightReadingPresetId.OneOctave,
+            PromptCountOption = 16,
+            Motion = SightReadingMotion.Intervallic,
+            IntervalSteps = 2,
+            Mode = NoteReadingMode.PitchAndRhythm,
+            RhythmPreset = SightReadingRhythmPreset.Basic,
+            IsPacingAvailable = true,
+            Pacing = ExercisePacing.PlayAlong,
+            TempoPulsesPerMinute = 90,
+        });
+
+        string setup = html[html.IndexOf("id=\"sight-reading-setup-heading\"", StringComparison.Ordinal)..];
+        (string text, bool isDisabled) = GetButton(setup, "<button class=\"button-primary\"");
+        Assert.Equal("Start: One octave · Bass · Pitch + rhythm · 16 notes · Same interval (Thirds) · Basic 4/4 · Play along · ♩ = 90", text);
+        Assert.False(isDisabled);
+        Assert.Equal($"Start recommended: {RecommendedLevel}", GetButtonTexts(setup)[1]);
+    }
+
+    [Fact]
+    public async Task NoteReadingStart_RhythmOnly_IgnoresPitchSetupInItsLabel()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            IsPitchSetupIgnored = true,
+            IsGrandStaff = true,
+            IsMotionAvailable = false,
+            Mode = NoteReadingMode.RhythmOnly,
+            IsPacingAvailable = true,
+        });
+
+        string setup = html[html.IndexOf("id=\"sight-reading-setup-heading\"", StringComparison.Ordinal)..];
+        Assert.Equal("Start: Treble · Rhythm only · 8 notes · Fixed quarter notes · Wait for me · ♩ = 60", GetButtonTexts(setup)[0]);
+    }
+
+    [Fact]
+    public async Task NoteReadingStart_GrandStaffWithBothHands_NamesTheHands()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            IsGrandStaff = true,
+            IsHandsTogether = true,
+            IsHandsTogetherAvailable = true,
+            IsRhythmPresetLocked = true,
+        });
+
+        string setup = html[html.IndexOf("id=\"sight-reading-setup-heading\"", StringComparison.Ordinal)..];
+        Assert.Equal("Start: Five notes · Grand staff · Hands together · Pitch only · 8 notes · Melodic · Fixed quarter notes", GetButtonTexts(setup)[0]);
+    }
+
     [Theory]
-    [InlineData(PracticeExerciseKind.NoteReading, "Next exercise")]
-    [InlineData(PracticeExerciseKind.Scales, "Generate new exercise")]
-    public async Task GenerateButton_AfterAFinishedRun_SaysNextOnlyForNoteReading(
+    [InlineData($"Next: {RecommendedLevel}", false)]
+    [InlineData($"Next: {RecommendedLevel} · 80% over your last 2 sessions", true)]
+    public async Task RecommendationNote_IsShownOnlyWhenItSaysMoreThanTheStartButton(string description, bool isShown)
+    {
+        string html = await RenderAsync(CreatePresentation() with { RecommendedExerciseDescription = description });
+
+        Assert.Equal(isShown, html.Contains($"<p class=\"control-note\">{description}</p>", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(PracticeExerciseKind.NoteReading, $"Restart: {DefaultExercise}")]
+    [InlineData(PracticeExerciseKind.Scales, "Restart scale")]
+    [InlineData(PracticeExerciseKind.Chords, "Restart chords")]
+    public async Task StartButton_RunOfItsKindWithNotesPlayed_ReadsRestart(PracticeExerciseKind kind, string expected)
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedKind = kind,
+            RunKind = kind,
+            HasProgressToLose = true,
+            IsPitchSetupIgnored = kind != PracticeExerciseKind.NoteReading,
+        });
+
+        string setup = html[html.IndexOf("class=\"section-pair practice-setup\"", StringComparison.Ordinal)..];
+        Assert.Equal(expected, WebUtility.HtmlDecode(GetButton(setup, "class=\"button-primary\"").Text));
+    }
+
+    [Fact]
+    public async Task StartButton_RunOfAnotherKindWithNotesPlayed_KeepsItsStartLabel()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedKind = PracticeExerciseKind.Scales,
+            RunKind = PracticeExerciseKind.NoteReading,
+            HasProgressToLose = true,
+            IsPitchSetupIgnored = true,
+        });
+
+        string setup = html[html.IndexOf("class=\"section-pair practice-setup\"", StringComparison.Ordinal)..];
+        Assert.Equal("Start scale", GetButton(setup, "class=\"button-primary\"").Text);
+    }
+
+    [Theory]
+    [InlineData(PracticeExerciseKind.NoteReading, "Next")]
+    [InlineData(PracticeExerciseKind.Scales, "Start")]
+    public async Task StartButton_AfterAFinishedRun_SaysNextOnlyForNoteReading(
         PracticeExerciseKind runKind, string expected)
     {
         string html = await RenderAsync(CreatePresentation() with
@@ -209,7 +311,8 @@ public sealed class SightReadingExercisePanelTests
         });
 
         string setup = html[html.IndexOf("id=\"sight-reading-setup-heading\"", StringComparison.Ordinal)..];
-        Assert.Equal(expected, GetButton(setup, "<button class=\"button-primary\"").Text);
+        Assert.Equal($"{expected}: {DefaultExercise}", GetButtonTexts(setup)[0]);
+        Assert.Equal($"Start recommended: {RecommendedLevel}", GetButtonTexts(setup)[1]);
         if (runKind == PracticeExerciseKind.Scales)
         {
             Assert.Contains("Next scale: G major", html, StringComparison.Ordinal);
@@ -310,6 +413,11 @@ public sealed class SightReadingExercisePanelTests
 
     private sealed record Radio(string Value, string Text, bool IsChecked, bool IsDisabled);
 
+    private static string[] GetButtonTexts(string html) =>
+        Regex.Matches(html, "<button[^>]*>(.*?)</button>", RegexOptions.Singleline)
+            .Select(match => WebUtility.HtmlDecode(Regex.Replace(match.Groups[1].Value, @"\s+", " ").Trim()))
+            .ToArray();
+
     private static (string Text, bool IsDisabled) GetButton(string html, string start = "<button")
     {
         int buttonIndex = html.IndexOf(start, StringComparison.Ordinal);
@@ -381,6 +489,7 @@ public sealed class SightReadingExercisePanelTests
         HasMissedPrompts = false,
         CanDrillWeakNotes = false,
         RecommendedExerciseDescription = "Next: Five notes",
+        RecommendedLevelName = RecommendedLevel,
         DrillUnavailableReason = null,
         IsMidiInputConnected = false,
         IsComputerPianoEnabled = false,

@@ -75,11 +75,11 @@
             notes graded correct. Its verdict definitions are listed below.
         </p>
         <p>
-            Select <strong>Pitch &amp; order</strong> to practice immediately, at your own pace, without timing or hold checks.
-            <strong>Pitch, order &amp; holds</strong> also checks releases against written note values while leaving note
-            starts self-paced. <strong>Pitch, order &amp; holds (wait for me)</strong> adds a red cursor that moves at
+            Select <strong>Pitch only</strong> to practice immediately, at your own pace, without timing or hold checks.
+            <strong>Pitch + hold</strong> also checks releases against written note values while leaving note
+            starts self-paced. <strong>@SightReadingLabels.Mode(NoteReadingMode.PitchAndHoldWithCursor)</strong> adds a red cursor that moves at
             the selected tempo and waits at each note or chord until you play it.
-            <strong>Pitch, holds &amp; rhythm</strong> also checks later note starts against the score tempo, anchored by
+            <strong>Pitch + hold + rhythm</strong> also checks later note starts against the score tempo, anchored by
             your first correct pitch.
         </p>
         <p>Staff selection applies to both timed practice and note checking. Repeating restarts the selected
@@ -125,13 +125,17 @@
 </section>
 
 @code {
+    // The exercises' names for the same modes, so one mode has one name on the page.
     private static readonly DropdownOption[] NoteCheckingOptions =
     [
-        new(nameof(NoteReadingMode.Off), "Off"),
-        new(nameof(NoteReadingMode.PitchAndOrder), "Pitch & order"),
-        new(nameof(NoteReadingMode.PitchAndHold), "Pitch, order & holds"),
-        new(nameof(NoteReadingMode.PitchAndHoldWithCursor), "Pitch, order & holds (wait for me)"),
-        new(nameof(NoteReadingMode.PitchHoldAndRhythm), "Pitch, holds & rhythm"),
+        .. new[]
+        {
+            NoteReadingMode.Off,
+            NoteReadingMode.PitchAndOrder,
+            NoteReadingMode.PitchAndHold,
+            NoteReadingMode.PitchAndHoldWithCursor,
+            NoteReadingMode.PitchHoldAndRhythm,
+        }.Select(mode => new DropdownOption(mode.ToString(), SightReadingLabels.Mode(mode), SightReadingLabels.ModeHint(mode))),
     ];
 
     private static readonly DropdownOption[] StaffOptions =
