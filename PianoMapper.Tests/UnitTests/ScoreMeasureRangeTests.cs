@@ -66,6 +66,36 @@ public sealed class ScoreMeasureRangeTests
         int first, int last, int previousCount, int count, int expectedFirst, int expectedLast) =>
         Assert.Equal((expectedFirst, expectedLast), ScoreMeasureRange.Fit(first, last, previousCount, count));
 
+    [Theory]
+    [InlineData(1, 2, 2)]
+    [InlineData(2, 2, 2)]
+    [InlineData(3, 4, 4)]
+    public void Create_RangeStartingAfterAMeterChange_OpensInTheMeterThatWasInEffect(
+        int firstMeasureIndex, int expectedNumerator, int expectedDenominator)
+    {
+        Score source = CreateScore(measureCount: 5);
+        var score = source with
+        {
+            Measures = source.Measures
+                .Select((measure, index) => index switch
+                {
+                    1 => measure with { TimeSignature = new TimeSignature(2, new NoteValue(2)), LengthInBeats = 4 },
+                    3 => measure with { TimeSignature = new TimeSignature(4, new NoteValue(4)), LengthInBeats = 4 },
+                    _ => measure,
+                })
+                .ToArray(),
+        };
+
+        var selected = ScoreMeasureRange.Create(score, firstMeasureIndex, lastMeasureIndex: 4);
+
+        Assert.Equal(
+            new TimeSignature(expectedNumerator, new NoteValue(expectedDenominator)),
+            ScoreMeters.GetMetersByMeasure(selected)[0]);
+        // The range's beats are still the opening meter's: its lengths, onsets and tempo are counted in them.
+        Assert.Equal(score.TimeSignature, selected.TimeSignature);
+        Assert.Equal(score.Tempo, selected.Tempo);
+    }
+
     [Fact]
     public void Create_RangeStartingAfterAKeyChange_OpensInTheKeyThatWasInEffect()
     {

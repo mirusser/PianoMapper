@@ -404,4 +404,78 @@ public sealed partial class GrandStaffSceneBuilderTests
             KeepsWrittenStaves = true,
         };
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildScore_BassStemsReachingUpToTheTrebleNames_LiftTheTrebleStaffClearOfThem(bool showFingerings)
+    {
+        // Mozart's theme: the left hand repeats E4 with its stem up, right under the right hand's note names.
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.G, 0, 4), new NoteValue(4), 0, 0, Staff.Treble, StemDirection: ScoreStemDirection.Down),
+            new(new Pitch(NoteLetter.E, 0, 4), new NoteValue(4), 0, 0, Staff.Bass, StemDirection: ScoreStemDirection.Up),
+            new(new Pitch(NoteLetter.F, 0, 3), new NoteValue(4), 0, 0, Staff.Bass, StemDirection: ScoreStemDirection.Down),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes(notes), firstVisibleMeasure: 0, showFingerings: showFingerings);
+        var without = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes(notes), firstVisibleMeasure: 0, showNoteLabels: false, showFingerings: showFingerings);
+
+        GrandStaffNote treble = Assert.Single(scene.Notes, note => note.Label == "G4");
+        GrandStaffNote bass = Assert.Single(scene.Notes, note => note.Label == "E4");
+        double stemTopY = bass.StemEndY ?? (bass.Y + GrandStaffLayout.StemLength);
+        Assert.True(treble.LabelY!.Value - GrandStaffLayout.LabelRowSeparation >= stemTopY);
+        // Nothing to keep clear of without names, so the staves stay where they are.
+        Assert.True(treble.Y > Assert.Single(without.Notes, note => note.Label == "G4").Y);
+        Assert.Equal(
+            GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[0], Staff.Treble),
+            without.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Take(5).Min(line => line.Y0),
+            precision: 6);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void BuildScore_ChordFarUnderTheTrebleStaff_KeepsItsNamesReadable(int noteCount)
+    {
+        // Chopin's left hand reaches up to F#3 on the treble staff: its ledger lines take the room the names need.
+        Pitch[] pitches =
+        [
+            new(NoteLetter.F, 0, 3), new(NoteLetter.A, 0, 3), new(NoteLetter.C, 0, 4), new(NoteLetter.E, 0, 4), new(NoteLetter.G, 0, 4),
+        ];
+        var score = ScoreWithNotes(
+        [
+            .. pitches.Take(noteCount).Select(pitch => new ScoreNote(pitch, new NoteValue(4), 0, 0, Staff.Treble)),
+        ]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, showFingerings: false);
+
+        // Half size is the smallest that canvas.js shrinks a name to (noteLabelMinimumFitScale).
+        Assert.All(scene.Notes, note => Assert.True(note.LabelFontScale >= 0.5 - 1e-9, $"{note.Label} is drawn at {note.LabelFontScale}"));
+        double bassTopLineY = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Skip(5).Max(line => line.Y0);
+        Assert.All(scene.Notes, note => Assert.True(note.LabelY > bassTopLineY));
+    }
+
+    [Fact]
+    public void BuildScore_BassStemsUnderAChordsStackedNames_LiftEveryNameClearOfThem()
+    {
+        // Mozart's first variation: the left hand's beams run under the right hand's chords.
+        ScoreNote[] notes =
+        [
+            .. new[] { new Pitch(NoteLetter.F, 0, 4), new Pitch(NoteLetter.B, 0, 4), new Pitch(NoteLetter.D, 0, 5) }.Select((pitch, index) =>
+                new ScoreNote(pitch, new NoteValue(4), 0, 0, Staff.Treble,
+                    IsChordContinuation: index > 0, StemDirection: ScoreStemDirection.Up)),
+            new(new Pitch(NoteLetter.F, 0, 3), new NoteValue(4), 0, 0, Staff.Bass, StemDirection: ScoreStemDirection.Up),
+        ];
+
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0, showFingerings: false);
+
+        GrandStaffNote bass = Assert.Single(scene.Notes, note => note.Label == "F3");
+        double stemTopY = bass.StemEndY ?? (bass.Y + GrandStaffLayout.StemLength);
+        Assert.All(scene.Notes.Where(note => note != bass), name => Assert.True(
+            name.LabelY!.Value - (name.LabelFontScale * GrandStaffLayout.LabelRowSeparation) >= stemTopY - 1e-6,
+            $"The stem runs into {name.Label}."));
+    }
 }

@@ -95,6 +95,8 @@ Import takes one two-staff part or two single-staff piano parts. Playback and gr
 
 The grand staff draws dotted values through 128th notes, tuplets, chords, beam groups, key signatures, time-signature changes, ties, rests, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, turn, mordent, accidental marks, slurs, arpeggios, and glissando/slide.
 
+Tuplets that no beam of their own holds together get a bracket. Marks that belong to the music rather than to one note stand in their own rows: tempo words, metronome marks, rehearsal marks, segno and coda signs, and chord symbols above the staves; dynamics, hairpins, and expression words between or below them; pedal signs at the bottom. A pedal held over a page shows its sign in parentheses at the start of the next one.
+
 Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with a warning that practice still uses the opening tempo and metronome meter. Import fails with a readable error on more than two staves in total, grace notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
 
 ### Repeats and endings
@@ -205,7 +207,7 @@ Sync details and routes: [docs/http-api.md](http-api.md).
 
 ## Known limits
 
-- Unbeamed tuplets play at the right length but have no numeral; beamed tuplets get one.
+- Clef changes and trill lines (the wavy line after **tr**) aren't drawn; import lists them under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
 - Timed exercises use the audio clock and don't compensate for output latency yet. A high-latency device can make an on-beat player look a little late.
 - Web MIDI depends on browser support, permission, and a secure context (HTTPS or localhost). The sustain pedal is ignored; duration checking ends at note-off.
 - There are no accounts and no mobile layout. The server keeps one shared progress history, not one per learner.

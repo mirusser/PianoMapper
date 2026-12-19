@@ -14,6 +14,7 @@ import {
     beatLineKind,
     clefGlyphKind,
     cursorLineKind,
+    directionKinds,
     finalBarlineKind,
     glissandoLineKind,
     grandStaffSceneKind,
@@ -52,6 +53,10 @@ test("line kind constants match GrandStaffLineKind ordinals", () => {
     assert.equal(repeatForwardLineKind, 9);
     assert.equal(repeatBackwardLineKind, 10);
     assert.equal(repeatBothLineKind, 11);
+});
+
+test("direction kinds match GrandStaffDirectionKind ordinals", () => {
+    assert.deepEqual(directionKinds, { text: 0, expression: 1, boxedText: 2, dynamics: 3, pedal: 4, hairpin: 5 });
 });
 
 test("clef glyph kind constant matches GrandStaffGlyphKind.Clef ordinal", () => {

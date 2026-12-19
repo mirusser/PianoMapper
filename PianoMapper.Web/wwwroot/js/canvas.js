@@ -30,6 +30,7 @@ export const accidentalGlyphKind = 1; // GrandStaffGlyphKind.Accidental
 export const keySignatureGlyphKind = 2; // GrandStaffGlyphKind.KeySignature
 export const timeSignatureGlyphKind = 3; // GrandStaffGlyphKind.TimeSignature
 export const octaveShiftNumeralGlyphKind = 9; // GrandStaffGlyphKind.OctaveShiftNumeral
+export const directionKinds = { text: 0, expression: 1, boxedText: 2, dynamics: 3, pedal: 4, hairpin: 5 }; // GrandStaffDirectionKind
 export const restGlyphKind = 10; // GrandStaffGlyphKind.Rest (drawn by the generic height-scaled glyph path)
 // Review marks are their own channel (GrandStaffNote.reviewMark), never a Verdict: do not index verdictColors with them.
 export const reviewMarkClean = 0; // PianoMapper.Web.Rendering.ReviewMark.Clean
@@ -238,6 +239,19 @@ const endingLabelInsetInStaffSpaces = 0.55;
 const endingLabelGapInStaffSpaces = 0.4;
 const endingLabelHeightInStaffSpaces = 1.3;
 const endingLabelMinimumFitScale = 0.5;
+// A tuplet's bracket: how far past the centres of its outer heads it runs, its hooks, and the gap beside its numeral.
+const tupletBracketOverhangInStaffSpaces = 0.7;
+const tupletBracketHookInStaffSpaces = 0.8;
+const tupletBracketNumeralGapPixels = 3;
+// The marks around the staves (tempo, dynamics, hairpins, pedal), in lanes 2.2 staff spaces tall.
+const directionFontSizeInStaffSpaces = 1.9;
+const pedalSign = "\u{1D1AE}";
+const pedalSignHeightInStaffSpaces = 1.6;
+const directionTextOutdentInStaffSpaces = 0.6;
+const directionGapInStaffSpaces = 0.5;
+const directionBoxPaddingInStaffSpaces = 0.3;
+const directionLineWidth = 1.5;
+const hairpinOpeningInStaffSpaces = 1.2;
 const grandStaffBraceGapPixels = 5;
 const spectrumReleaseClearMilliseconds = 120;
 const scoreNoteHitRadiusPixels = 12;
@@ -899,11 +913,11 @@ function drawWrongKey(context, wrongKey, width, height, staffSpace, palette) {
         const fontSize = getGlyphFontSize(
             context, accidentalGlyphKind, wrongKey.accidental, staffSpace * playedBarAccidentalHeightInStaffSpaces);
         context.font = getGlyphFont(accidentalGlyphKind, fontSize);
+        context.textBaseline = "alphabetic";
         const metrics = context.measureText(wrongKey.accidental);
         const inkLeft = metrics.actualBoundingBoxLeft ?? 0;
         context.fillStyle = color;
         context.textAlign = "left";
-        context.textBaseline = "alphabetic";
         context.fillText(
             wrongKey.accidental,
             left + inkLeft,
@@ -1009,11 +1023,11 @@ function drawPlayedBarAccidental(context, accidental, x0, y, staffSpace, color) 
     const fontSize = getGlyphFontSize(
         context, accidentalGlyphKind, accidental, staffSpace * playedBarAccidentalHeightInStaffSpaces);
     context.font = getGlyphFont(accidentalGlyphKind, fontSize);
+    context.textBaseline = "alphabetic";
     const metrics = context.measureText(accidental);
     const inkRight = x0 - (playedBarEdgeWidth / 2) - playedBarAccidentalGapPixels;
     context.fillStyle = color;
     context.textAlign = "left";
-    context.textBaseline = "alphabetic";
     context.fillText(
         accidental,
         inkRight - metrics.actualBoundingBoxRight,
@@ -1193,6 +1207,12 @@ function drawGrandStaff(context, state, width, height) {
 
     for (const bracket of scene.endingBrackets ?? []) {
         drawEndingBracket(context, bracket, scene, width, height, staffSpace, palette);
+    }
+
+    drawDirections(context, scene.directions ?? [], width, height, staffSpace, palette);
+
+    for (const bracket of scene.tupletBrackets ?? []) {
+        drawTupletBracket(context, bracket, width, height, staffSpace, palette);
     }
 
     // Beams go over the stems and under every notehead: a middle note of a slanted group is not guaranteed to clear
@@ -2944,6 +2964,171 @@ function drawEndingBracket(context, bracket, scene, width, height, staffSpace, p
         y + (staffSpace * (endingLabelGapInStaffSpaces + endingLabelHeightInStaffSpaces)));
 }
 
+function drawTupletBracket(context, bracket, width, height, staffSpace, palette) {
+    const overhang = staffSpace * tupletBracketOverhangInStaffSpaces;
+    const x0 = mapX(bracket.x0, width) - overhang;
+    const x1 = mapX(bracket.x1, width) + overhang;
+    const y = mapY(bracket.y, height);
+    const middleX = (x0 + x1) / 2;
+    context.font = unsizedGlyphFont;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = palette.glyph;
+    context.fillText(bracket.text, middleX, y);
+
+    const halfGap = (context.measureText(bracket.text).width / 2) + tupletBracketNumeralGapPixels;
+    context.strokeStyle = palette.endingBracket;
+    context.lineWidth = endingBracketLineWidth;
+    context.beginPath();
+    for (const [endX, gapX] of [[x0, middleX - halfGap], [x1, middleX + halfGap]]) {
+        context.moveTo(endX, y + (staffSpace * tupletBracketHookInStaffSpaces));
+        context.lineTo(endX, y);
+        // Two heads can stand closer than the numeral is wide: then only the hooks are left.
+        if ((gapX - endX) * (middleX - endX) > 0) {
+            context.moveTo(Math.min(endX, gapX), y);
+            context.lineTo(Math.max(endX, gapX), y);
+        }
+    }
+    context.stroke();
+}
+
+/** The parts of a direction's text that are drawn in a font size of their own, each with how far its baseline is under the lane. */
+function getDirectionTextParts(context, { kind, text }, staffSpace) {
+    if (kind !== directionKinds.pedal) {
+        const style = kind === directionKinds.dynamics ? "italic bold " : kind === directionKinds.expression ? "italic " : "bold ";
+        context.font = `${style}${staffSpace * directionFontSizeInStaffSpaces}px 'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif`;
+        return [{
+            text, font: context.font, width: context.measureText(text).width, baseline: staffSpace * directionFontSizeInStaffSpaces * 0.3,
+        }];
+    }
+
+    // All pedal marks stand on the line of the sign that they go with. The parentheses of a held pedal come from a text font
+    // with other proportions, so they are sized and centred by their own ink.
+    return [...text].map(character => {
+        const measuredText = character === "(" || character === ")" ? character : pedalSign;
+        const fontSize = getGlyphFontSize(context, kind, measuredText, staffSpace * pedalSignHeightInStaffSpaces);
+        context.font = getGlyphFont(kind, fontSize);
+        const ink = context.measureText(measuredText);
+        return {
+            text: character,
+            font: context.font,
+            width: context.measureText(character).width,
+            baseline: (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2,
+        };
+    });
+}
+
+/**
+ * Where the texts of one lane go, left to right: each at its onset, pushed on just far enough to clear the one before it,
+ * and back again where that would run past the end of the staff.
+ */
+function placeDirectionTexts(context, lane, width, staffSpace) {
+    const gap = staffSpace * directionGapInStaffSpaces;
+    context.textBaseline = "alphabetic";
+    const texts = lane
+        .filter(direction => direction.kind !== directionKinds.hairpin)
+        .map(direction => {
+            const parts = getDirectionTextParts(context, direction, staffSpace);
+            const textWidth = parts.reduce((width, part) => width + part.width, 0);
+            const isCentered = direction.kind === directionKinds.dynamics || direction.kind === directionKinds.pedal;
+            return {
+                direction,
+                parts,
+                width: textWidth,
+                left: mapX(direction.x, width) - (isCentered ? textWidth / 2 : staffSpace * directionTextOutdentInStaffSpaces),
+            };
+        })
+        // At one onset the dynamic keeps its place, and the words follow it ("p dolce").
+        .sort((first, second) => (first.direction.x - second.direction.x) ||
+            (second.direction.kind === directionKinds.dynamics) - (first.direction.kind === directionKinds.dynamics));
+    let previousRight = -Infinity;
+    for (const text of texts) {
+        text.left = Math.max(text.left, previousRight + gap);
+        previousRight = text.left + text.width;
+    }
+
+    let limit = mapX(scoreCursorX1, width);
+    for (const text of texts.toReversed()) {
+        text.left = Math.min(text.left, limit - text.width);
+        limit = text.left - gap;
+    }
+
+    return texts;
+}
+
+function drawDirections(context, directions, width, height, staffSpace, palette) {
+    for (const lane of Map.groupBy(directions, direction => direction.y).values()) {
+        const y = mapY(lane[0].y, height);
+        const texts = placeDirectionTexts(context, lane, width, staffSpace);
+        context.fillStyle = palette.glyph;
+        context.strokeStyle = palette.glyph;
+        context.lineWidth = directionLineWidth;
+        context.textAlign = "left";
+        for (const { direction, parts, left, width: textWidth } of texts) {
+            let partLeft = left;
+            for (const part of parts) {
+                context.font = part.font;
+                context.fillText(part.text, partLeft, y + part.baseline);
+                partLeft += part.width;
+            }
+
+            if (direction.kind === directionKinds.boxedText) {
+                drawDirectionBox(context, left, y, textWidth, staffSpace);
+            }
+        }
+
+        for (const hairpin of lane.filter(direction => direction.kind === directionKinds.hairpin)) {
+            drawHairpin(context, hairpin, texts, y, width, staffSpace);
+        }
+    }
+}
+
+function drawDirectionBox(context, left, y, textWidth, staffSpace) {
+    const padding = staffSpace * directionBoxPaddingInStaffSpaces;
+    const x0 = left - padding;
+    const x1 = left + textWidth + padding;
+    const halfHeight = staffSpace * directionFontSizeInStaffSpaces / 2;
+    context.beginPath();
+    for (const [fromX, fromY, toX, toY] of [
+        [x0, y - halfHeight, x1, y - halfHeight],
+        [x1, y - halfHeight, x1, y + halfHeight],
+        [x1, y + halfHeight, x0, y + halfHeight],
+        [x0, y + halfHeight, x0, y - halfHeight],
+    ]) {
+        context.moveTo(fromX, fromY);
+        context.lineTo(toX, toY);
+    }
+    context.stroke();
+}
+
+// A hairpin gives way to the texts at its ends, usually the dynamics it leads from and to.
+function drawHairpin(context, hairpin, texts, y, width, staffSpace) {
+    const gap = staffSpace * directionGapInStaffSpaces;
+    let x0 = mapX(hairpin.x, width) + (gap / 2);
+    let x1 = mapX(hairpin.endX, width) - (gap / 2);
+    for (const { left, width: textWidth } of texts) {
+        const right = left + textWidth;
+        if (right + gap <= x0 || left - gap >= x1) {
+            continue;
+        }
+
+        if (left + right < x0 + x1) {
+            x0 = right + gap;
+        } else {
+            x1 = left - gap;
+        }
+    }
+
+    x1 = Math.max(x1, x0 + staffSpace);
+    const halfOpening = staffSpace * hairpinOpeningInStaffSpaces / 2;
+    context.beginPath();
+    for (const side of [-1, 1]) {
+        context.moveTo(x0, y + (side * halfOpening * hairpin.startOpening));
+        context.lineTo(x1, y + (side * halfOpening * hairpin.endOpening));
+    }
+    context.stroke();
+}
+
 function drawGrandStaffBrace(context, line, width, height, palette = darkGrandStaffPalette) {
     const x = mapX(line.x0, width);
     const y0 = mapY(line.y0, height);
@@ -2967,6 +3152,9 @@ function drawGrandStaffBrace(context, line, width, height, palette = darkGrandSt
     context.fill();
     context.restore();
 }
+
+// A glyph without a height of its own, such as an octave shift's or a tuplet's numeral.
+const unsizedGlyphFont = "18px 'Noto Music', 'Bravura Text', serif";
 
 // Outline width that thickens a key-signature accidental, as a fraction of its font size.
 const keySignatureEmboldenInFontSizes = 0.035;
@@ -3027,8 +3215,9 @@ function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalett
         const fontSize = getGlyphFontSize(context, glyph.kind, glyph.text, mapHeight(glyph.height, height));
         context.font = getGlyphFont(glyph.kind, fontSize);
 
-        const metrics = context.measureText(glyph.text);
+        // Measured on the baseline it is drawn on: an unsized numeral before it leaves another one set.
         context.textBaseline = "alphabetic";
+        const metrics = context.measureText(glyph.text);
         const baselineY = y + ((metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
         context.fillText(glyph.text, x, baselineY);
         if (glyph.kind === restGlyphKind && Number.isInteger(glyph.dots) && glyph.dots > 0) {
@@ -3055,7 +3244,7 @@ function drawGlyph(context, glyph, width, height, palette = darkGrandStaffPalett
         return x + metrics.actualBoundingBoxRight;
     }
 
-    context.font = "18px 'Noto Music', 'Bravura Text', serif";
+    context.font = unsizedGlyphFont;
     context.textBaseline = "middle";
     context.fillText(glyph.text, x, y);
 }

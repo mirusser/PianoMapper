@@ -48,6 +48,42 @@ public sealed class GrandStaffLayoutTests
         Assert.Empty(position.LedgerLineOffsets);
     }
 
+    [Theory]
+    [InlineData("C4", (int)Staff.Treble, ScoreStemDirection.Up, -5, true)]
+    [InlineData("D5", (int)Staff.Treble, ScoreStemDirection.Down, -55, true)]
+    // Written in a treble clef on the lower staff: C4 is one ledger line under that staff there, one over a bass staff here.
+    [InlineData("C4", (int)Staff.Bass, ScoreStemDirection.Up, -15, false)]
+    [InlineData("G4", (int)Staff.Bass, ScoreStemDirection.Up, 45, false)]
+    // Written on the upper staff and drawn on the lower one, because its pitch belongs there.
+    [InlineData("B3", (int)Staff.Bass, ScoreStemDirection.Up, 35, false, (int)Staff.Treble)]
+    // An unbeamed stem reaches at most the middle line from far outside its staff; a longer one was written in another clef.
+    [InlineData("D5", (int)Staff.Bass, ScoreStemDirection.Down, -20, true)]
+    [InlineData("D5", (int)Staff.Bass, ScoreStemDirection.Down, -48, false)]
+    public void GetImportedStemEndY_EndMeasuredFromAnotherStaffOrClef_IsIgnored(
+        string pitchName,
+        int drawnStaff,
+        ScoreStemDirection stemDirection,
+        double endYInTenths,
+        bool isUsed,
+        int? writtenStaff = null)
+    {
+        Assert.True(Pitch.TryParse(pitchName, out var pitch));
+        var note = new ScoreNote(
+            pitch,
+            new NoteValue(4),
+            MeasureIndex: 0,
+            BeatOffset: 0,
+            (Staff)(writtenStaff ?? drawnStaff),
+            StemDirection: stemDirection)
+        {
+            StemEndYInTenths = endYInTenths,
+        };
+
+        double? stemEndY = GrandStaffLayout.GetImportedStemEndY(note, (Staff)drawnStaff);
+
+        Assert.Equal(isUsed, stemEndY is not null);
+    }
+
     [Fact]
     public void GetPosition_BottomTrebleLine_ReturnsTrebleLineWithoutLedgers()
     {

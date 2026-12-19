@@ -10,13 +10,17 @@ internal sealed class ScoreTimingIndex
 {
     private readonly double[] measureStartBeats;
 
-    private ScoreTimingIndex(double[] measureStartBeats, int[] keyFifthsByMeasure)
+    private ScoreTimingIndex(double[] measureStartBeats, int[] keyFifthsByMeasure, TimeSignature[] metersByMeasure)
     {
         this.measureStartBeats = measureStartBeats;
         KeyFifthsByMeasure = keyFifthsByMeasure;
+        MetersByMeasure = metersByMeasure;
     }
 
     internal IReadOnlyList<int> KeyFifthsByMeasure { get; }
+
+    /// <summary>The written meter in effect in every measure.</summary>
+    internal IReadOnlyList<TimeSignature> MetersByMeasure { get; }
 
     internal static ScoreTimingIndex Create(Score score)
     {
@@ -29,7 +33,10 @@ internal sealed class ScoreTimingIndex
                 (score.Measures[measureIndex].LengthInBeats ?? score.TimeSignature.Numerator);
         }
 
-        return new ScoreTimingIndex(measureStarts, ScoreKeys.GetKeyFifthsByMeasure(score));
+        return new ScoreTimingIndex(
+            measureStarts,
+            ScoreKeys.GetKeyFifthsByMeasure(score),
+            ScoreMeters.GetMetersByMeasure(score));
     }
 
     internal double GetMeasureStartBeats(int measureIndex) => measureStartBeats[measureIndex];

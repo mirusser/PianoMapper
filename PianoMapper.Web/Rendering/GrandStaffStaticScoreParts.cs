@@ -25,6 +25,10 @@ internal readonly record struct GrandStaffStaticScoreParts(
 {
     internal IReadOnlyList<GrandStaffLengthBar> LengthBars { get; init; } = [];
 
+    internal IReadOnlyList<GrandStaffTupletBracket> TupletBrackets { get; init; } = [];
+
+    internal IReadOnlyList<GrandStaffDirection> Directions { get; init; } = [];
+
     /// <summary>The octave-shift lines of the row, which a key nobody wrote reads under too.</summary>
     internal IReadOnlyList<GrandStaffOctaveShift> OctaveShifts { get; init; } = [];
 

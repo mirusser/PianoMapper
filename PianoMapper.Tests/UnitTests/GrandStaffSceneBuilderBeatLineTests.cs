@@ -88,4 +88,57 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal(beats[2] - beats[1], beats[1] - beats[0], precision: 6);
         Assert.Equal(beats[0] + 0.0146, notes[0].X, precision: 6);
     }
+
+    [Fact]
+    public void BuildScore_MeterWithAnotherBeatValue_DrawsBeatLinesAtItsWrittenBeats()
+    {
+        // 4/4, 3/8 and back, with the lengths counted in the opening meter's quarters as the reader counts them.
+        Score score = TimedScore(
+            new ScoreMeasure([TimedNote(0)], []),
+            new ScoreMeasure([TimedNote(0, value: new NoteValue(8))], [],
+                LengthInBeats: 1.5, TimeSignature: new TimeSignature(3, new NoteValue(8))),
+            new ScoreMeasure([TimedNote(0)], [], LengthInBeats: 4, TimeSignature: new TimeSignature(4, new NoteValue(4))));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 3);
+
+        Assert.Equal([3, 2, 3], BeatLineCounts(scene));
+        double[] barlines = BarlineXs(scene);
+        double[] eighths = [.. BeatLineXs(scene).Where(x => x > barlines[1] && x < barlines[2])];
+        // A new signature takes room from the start of the measure, so the beats share what is left of it.
+        Assert.Equal(eighths[1] - eighths[0], barlines[2] - eighths[1], precision: 6);
+    }
+
+    [Theory]
+    [InlineData(0, new[] { 3, 1 })]
+    [InlineData(2, new[] { 1 })]
+    public void BuildScore_SameLengthMeterChange_DrawsBeatLinesAtTheMeterInEffect(int firstVisibleMeasure, int[] expectedCounts)
+    {
+        // Beethoven's bar 11: common to cut time, in the window that shows the change and in the one that starts after it.
+        Score score = TimedScore(
+            new ScoreMeasure([TimedNote(0)], []),
+            new ScoreMeasure([TimedNote(0)], [], LengthInBeats: 4, TimeSignature: new TimeSignature(2, new NoteValue(2))),
+            new ScoreMeasure([TimedNote(0)], [], LengthInBeats: 4));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure, visibleMeasureCount: expectedCounts.Length);
+
+        Assert.Equal(expectedCounts, BeatLineCounts(scene));
+    }
+
+    private static double[] BarlineXs(GrandStaffScene scene) =>
+    [
+        .. scene.Lines
+            .Where(line => line.Kind == GrandStaffLineKind.Barline && line.X0 >= GrandStaffLayout.ScoreX0)
+            .Select(line => line.X0)
+            .Order(),
+    ];
+
+    private static double[] BeatLineXs(GrandStaffScene scene) =>
+        [.. scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Beat).Select(line => line.X0).Order()];
+
+    private static int[] BeatLineCounts(GrandStaffScene scene)
+    {
+        double[] barlines = BarlineXs(scene);
+        double[] beats = BeatLineXs(scene);
+        return [.. barlines.Zip(barlines.Skip(1), (start, end) => beats.Count(x => x > start && x < end))];
+    }
 }

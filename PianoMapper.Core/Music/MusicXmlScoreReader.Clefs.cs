@@ -66,4 +66,12 @@ public sealed partial class MusicXmlScoreReader
 
         return state.Clefs.TryGetValue(1, out var clef) && clef.Sign == "F" ? Staff.Bass : Staff.Treble;
     }
+
+    // Whether a staff is written in the clef the grand staff draws it in; a part that states none is taken to be.
+    private static bool IsInDrawnClef(Staff staff, PartState state)
+    {
+        int staffNumber = staff == Staff.Treble || state.StaveCount == 1 ? 1 : 2;
+        return !state.Clefs.TryGetValue(staffNumber, out var clef) ||
+            (clef.IsStandard && clef.Sign == (staff == Staff.Treble ? "G" : "F"));
+    }
 }

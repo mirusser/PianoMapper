@@ -19,14 +19,16 @@ internal sealed class GrandStaffVerticalFit
     // canvas.js maps scene Y -1..1 onto the canvas less 18 px at each end, so a canvas h px tall shows scene Y out to
     // 1 + 18 / ((h - 36) / 2): the taller the canvas the less of that margin can be used. .score-row-canvas is
     // clamp(15rem, 22vw, 19rem), at most 304 px. Measured on that canvas the limit holds on every shorter one too, where
-    // one scene unit is fewer pixels and the same margin reaches further.
+    // one scene unit is fewer pixels and the same margin reaches further. canvas.js makes the canvas of a shrunk scene taller
+    // by 1 / scale, all but its margins: one scene unit is then that many more pixels, and the margin and the canvas text
+    // reach that much less far in scene Y.
     private const double CanvasMarginPixels = 18;
     private const double TallestScoreCanvasPixels = 304;
     private const double PixelsPerSceneUnit = (TallestScoreCanvasPixels - (2 * CanvasMarginPixels)) / 2;
     // Canvas kept clear between the outermost ink and the canvas edge, the 1 px border included: it is as much air as a
     // window that fits has at the edge today (3 to 4 px under a note name on the last row).
     private const double EdgeClearancePixels = 4;
-    private const double VisibleLimit = 1 + ((CanvasMarginPixels - EdgeClearancePixels) / PixelsPerSceneUnit);
+    private const double UsableMargin = (CanvasMarginPixels - EdgeClearancePixels) / PixelsPerSceneUnit;
 
     // Canvas text is fixed-size pixels, whatever the scene's scale: canvas.js draws a note name at 16 px hanging below its
     // row (the ink of a name measures 12 px of that) and a fingering at 15 px centred on its row (ink reaches 5 px either
@@ -78,17 +80,14 @@ internal sealed class GrandStaffVerticalFit
         {
             foreach (InkEdge bottom in bottoms)
             {
-                double span = top.Y - bottom.Y;
-                double room = (2 * VisibleLimit) - ((top.FixedPixels + bottom.FixedPixels) / PixelsPerSceneUnit);
-                if (span > room)
-                {
-                    scale = Math.Min(scale, room / span);
-                }
+                // The scene's own height is 2; everything that reaches past it shrinks with the ink (see above).
+                double span = top.Y - bottom.Y + ((top.FixedPixels + bottom.FixedPixels) / PixelsPerSceneUnit) - (2 * UsableMargin);
+                scale = Math.Min(scale, span > 2 ? 2 / span : 1);
             }
         }
 
-        double highestOffset = tops.Min(edge => VisibleLimit - (edge.FixedPixels / PixelsPerSceneUnit) - (scale * edge.Y));
-        double lowestOffset = bottoms.Max(edge => -VisibleLimit + (edge.FixedPixels / PixelsPerSceneUnit) - (scale * edge.Y));
+        double highestOffset = tops.Min(edge => 1 + (scale * (UsableMargin - (edge.FixedPixels / PixelsPerSceneUnit) - edge.Y)));
+        double lowestOffset = bottoms.Max(edge => -1 - (scale * (UsableMargin - (edge.FixedPixels / PixelsPerSceneUnit) + edge.Y)));
         bool fitsWhereItIs = scale >= 1 && lowestOffset <= 0 && highestOffset >= 0;
         return fitsWhereItIs
             ? Identity
@@ -197,6 +196,16 @@ internal sealed class GrandStaffVerticalFit
             AddInk(bracket.Y, bracket.Y, strokeReach);
         }
 
+        foreach (var bracket in parts.TupletBrackets)
+        {
+            AddInk(bracket.Y, bracket.Y, 0, TextGlyphHalfHeightPixels);
+        }
+
+        foreach (var direction in parts.Directions)
+        {
+            AddInk(direction.Y, direction.Y, GrandStaffDirectionBuilder.MarkReachInStaffSpaces * staffSpace);
+        }
+
         foreach (var tie in parts.Ties)
         {
             AddArc(tie.Y0, tie.Y1, tie.CurveDirection, GrandStaffTiePlacement.GetReachInStaffSpaces(tie) * staffSpace);
@@ -230,6 +239,8 @@ internal sealed class GrandStaffVerticalFit
         ArpeggioMarks = [.. parts.ArpeggioMarks.Select(mark => mark with { Y0 = Map(mark.Y0), Y1 = Map(mark.Y1) })],
         Ties = [.. parts.Ties.Select(tie => tie with { Y0 = Map(tie.Y0), Y1 = Map(tie.Y1) })],
         EndingBrackets = [.. parts.EndingBrackets.Select(bracket => bracket with { Y = Map(bracket.Y) })],
+        TupletBrackets = [.. parts.TupletBrackets.Select(bracket => bracket with { Y = Map(bracket.Y) })],
+        Directions = [.. parts.Directions.Select(direction => direction with { Y = Map(direction.Y) })],
         LengthBars = [.. parts.LengthBars.Select(bar => bar with { Y = Map(bar.Y) })],
         VerticalFit = this,
     };

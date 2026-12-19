@@ -3,15 +3,20 @@ using PianoMapper.Web.Rendering;
 namespace PianoMapper.Tests.UnitTests;
 
 // The fit keeps ink inside the largest .score-row-canvas (304 px, where the 18 px canvas margin reaches least far past the
-// scene's -1..1) with 4 px to spare. Positions below are pixels from the top of that canvas, by canvas.js's own mapping,
-// not the fit's own constants.
+// scene's -1..1) with 4 px to spare. canvas.js makes the canvas of a shrunk scene taller, so that its staves keep their size
+// (setGrandStaffVerticalFitScale): all but its margins grows. Positions below are pixels from the top of that canvas, by
+// canvas.js's own mapping, not the fit's own constants.
 public sealed class GrandStaffVerticalFitTests
 {
     private const double CanvasHeightPixels = 304;
+    private const double CanvasMarginPixels = 18;
     private const double ClearancePixels = 4;
 
+    private static double DrawnCanvasHeight(GrandStaffVerticalFit fit) =>
+        ((CanvasHeightPixels - (2 * CanvasMarginPixels)) / fit.Scale) + (2 * CanvasMarginPixels);
+
     private static double PixelY(GrandStaffVerticalFit fit, double sceneY) =>
-        GrandStaffSceneBuilderTests.CanvasPixelY(fit.Map(sceneY), CanvasHeightPixels);
+        GrandStaffSceneBuilderTests.CanvasPixelY(fit.Map(sceneY), DrawnCanvasHeight(fit));
 
     private static GrandStaffVerticalFit.InkEdge[] Edge(double y, double fixedPixels = 0) =>
         [new GrandStaffVerticalFit.InkEdge(y, fixedPixels)];
@@ -69,7 +74,7 @@ public sealed class GrandStaffVerticalFitTests
 
         Assert.True(fit.Scale < 1);
         Assert.Equal(ClearancePixels, PixelY(fit, 1.5), precision: 9);
-        Assert.Equal(CanvasHeightPixels - ClearancePixels, PixelY(fit, -1.3), precision: 9);
+        Assert.Equal(DrawnCanvasHeight(fit) - ClearancePixels, PixelY(fit, -1.3), precision: 9);
     }
 
     [Fact]
@@ -89,7 +94,7 @@ public sealed class GrandStaffVerticalFitTests
 
         Assert.True(fit.Scale < 1);
         Assert.Equal(ClearancePixels + 6, PixelY(fit, 1.5), precision: 9);
-        Assert.Equal(CanvasHeightPixels - ClearancePixels - 12, PixelY(fit, -1.3), precision: 9);
+        Assert.Equal(DrawnCanvasHeight(fit) - ClearancePixels - 12, PixelY(fit, -1.3), precision: 9);
     }
 
     [Fact]

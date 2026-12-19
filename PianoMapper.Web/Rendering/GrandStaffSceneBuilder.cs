@@ -22,6 +22,9 @@ internal static class GrandStaffSceneBuilder
     private const double KeySignatureX0 = -0.845;
     private const double KeySignatureXSpacing = 0.025;
     private const double TimeSignatureGapAfterKeySignature = 0.03;
+    // The room of a meter change inside a row. A digit is 12 px wide on the smallest canvas, where 0.01 is 4.5 px.
+    private const double TimeChangeDigitWidth = 0.027;
+    private const double TimeChangePadding = 0.013;
     // A key change inside the system: its first glyph sits this far right of the barline, and the notes start this much
     // after its last one. A change is capped at this fraction of a measure's width (glyph spacing shrinks to fit), so a
     // seven-accidental change with naturals cannot leave a measure no room for its notes.
@@ -91,6 +94,10 @@ internal static class GrandStaffSceneBuilder
     // beamHookLengthInStaffSpaces (scene X and staff spaces do not scale alike on a responsive canvas), but sixteenths in
     // a row of five measures are closer than that, and a hook that reaches the next stem reads as that note's beam too.
     private const double BeamHookMaximumGapFraction = 0.5;
+    // How far apart canvas.js draws the beams of one group (drawBeam).
+    private const double BeamSpacingInStaffSpaces = 0.6;
+    // An octave leap is 3.5 staff spaces; a beam that followed it all the way would be far steeper than an engraved one.
+    private const double MaximumBeamRiseInStaffSpaces = 1;
     // Minimum visual gap a displaced chord notehead must keep from its nearest same-staff
     // neighbor — see the clamp in ApplyChordLayout.
     private const double MinimumOnsetClearance = ChordNoteheadDisplacement * 0.15;
@@ -109,8 +116,11 @@ internal static class GrandStaffSceneBuilder
     // Smaller than a printed accidental: articulation/ornament marks (a dot, dash, wedge, "tr")
     // read clearly at a more modest size than an accidental glyph needs to stay legible.
     private const double NotationMarkHeightInStaffSpaces = 1.2;
-    // How far apart (in staff spaces) several marks over one note stack: a mark's height plus a little air.
-    private const double MarkStackStepInStaffSpaces = 1.4;
+    // canvas.js draws a flat sign in a font of five times its height (the clamp in getGlyphFontSize), so this is what makes a
+    // tenuto's dash as long as a notehead is wide: 1.3 staff spaces. At the other marks' height it was a bar of three.
+    private const double TenutoHeightInStaffSpaces = 0.5;
+    // The air (in staff spaces) between a mark over a note and what is under it.
+    private const double MarkGapInStaffSpaces = 0.2;
 
     /// <summary>A quarter rest is about three staff spaces tall, centered on the middle line.</summary>
     private const double RestHeightInStaffSpaces = 3.0;
@@ -150,6 +160,8 @@ internal static class GrandStaffSceneBuilder
     // score canvas. A character of it is about 8.3 px wide, half of that 0.0093 scene-X units on a 928 px canvas.
     private const double FingeringInkReachInStaffSpaces = 0.8;
     private const double FingeringCharacterHalfWidth = 0.0093;
+    private const double MaximumNotationLiftInStaffSpaces = 3;
+    private const double BeatComparisonTolerance = 1e-9;
     private const double ViewY0 = -0.9;
     private const double ViewY1 = 0.9;
     // A scene's own scale: the staff size of an unfitted score or exercise row. Fitting to the selected octave may only
@@ -276,7 +288,7 @@ internal static class GrandStaffSceneBuilder
         bool drawTies,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks,
         bool showLengthBars,
-        double? nameRowLift)
+        NameRowLift? nameRowLift)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
         var visibleNotes = new List<(ScoreNote Note, ScoreNoteLayout Layout)>();
@@ -344,9 +356,21 @@ internal static class GrandStaffSceneBuilder
                 (item.Note, item.Layout with { X = measureLayout.GetHeadX(item.Note.BeatOffset) })));
         }
 
-        double trebleLift = GetTrebleLift(visibleNotes, keyFifthsByMeasure) + (nameRowLift ?? 0);
+        ScoreDirectionMark[] directionMarks =
+        [
+            .. ScoreDirectionMark.Find(score).Where(mark =>
+                GrandStaffDirectionBuilder.IsVisible(mark, clampedMeasure, lastMeasureIndexExclusive)),
+        ];
+        // The lane of dynamics and hairpins between the staves stands right under the treble notation, over the note names,
+        // and the treble staff makes room for it.
+        double directionLaneHeight =
+            GrandStaffDirectionBuilder.LaneHeightInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
+        double betweenStavesLaneHeight =
+            directionMarks.Any(mark => mark.Lane == ScoreDirectionLane.BetweenStaves) ? directionLaneHeight : 0;
+        double trebleLift = GetTrebleLift(visibleNotes, keyFifthsByMeasure) + betweenStavesLaneHeight +
+            (nameRowLift?.OffNotation ?? 0) + (nameRowLift?.ForStack ?? 0);
         var glyphs = CreateClefGlyphs(trebleLift);
-        AddScoreSignatures(glyphs, score, keyFifthsByMeasure, clampedMeasure, trebleLift);
+        AddScoreSignatures(glyphs, score, timing, clampedMeasure, trebleLift);
         for (int measureIndex = clampedMeasure + 1; measureIndex < lastMeasureIndexExclusive; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
@@ -366,24 +390,38 @@ internal static class GrandStaffSceneBuilder
             lastMeasureIndexExclusive,
             visibleMeasureCount,
             trebleLift);
-        if (drawRests)
-        {
-            AddRestGlyphs(
-                glyphs,
-                score,
-                notationMeasureLayouts,
-                clampedMeasure,
-                lastMeasureIndexExclusive,
-                trebleLift);
-        }
-
         // Score pitch determines notation placement for unanchored bass-hand notes. A bass-register
         // note or isolated grand-staff chord anchors the explicit bass staff assignment. The source
         // hand still controls R/L fingerings independently of notation placement.
         var beamOverrides = new Dictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)>();
-        IReadOnlyList<GrandStaffBeam> beams = BuildBeams(visibleNotes, beamOverrides, glyphs, trebleLift);
+        var primaryBeams = new Dictionary<ScoreNote, GrandStaffBeam>();
+        IReadOnlyList<StemmedBeam> stemmedBeams = BuildBeams(visibleNotes, beamOverrides, primaryBeams, trebleLift);
         var chordOverrides = new Dictionary<ScoreNote, ChordNoteOverride>();
         ApplyChordLayout(visibleNotes, chordOverrides, beamOverrides, trebleLift);
+        IReadOnlyList<GrandStaffBeam> beams = MoveBeamsToTheirStems(stemmedBeams, chordOverrides);
+        List<StaffInk> extraInk = drawRests
+            ? AddRestGlyphs(
+                glyphs,
+                score,
+                visibleNotes,
+                beamOverrides,
+                chordOverrides,
+                notationMeasureLayouts,
+                clampedMeasure,
+                lastMeasureIndexExclusive,
+                trebleLift)
+            : [];
+        IReadOnlyList<GrandStaffTupletBracket> tupletBrackets = AddTuplets(
+            score,
+            visibleNotes,
+            beamOverrides,
+            primaryBeams,
+            notationMeasureLayouts,
+            keyFifthsByMeasure,
+            drawRests,
+            glyphs,
+            extraInk,
+            trebleLift);
         Dictionary<ScoreNote, DotPlacement> dots = PlaceDots(
             score,
             visibleNotes,
@@ -391,9 +429,22 @@ internal static class GrandStaffSceneBuilder
             keyFifthsByMeasure,
             notationMeasureLayouts,
             drawRests);
+        IReadOnlyList<float> barlineXs = GrandStaffLayout.GetScoreBarlineXs(score, clampedMeasure, visibleMeasureCount);
+        // A row with a pickup or the last measures ends before its canvas does.
+        double rowEndX = barlineXs.Count == 0 ? GrandStaffLayout.ScoreX1 : Math.Min(barlineXs[^1], GrandStaffLayout.ScoreX1);
         IReadOnlyList<ScoreTie> ties = drawTies
-            ? BuildScoreTies(score, visibleNotes, beamOverrides, chordOverrides, trebleLift)
+            ? BuildScoreTies(score, visibleNotes, beamOverrides, chordOverrides, rowEndX, trebleLift)
             : [];
+        IReadOnlyList<ScoreSlurArc> slurs = BuildScoreSlurs(
+            score,
+            visibleNotes,
+            visibleNoteAddresses,
+            chordOverrides,
+            scoreUsesBothStaves,
+            clampedMeasure,
+            lastMeasureIndexExclusive,
+            rowEndX,
+            trebleLift);
         int[] labelRowIndexes = GrandStaffLayout.GetLabelRowIndexes(visibleNotes);
         double trebleNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Treble,
@@ -401,19 +452,28 @@ internal static class GrandStaffSceneBuilder
             IncludeDownwardTiesInNotationBottom(
                 Staff.Treble,
                 ties,
-                GrandStaffLayout.GetNotationBottomY(Staff.Treble, visibleNotes, beamOverrides, trebleLift)),
+                IncludeInkInNotationBottom(
+                    Staff.Treble,
+                    extraInk,
+                    GrandStaffLayout.GetNotationBottomY(Staff.Treble, visibleNotes, beamOverrides, trebleLift))),
             trebleLift);
+        double betweenStavesLaneY = trebleNotationBottomY - (betweenStavesLaneHeight / 2);
+        trebleNotationBottomY -= betweenStavesLaneHeight;
         // Guards the treble staff's note-name rows from running into the bass staff below when several simultaneous
         // notes stack their names — see GetAnnotationRows's floorY parameter doc comment. Margin reuses
         // LabelRowSeparation (not the smaller AnnotationNotationGap/AnnotationBandPadding) because it's the constant
         // already calibrated to keep a rendered text row legible at the minimum canvas height (see its own doc
         // comment) — the smaller gap constants proved too thin to actually engage the clamp for realistic content. The
-        // treble lift is room kept over the bass staff for its 8va line, so the floor rises with it.
+        // treble lift is room kept over the bass staff for its 8va line, so the floor rises with it, except for the parts
+        // that the lane between the staves and a tall stack of names take.
         double trebleAnnotationFloorY = GrandStaffLayout.SeparateStaffY(GrandStaffLayout.BassLineYs[^1], Staff.Bass)
-            + GrandStaffLayout.LabelRowSeparation + trebleLift;
+            + GrandStaffLayout.LabelRowSeparation + trebleLift - betweenStavesLaneHeight -
+            (nameRowLift?.ForStack ?? 0);
+        int trebleLabelRowCount =
+            showNoteLabels ? GrandStaffLayout.GetLabelRowCount(Staff.Treble, visibleNotes, labelRowIndexes) : 0;
         AnnotationRows trebleAnnotationRows = GrandStaffLayout.GetAnnotationRows(
             trebleNotationBottomY,
-            showNoteLabels ? GrandStaffLayout.GetLabelRowCount(Staff.Treble, visibleNotes, labelRowIndexes) : 0,
+            trebleLabelRowCount,
             trebleAnnotationFloorY);
         double bassNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Bass,
@@ -421,7 +481,10 @@ internal static class GrandStaffSceneBuilder
             IncludeDownwardTiesInNotationBottom(
                 Staff.Bass,
                 ties,
-                GrandStaffLayout.GetNotationBottomY(Staff.Bass, visibleNotes, beamOverrides)),
+                IncludeInkInNotationBottom(
+                    Staff.Bass,
+                    extraInk,
+                    GrandStaffLayout.GetNotationBottomY(Staff.Bass, visibleNotes, beamOverrides))),
             trebleLift);
         AnnotationRows bassAnnotationRows = GrandStaffLayout.GetAnnotationRows(
             bassNotationBottomY,
@@ -434,45 +497,72 @@ internal static class GrandStaffSceneBuilder
         ];
         // Fingering goes in a row above each staff, not in the name strips below: in each measure the lane starts above
         // everything that staff draws upward there, so it is a hard boundary for that staff's own notation.
-        Dictionary<int, double> trebleNotationTopYByMeasure = showFingerings || endingBrackets.Length > 0
-            ? GetNotationTopYByMeasure(Staff.Treble, visibleNotes, beamOverrides, keyFifthsByMeasure, ties, trebleLift)
+        bool hasMarksAboveStaves = directionMarks.Any(mark =>
+            mark.Lane is ScoreDirectionLane.AboveStaves or ScoreDirectionLane.ChordSymbols);
+        Dictionary<int, double> trebleNotationTopYByMeasure = showFingerings || endingBrackets.Length > 0 || hasMarksAboveStaves
+            ? GetNotationTopYByMeasure(Staff.Treble, visibleNotes, beamOverrides, keyFifthsByMeasure, ties, slurs, extraInk, trebleLift)
             : [];
         Dictionary<int, double> bassNotationTopYByMeasure = showFingerings
-            ? GetNotationTopYByMeasure(Staff.Bass, visibleNotes, beamOverrides, keyFifthsByMeasure, ties, trebleLift)
+            ? GetNotationTopYByMeasure(Staff.Bass, visibleNotes, beamOverrides, keyFifthsByMeasure, ties, slurs, extraInk, trebleLift)
             : [];
         double GetFingeringLaneY(Staff staff, int measureIndex) =>
             (staff == Staff.Treble ? trebleNotationTopYByMeasure : bassNotationTopYByMeasure)[measureIndex] +
                 GrandStaffLayout.FingeringRowClearance;
         string?[] fingeringLabels = BuildFingeringLabels(visibleNotes, showFingerings);
-        // Everything on the treble staff moves with its lift, so its name row stands the lift over where it would without
-        // one, and one more layout at the right lift is enough.
-        if (nameRowLift is null && showFingerings && trebleAnnotationRows.LabelY is { } trebleNameRowY &&
-            GetNameRowLift(
-                trebleNameRowY - trebleLift,
-                visibleNotes,
-                fingeringLabels,
-                GetNotationTopYByMeasure(
-                    Staff.Bass,
-                    visibleNotes,
-                    beamOverrides,
-                    keyFifthsByMeasure,
-                    ties,
-                    trebleLift,
-                    includeOctaveShiftGuides: false)) is > 0 and var neededLift)
+        // Everything on the treble staff moves with its lift, so its lowest row of text (the names, or else the lane between
+        // the staves) stands the lift over where it would without one, and one more layout at the right lift is enough.
+        double? lowestTrebleRowY = trebleAnnotationRows.LabelY ??
+            (betweenStavesLaneHeight > 0 ? trebleNotationBottomY + GrandStaffLayout.LabelRowSeparation : null);
+        Dictionary<int, int> trebleRowCountByMeasure = directionMarks
+            .Where(mark => mark.Lane == ScoreDirectionLane.BetweenStaves)
+            .SelectMany(mark => Enumerable.Range(
+                mark.Start.MeasureIndex,
+                (mark.End ?? mark.Start).MeasureIndex - mark.Start.MeasureIndex + 1))
+            .Select(measureIndex => (MeasureIndex: measureIndex, RowCount: 1))
+            .Concat(visibleNotes
+                .Zip(labelRowIndexes)
+                .Where(item => showNoteLabels && item.First.Layout.Position.Staff == Staff.Treble)
+                .Select(item => (item.First.Note.MeasureIndex, RowCount: item.Second + 1)))
+            .GroupBy(row => row.MeasureIndex)
+            .ToDictionary(rows => rows.Key, rows => rows.Max(row => row.RowCount));
+        if (nameRowLift is null && lowestTrebleRowY is { } trebleRowY)
         {
-            return BuildStaticScoreParts(
-                score,
-                firstVisibleMeasure,
-                verdicts,
-                showNoteLabels,
-                showFingerings,
-                expectedNotes,
-                visibleMeasureCount,
-                drawRests,
-                drawTies,
-                reviewMarks,
-                showLengthBars,
-                neededLift);
+            var neededLift = new NameRowLift(
+                GetNameRowLift(
+                    trebleRowY - trebleLift + betweenStavesLaneHeight,
+                    Math.Max(
+                        trebleAnnotationRows.EffectiveLabelRowSeparation,
+                        GrandStaffLayout.MinimumLabelScale * GrandStaffLayout.LabelRowSeparation),
+                    trebleRowCountByMeasure,
+                    visibleNotes,
+                    fingeringLabels,
+                    GetNotationTopYByMeasure(
+                        Staff.Bass,
+                        visibleNotes,
+                        beamOverrides,
+                        keyFifthsByMeasure,
+                        ties,
+                        slurs,
+                        extraInk,
+                        trebleLift,
+                        includeOctaveShiftGuides: false)),
+                GetNameStackLift(trebleAnnotationRows, trebleLabelRowCount, trebleAnnotationFloorY));
+            if (neededLift != default)
+            {
+                return BuildStaticScoreParts(
+                    score,
+                    firstVisibleMeasure,
+                    verdicts,
+                    showNoteLabels,
+                    showFingerings,
+                    expectedNotes,
+                    visibleMeasureCount,
+                    drawRests,
+                    drawTies,
+                    reviewMarks,
+                    showLengthBars,
+                    neededLift);
+            }
         }
 
         // A simultaneous label stack this compressed (e.g. a 3-note chord) no longer has room for full-size,
@@ -491,7 +581,6 @@ internal static class GrandStaffSceneBuilder
         var reviewMarkGroups = new Dictionary<(Staff Staff, double OnsetBeats), int>();
 
         var (barlineY0, barlineY1) = GetCursorLineYBounds(trebleLift);
-        IReadOnlyList<float> barlineXs = GrandStaffLayout.GetScoreBarlineXs(score, clampedMeasure, visibleMeasureCount);
         for (int boundary = 0; boundary < barlineXs.Count; boundary++)
         {
             double barlineX = barlineXs[boundary];
@@ -527,9 +616,11 @@ internal static class GrandStaffSceneBuilder
                 beats.Add(0);
             }
 
-            for (int beat = 1; beat < layout.LengthInBeats; beat++)
+            // The measure's written beats, which are not the opening meter's when the meter has changed (an eighth in 3/8).
+            double beatLength = MusicalTime.GetBeats(timing.MetersByMeasure[measureIndex].BeatNoteValue, score.TimeSignature);
+            for (int beat = 1; beat * beatLength < layout.LengthInBeats - BeatComparisonTolerance; beat++)
             {
-                beats.Add(beat);
+                beats.Add(beat * beatLength);
             }
 
             if (hasSignAtEnd)
@@ -544,6 +635,7 @@ internal static class GrandStaffSceneBuilder
             }
         }
 
+        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords = GetMarkedChords(visibleNotes, keyFifthsByMeasure, trebleLift);
         var noteAccidentalGlyphIndexes = new int?[visibleNotes.Count];
         for (int visibleNoteIndex = 0; visibleNoteIndex < visibleNotes.Count; visibleNoteIndex++)
         {
@@ -589,7 +681,7 @@ internal static class GrandStaffSceneBuilder
             StemDirection stemDirection = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
             double? renderedStemEndY = isBeamed
                 ? beamOverride.StemEndY
-                : GrandStaffLayout.GetImportedStemEndY(note, layout.Position.Staff, trebleLift);
+                : GetImportedStemEndY(note, layout, stemDirection, trebleLift);
             renderedNotes.Add(new GrandStaffNote(
                 note.Pitch.ToString(),
                 layout.X,
@@ -652,22 +744,28 @@ internal static class GrandStaffSceneBuilder
                     NoteX: layout.X));
             }
 
+            // Staccato belongs near the notehead; other marks stack above the staff and stem, and a fermata over them.
+            MarkStack marks = PlaceMarksAbove(
+                note,
+                noteY,
+                layout,
+                renderedStemEndY,
+                stemDirection,
+                markedChords.GetValueOrDefault(note),
+                trebleLift);
             if (note.Fermata is { } fermata)
             {
                 glyphs.Add(new GrandStaffGlyph(
                     fermata == ScoreFermata.Upright ? "𝄐" : "𝄑",
                     layout.X,
-                    GrandStaffLayout.GetFermataY(fermata, noteY, layout, renderedStemEndY, trebleLift),
+                    marks.FermataY ?? GrandStaffLayout.GetFermataY(fermata, noteY, layout, renderedStemEndY, trebleLift),
                     GrandStaffGlyphKind.Fermata,
                     GrandStaffLayout.FermataHeightInStaffSpaces
                         * GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff)));
             }
 
-            // Staccato belongs near the notehead; other marks stack above the staff and stem.
-            double pointGlyphY = GetPointGlyphY(note, noteY, layout, renderedStemEndY, stemDirection, trebleLift);
             double renderedStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff);
             int stackedMarkCount = 0;
-            double NextPointGlyphY() => pointGlyphY + (stackedMarkCount++ * MarkStackStepInStaffSpaces * renderedStaffSpace);
             foreach (var articulation in GetSetFlags(note.Articulation))
             {
                 bool isStaccato = articulation == ScoreArticulation.Staccato;
@@ -675,10 +773,11 @@ internal static class GrandStaffSceneBuilder
                     GetArticulationGlyph(articulation),
                     layout.X,
                     isStaccato
-                        ? GrandStaffLayout.GetStaccatoY(noteY, layout.Position.Staff, stemDirection, trebleLift)
-                        : NextPointGlyphY(),
+                        ? GrandStaffLayout.GetStaccatoY(
+                            markedChords[note].GetStaccatoHeadY(stemDirection, renderedStaffSpace), layout.Position.Staff, stemDirection, trebleLift)
+                        : marks.Ys[stackedMarkCount++],
                     GrandStaffGlyphKind.Articulation,
-                    (isStaccato ? GrandStaffLayout.StaccatoHeightInStaffSpaces : NotationMarkHeightInStaffSpaces) * renderedStaffSpace));
+                    GetArticulationHeight(articulation) * renderedStaffSpace));
             }
 
             foreach (var ornament in GetSetFlags(note.Ornament))
@@ -686,7 +785,7 @@ internal static class GrandStaffSceneBuilder
                 glyphs.Add(new GrandStaffGlyph(
                     GetOrnamentGlyph(ornament),
                     layout.X,
-                    NextPointGlyphY(),
+                    marks.Ys[stackedMarkCount++],
                     GrandStaffGlyphKind.Ornament,
                     NotationMarkHeightInStaffSpaces * renderedStaffSpace));
             }
@@ -696,7 +795,7 @@ internal static class GrandStaffSceneBuilder
                 glyphs.Add(new GrandStaffGlyph(
                     GetAccidentalGlyph(accidentalMark),
                     layout.X,
-                    NextPointGlyphY(),
+                    marks.Ys[stackedMarkCount],
                     GrandStaffGlyphKind.AccidentalMark,
                     AccidentalHeightInStaffSpaces * renderedStaffSpace));
             }
@@ -705,7 +804,6 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<GrandStaffBand> bands = BuildAnnotationBands(
             trebleAnnotationRows,
             bassAnnotationRows);
-        IReadOnlyList<GrandStaffSlur> slurs = BuildSlurs(visibleNotes, renderedNotes);
         IReadOnlyList<GrandStaffArpeggioMark> arpeggioMarks = BuildArpeggioMarks(visibleNotes, renderedNotes);
         lines.AddRange(BuildGlissandoLines(visibleNotes, renderedNotes));
         var octaveShifts = new List<GrandStaffOctaveShift>();
@@ -720,6 +818,13 @@ internal static class GrandStaffSceneBuilder
                 trebleNotationTopYByMeasure,
                 renderedNotes,
                 trebleLift);
+        IReadOnlyList<GrandStaffDirection> directions = GrandStaffDirectionBuilder.Build(
+            directionMarks,
+            GetDirectionLaneY,
+            notationMeasureLayouts,
+            clampedMeasure,
+            lastMeasureIndexExclusive,
+            rowEndX);
         // A window that reaches past what its canvas shows (a C7 over the treble staff) is moved, or just far enough
         // shrunk, to fit; every other window comes back exactly as laid out.
         return GrandStaffVerticalFit.Apply(new GrandStaffStaticScoreParts(
@@ -731,7 +836,7 @@ internal static class GrandStaffSceneBuilder
             bands,
             trebleAnnotationRows.LabelY,
             bassAnnotationRows.LabelY,
-            slurs,
+            [.. slurs.Select(slur => slur.Slur)],
             arpeggioMarks,
             [.. ties.Select(tie => tie.Tie)],
             endingBracketParts,
@@ -743,8 +848,39 @@ internal static class GrandStaffSceneBuilder
                 ? BuildScoreLengthBars()
                 : [],
             OctaveShifts = octaveShifts,
+            TupletBrackets = tupletBrackets,
+            Directions = directions,
             TrebleLift = trebleLift,
         });
+
+        // One height for the whole row, over or under everything else in it.
+        double GetDirectionLaneY(ScoreDirectionLane lane)
+        {
+            double outward = directionLaneHeight / 2;
+            switch (lane)
+            {
+                case ScoreDirectionLane.BetweenStaves:
+                    return betweenStavesLaneY;
+                case ScoreDirectionLane.AboveStaves or ScoreDirectionLane.ChordSymbols:
+                    double topY = trebleNotationTopYByMeasure.Values
+                        .Append(GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[^1], Staff.Treble, trebleLift))
+                        .Concat(endingBracketParts.Select(bracket => bracket.Y))
+                        .Concat(renderedNotes
+                            .Where((_, index) => visibleNotes[index].Layout.Position.Staff == Staff.Treble)
+                            .Select(note => note.FingeringY + (FingeringInkReachInStaffSpaces *
+                                GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble)))
+                            .OfType<double>())
+                        .Max();
+                    bool isOverChordSymbols = lane == ScoreDirectionLane.AboveStaves &&
+                        directionMarks.Any(mark => mark.Lane == ScoreDirectionLane.ChordSymbols);
+                    return topY + outward + (isOverChordSymbols ? directionLaneHeight : 0);
+                default:
+                    bool isUnderDynamics = lane == ScoreDirectionLane.Pedal &&
+                        directionMarks.Any(mark => mark.Lane == ScoreDirectionLane.BelowStaves);
+                    return (bassAnnotationRows.BandY0 ?? bassNotationBottomY) - outward -
+                        (isUnderDynamics ? directionLaneHeight : 0);
+            }
+        }
 
         IReadOnlyList<GrandStaffLengthBar> BuildScoreLengthBars()
         {
@@ -885,28 +1021,151 @@ internal static class GrandStaffSceneBuilder
         return result;
     }
 
-    private static double GetPointGlyphY(
+    /// <param name="Ys">The stacked marks' centres from the note outwards: articulations, ornaments, the accidental mark.</param>
+    /// <param name="FermataY">The centre of an upright fermata, outside all of them.</param>
+    /// <param name="TopY">The top of the outermost one, or null for a note without any.</param>
+    private readonly record struct MarkStack(IReadOnlyList<double> Ys, double? FermataY, double? TopY);
+
+    /// <param name="TopInkY">The top of its highest head or printed accidental.</param>
+    /// <param name="OtherHeadYs">The heads of the staff's other voices at its moment, from the lowest one up.</param>
+    private readonly record struct MarkedChord(
+        double TopInkY,
+        double TopHeadY,
+        double BottomHeadY,
+        IReadOnlyList<double> OtherHeadYs)
+    {
+        /// <summary>
+        /// The head that a staccato dot stands beside: the dot is on the side of the heads, so outside the one farthest from
+        /// the stem's end, and outside another voice's head that stands where it would be.
+        /// </summary>
+        internal double GetStaccatoHeadY(StemDirection stemDirection, double staffSpace)
+        {
+            // A dot is at most 1.5 staff spaces from its head, and 0.5 more still touches the next one.
+            const double dotReachInStaffSpaces = 2.1;
+            int sign = stemDirection == StemDirection.Down ? 1 : -1;
+            double headY = sign > 0 ? TopHeadY : BottomHeadY;
+            foreach (double otherY in OtherHeadYs.OrderBy(otherY => sign * otherY))
+            {
+                double distance = sign * (otherY - headY);
+                if (distance > 0 && distance < dotReachInStaffSpaces * staffSpace)
+                {
+                    headY = otherY;
+                }
+            }
+
+            return headY;
+        }
+    }
+
+    /// <summary>
+    /// The extent of the chord (or single note) of each note that has a mark: MusicXML puts a chord's marks on its first note,
+    /// usually the lowest one.
+    /// </summary>
+    private static Dictionary<ScoreNote, MarkedChord> GetMarkedChords(
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
+        IReadOnlyList<int> keyFifthsByMeasure,
+        double trebleLift)
+    {
+        var markedChords = new Dictionary<ScoreNote, MarkedChord>();
+        foreach (var chord in BuildChordGroups(notes).Where(chord => chord.Any(item =>
+            item.Note.Articulation is not null || item.Note.Ornament is not null || item.Note.AccidentalMark is not null ||
+            item.Note.Fermata is not null)))
+        {
+            var (firstNote, firstLayout) = chord[0];
+            Staff staff = firstLayout.Position.Staff;
+            var extent = new MarkedChord(
+                GetHighestHeadInkY(staff, chord, keyFifthsByMeasure, trebleLift),
+                GrandStaffLayout.SeparateStaffY(chord.Max(item => item.Layout.Position.Y), staff, trebleLift),
+                GrandStaffLayout.SeparateStaffY(chord.Min(item => item.Layout.Position.Y), staff, trebleLift),
+                [
+                    .. notes
+                        .Where(item => item.Note.MeasureIndex == firstNote.MeasureIndex &&
+                            item.Note.BeatOffset == firstNote.BeatOffset &&
+                            item.Layout.Position.Staff == staff)
+                        .Except(chord)
+                        .Select(item => GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, staff, trebleLift))
+                        .Order(),
+                ]);
+            foreach (var (note, _) in chord)
+            {
+                markedChords[note] = extent;
+            }
+        }
+
+        return markedChords;
+    }
+
+    /// <summary>
+    /// Where the marks over a note stand (a staccato dot is not one of them): outside its staff, stem and beam, clear of its
+    /// chord's heads and accidentals and of its staccato dot, and each clear of the one under it and of another voice's heads.
+    /// </summary>
+    private static MarkStack PlaceMarksAbove(
         ScoreNote note,
         double noteY,
         ScoreNoteLayout layout,
         double? stemEndY,
         StemDirection stemDirection,
+        MarkedChord chord,
         double trebleLift)
     {
-        double pointGlyphY = GrandStaffLayout.GetPointGlyphY(noteY, layout, stemEndY, trebleLift);
-        if (stemDirection == StemDirection.Down && note.Articulation is { } articulation &&
-            articulation.HasFlag(ScoreArticulation.Staccato))
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff);
+        List<double> heights =
+        [
+            .. GetSetFlags(note.Articulation).Where(mark => mark != ScoreArticulation.Staccato).Select(GetArticulationHeight),
+            .. GetSetFlags(note.Ornament).Select(_ => NotationMarkHeightInStaffSpaces),
+        ];
+        if (note.AccidentalMark is not null)
         {
-            double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff);
-            bool hasOtherMark = GetSetFlags(note.Articulation).Any(mark => mark != ScoreArticulation.Staccato) ||
-                GetSetFlags(note.Ornament).Any();
-            double firstMarkHeight = hasOtherMark ? NotationMarkHeightInStaffSpaces : AccidentalHeightInStaffSpaces;
-            double clearance = (GrandStaffLayout.StaccatoHeightInStaffSpaces + firstMarkHeight) / 2 + 0.15;
-            double dotY = GrandStaffLayout.GetStaccatoY(noteY, layout.Position.Staff, stemDirection, trebleLift);
-            pointGlyphY = Math.Max(pointGlyphY, dotY + clearance * staffSpace);
+            heights.Add(AccidentalHeightInStaffSpaces);
         }
 
-        return pointGlyphY;
+        bool hasUprightFermata = note.Fermata == ScoreFermata.Upright;
+        if (heights.Count == 0 && !hasUprightFermata)
+        {
+            return new MarkStack([], FermataY: null, TopY: null);
+        }
+
+        double topY = chord.TopInkY;
+        if (stemDirection == StemDirection.Down && note.Articulation?.HasFlag(ScoreArticulation.Staccato) == true)
+        {
+            double dotY = GrandStaffLayout.GetStaccatoY(
+                chord.GetStaccatoHeadY(stemDirection, staffSpace), layout.Position.Staff, stemDirection, trebleLift);
+            topY = Math.Max(topY, dotY + (GrandStaffLayout.StaccatoHeightInStaffSpaces * staffSpace / 2));
+        }
+
+        var ys = new List<double>(heights.Count);
+        double PlaceNext(double heightInStaffSpaces, double lowestY)
+        {
+            double y = Math.Max(
+                ys.Count == 0 ? lowestY : double.NegativeInfinity,
+                topY + ((MarkGapInStaffSpaces + (heightInStaffSpaces / 2)) * staffSpace));
+            double headClearance = staffSpace *
+                (GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces + MarkGapInStaffSpaces + (heightInStaffSpaces / 2));
+            foreach (double headY in chord.OtherHeadYs)
+            {
+                if (Math.Abs(y - headY) < headClearance)
+                {
+                    y = headY + headClearance;
+                }
+            }
+
+            topY = y + (heightInStaffSpaces * staffSpace / 2);
+            return y;
+        }
+
+        foreach (double height in heights)
+        {
+            double lowestY = GrandStaffLayout.GetPointGlyphY(noteY, layout, stemEndY, trebleLift) +
+                ((height - NotationMarkHeightInStaffSpaces) * staffSpace / 2);
+            ys.Add(PlaceNext(height, lowestY));
+        }
+
+        double? fermataY = hasUprightFermata
+            ? PlaceNext(
+                GrandStaffLayout.FermataHeightInStaffSpaces,
+                GrandStaffLayout.GetFermataY(ScoreFermata.Upright, noteY, layout, stemEndY, trebleLift))
+            : null;
+        return new MarkStack(ys, fermataY, topY);
     }
 
     /// <summary>A score's tie, with the staff it is on and the visible measures it spans, for the rows that must clear it.</summary>
@@ -915,7 +1174,7 @@ internal static class GrandStaffSceneBuilder
     /// <summary>
     /// The ties of a score's visible notes. A tie joins a note to its continuation
     /// (<see cref="ScoreDerivation.FindTieContinuation"/>). When the continuation is outside the visible measures, the tie is
-    /// a half tie running to the right edge; a continuation whose first note is outside the window gets a half tie from the
+    /// a half tie running to the row's last barline; a continuation whose first note is outside the window gets a half tie from the
     /// left edge, which is the way the live view draws a tie that leaves its window.
     /// </summary>
     private static List<ScoreTie> BuildScoreTies(
@@ -923,6 +1182,7 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        double rowEndX,
         double trebleLift)
     {
         var ties = new List<ScoreTie>();
@@ -976,7 +1236,7 @@ internal static class GrandStaffSceneBuilder
                 GrandStaffTiePlacement.Create(
                     start,
                     end,
-                    GrandStaffLayout.ScoreX1,
+                    rowEndX,
                     isActive: false,
                     noteheads,
                     trebleLift),
@@ -1151,17 +1411,25 @@ internal static class GrandStaffSceneBuilder
             : layout.FlagCount;
     }
 
+    /// <summary>The room that something on a staff takes which no note carries: a rest off the middle line, or a tuplet's bracket.</summary>
+    private readonly record struct StaffInk(int MeasureIndex, Staff Staff, double TopY, double BottomY);
+
     /// <summary>
-    /// Draws visible rests at their written beats, except whole-measure rests, which are centered in the measure.
+    /// Draws visible rests at their written beats, except whole-measure rests, which are centered in the measure. A rest
+    /// stands on its staff's middle line unless another voice has a note there at that moment; those that moved are returned.
     /// </summary>
-    private static void AddRestGlyphs(
+    private static List<StaffInk> AddRestGlyphs(
         List<GrandStaffGlyph> glyphs,
         Score score,
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
         IReadOnlyDictionary<int, ScoreNotationMeasureLayout> notationMeasureLayouts,
         int firstMeasureIndex,
         int lastMeasureIndexExclusive,
         double trebleLift)
     {
+        var movedRests = new List<StaffInk>();
         for (int measureIndex = firstMeasureIndex; measureIndex < lastMeasureIndexExclusive; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
@@ -1193,15 +1461,79 @@ internal static class GrandStaffSceneBuilder
                 double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(rest.Staff);
                 double centerY = GrandStaffLayout.SeparateStaffY(staffLines[RestStaffLineIndex], rest.Staff, trebleLift);
                 double verticalOffset = denominator switch { 1 => 0.75, 2 => 0.25, _ => 0 };
+                double y = centerY + (verticalOffset * staffSpace);
+                double halfHeight = restHeightInStaffSpaces * staffSpace / 2;
+                int movedSpaces = rest.IsMeasureRest
+                    ? 0
+                    : GetRestShiftInStaffSpaces(rest, y, halfHeight, visibleNotes, beamOverrides, chordOverrides, trebleLift);
+                if (movedSpaces != 0)
+                {
+                    y += movedSpaces * staffSpace;
+                    movedRests.Add(new StaffInk(measureIndex, rest.Staff, y + halfHeight, y - halfHeight));
+                }
+
                 glyphs.Add(new GrandStaffGlyph(
                     restGlyph,
                     x,
-                    centerY + (verticalOffset * staffSpace),
+                    y,
                     GrandStaffGlyphKind.Rest,
                     restHeightInStaffSpaces * staffSpace,
                     Dots: rest.IsMeasureRest ? 0 : rest.NoteValue.Dots));
             }
         }
+
+        return movedRests;
+    }
+
+    /// <summary>
+    /// How many whole staff spaces (so it keeps its place among the lines) a rest moves off the notes another voice plays at
+    /// its moment: over them when they belong to the lower voice, whose stems point down, or to the left hand's written staff,
+    /// and under them otherwise.
+    /// </summary>
+    private static int GetRestShiftInStaffSpaces(
+        ScoreRest rest,
+        double y,
+        double halfHeight,
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        double trebleLift)
+    {
+        var notes = visibleNotes
+            .Where(item => item.Note.MeasureIndex == rest.MeasureIndex &&
+                Math.Abs(item.Note.BeatOffset - rest.BeatOffset) < BeatComparisonTolerance &&
+                item.Layout.Position.Staff == rest.Staff)
+            .ToArray();
+        if (notes.Length == 0)
+        {
+            return 0;
+        }
+
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(rest.Staff);
+        double headReach = (GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces + MarkGapInStaffSpaces) * staffSpace;
+        double topY = notes.Max(item => GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, rest.Staff, trebleLift)) + headReach;
+        double bottomY = notes.Min(item => GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, rest.Staff, trebleLift)) - headReach;
+        if (y - halfHeight >= topY || y + halfHeight <= bottomY)
+        {
+            return 0;
+        }
+
+        bool goesOver = notes[0].Note.Staff != rest.Staff
+            ? rest.Staff == Staff.Treble
+            : GetDrawnStemDirection(notes[0].Note, notes[0].Layout, beamOverrides, chordOverrides) == StemDirection.Down;
+        foreach (var (note, layout) in notes.Where(item => item.Layout.HasStem))
+        {
+            StemDirection direction = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
+            double stemEndY = beamOverrides.TryGetValue(note, out var beamOverride)
+                ? beamOverride.StemEndY
+                : GetStemEndY(note, layout, direction, trebleLift);
+            topY = Math.Max(topY, stemEndY + (MarkGapInStaffSpaces * staffSpace));
+            bottomY = Math.Min(bottomY, stemEndY - (MarkGapInStaffSpaces * staffSpace));
+        }
+
+        return goesOver
+            ? (int)Math.Ceiling((topY - (y - halfHeight)) / staffSpace)
+            : -(int)Math.Ceiling(((y + halfHeight) - bottomY) / staffSpace);
     }
 
     /// <summary>
@@ -1273,56 +1605,108 @@ internal static class GrandStaffSceneBuilder
     }
 
     /// <summary>
-    /// Matches slur-start notes to slur-stop notes by <see cref="ScoreSlur.Number"/> (not a
-    /// sequential "next note that ends" scan — a staff can have multiple simultaneously-open,
-    /// overlapping slurs) within the same notation staff, and resolves each matched pair to the
-    /// two notes' already-finalized rendered positions (post chord-displacement X).
+    /// A score's slur as a window shows it, with the staff whose notation it belongs to (none when it joins the two staves)
+    /// and the visible measures it spans, for the rows that must clear it.
     /// </summary>
-    private static IReadOnlyList<GrandStaffSlur> BuildSlurs(
-        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
-        IReadOnlyList<GrandStaffNote> renderedNotes)
+    private readonly record struct ScoreSlurArc(GrandStaffSlur Slur, Staff? Staff, int FirstMeasure, int LastMeasure);
+
+    /// <summary>
+    /// The arcs of the slurs that a window shows, between the rendered heads they start and stop on (after any chord
+    /// displacement). An end outside the window leaves the arc open at the row's edge, level with its other end, as a tie's is;
+    /// a slur that only passes through runs just outside its staff.
+    /// </summary>
+    private static List<ScoreSlurArc> BuildScoreSlurs(
+        Score score,
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyList<ScoreNoteAddress> visibleNoteAddresses,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        bool scoreUsesBothStaves,
+        int firstMeasureIndex,
+        int lastMeasureIndexExclusive,
+        double rowEndX,
+        double trebleLift)
     {
-        var slurs = new List<GrandStaffSlur>();
-        foreach (var (startIndex, stopIndex) in FindSlurSpans(notes))
+        var arcs = new List<ScoreSlurArc>();
+        Dictionary<ScoreNoteAddress, int> visibleIndexes = visibleNoteAddresses
+            .Select((address, index) => (address, index))
+            .ToDictionary(item => item.address, item => item.index);
+
+        (double X, double Y, Staff Staff)? GetHead(ScoreNoteAddress address)
         {
-            slurs.Add(new GrandStaffSlur(
-                renderedNotes[startIndex].X,
-                renderedNotes[startIndex].Y,
-                renderedNotes[stopIndex].X,
-                renderedNotes[stopIndex].Y,
-                GetSlurCurveDirection(notes, startIndex, stopIndex, notes[startIndex].Layout.Position.Staff)));
+            if (!visibleIndexes.TryGetValue(address, out int index))
+            {
+                return null;
+            }
+
+            var (note, layout) = visibleNotes[index];
+            return (
+                layout.X + (float)(chordOverrides.TryGetValue(note, out var chordOverride) ? chordOverride.XOffset : 0),
+                GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff, trebleLift),
+                layout.Position.Staff);
         }
 
-        return slurs;
+        foreach (ScoreSlurSpan span in ScoreSlurSpan.Find(score).Where(span =>
+            span.Start.MeasureIndex < lastMeasureIndexExclusive && span.Stop.MeasureIndex >= firstMeasureIndex))
+        {
+            var start = GetHead(span.Start);
+            var stop = GetHead(span.Stop);
+            var (staff, curveDirection) = GetSlurShape(score, span, scoreUsesBothStaves);
+            IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
+            double passingY = GrandStaffLayout.SeparateStaffY(
+                curveDirection == StemDirection.Up ? staffLines[^1] : staffLines[0], staff, trebleLift) +
+                ((curveDirection == StemDirection.Up ? 1 : -1) * GrandStaffLayout.GetRenderedStaffSpace(staff));
+            arcs.Add(new ScoreSlurArc(
+                new GrandStaffSlur(
+                    start?.X ?? GrandStaffLayout.ScoreX0,
+                    start?.Y ?? stop?.Y ?? passingY,
+                    stop?.X ?? rowEndX,
+                    stop?.Y ?? start?.Y ?? passingY,
+                    curveDirection),
+                start is { } first && stop is { } last && first.Staff != last.Staff ? null : start?.Staff ?? stop?.Staff ?? staff,
+                Math.Max(span.Start.MeasureIndex, firstMeasureIndex),
+                Math.Min(span.Stop.MeasureIndex, lastMeasureIndexExclusive - 1)));
+        }
+
+        return arcs;
     }
 
-    private static IEnumerable<(int StartIndex, int StopIndex)> FindSlurSpans(
-        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes)
+    // The staff a slur starts on and the side it bends to: away from the stems of the notes it covers there, on every page
+    // it is on.
+    private static (Staff Staff, StemDirection CurveDirection) GetSlurShape(
+        Score score,
+        ScoreSlurSpan span,
+        bool scoreUsesBothStaves)
     {
-        for (int startIndex = 0; startIndex < notes.Count; startIndex++)
+        Staff? staff = null;
+        double sumY = 0;
+        int noteCount = 0;
+        for (int measureIndex = span.Start.MeasureIndex; measureIndex <= span.Stop.MeasureIndex; measureIndex++)
         {
-            Staff staff = notes[startIndex].Layout.Position.Staff;
-            foreach (ScoreSlur start in (notes[startIndex].Note.Slur?.Chain() ?? []).Where(slur => slur.IsStart))
+            ScoreMeasure measure = score.Measures[measureIndex];
+            Staff[] staves = GetScoreNotationStaves(score, measure, scoreUsesBothStaves);
+            int first = measureIndex == span.Start.MeasureIndex ? span.Start.NoteIndex : 0;
+            int last = measureIndex == span.Stop.MeasureIndex ? span.Stop.NoteIndex : measure.Notes.Count - 1;
+            for (int noteIndex = first; noteIndex <= last; noteIndex++)
             {
-                for (int stopIndex = startIndex + 1; stopIndex < notes.Count; stopIndex++)
+                staff ??= staves[noteIndex];
+                if (staves[noteIndex] == staff)
                 {
-                    if (notes[stopIndex].Layout.Position.Staff != staff ||
-                        !(notes[stopIndex].Note.Slur?.Chain() ?? [])
-                            .Any(slur => !slur.IsStart && slur.Number == start.Number))
-                    {
-                        continue;
-                    }
-
-                    yield return (startIndex, stopIndex);
-                    break;
+                    sumY += GrandStaffLayout.GetPosition(
+                        GrandStaffLayout.GetNotatedPitch(measure.Notes[noteIndex]), staff.Value).Y;
+                    noteCount++;
                 }
             }
         }
+
+        Staff startStaff = staff ?? Staff.Treble;
+        IReadOnlyList<float> staffLines = startStaff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
+        bool stemsPointUp = noteCount > 0 && sumY / noteCount < staffLines[2];
+        return (startStaff, stemsPointUp ? StemDirection.Down : StemDirection.Up);
     }
 
     /// <summary>
     /// Matches glissando/slide-start notes to their matching stop by <see cref="ScoreGlissando.Number"/>
-    /// (same by-number matching as <see cref="BuildSlurs"/>, not a sequential "next note" scan),
+    /// (same by-number matching as <see cref="ScoreSlurSpan.Find"/>, not a sequential "next note" scan),
     /// and draws a straight line directly between the two noteheads' final rendered positions.
     /// Glissando and slide render identically in v1 — MusicXML distinguishes them semantically
     /// (a discrete pitch slide vs. a continuous one), but a beginner-learning grand staff doesn't
@@ -1486,6 +1870,12 @@ internal static class GrandStaffSceneBuilder
         return Math.Min(notationBottomY, numeralBottomY);
     }
 
+    private static double IncludeInkInNotationBottom(
+        Staff staff,
+        IReadOnlyList<StaffInk> extraInk,
+        double notationBottomY) =>
+        extraInk.Where(ink => ink.Staff == staff).Select(ink => ink.BottomY).Append(notationBottomY).Min();
+
     // Only down to a tie's tips: its arc, at most 0.6 staff space more, hangs in the whole staff space kept between the
     // notation and the first note name, and counting it too would push a window's stacked names together for nothing.
     private static double IncludeDownwardTiesInNotationBottom(
@@ -1513,16 +1903,20 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyList<int> keyFifthsByMeasure,
         IReadOnlyList<ScoreTie> ties,
+        IReadOnlyList<ScoreSlurArc> slurs,
+        IReadOnlyList<StaffInk> extraInk,
         double trebleLift,
         bool includeOctaveShiftGuides = true)
     {
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
         double staffTopY = GrandStaffLayout.SeparateStaffY(staffLines[^1], staff, trebleLift);
+        double otherStaffY = GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[0], Staff.Treble, trebleLift);
         double renderedStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
         double noteHeadHalfHeight = renderedStaffSpace * GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces;
         double accidentalHalfHeight = renderedStaffSpace * AccidentalHeightInStaffSpaces / 2;
         double strokePadding = renderedStaffSpace * GrandStaffLayout.NotationStrokePaddingInStaffSpaces;
         var topYByMeasure = new Dictionary<int, double>();
+        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords = GetMarkedChords(visibleNotes, keyFifthsByMeasure, trebleLift);
 
         void Raise(int measureIndex, double y) =>
             topYByMeasure[measureIndex] = Math.Max(topYByMeasure.GetValueOrDefault(measureIndex, staffTopY), y);
@@ -1544,14 +1938,18 @@ internal static class GrandStaffSceneBuilder
                 stemEndY = beamOverrides.TryGetValue(note, out var beamOverride)
                     ? beamOverride.StemEndY
                     : GetStemEndY(note, layout, layout.StemDirection, trebleLift);
-                Raise(measureIndex, stemEndY.Value + strokePadding);
+                // A cross-staff beam's stem that ends on the other staff is not this staff's notation.
+                if (staff == Staff.Treble || stemEndY.Value < otherStaffY)
+                {
+                    Raise(measureIndex, stemEndY.Value + strokePadding);
+                }
             }
 
             if (beamOverrides.TryGetValue(note, out var tupletBeam) &&
                 tupletBeam.Direction == StemDirection.Up &&
                 note.NoteValue.TupletActualNotes != note.NoteValue.TupletNormalNotes)
             {
-                // The numeral of a beamed tuplet sits above its beam (AddTupletGlyph); the note's own stem end stands in
+                // The numeral of a beamed tuplet sits above its beam (AddTuplets); the note's own stem end stands in
                 // for the beam's midpoint, which is never higher.
                 Raise(
                     measureIndex,
@@ -1559,34 +1957,25 @@ internal static class GrandStaffSceneBuilder
                         ((TupletGlyphClearanceInStaffSpaces + TupletNumeralHalfHeightInStaffSpaces) * renderedStaffSpace));
             }
 
-            if (note.Fermata == ScoreFermata.Upright)
-            {
-                double fermataY = GrandStaffLayout.GetFermataY(note.Fermata.Value, noteY, layout, stemEndY, trebleLift);
-                Raise(
-                    measureIndex,
-                    fermataY + (GrandStaffLayout.FermataHeightInStaffSpaces * renderedStaffSpace / 2) + strokePadding);
-            }
-
             StemDirection markDirection = beamOverrides.TryGetValue(note, out var staccatoBeam)
                 ? staccatoBeam.Direction : layout.StemDirection;
             if (note.Articulation is { } articulation && articulation.HasFlag(ScoreArticulation.Staccato))
             {
-                double staccatoY = GrandStaffLayout.GetStaccatoY(noteY, staff, markDirection, trebleLift);
+                double staccatoY = GrandStaffLayout.GetStaccatoY(
+                    markedChords[note].GetStaccatoHeadY(markDirection, renderedStaffSpace), staff, markDirection, trebleLift);
                 Raise(measureIndex, staccatoY + (GrandStaffLayout.StaccatoHeightInStaffSpaces * renderedStaffSpace / 2) + strokePadding);
             }
 
-            int stackedMarkCount = GetSetFlags(note.Articulation).Count(mark => mark != ScoreArticulation.Staccato) +
-                GetSetFlags(note.Ornament).Count() +
-                (note.AccidentalMark is null ? 0 : 1);
-            if (stackedMarkCount > 0)
+            if (PlaceMarksAbove(
+                    note,
+                    noteY,
+                    layout,
+                    stemEndY,
+                    markDirection,
+                    markedChords.GetValueOrDefault(note),
+                    trebleLift).TopY is { } markTopY)
             {
-                double topMarkY = GetPointGlyphY(note, noteY, layout, stemEndY, markDirection, trebleLift) +
-                    ((stackedMarkCount - 1) * MarkStackStepInStaffSpaces * renderedStaffSpace);
-                // The accidental mark is stacked last, and drawn at an accidental's size rather than a mark's.
-                double topMarkHalfHeight = note.AccidentalMark is null
-                    ? NotationMarkHeightInStaffSpaces * renderedStaffSpace / 2
-                    : accidentalHalfHeight;
-                Raise(measureIndex, topMarkY + topMarkHalfHeight + strokePadding);
+                Raise(measureIndex, markTopY + strokePadding);
             }
         }
 
@@ -1607,22 +1996,17 @@ internal static class GrandStaffSceneBuilder
             }
         }
 
-        foreach (var (startIndex, stopIndex) in FindSlurSpans(visibleNotes))
+        foreach (StaffInk ink in extraInk.Where(ink => ink.Staff == staff))
         {
-            if (visibleNotes[startIndex].Layout.Position.Staff != staff ||
-                GetSlurCurveDirection(visibleNotes, startIndex, stopIndex, staff) != StemDirection.Up)
-            {
-                continue;
-            }
+            Raise(ink.MeasureIndex, ink.TopY);
+        }
 
-            double chordTopY = Math.Max(
-                GrandStaffLayout.SeparateStaffY(visibleNotes[startIndex].Layout.Position.Y, staff, trebleLift),
-                GrandStaffLayout.SeparateStaffY(visibleNotes[stopIndex].Layout.Position.Y, staff, trebleLift));
-            for (int measureIndex = visibleNotes[startIndex].Note.MeasureIndex;
-                 measureIndex <= visibleNotes[stopIndex].Note.MeasureIndex;
-                 measureIndex++)
+        foreach (ScoreSlurArc item in slurs.Where(item => item.Staff == staff && item.Slur.CurveDirection == StemDirection.Up))
+        {
+            double topY = Math.Max(item.Slur.Y0, item.Slur.Y1) + (SlurMaximumApexInStaffSpaces * renderedStaffSpace);
+            for (int measureIndex = item.FirstMeasure; measureIndex <= item.LastMeasure; measureIndex++)
             {
-                Raise(measureIndex, chordTopY + (SlurMaximumApexInStaffSpaces * renderedStaffSpace));
+                Raise(measureIndex, topY);
             }
         }
 
@@ -1809,43 +2193,67 @@ internal static class GrandStaffSceneBuilder
             .Max();
     }
 
+    /// <summary>The two reasons to raise the treble staff for its note names, measured in a first layout without them.</summary>
+    /// <param name="OffNotation">See <see cref="GetNameRowLift"/>.</param>
+    /// <param name="ForStack">See <see cref="GetNameStackLift"/>.</param>
+    private readonly record struct NameRowLift(double OffNotation, double ForStack);
+
+    /// <summary>
+    /// How much more room a chord's stacked names need between the first row and the floor over the bass staff, for the rows
+    /// to keep the size of text a reader can still make out (<see cref="GrandStaffLayout.MinimumLabelScale"/>).
+    /// </summary>
+    private static double GetNameStackLift(AnnotationRows rows, int rowCount, double floorY) =>
+        rows.LabelY is { } firstRowY && rowCount > 1
+            ? Math.Max(
+                0,
+                ((rowCount - 1) * GrandStaffLayout.MinimumLabelScale * GrandStaffLayout.LabelRowSeparation) - (firstRowY - floorY))
+            : 0;
+
     /// <summary>
     /// How much further than <see cref="GetTrebleLift"/> a score window raises its treble staff so that, in every measure
-    /// where the treble staff has note names and the bass staff has fingering, that fingering's ink stays out of the room
+    /// where the treble staff has note names, the bass staff's notation and fingering stay out of the room
     /// the first row of names takes (one <see cref="GrandStaffLayout.LabelRowSeparation"/> under it, the band a row
     /// hangs into): it keeps the air one row of names keeps from the next. A left hand up at E4 or F4 lifts its lane
-    /// over the ledger lines, up under the names, which would leave the two rows of text 2 px apart on the smallest canvas.
+    /// over the ledger lines, up under the names, which would leave the two rows of text 2 px apart on the smallest canvas,
+    /// and its stems run through the names. Notation is worth at most <see cref="MaximumNotationLiftInStaffSpaces"/>, since
+    /// a canvas without room left shrinks the whole system.
     /// Canvas text does not shrink with the scene, so the ink is measured at that canvas, where a scene unit is fewest
-    /// pixels; a taller canvas only gets more air. Lower name rows of a chord are left to canvas.js, which closes a stack
-    /// up above a fingering it would reach.
+    /// pixels; a taller canvas only gets more air. The notation keeps clear of every row of a chord's names; over a
+    /// fingering the lower ones are left to canvas.js, which closes a stack up above it.
     /// </summary>
     /// <param name="nameRowY">The treble staff's first row of note names, with no lift.</param>
+    /// <param name="rowSeparation">How far apart the rows of a chord's names stand.</param>
+    /// <param name="rowCountByMeasure">
+    /// How many rows of names each measure has that has any, or something in the lane of dynamics over them (1).
+    /// </param>
     /// <param name="bassNotationTopYByMeasure">
     /// The top of the bass staff's notation in each measure, as written: without an 8va line, whose own room
     /// <see cref="GetTrebleLift"/> adds on top, so the names stand at least as clear of the fingering as without it.
     /// </param>
     private static double GetNameRowLift(
         double nameRowY,
+        double rowSeparation,
+        IReadOnlyDictionary<int, int> rowCountByMeasure,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyList<string?> fingeringLabels,
         IReadOnlyDictionary<int, double> bassNotationTopYByMeasure)
     {
-        HashSet<int> measuresWithNames =
-        [
-            .. visibleNotes
-                .Where(item => item.Layout.Position.Staff == Staff.Treble)
-                .Select(item => item.Note.MeasureIndex),
-        ];
         double fingeringInkReach = FingeringInkReachInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Bass);
         return Enumerable.Range(0, visibleNotes.Count)
             .Where(index => fingeringLabels[index] is not null && visibleNotes[index].Layout.Position.Staff == Staff.Bass)
             .Select(index => visibleNotes[index].Note.MeasureIndex)
-            .Where(measuresWithNames.Contains)
+            .Where(rowCountByMeasure.ContainsKey)
             .Select(measureIndex => bassNotationTopYByMeasure[measureIndex] + GrandStaffLayout.FingeringRowClearance)
             // A lane level with the names or over them (a treble chord far under its staff over a bass voice with its stems
             // up) does not hang into their room from below, and raising the treble staff past it would take a whole row.
             .Where(laneY => laneY < nameRowY)
             .Select(laneY => laneY + fingeringInkReach + GrandStaffLayout.LabelRowSeparation - nameRowY)
+            .Concat(rowCountByMeasure
+                .Where(rows => bassNotationTopYByMeasure.ContainsKey(rows.Key))
+                .Select(rows => Math.Min(
+                    bassNotationTopYByMeasure[rows.Key] +
+                        Math.Max(GrandStaffLayout.LabelRowSeparation, rows.Value * rowSeparation) - nameRowY,
+                    MaximumNotationLiftInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble))))
             .Append(0)
             .Max();
     }
@@ -1859,25 +2267,6 @@ internal static class GrandStaffSceneBuilder
         return GrandStaffLayout.SeparateStaffY(staffEdgeY, staff, trebleLift) +
             (Math.Sign(shift) * OctaveShiftClearanceInStaffSpaces *
                 GrandStaffLayout.GetRenderedStaffSpace(staff));
-    }
-
-    /// <summary>
-    /// A slur curves on the opposite side from where its spanned notes automatically sit relative
-    /// to the staff's middle line — the same "opposite the notes' own stem direction" convention
-    /// <see cref="GrandStaffSceneBuilder.Build"/> already uses for a live tie's curve direction.
-    /// </summary>
-    private static StemDirection GetSlurCurveDirection(
-        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
-        int startIndex,
-        int stopIndex,
-        Staff staff)
-    {
-        var staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
-        double averageY = Enumerable.Range(startIndex, (stopIndex - startIndex) + 1)
-            .Where(index => notes[index].Layout.Position.Staff == staff)
-            .Average(index => notes[index].Layout.Position.Y);
-        var automaticDirection = averageY < staffLines[2] ? StemDirection.Up : StemDirection.Down;
-        return automaticDirection == StemDirection.Up ? StemDirection.Down : StemDirection.Up;
     }
 
     private static IReadOnlyList<GrandStaffBand> BuildAnnotationBands(params AnnotationRows[] rows)
@@ -2107,6 +2496,8 @@ internal static class GrandStaffSceneBuilder
             ArpeggioMarks = staticParts.ArpeggioMarks,
             Ties = staticParts.Ties,
             EndingBrackets = staticParts.EndingBrackets,
+            TupletBrackets = staticParts.TupletBrackets,
+            Directions = staticParts.Directions,
             LengthBars = staticParts.LengthBars,
             VerticalFitScale = staticParts.VerticalFit.Scale,
         };
@@ -2121,6 +2512,8 @@ internal static class GrandStaffSceneBuilder
             ArpeggioMarks = staticParts.ArpeggioMarks,
             Ties = staticParts.Ties,
             EndingBrackets = staticParts.EndingBrackets,
+            TupletBrackets = staticParts.TupletBrackets,
+            Directions = staticParts.Directions,
             LengthBars = staticParts.LengthBars,
             VerticalFitScale = staticParts.VerticalFit.Scale,
         };
@@ -2235,7 +2628,7 @@ internal static class GrandStaffSceneBuilder
 
         // Spacing reads only which way the stems go, which does not depend on where the treble staff stands.
         var beamOverrides = new Dictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)>();
-        BuildBeams(measureNotes, beamOverrides, new List<GrandStaffGlyph>(), trebleLift: 0);
+        BuildBeams(measureNotes, beamOverrides, new Dictionary<ScoreNote, GrandStaffBeam>(), trebleLift: 0);
         var chordOverrides = new Dictionary<ScoreNote, ChordNoteOverride>();
         ApplyChordLayout(measureNotes, chordOverrides, beamOverrides, trebleLift: 0);
         ScoreRest[] rests = drawRests ? [.. measure.Rests.Where(rest => !rest.IsMeasureRest)] : [];
@@ -2713,23 +3106,46 @@ internal static class GrandStaffSceneBuilder
                 * (GrandStaffLayout.BassLineYs[1] - GrandStaffLayout.BassLineYs[0])),
     ];
 
-    private static IReadOnlyList<GrandStaffBeam> BuildBeams(
+    /// <summary>A beam with the notes whose stems it starts and ends at; a hook has only one.</summary>
+    private readonly record struct StemmedBeam(GrandStaffBeam Beam, ScoreNote Start, ScoreNote End);
+
+    /// <summary>
+    /// The beams where their stems are in the end: <see cref="ApplyChordLayout"/> moves a whole voice aside where another one
+    /// has a note beside it.
+    /// </summary>
+    private static List<GrandStaffBeam> MoveBeamsToTheirStems(
+        IReadOnlyList<StemmedBeam> beams,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides)
+    {
+        // The head farthest from the beam carries the stem; a second beside it stands across the stem.
+        double Move(double x, ScoreNote note) => (float)x + (float)chordOverrides.GetValueOrDefault(note).StemXOffset;
+        return
+        [
+            .. beams.Select(item => item.Beam with
+            {
+                X0 = Move(item.Beam.X0, item.Start),
+                X1 = Move(item.Beam.X1, item.End),
+            }),
+        ];
+    }
+
+    private static IReadOnlyList<StemmedBeam> BuildBeams(
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
         IDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
-        ICollection<GrandStaffGlyph> glyphs,
+        IDictionary<ScoreNote, GrandStaffBeam> primaryBeams,
         double trebleLift)
     {
-        var beams = new List<GrandStaffBeam>();
+        var beams = new List<StemmedBeam>();
         foreach (var measureStaff in notes.GroupBy(item => (item.Note.MeasureIndex, item.Note.Staff, item.Note.Voice)))
         {
             IReadOnlyList<BeamStem> stems = BuildChordGroups(measureStaff.OrderBy(item => item.Note.BeatOffset).ToArray());
             if (stems.Any(stem => stem[0].Note.Beams.Count > 0))
             {
-                BuildExplicitBeams(stems, beams, beamOverrides, glyphs, trebleLift);
+                BuildExplicitBeams(stems, beams, beamOverrides, primaryBeams, trebleLift);
             }
             else
             {
-                BuildLegacyBeams(stems, beams, beamOverrides, glyphs, trebleLift);
+                BuildLegacyBeams(stems, beams, beamOverrides, primaryBeams, trebleLift);
             }
         }
 
@@ -2738,9 +3154,9 @@ internal static class GrandStaffSceneBuilder
 
     private static void BuildLegacyBeams(
         IReadOnlyList<BeamStem> stems,
-        ICollection<GrandStaffBeam> beams,
+        ICollection<StemmedBeam> beams,
         IDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
-        ICollection<GrandStaffGlyph> glyphs,
+        IDictionary<ScoreNote, GrandStaffBeam> primaryBeams,
         double trebleLift)
     {
         var currentGroup = new List<BeamStem>();
@@ -2758,7 +3174,7 @@ internal static class GrandStaffSceneBuilder
                 case BeamState.End when currentGroup.Count > 0:
                     currentGroup.Add(stem);
                     int beamCount = currentGroup.Min(candidate => candidate[0].Layout.FlagCount);
-                    AddPrimaryBeam(currentGroup, beamCount, beams, beamOverrides, glyphs, trebleLift);
+                    AddPrimaryBeam(currentGroup, beamCount, beams, beamOverrides, primaryBeams, trebleLift);
                     currentGroup.Clear();
                     break;
                 default:
@@ -2770,9 +3186,9 @@ internal static class GrandStaffSceneBuilder
 
     private static void BuildExplicitBeams(
         IReadOnlyList<BeamStem> stems,
-        ICollection<GrandStaffBeam> beams,
+        ICollection<StemmedBeam> beams,
         IDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
-        ICollection<GrandStaffGlyph> glyphs,
+        IDictionary<ScoreNote, GrandStaffBeam> primaryBeams,
         double trebleLift)
     {
         int highestBeamLevel = stems.Max(stem => stem[0].Note.Beams.Count == 0
@@ -2798,7 +3214,7 @@ internal static class GrandStaffSceneBuilder
                         currentGroup.Add(stem);
                         if (beamLevel == 1)
                         {
-                            AddPrimaryBeam(currentGroup, 1, beams, beamOverrides, glyphs, trebleLift);
+                            AddPrimaryBeam(currentGroup, 1, beams, beamOverrides, primaryBeams, trebleLift);
                             var primaryGroup = currentGroup.ToArray();
                             foreach (BeamStem member in primaryGroup)
                             {
@@ -2831,9 +3247,9 @@ internal static class GrandStaffSceneBuilder
     private static void AddPrimaryBeam(
         IReadOnlyList<BeamStem> group,
         int beamCount,
-        ICollection<GrandStaffBeam> beams,
+        ICollection<StemmedBeam> beams,
         IDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
-        ICollection<GrandStaffGlyph> glyphs,
+        IDictionary<ScoreNote, GrandStaffBeam> primaryBeams,
         double trebleLift)
     {
         if (group.Count < 2)
@@ -2847,28 +3263,26 @@ internal static class GrandStaffSceneBuilder
         }
 
         var notes = group.SelectMany(stem => stem).ToArray();
-        Staff staff = notes[0].Layout.Position.Staff;
         StemDirection direction = ResolveBeamDirection(notes);
         double x0 = group[0][0].Layout.X;
         double x1 = group[^1][0].Layout.X;
-        double y0 = GetStemEndY(group[0], direction, trebleLift);
-        double y1 = GetStemEndY(group[^1], direction, trebleLift);
-        beams.Add(new GrandStaffBeam(x0, y0, x1, y1, beamCount, direction));
+        var (y0, y1) = GetBeamEndYs(group, direction, trebleLift);
+        var beam = new GrandStaffBeam(x0, y0, x1, y1, beamCount, direction);
+        beams.Add(new StemmedBeam(beam, group[0][0].Note, group[^1][0].Note));
 
         foreach (var item in notes)
         {
             double progress = x1 == x0 ? 0 : (item.Layout.X - x0) / (x1 - x0);
             double stemEndY = y0 + ((y1 - y0) * progress);
             beamOverrides[item.Note] = (direction, stemEndY, beamCount);
+            primaryBeams[item.Note] = beam;
         }
-
-        AddTupletGlyph(notes, staff, x0, x1, y0, y1, direction, glyphs);
     }
 
     private static void AddSecondaryBeam(
         IReadOnlyList<BeamStem> group,
         int beamLevel,
-        ICollection<GrandStaffBeam> beams,
+        ICollection<StemmedBeam> beams,
         IDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides)
     {
         if (group.Count < 2 || group.Any(stem => !beamOverrides.ContainsKey(stem[0].Note)))
@@ -2878,14 +3292,17 @@ internal static class GrandStaffSceneBuilder
 
         var firstOverride = beamOverrides[group[0][0].Note];
         var lastOverride = beamOverrides[group[^1][0].Note];
-        beams.Add(new GrandStaffBeam(
-            X0: group[0][0].Layout.X,
-            Y0: firstOverride.StemEndY,
-            X1: group[^1][0].Layout.X,
-            Y1: lastOverride.StemEndY,
-            Count: 1,
-            StemDirection: firstOverride.Direction,
-            Level: beamLevel - 1));
+        beams.Add(new StemmedBeam(
+            new GrandStaffBeam(
+                X0: group[0][0].Layout.X,
+                Y0: firstOverride.StemEndY,
+                X1: group[^1][0].Layout.X,
+                Y1: lastOverride.StemEndY,
+                Count: 1,
+                StemDirection: firstOverride.Direction,
+                Level: beamLevel - 1),
+            group[0][0].Note,
+            group[^1][0].Note));
         foreach (BeamStem stem in group)
         {
             RaiseBeamCount(stem, beamLevel, beamOverrides);
@@ -2909,7 +3326,7 @@ internal static class GrandStaffSceneBuilder
         int beamLevel,
         ScoreBeamKind kind,
         IReadOnlyDictionary<BeamStem, IReadOnlyList<BeamStem>> primaryGroups,
-        ICollection<GrandStaffBeam> beams,
+        ICollection<StemmedBeam> beams,
         IDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides)
     {
         if (!primaryGroups.TryGetValue(stem, out IReadOnlyList<BeamStem>? group))
@@ -2920,15 +3337,18 @@ internal static class GrandStaffSceneBuilder
         double stemX = stem[0].Layout.X;
         var beamOverride = beamOverrides[stem[0].Note];
         double hookX = GetBeamHookRoomEndX(stemX, kind, group);
-        beams.Add(new GrandStaffBeam(
-            X0: stemX,
-            Y0: beamOverride.StemEndY,
-            X1: hookX,
-            Y1: beamOverride.StemEndY + ((hookX - stemX) * GetBeamSlope(group, beamOverrides)),
-            Count: 1,
-            StemDirection: beamOverride.Direction,
-            Level: beamLevel - 1,
-            IsHook: true));
+        beams.Add(new StemmedBeam(
+            new GrandStaffBeam(
+                X0: stemX,
+                Y0: beamOverride.StemEndY,
+                X1: hookX,
+                Y1: beamOverride.StemEndY + ((hookX - stemX) * GetBeamSlope(group, beamOverrides)),
+                Count: 1,
+                StemDirection: beamOverride.Direction,
+                Level: beamLevel - 1,
+                IsHook: true),
+            stem[0].Note,
+            stem[0].Note));
         RaiseBeamCount(stem, beamLevel, beamOverrides);
     }
 
@@ -2972,13 +3392,80 @@ internal static class GrandStaffSceneBuilder
             : automaticDirection;
     }
 
-    // A chord's stem is measured from its note nearest the beam.
-    private static double GetStemEndY(BeamStem stem, StemDirection direction, double trebleLift)
+    /// <summary>
+    /// Where a beam starts and ends: at its first and last stems' imported ends, or at least the usual stem length from their
+    /// heads with the slant of <see cref="GetBeamRise"/>, moved off every head of the group that it would otherwise touch. A
+    /// group with a note drawn on the other staff gets a level beam past all of its heads, since a line between its ends would
+    /// run through the staves.
+    /// </summary>
+    private static (double Y0, double Y1) GetBeamEndYs(
+        IReadOnlyList<BeamStem> group,
+        StemDirection direction,
+        double trebleLift)
     {
-        var (note, layout) = direction == StemDirection.Up
+        int sign = direction == StemDirection.Up ? 1 : -1;
+        int levels = group.Max(stem => stem[0].Layout.FlagCount);
+        double GetExtraLength(int levelsThatFit) =>
+            Math.Max(0, levels - levelsThatFit) * BeamSpacingInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
+        double stemLength = GrandStaffLayout.StemLength + GetExtraLength(levelsThatFit: 3);
+        double minimumLength =
+            (GrandStaffLayout.MinimumStemLengthInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble)) +
+            GetExtraLength(levelsThatFit: 2);
+        // Heights are counted along the stems, so the outermost one is the highest whichever way they point.
+        double[] heads = [.. group.Select(stem => sign * GetBeamSideHeadY(stem, direction, trebleLift))];
+        if (group.Any(stem => stem[0].Layout.Position.Staff != group[0][0].Layout.Position.Staff))
+        {
+            double levelY = sign * (heads.Max() + stemLength);
+            return (levelY, levelY);
+        }
+
+        double? GetImportedEnd(BeamStem stem)
+        {
+            var (note, layout) = GetBeamSideNote(stem, direction);
+            return sign * GetImportedStemEndY(note, layout, direction, trebleLift);
+        }
+
+        double rise = sign * GetBeamRise(group, direction, trebleLift);
+        double usualFirst = Math.Max(heads[0], heads[^1] - rise) + stemLength;
+        (double first, double last) = (GetImportedEnd(group[0]), GetImportedEnd(group[^1])) is ({ } importedFirst, { } importedLast)
+            ? (importedFirst, importedLast)
+            : (usualFirst, usualFirst + rise);
+        double x0 = group[0][0].Layout.X;
+        double width = group[^1][0].Layout.X - x0;
+        double shortfall = group
+            .Select((stem, index) => heads[index] + minimumLength -
+                double.Lerp(first, last, width == 0 ? 0 : (stem[0].Layout.X - x0) / width))
+            .Append(0)
+            .Max();
+        return (sign * (first + shortfall), sign * (last + shortfall));
+    }
+
+    /// <summary>
+    /// How far a beam without usable imported ends rises from its first stem to its last: as printed, which still holds where
+    /// the ends were measured from another staff or clef than the drawn one, or else as its outer heads do.
+    /// </summary>
+    private static double GetBeamRise(IReadOnlyList<BeamStem> group, StemDirection direction, double trebleLift)
+    {
+        ScoreNote first = GetBeamSideNote(group[0], direction).Note;
+        ScoreNote last = GetBeamSideNote(group[^1], direction).Note;
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
+        double rise = first.Staff == last.Staff && last.StemEndYInTenths - first.StemEndYInTenths is { } printedRiseInTenths
+            ? printedRiseInTenths / 10 * staffSpace
+            : GetBeamSideHeadY(group[^1], direction, trebleLift) - GetBeamSideHeadY(group[0], direction, trebleLift);
+        double maximumRise = MaximumBeamRiseInStaffSpaces * staffSpace;
+        return Math.Clamp(rise, -maximumRise, maximumRise);
+    }
+
+    // A chord's stem is measured from its note nearest the beam.
+    private static (ScoreNote Note, ScoreNoteLayout Layout) GetBeamSideNote(BeamStem stem, StemDirection direction) =>
+        direction == StemDirection.Up
             ? stem.MaxBy(item => item.Layout.Position.Y)
             : stem.MinBy(item => item.Layout.Position.Y);
-        return GetStemEndY(note, layout, direction, trebleLift);
+
+    private static double GetBeamSideHeadY(BeamStem stem, StemDirection direction, double trebleLift)
+    {
+        StaffPlacement position = GetBeamSideNote(stem, direction).Layout.Position;
+        return GrandStaffLayout.SeparateStaffY(position.Y, position.Staff, trebleLift);
     }
 
     private static double GetStemEndY(
@@ -2986,55 +3473,108 @@ internal static class GrandStaffSceneBuilder
         ScoreNoteLayout layout,
         StemDirection direction,
         double trebleLift) =>
-        GrandStaffLayout.GetImportedStemEndY(note, layout.Position.Staff, trebleLift) ??
+        GetImportedStemEndY(note, layout, direction, trebleLift) ??
         GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff, trebleLift) +
             (direction == StemDirection.Up ? GrandStaffLayout.StemLength : -GrandStaffLayout.StemLength);
 
-    /// <summary>
-    /// A beamed group whose members share one non-identity tuplet ratio (e.g. a triplet) gets a
-    /// single numeral, positioned outside the beam like a fermata sits outside its note. v1 only
-    /// labels beamed tuplets — an unbeamed tuplet note still imports and plays back correctly
-    /// (see <see cref="MusicXmlScoreReader"/>/<see cref="MusicalTime"/>), it just has no numeral yet.
-    /// </summary>
-    private static void AddTupletGlyph(
-        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> group,
-        Staff staff,
-        double x0,
-        double x1,
-        double y0,
-        double y1,
+    // An imported end belongs to the stem as it was written, so one drawn the other way does not have it.
+    private static double? GetImportedStemEndY(
+        ScoreNote note,
+        ScoreNoteLayout layout,
         StemDirection direction,
-        ICollection<GrandStaffGlyph> glyphs)
+        double trebleLift) =>
+        note.StemDirection is { } written && (written == ScoreStemDirection.Up) != (direction == StemDirection.Up)
+            ? null
+            : GrandStaffLayout.GetImportedStemEndY(note, layout.Position.Staff, trebleLift);
+
+    /// <summary>
+    /// Numbers the window's tuplets. One whose notes all hang on one beam gets its numeral at that beam, outside it; the
+    /// others (with rests, or with notes that have no beam) get a bracket over their staff's notation, whose room is
+    /// returned through <paramref name="extraInk"/>.
+    /// </summary>
+    private static List<GrandStaffTupletBracket> AddTuplets(
+        Score score,
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, GrandStaffBeam> primaryBeams,
+        IReadOnlyDictionary<int, ScoreNotationMeasureLayout> notationMeasureLayouts,
+        IReadOnlyList<int> keyFifthsByMeasure,
+        bool drawRests,
+        ICollection<GrandStaffGlyph> glyphs,
+        ICollection<StaffInk> extraInk,
+        double trebleLift)
     {
-        NoteValue firstValue = group[0].Note.NoteValue;
-        if (firstValue.TupletActualNotes == firstValue.TupletNormalNotes ||
-            group.Any(item =>
-                item.Note.NoteValue.TupletActualNotes != firstValue.TupletActualNotes ||
-                item.Note.NoteValue.TupletNormalNotes != firstValue.TupletNormalNotes))
+        var brackets = new List<GrandStaffTupletBracket>();
+        foreach (var (measureIndex, measureLayout) in notationMeasureLayouts)
         {
-            return;
+            ScoreMeasure measure = score.Measures[measureIndex];
+            foreach (ScoreTupletGroup tuplet in ScoreTupletGroup.Find(
+                measure.Notes, drawRests ? measure.Rests : [], score.TimeSignature))
+            {
+                var notes = visibleNotes.Where(item => tuplet.Notes.Contains(item.Note)).ToArray();
+                if (notes.Length == 0)
+                {
+                    continue;
+                }
+
+                string numeral = tuplet.ActualNotes.ToString(CultureInfo.InvariantCulture);
+                double x0 = measureLayout.GetHeadX(tuplet.StartBeat);
+                double x1 = measureLayout.GetHeadX(tuplet.LastBeat);
+                if (!tuplet.HasRests &&
+                    primaryBeams.TryGetValue(notes[0].Note, out GrandStaffBeam? beam) &&
+                    notes.All(item => primaryBeams.GetValueOrDefault(item.Note) == beam))
+                {
+                    double x = (x0 + x1) / 2;
+                    double beamY = double.Lerp(beam.Y0, beam.Y1, beam.X1 == beam.X0 ? 0 : (x - beam.X0) / (beam.X1 - beam.X0));
+                    double clearance = TupletGlyphClearanceInStaffSpaces *
+                        GrandStaffLayout.GetRenderedStaffSpace(notes[0].Layout.Position.Staff);
+                    glyphs.Add(new GrandStaffGlyph(
+                        numeral,
+                        x,
+                        beam.StemDirection == StemDirection.Up ? beamY + clearance : beamY - clearance,
+                        GrandStaffGlyphKind.Tuplet));
+                    continue;
+                }
+
+                Staff staff = notes.Any(item => item.Layout.Position.Staff == Staff.Treble) ? Staff.Treble : Staff.Bass;
+                double notationTopY = GetNotationTopYByMeasure(
+                    staff,
+                    [
+                        .. visibleNotes.Where(item =>
+                            item.Note.MeasureIndex == measureIndex &&
+                            item.Note.BeatOffset > tuplet.StartBeat - BeatComparisonTolerance &&
+                            item.Note.BeatOffset < tuplet.LastBeat + BeatComparisonTolerance),
+                    ],
+                    beamOverrides,
+                    keyFifthsByMeasure,
+                    ties: [],
+                    slurs: [],
+                    extraInk: [],
+                    trebleLift,
+                    includeOctaveShiftGuides: false)[measureIndex];
+                double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+                double halfHeight = TupletNumeralHalfHeightInStaffSpaces * staffSpace;
+                double y = notationTopY + halfHeight + (MarkGapInStaffSpaces * staffSpace);
+                brackets.Add(new GrandStaffTupletBracket(x0, x1, y, numeral));
+                extraInk.Add(new StaffInk(measureIndex, staff, y + halfHeight, y - halfHeight));
+            }
         }
 
-        double clearance = TupletGlyphClearanceInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(staff);
-        double beamMidY = (y0 + y1) / 2;
-        double glyphY = direction == StemDirection.Up ? beamMidY + clearance : beamMidY - clearance;
-        glyphs.Add(new GrandStaffGlyph(
-            firstValue.TupletActualNotes.ToString(CultureInfo.InvariantCulture),
-            (x0 + x1) / 2,
-            glyphY,
-            GrandStaffGlyphKind.Tuplet));
+        return brackets;
     }
 
     /// <summary>
     /// Per-note adjustments produced by <see cref="ApplyChordLayout"/>: how far a chord member's
     /// notehead (and everything anchored to it — ledger lines, accidental, fermata) is displaced
     /// to the side of the shared stem, and whether this member draws its own stem/flags at all
-    /// (only the chord's stem-owning member does; the rest share its stem visually).
+    /// (only the chord's stem-owning member does; the rest share its stem visually). <c>StemXOffset</c> is how far that stem
+    /// itself is moved, with its whole chord, beside another voice.
     /// </summary>
     private readonly record struct ChordNoteOverride(
         double XOffset,
         bool SuppressStem,
-        StemDirection? DirectionOverride = null);
+        StemDirection? DirectionOverride = null,
+        double StemXOffset = 0);
 
     /// <summary>
     /// Groups simultaneous notes that form one true MusicXML chord (contiguous
@@ -3057,12 +3597,13 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)>> chordGroups = BuildChordGroups(notes);
         foreach (var group in chordGroups)
         {
-            if (group.Count < 2 || beamOverrides.ContainsKey(group[0].Note))
+            if (group.Count < 2)
             {
                 continue;
             }
 
-            StemDirection direction = ResolveChordStemDirection(group);
+            bool isBeamed = beamOverrides.TryGetValue(group[0].Note, out var beam);
+            StemDirection direction = isBeamed ? beam.Direction : ResolveChordStemDirection(group);
             var ordered = (direction == StemDirection.Up
                     ? group.OrderBy(item => item.Layout.Position.DiatonicPosition.DiatonicOffset)
                     : group.OrderByDescending(item => item.Layout.Position.DiatonicPosition.DiatonicOffset))
@@ -3075,6 +3616,12 @@ internal static class GrandStaffSceneBuilder
                     ordered[index].Layout.Position.DiatonicPosition.DiatonicOffset -
                     ordered[index - 1].Layout.Position.DiatonicPosition.DiatonicOffset);
                 displaced[index] = step == 1 && !displaced[index - 1];
+            }
+
+            // Every head of a beamed chord draws the same stem, so that it needs no other unless one stands across it.
+            if (isBeamed && !displaced.Contains(true))
+            {
+                continue;
             }
 
             double displacementSign = direction == StemDirection.Up ? 1 : -1;
@@ -3091,6 +3638,11 @@ internal static class GrandStaffSceneBuilder
                 chordOverrides[ordered[index].Note] = new ChordNoteOverride(
                     displaced[index] ? displacementSign * maxDisplacement : 0,
                     SuppressStem: index > 0);
+            }
+
+            if (isBeamed)
+            {
+                continue;
             }
 
             Staff staff = ordered[0].Layout.Position.Staff;
@@ -3202,10 +3754,10 @@ internal static class GrandStaffSceneBuilder
             // voice visually distinct. (Any voices strictly between the top and bottom keep
             // whatever direction their own pitch already resolved to — three or more real,
             // independent voices sharing one exact onset on one staff is rare enough not to need
-            // a general rule here.)
+            // a general rule here.) A direction written in the score is the engraver's own choice and stays.
             var directionOverrides = new StemDirection?[ordered.Length];
-            directionOverrides[0] = StemDirection.Down;
-            directionOverrides[^1] = StemDirection.Up;
+            directionOverrides[0] = HasWrittenStemDirection(ordered[0]) ? null : StemDirection.Down;
+            directionOverrides[^1] = HasWrittenStemDirection(ordered[^1]) ? null : StemDirection.Up;
 
             for (int index = 0; index < ordered.Length; index++)
             {
@@ -3237,6 +3789,7 @@ internal static class GrandStaffSceneBuilder
                     chordOverrides[note] = existing with
                     {
                         XOffset = existing.XOffset + shift,
+                        StemXOffset = shift,
                         DirectionOverride = directionOverrides[index] ?? existing.DirectionOverride,
                     };
                 }
@@ -3268,6 +3821,9 @@ internal static class GrandStaffSceneBuilder
         return groups;
     }
 
+    private static bool HasWrittenStemDirection(IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> group) =>
+        group.Select(item => item.Note.StemDirection).OfType<ScoreStemDirection>().Distinct().Count() == 1;
+
     private static StemDirection ResolveChordStemDirection(
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> group)
     {
@@ -3290,12 +3846,12 @@ internal static class GrandStaffSceneBuilder
     private static void AddScoreSignatures(
         ICollection<GrandStaffGlyph> glyphs,
         Score score,
-        IReadOnlyList<int> keyFifthsByMeasure,
+        ScoreTimingIndex timing,
         int firstVisibleMeasure,
         double trebleLift)
     {
-        int keyFifths = firstVisibleMeasure < keyFifthsByMeasure.Count
-            ? keyFifthsByMeasure[firstVisibleMeasure]
+        int keyFifths = firstVisibleMeasure < timing.KeyFifthsByMeasure.Count
+            ? timing.KeyFifthsByMeasure[firstVisibleMeasure]
             : score.KeyFifths;
         int accidentalCount = Math.Abs(keyFifths);
         double spacing = GetOpeningKeySignatureSpacing(accidentalCount);
@@ -3305,15 +3861,18 @@ internal static class GrandStaffSceneBuilder
             : KeySignatureX0
                 + ((accidentalCount - 1) * spacing)
                 + TimeSignatureGapAfterKeySignature;
-        TimeSignature meter = score.Measures.Take(firstVisibleMeasure + 1).LastOrDefault(measure => measure.TimeSignature is not null)
-            ?.TimeSignature ?? score.TimeSignature;
+        TimeSignature meter = firstVisibleMeasure < timing.MetersByMeasure.Count
+            ? timing.MetersByMeasure[firstVisibleMeasure]
+            : score.TimeSignature;
         AddTimeSignatureGlyphs(glyphs, meter, timeSignatureX, trebleLift);
     }
 
     private static double GetTimeChangeWidth(ScoreMeasure measure, int measureIndex, int firstVisibleMeasure, int visibleMeasureCount) =>
-        measureIndex <= firstVisibleMeasure || measure.TimeSignature is null
+        measureIndex <= firstVisibleMeasure || measure.TimeSignature is not { } meter
             ? 0
-            : Math.Min(TimeSignatureGapAfterKeySignature, (GrandStaffLayout.ScoreX1 - GrandStaffLayout.ScoreX0) / visibleMeasureCount * 0.2);
+            : Math.Min(
+                TimeChangePadding + (TimeChangeDigitWidth * meter.Numerator.ToString(CultureInfo.InvariantCulture).Length),
+                (GrandStaffLayout.ScoreX1 - GrandStaffLayout.ScoreX0) / visibleMeasureCount * 0.3);
 
     private static double GetOpeningKeySignatureSpacing(int accidentalCount) =>
         accidentalCount <= 1
@@ -3595,6 +4154,13 @@ internal static class GrandStaffSceneBuilder
         _ => string.Empty,
     };
 
+    private static double GetArticulationHeight(ScoreArticulation articulation) => articulation switch
+    {
+        ScoreArticulation.Staccato => GrandStaffLayout.StaccatoHeightInStaffSpaces,
+        ScoreArticulation.Tenuto => TenutoHeightInStaffSpaces,
+        _ => NotationMarkHeightInStaffSpaces,
+    };
+
     // "●" (not the visually lighter "•") and ">" both measure a normal, letter-like bounding
     // box height in canvas.js's dynamic glyph-sizing math, unlike "–" (an en dash, tenuto's mark)
     // — see the minimumMeasuredHeight comment in canvas.js's drawGlyph for why that still needs a
@@ -3616,9 +4182,10 @@ internal static class GrandStaffSceneBuilder
         ScoreOrnament.TrillMark => "tr",
         ScoreOrnament.Turn => "𝆗",
         ScoreOrnament.InvertedTurn => "𝆘",
-        ScoreOrnament.Mordent => "𝆜",
-        ScoreOrnament.InvertedMordent => "𝆝",
-        ScoreOrnament.Shake => "𝆖",
+        // Unicode has the strokes these are written with, not the signs: waves, and a line through a mordent's.
+        ScoreOrnament.Mordent => "𝆜𝆠𝆝",
+        ScoreOrnament.InvertedMordent => "𝆜𝆝",
+        ScoreOrnament.Shake => "𝆜𝆜𝆝",
         _ => throw new ArgumentOutOfRangeException(nameof(ornament), ornament, message: null),
     };
 

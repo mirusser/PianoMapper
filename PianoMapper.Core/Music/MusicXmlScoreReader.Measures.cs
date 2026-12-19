@@ -147,12 +147,14 @@ public sealed partial class MusicXmlScoreReader
                         measure.HasKeyChangeAwaitingNote = false;
                     }
 
+                    Staff staff = ResolveStaff(element, state);
                     ParseNote(
                         element,
                         measureIndex,
                         state.Divisions,
                         state.DivisionsSpecified,
-                        ResolveStaff(element, state),
+                        staff,
+                        IsInDrawnClef(staff, state),
                         state.TimeSignature,
                         state.ActiveOctaveShiftOctaves,
                         ref measure.CursorDivisions,

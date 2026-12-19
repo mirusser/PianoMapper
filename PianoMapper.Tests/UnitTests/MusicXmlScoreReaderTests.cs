@@ -904,6 +904,45 @@ public sealed partial class MusicXmlScoreReaderTests
         Assert.Equal([new ScoreBeam(1, ScoreBeamKind.End)], notes[1].Beams);
     }
 
+    [Theory]
+    [InlineData("G", 2, "F", 4, 10.0, 20.0)]
+    [InlineData("F", 4, "F", 4, null, 20.0)]
+    [InlineData("G", 2, "G", 2, 10.0, null)]
+    public void Read_StemEndpointUnderAClefThatIsNotDrawn_KeepsOnlyTheEndpointsThatFitTheDrawnStaff(
+        string upperSign,
+        int upperLine,
+        string lowerSign,
+        int lowerLine,
+        double? expectedUpperEnd,
+        double? expectedLowerEnd)
+    {
+        var result = ReadMeasures($"""
+            <measure number="1">
+              <attributes>
+                <divisions>1</divisions>
+                <time><beats>4</beats><beat-type>4</beat-type></time>
+                <staves>2</staves>
+                <clef number="1"><sign>{upperSign}</sign><line>{upperLine}</line></clef>
+                <clef number="2"><sign>{lowerSign}</sign><line>{lowerLine}</line></clef>
+              </attributes>
+              <note>
+                <pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>half</type>
+                <stem default-y="10">up</stem><staff>1</staff>
+              </note>
+              <backup><duration>2</duration></backup>
+              <note>
+                <pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>half</type>
+                <stem default-y="20">up</stem><staff>2</staff>
+              </note>
+            </measure>
+            """);
+
+        var notes = Assert.Single(result.Score.Measures).Notes;
+
+        Assert.Equal(expectedUpperEnd, notes[0].StemEndYInTenths);
+        Assert.Equal(expectedLowerEnd, notes[1].StemEndYInTenths);
+    }
+
     [Fact]
     public void Read_BeamGroupWithConflictingStemDirections_ThrowsReadableError()
     {

@@ -17,6 +17,7 @@ import {
     mapAbsoluteBeatToScoreX,
     mapScoreNotationBeatToX,
     octaveShiftLineKind,
+    octaveShiftNumeralGlyphKind,
     prepareScorePage,
     prepareScorePages,
     render,
@@ -149,7 +150,8 @@ class FakeCanvasContext {
     measureText(text) {
         this.measureTextCalls++;
         this.measuredTexts.push({ text, textBaseline: this.textBaseline });
-        return this.metricsByText[text] ?? {
+        const metrics = this.metricsByText[text];
+        return (typeof metrics === "function" ? metrics(this.textBaseline) : metrics) ?? {
             actualBoundingBoxAscent: 80,
             actualBoundingBoxDescent: 20,
             actualBoundingBoxRight: 50,
@@ -2382,6 +2384,21 @@ test("an accidental on a narrower canvas stays where the scene put it, in the ro
     assertClose(drawnAccidentalX(context), 18 + ((0.1 - accidentalOffset + 1) / 2 * 604), "the sign's centre");
 });
 
+test("an accidental drawn after an unsized numeral stands as high as one drawn without it", () => {
+    const scene = accidentalScene(0.1);
+    const numeral = { kind: octaveShiftNumeralGlyphKind, text: "8", x: 0.3, y: 0 };
+    // As a real canvas does: ink is measured from the baseline set at that moment, 30 px higher up for "middle" here.
+    const metricsByText = {
+        "♯": textBaseline => textBaseline === "middle"
+            ? { actualBoundingBoxAscent: 50, actualBoundingBoxDescent: 50, actualBoundingBoxRight: 50 }
+            : { actualBoundingBoxAscent: 80, actualBoundingBoxDescent: 20, actualBoundingBoxRight: 50 },
+    };
+    const drawnY = glyphs => renderGrandStaffScene({ ...scene, glyphs }, 916, 240, metricsByText)
+        .fillTextCalls.find(call => call.args[0] === "♯").args[2];
+
+    assertClose(drawnY([numeral, ...scene.glyphs]), drawnY(scene.glyphs), "the sign's baseline");
+});
+
 test("a review ring wraps an accidental where it is drawn", () => {
     const note = { reviewMark: reviewMarkTiming, reviewMarkGroup: 0 };
     const ringX = withNoteX => ringsOf(renderGrandStaffScene(accidentalScene(0.1, { withNoteX, note }), 1810, 304))[0].x;
@@ -2594,6 +2611,131 @@ test("a fingering stays centred over its note in a scene with an ending bracket"
     const context = renderGrandStaffScene({ ...scene, endingBrackets: [endingBracket()] }, 928);
 
     assert.equal(context.fillTextCalls.find(call => call.args[0] === "R3").textAlign, "center");
+});
+
+test("a tuplet bracket runs past its outer heads, hooks down and leaves a gap for its numeral", () => {
+    const scene = repeatSignScene(barlineKind, 0.5);
+    const context = renderGrandStaffScene(
+        { ...scene, tupletBrackets: [{ x0: -0.2, x1: 0.1, y: bracketY, text: "3" }] }, 928);
+    const { lines, hooks, labels } = drawnEndingBracket(context);
+
+    const [left, right] = lines.sort((first, second) => first.x - second.x);
+    assertClose(left.x, signPixelX(-0.2) - (0.7 * signStaffSpace), "left end");
+    assertClose(right.x1, signPixelX(0.1) + (0.7 * signStaffSpace), "right end");
+    assert.deepEqual(hooks.map(hook => hook.x), [left.x, right.x1]);
+    hooks.forEach(hook => assertClose(Math.max(hook.y, hook.y1), bracketLinePixelY + (0.8 * signStaffSpace), "hook"));
+    assert.equal(labels.length, 1);
+    const [text, x, y] = labels[0].args;
+    assert.equal(text, "3");
+    assertClose(x, (left.x + right.x1) / 2, "numeral's centre");
+    assertClose(y, bracketLinePixelY, "numeral's height");
+    // The fake font is half an em (9 px) wide.
+    assertClose(left.x1, x - 4.5 - 3, "gap's left edge");
+    assertClose(right.x, x + 4.5 + 3, "gap's right edge");
+});
+
+const directionY = signTrebleBottomY + (8 * 0.0738);
+const directionPixelY = signPixelY(directionY);
+const renderDirections = directions => renderGrandStaffScene({
+    ...repeatSignScene(barlineKind, 0.5),
+    directions: directions.map(direction => ({ text: "", y: directionY, endX: null, startOpening: 0, endOpening: 0, ...direction })),
+}, 928);
+
+// The left and right edge of a drawn text; the fake font is half an em wide per character.
+function textExtent({ args: [text, x], font, textAlign }) {
+    const width = text.length * Number.parseFloat(/([\d.]+)px/.exec(font)[1]) / 2;
+    const left = textAlign === "center" ? x - (width / 2) : x;
+    return { left, right: left + width };
+}
+
+test("direction texts start over their head's left edge, and dynamics and pedal marks are centred on theirs", () => {
+    const context = renderDirections([
+        { kind: 0, text: "Grave", x: -0.6 },
+        { kind: 3, text: "ff", x: 0 },
+        { kind: 4, text: "P", x: 0.4 },
+    ]);
+
+    const [words, dynamics, pedal] = ["Grave", "ff", "P"].map(text => context.fillTextCalls.find(call => call.args[0] === text));
+    assertClose(textExtent(words).left, signPixelX(-0.6) - (0.6 * signStaffSpace), "words");
+    for (const [call, x] of [[dynamics, 0], [pedal, 0.4]]) {
+        const { left, right } = textExtent(call);
+        assertClose((left + right) / 2, signPixelX(x), call.args[0]);
+    }
+    assert.match(words.font, /bold .*serif/);
+    assert.match(dynamics.font, /italic bold .*serif/);
+    assert.match(pedal.font, /^[\d.]+px 'Noto Music'/);
+    for (const call of [words, dynamics, pedal]) {
+        const size = Number.parseFloat(/([\d.]+)px/.exec(call.font)[1]);
+        assert.ok(size > 1.5 * signStaffSpace && size < 4 * signStaffSpace, `${call.args[0]} is ${size} px`);
+    }
+    for (const call of [words, dynamics]) {
+        assert.ok(Math.abs(call.args[2] - directionPixelY) < signStaffSpace, `${call.args[0]} is near the middle of its lane`);
+    }
+    // The fake font's ink reaches 80 up from the baseline and 20 down.
+    assertClose(pedal.args[2], directionPixelY + 30, "a pedal sign's ink is centred in its lane");
+});
+
+test("the parentheses of a held pedal are as tall as its sign, around it and centred with it", () => {
+    const sign = "\u{1D1AE}";
+    const context = renderGrandStaffScene({
+        ...repeatSignScene(barlineKind, 0.5),
+        directions: [{ kind: 4, text: `(${sign})`, x: 0.4, y: directionY, endX: null, startOpening: 0, endOpening: 0 }],
+    }, 928, 240, {
+        // At one font size the sign's ink is 50 px tall and a parenthesis' 100, reaching further under the baseline.
+        [sign]: { actualBoundingBoxAscent: 45, actualBoundingBoxDescent: 5, actualBoundingBoxRight: 50, width: 60 },
+        "(": { actualBoundingBoxAscent: 75, actualBoundingBoxDescent: 25, actualBoundingBoxRight: 30, width: 30 },
+        ")": { actualBoundingBoxAscent: 75, actualBoundingBoxDescent: 25, actualBoundingBoxRight: 30, width: 30 },
+    });
+
+    const [left, middle, right] = ["(", sign, ")"].map(text => context.fillTextCalls.find(call => call.args[0] === text));
+    const fontSize = call => Number.parseFloat(/([\d.]+)px/.exec(call.font)[1]);
+    assertClose(middle.args[2], directionPixelY + 20, "the sign's ink is centred in its lane");
+    for (const parenthesis of [left, right]) {
+        assertClose(fontSize(parenthesis), fontSize(middle) / 2, "a parenthesis is as tall as the sign");
+        assertClose(parenthesis.args[2], directionPixelY + 25, "its ink is centred in the lane");
+    }
+    assertClose(middle.args[1], left.args[1] + 30, "the sign follows the left one");
+    assertClose(right.args[1], middle.args[1] + 60, "the right one follows the sign");
+    assertClose(middle.args[1] + 30, signPixelX(0.4), "the sign is centred on its onset");
+});
+
+test("direction marks of one lane move apart where they would overlap, and stay on the staff", () => {
+    const context = renderDirections([
+        { kind: 1, text: "dolce", x: 0 },
+        { kind: 3, text: "pp", x: 0 },
+        { kind: 0, text: "Allegro di molto e con brio", x: 0.9, y: directionY + 0.2 },
+    ]);
+
+    const [dynamics, words, tempo] = ["pp", "dolce", "Allegro di molto e con brio"]
+        .map(text => textExtent(context.fillTextCalls.find(call => call.args[0] === text)));
+    assertClose((dynamics.left + dynamics.right) / 2, signPixelX(0), "the dynamic keeps its place");
+    assert.ok(words.left >= dynamics.right + (0.4 * signStaffSpace), "the words follow it");
+    assert.ok(tempo.right <= signPixelX(0.96) + 0.01, `the tempo ends ${tempo.right - signPixelX(0.96)} px past the staff`);
+});
+
+test("a hairpin opens from its closed end and stops short of the dynamics at its ends", () => {
+    const context = renderDirections([
+        { kind: 3, text: "p", x: -0.4 },
+        { kind: 5, x: -0.4, endX: 0.2, startOpening: 0, endOpening: 1 },
+        { kind: 3, text: "f", x: 0.2 },
+    ]);
+
+    const hairpin = context.lineSegments.filter(segment => segment.y !== segment.y1 && segment.x !== segment.x1);
+    assert.equal(hairpin.length, 2);
+    const [piano, forte] = ["p", "f"].map(text => textExtent(context.fillTextCalls.find(call => call.args[0] === text)));
+    for (const [segment, sign] of [[hairpin[0], -1], [hairpin[1], 1]]) {
+        assert.ok(segment.x > piano.right && segment.x < piano.right + signStaffSpace);
+        assert.ok(segment.x1 < forte.left && segment.x1 > forte.left - signStaffSpace);
+        assertClose(segment.y, directionPixelY, "closed end");
+        assertClose(segment.y1, directionPixelY + (sign * 0.6 * signStaffSpace), "open end");
+    }
+});
+
+test("a rehearsal mark is drawn in a box", () => {
+    const plain = renderDirections([{ kind: 0, text: "A", x: 0 }]);
+    const boxed = renderDirections([{ kind: 2, text: "A", x: 0 }]);
+
+    assert.equal(boxed.lineSegments.length, plain.lineSegments.length + 4);
 });
 
 test("grand staff scenes without ending brackets keep their previous canvas operations", () => {

@@ -1,0 +1,270 @@
+using PianoMapper.Music;
+using PianoMapper.Rendering;
+using PianoMapper.Web.Rendering;
+
+namespace PianoMapper.Tests.UnitTests;
+
+// What is printed around the staves rather than at a note: tempo words and marks, chord symbols, dynamics, hairpins and
+// pedal marks. Their place across is the onset they were written at, and they keep clear of the notes and the two text rows.
+public sealed partial class GrandStaffSceneBuilderTests
+{
+    private static ScoreMeasure DirectionMeasure(int measureIndex, params ScoreDirection[] directions) => new(
+        [
+            .. Enumerable.Range(0, 4).SelectMany(beat => new ScoreNote[]
+            {
+                new(new Pitch(NoteLetter.G, 0, 4), new NoteValue(4), measureIndex, beat, Staff.Treble, Fingering: new ScoreFingering(1)),
+                new(new Pitch(NoteLetter.C, 0, 3), new NoteValue(4), measureIndex, beat, Staff.Bass, Fingering: new ScoreFingering(5)),
+            }),
+        ],
+        [],
+        Directions: directions);
+
+    private static Score DirectionScore(params ScoreMeasure[] measures) =>
+        new("directions", new TimeSignature(4, new NoteValue(4)), new Tempo(60), 0, measures);
+
+    private static ScoreDirection BelowTreble(ScoreDirectionKind kind, double beat, string text = "", int number = 1) =>
+        new(kind, beat, Staff.Treble, text, IsBelow: true, number);
+
+    private static double HeadX(GrandStaffScene scene, int measureIndex, double beat) =>
+        scene.Notes.First(note => Math.Abs(note.ScoreOnsetBeats!.Value - ((measureIndex * 4) + beat)) < 1e-9).X;
+
+    private static double HalfLane(GrandStaffScene scene) => StaffSpaceOf(scene);
+
+    [Fact]
+    public void BuildScore_TempoWordsAndMetronome_StandTogetherOverEverythingAtTheirOnset()
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, new ScoreDirection(ScoreDirectionKind.Words, 0, Staff.Treble, "Grave")),
+            DirectionMeasure(
+                1,
+                new ScoreDirection(ScoreDirectionKind.Words, 2, Staff.Treble, "Allegro"),
+                new ScoreDirection(ScoreDirectionKind.Metronome, 2, Staff.Treble, "𝅘𝅥 = 120")));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        Assert.Equal(["Grave", "Allegro 𝅘𝅥 = 120"], scene.Directions.Select(direction => direction.Text));
+        Assert.All(scene.Directions, direction => Assert.Equal(GrandStaffDirectionKind.Text, direction.Kind));
+        Assert.Equal(HeadX(scene, 0, 0), scene.Directions[0].X, precision: 6);
+        Assert.Equal(HeadX(scene, 1, 2), scene.Directions[1].X, precision: 6);
+        double highestFingeringY = scene.Notes.Max(note => note.FingeringY!.Value);
+        Assert.All(scene.Directions, direction => Assert.True(direction.Y - HalfLane(scene) > highestFingeringY));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildScore_DynamicsOfEitherStaff_StandBetweenTheStavesClearOfNotesAndText(bool showNoteLabels)
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            BelowTreble(ScoreDirectionKind.Dynamics, 0, "p"),
+            new ScoreDirection(ScoreDirectionKind.Dynamics, 2, Staff.Bass, "mf")));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, showNoteLabels: showNoteLabels);
+
+        Assert.Equal(["p", "mf"], scene.Directions.Select(direction => direction.Text));
+        Assert.All(scene.Directions, direction => Assert.Equal(GrandStaffDirectionKind.Dynamics, direction.Kind));
+        Assert.Equal([HeadX(scene, 0, 0), HeadX(scene, 0, 2)], scene.Directions.Select(direction => direction.X));
+        double y = scene.Directions[0].Y;
+        Assert.Equal(y, scene.Directions[1].Y);
+        double trebleBottomY = StaffLineYsOf(scene, Staff.Treble).Min();
+        Assert.True(y + HalfLane(scene) < trebleBottomY);
+        double highestBelow = scene.Notes
+            .SelectMany(note => new[] { note.LabelY, note.FingeringY })
+            .OfType<double>()
+            .Where(rowY => rowY < trebleBottomY)
+            .Max();
+        Assert.True(y - HalfLane(scene) >= highestBelow - 1e-9);
+    }
+
+    [Fact]
+    public void BuildScore_SameDynamicOnBothStavesAtOneOnset_IsDrawnOnce()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            BelowTreble(ScoreDirectionKind.Dynamics, 0, "f"),
+            new ScoreDirection(ScoreDirectionKind.Dynamics, 0, Staff.Bass, "f")));
+
+        Assert.Equal("f", Assert.Single(GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0).Directions).Text);
+    }
+
+    [Fact]
+    public void BuildScore_WordsUnderTheTrebleStaff_AreExpressionBesideTheDynamics()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0, BelowTreble(ScoreDirectionKind.Dynamics, 0, "p"), BelowTreble(ScoreDirectionKind.Words, 0, "dolce")));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.Equal(
+            [(GrandStaffDirectionKind.Dynamics, "p"), (GrandStaffDirectionKind.Expression, "dolce")],
+            scene.Directions.Select(direction => (direction.Kind, direction.Text)));
+        Assert.Equal(scene.Directions[0].Y, scene.Directions[1].Y);
+    }
+
+    [Fact]
+    public void BuildScore_HairpinsWithinARow_RunFromTheirStartToTheStopOfTheSameNumber()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            BelowTreble(ScoreDirectionKind.CrescendoStart, 0),
+            BelowTreble(ScoreDirectionKind.WedgeStop, 1),
+            BelowTreble(ScoreDirectionKind.DiminuendoStart, 1),
+            BelowTreble(ScoreDirectionKind.WedgeStop, 2, number: 2),
+            BelowTreble(ScoreDirectionKind.WedgeStop, 3)));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.Collection(
+            scene.Directions,
+            crescendo => Assert.Equal(
+                (GrandStaffDirectionKind.Hairpin, HeadX(scene, 0, 0), HeadX(scene, 0, 1), 0.0, 1.0),
+                (crescendo.Kind, crescendo.X, crescendo.EndX, crescendo.StartOpening, crescendo.EndOpening)),
+            diminuendo => Assert.Equal(
+                (GrandStaffDirectionKind.Hairpin, HeadX(scene, 0, 1), HeadX(scene, 0, 3), 1.0, 0.0),
+                (diminuendo.Kind, diminuendo.X, diminuendo.EndX, diminuendo.StartOpening, diminuendo.EndOpening)));
+    }
+
+    [Fact]
+    public void BuildScore_HairpinAcrossPages_ContinuesOnEachOfThem()
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, BelowTreble(ScoreDirectionKind.CrescendoStart, 2)),
+            DirectionMeasure(1),
+            DirectionMeasure(2, BelowTreble(ScoreDirectionKind.WedgeStop, 1)),
+            DirectionMeasure(3));
+
+        GrandStaffScene[] pages =
+        [
+            .. Enumerable.Range(0, 4).Select(measure =>
+                GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: measure, visibleMeasureCount: 1)),
+        ];
+
+        GrandStaffDirection[] parts = [.. pages.Take(3).Select(page => Assert.Single(page.Directions))];
+        Assert.Empty(pages[3].Directions);
+        Assert.Equal(HeadX(pages[0], 0, 2), parts[0].X);
+        Assert.Equal(GrandStaffLayout.ScoreX1, parts[0].EndX!.Value, precision: 2);
+        Assert.Equal(GrandStaffLayout.ScoreX0, parts[1].X, precision: 2);
+        Assert.Equal(GrandStaffLayout.ScoreX1, parts[1].EndX!.Value, precision: 2);
+        Assert.Equal(HeadX(pages[2], 2, 1), parts[2].EndX);
+        // Only the true ends are closed and fully open.
+        Assert.Equal([0.0, 1.0], [parts[0].StartOpening, parts[2].EndOpening]);
+        Assert.All(new[] { parts[0].EndOpening, parts[1].StartOpening, parts[1].EndOpening, parts[2].StartOpening },
+            opening => Assert.InRange(opening, 0.2, 0.8));
+    }
+
+    [Fact]
+    public void BuildScore_HairpinThatClosesAtTheNextPagesFirstBeat_EndsFullyOpenOnItsOwnPage()
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, BelowTreble(ScoreDirectionKind.CrescendoStart, 2)),
+            DirectionMeasure(1, BelowTreble(ScoreDirectionKind.WedgeStop, 0), BelowTreble(ScoreDirectionKind.Dynamics, 0, "f")));
+
+        var first = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 1);
+        var second = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 1, visibleMeasureCount: 1);
+
+        Assert.Equal(1, Assert.Single(first.Directions).EndOpening);
+        Assert.Equal("f", Assert.Single(second.Directions).Text);
+    }
+
+    [Fact]
+    public void BuildScore_HairpinWithoutAStop_IsNotGuessed()
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, BelowTreble(ScoreDirectionKind.CrescendoStart, 0), BelowTreble(ScoreDirectionKind.DiminuendoStart, 2)),
+            DirectionMeasure(1, BelowTreble(ScoreDirectionKind.WedgeStop, 0)));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        // The second hairpin took the stop: the first one's end was never recognized.
+        Assert.Equal((1.0, 0.0), (Assert.Single(scene.Directions).StartOpening, scene.Directions[0].EndOpening));
+    }
+
+    [Fact]
+    public void BuildScore_PedalMarks_StandUnderTheBassNamesAndAHeldPedalIsRecalledOnTheNextPage()
+    {
+        ScoreDirection Pedal(ScoreDirectionKind kind, double beat) => new(kind, beat, Staff.Bass, IsBelow: true);
+        var score = DirectionScore(
+            DirectionMeasure(0, Pedal(ScoreDirectionKind.PedalStart, 0), Pedal(ScoreDirectionKind.PedalChange, 2)),
+            DirectionMeasure(1, Pedal(ScoreDirectionKind.PedalStop, 3)),
+            DirectionMeasure(2));
+
+        GrandStaffScene[] pages =
+        [
+            .. Enumerable.Range(0, 3).Select(measure =>
+                GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: measure, visibleMeasureCount: 1)),
+        ];
+
+        Assert.Equal(["𝆮", "𝆯𝆮"], pages[0].Directions.Select(direction => direction.Text));
+        Assert.Equal([HeadX(pages[0], 0, 0), HeadX(pages[0], 0, 2)], pages[0].Directions.Select(direction => direction.X));
+        Assert.Equal(["(𝆮)", "𝆯"], pages[1].Directions.Select(direction => direction.Text));
+        Assert.Empty(pages[2].Directions);
+        Assert.All(pages.Take(2), page => Assert.All(page.Directions, direction =>
+        {
+            Assert.Equal(GrandStaffDirectionKind.Pedal, direction.Kind);
+            Assert.True(direction.Y + HalfLane(page) < page.Notes.Min(note => note.LabelY!.Value));
+        }));
+    }
+
+    [Fact]
+    public void BuildScore_RehearsalMarkAndChordSymbol_StandInRowsOfTheirOwn()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            new ScoreDirection(ScoreDirectionKind.Rehearsal, 0, Staff.Treble, "A"),
+            new ScoreDirection(ScoreDirectionKind.Segno, 1, Staff.Treble),
+            new ScoreDirection(ScoreDirectionKind.Coda, 2, Staff.Treble),
+            new ScoreDirection(ScoreDirectionKind.ChordSymbol, 0, Staff.Treble, "Cmaj7")));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.Equal(
+            [
+                (GrandStaffDirectionKind.BoxedText, "A"),
+                (GrandStaffDirectionKind.Text, "𝄋"),
+                (GrandStaffDirectionKind.Text, "𝄌"),
+                (GrandStaffDirectionKind.Text, "Cmaj7"),
+            ],
+            scene.Directions.Select(direction => (direction.Kind, direction.Text)).OrderBy(item => item.Text == "Cmaj7"));
+        double chordY = scene.Directions.Single(direction => direction.Text == "Cmaj7").Y;
+        Assert.All(scene.Directions.Where(direction => direction.Text != "Cmaj7"), direction =>
+            Assert.True(direction.Y - HalfLane(scene) >= chordY + HalfLane(scene)));
+    }
+
+    [Fact]
+    public void BuildScore_OnlyAPlaybackTempo_LooksLikeNoDirectionAtAll()
+    {
+        var with = GrandStaffSceneBuilder.BuildScore(
+            DirectionScore(DirectionMeasure(0, new ScoreDirection(
+                ScoreDirectionKind.PlaybackTempo, 0, Staff.Treble, QuarterNotesPerMinute: 90))),
+            firstVisibleMeasure: 0);
+        var without = GrandStaffSceneBuilder.BuildScore(DirectionScore(DirectionMeasure(0)), firstVisibleMeasure: 0);
+
+        Assert.Empty(with.Directions);
+        Assert.Equal(without.Notes, with.Notes);
+    }
+
+    [Fact]
+    public void BuildScore_EveryLaneInUse_StaysOnTheCanvas()
+    {
+        var measure = DirectionMeasure(
+            0,
+            new ScoreDirection(ScoreDirectionKind.Words, 0, Staff.Treble, "Allegro"),
+            new ScoreDirection(ScoreDirectionKind.ChordSymbol, 0, Staff.Treble, "C"),
+            BelowTreble(ScoreDirectionKind.Dynamics, 0, "p"),
+            new ScoreDirection(ScoreDirectionKind.Dynamics, 0, Staff.Bass, "p", IsBelow: true),
+            new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass, IsBelow: true));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(DirectionScore(measure), firstVisibleMeasure: 0);
+
+        Assert.Equal(5, scene.Directions.Select(direction => direction.Y).Distinct().Count());
+        foreach (double canvasHeight in new[] { ScoreCanvasMinimumHeightPixels, ScoreCanvasMaximumHeightPixels })
+        {
+            Assert.All(scene.Directions, direction =>
+            {
+                Assert.InRange(CanvasPixelY(direction.Y + HalfLane(scene), canvasHeight), 0, canvasHeight);
+                Assert.InRange(CanvasPixelY(direction.Y - HalfLane(scene), canvasHeight), 0, canvasHeight);
+            });
+        }
+    }
+}

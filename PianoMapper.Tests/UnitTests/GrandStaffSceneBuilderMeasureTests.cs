@@ -223,4 +223,69 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.True(finalNote.X > cursor.X0);
         Assert.Equal(GrandStaffLayout.ScoreX1, GrandStaffLayout.GetScoreBarlineXs(score, 0, visibleMeasureCount: 1)[^1], 6);
     }
+
+    [Theory]
+    [InlineData(3, 8, 5)]
+    [InlineData(2, 2, 5)]
+    [InlineData(12, 8, 5)]
+    [InlineData(3, 8, 12)]
+    public void BuildScore_ChangedTimeSignature_ClearsItsBarlineAndTheFirstHeadOnTheSmallestCanvas(
+        int beats, int beatValue, int visibleMeasureCount)
+    {
+        // The 1011 px window's score canvas is 937 px wide. A digit two staff spaces tall is about 12 px wide there.
+        const double pixelsPerSceneX = (937 - 36) / 2.0;
+        const double digitWidthPixels = 12;
+        var meter = new TimeSignature(beats, new NoteValue(beatValue));
+        var score = new Score("change", new TimeSignature(4, new NoteValue(4)), new Tempo(60), 0,
+        [
+            new ScoreMeasure([new(new Pitch(NoteLetter.C, 0, 5), new NoteValue(1), 0, 0, Staff.Treble)], []),
+            new ScoreMeasure(
+                [new(new Pitch(NoteLetter.C, 0, 5), new NoteValue(beatValue), 1, 0, Staff.Treble)],
+                [],
+                LengthInBeats: beats * 4.0 / beatValue,
+                TimeSignature: meter),
+        ]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: visibleMeasureCount);
+
+        double signatureX = scene.Glyphs.Last(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature).X;
+        double barlineX = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Barline && line.X0 < signatureX).Max(line => line.X0);
+        double reach = digitWidthPixels * beats.ToString().Length / 2;
+        Assert.True((signatureX - barlineX) * pixelsPerSceneX > reach + 1.5, "The signature touches its barline.");
+        double headReach = 0.65 * 7.4;
+        Assert.True((scene.Notes[1].X - signatureX) * pixelsPerSceneX > reach + headReach, "The signature touches the first head.");
+    }
+
+    [Fact]
+    public void BuildScore_CursorFromAPickupAcrossMeterChanges_RunsEvenlyThroughEachMeasureAndMeetsTheNext()
+    {
+        // A pickup, 4/4, 3/8 and 4/4 again, on the one clock of the opening quarter beat.
+        double[] lengths = [1, 4, 1.5, 4];
+        TimeSignature?[] meters = [null, null, new TimeSignature(3, new NoteValue(8)), new TimeSignature(4, new NoteValue(4))];
+        var score = new Score("meters", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+        [
+            .. lengths.Select((length, index) => new ScoreMeasure(
+                [QuarterAt(NoteLetter.C, 0, index)], [], LengthInBeats: length, TimeSignature: meters[index])),
+        ]);
+        var parts = GrandStaffSceneBuilder.BuildStaticScoreParts(score, firstVisibleMeasure: 0);
+
+        IReadOnlyList<ScoreCursorMeasureLayout> cursorLayouts =
+            GrandStaffSceneBuilder.CreateScoreCursorMeasureLayouts(parts, firstVisibleMeasure: 0, visibleMeasureCount: 5);
+
+        Assert.Equal([(0, 1), (1, 5), (5, 6.5), (6.5, 10.5)], cursorLayouts.Select(layout => (layout.StartBeat, layout.EndBeat)));
+        double previousEndX = GrandStaffLayout.ScoreX0;
+        foreach (ScoreCursorMeasureLayout layout in cursorLayouts)
+        {
+            // A changed signature stands between the barline and the measure's first moment.
+            Assert.InRange(layout.NoteAreaStartX, previousEndX - 1e-6, previousEndX + 0.05);
+            previousEndX = layout.NoteAreaEndX;
+            foreach (double fraction in new[] { 0, 0.25, 0.5, 0.75 })
+            {
+                var scene = GrandStaffSceneBuilder.BuildScore(
+                    score, firstVisibleMeasure: 0, cursorBeats: double.Lerp(layout.StartBeat, layout.EndBeat, fraction));
+                var cursor = Assert.Single(scene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
+                Assert.Equal(double.Lerp(layout.NoteAreaStartX, layout.NoteAreaEndX, fraction), cursor.X0, precision: 5);
+            }
+        }
+    }
 }

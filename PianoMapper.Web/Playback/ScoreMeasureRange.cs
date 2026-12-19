@@ -36,6 +36,7 @@ internal static class ScoreMeasureRange
         }
 
         int[] keyFifthsByMeasure = ScoreKeys.GetKeyFifthsByMeasure(score);
+        TimeSignature openingMeter = ScoreMeters.GetMetersByMeasure(score)[firstMeasureIndex];
         var measures = score.Measures
             .Skip(firstMeasureIndex)
             .Take(lastMeasureIndex - firstMeasureIndex + 1)
@@ -49,6 +50,10 @@ internal static class ScoreMeasureRange
                     .ToArray(),
                 // The range opens in whatever key was in effect there, so its first measure states no change.
                 KeyFifths = index == 0 ? null : measure.KeyFifths,
+                // Its meter is stated there instead: the score's own one stays the unit that all its beats are counted in.
+                TimeSignature = index > 0 ? measure.TimeSignature
+                    : openingMeter == score.TimeSignature ? null
+                    : openingMeter,
             })
             .ToArray();
 

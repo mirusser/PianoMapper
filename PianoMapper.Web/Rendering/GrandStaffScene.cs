@@ -20,6 +20,10 @@ public sealed record GrandStaffScene(
 
     public IReadOnlyList<GrandStaffEndingBracket> EndingBrackets { get; init; } = [];
 
+    public IReadOnlyList<GrandStaffTupletBracket> TupletBrackets { get; init; } = [];
+
+    public IReadOnlyList<GrandStaffDirection> Directions { get; init; } = [];
+
     public IReadOnlyList<GrandStaffLengthBar> LengthBars { get; init; } = [];
 
     /// <summary>

@@ -422,6 +422,7 @@ public sealed partial class MusicXmlScoreReader
         int divisions,
         bool divisionsSpecified,
         Staff staff,
+        bool isInDrawnClef,
         TimeSignature timeSignature,
         int soundingOctavesAboveNotated,
         ref int cursorDivisions,
@@ -484,7 +485,8 @@ public sealed partial class MusicXmlScoreReader
                 SoundingOctavesAboveNotated: soundingOctavesAboveNotated)
             {
                 Beams = beams,
-                StemEndYInTenths = stem.EndYInTenths,
+                // An end is measured from the written staff, so under a clef that is not drawn it misses the drawn head.
+                StemEndYInTenths = isInDrawnClef ? stem.EndYInTenths : null,
                 Voice = FindChild(noteElement, VoiceElementName)?.Value.Trim() ?? "1",
             });
         }

@@ -21,6 +21,18 @@ public sealed class GrandStaffSceneContractTests
     }
 
     [Fact]
+    public void GrandStaffDirectionKind_MatchesCanvasJsDirectionKindConstants()
+    {
+        Assert.Equal(0, (int)GrandStaffDirectionKind.Text);
+        Assert.Equal(1, (int)GrandStaffDirectionKind.Expression);
+        Assert.Equal(2, (int)GrandStaffDirectionKind.BoxedText);
+        Assert.Equal(3, (int)GrandStaffDirectionKind.Dynamics);
+        Assert.Equal(4, (int)GrandStaffDirectionKind.Pedal);
+        Assert.Equal(5, (int)GrandStaffDirectionKind.Hairpin);
+        Assert.Equal(6, Enum.GetValues<GrandStaffDirectionKind>().Length);
+    }
+
+    [Fact]
     public void GrandStaffLineKind_MatchesCanvasJsLineKindConstants()
     {
         Assert.Equal(0, (int)GrandStaffLineKind.Staff);

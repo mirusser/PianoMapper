@@ -125,7 +125,14 @@ public sealed partial class MusicXmlScoreReaderTests
             [
                 new ScoreBeam(1, ScoreBeamKind.End),
                 new ScoreBeam(2, ScoreBeamKind.BackwardHook),
-            ]) && note.StemEndYInTenths == 60);
+            ]));
+        // Both staves are written in a bass clef, so the upper one's stem ends do not fit the treble staff it is drawn on.
+        Assert.All(
+            result.Score.Measures.SelectMany(measure => measure.Notes).Where(note => note.Staff == Staff.Treble),
+            note => Assert.Null(note.StemEndYInTenths));
+        Assert.Contains(
+            result.Score.Measures.SelectMany(measure => measure.Notes),
+            note => note.Staff == Staff.Bass && note.StemEndYInTenths is not null);
     }
 
     [Theory]

@@ -40,7 +40,13 @@ public static class GrandStaffLayout
     // Below this fraction of LabelRowSeparation, compressed stacked label rows (e.g. a 3-note chord) are
     // considered too tight to render at full size — see GetAnnotationRows and GrandStaffSceneBuilder.IsLabelStackSevere.
     public const double MinimumLegibleLabelRowSeparationRatio = 0.75;
+    // The smallest a note name may get, as canvas.js's noteLabelMinimumFitScale: below it the staves move apart instead.
+    public const double MinimumLabelScale = 0.5;
     public const double NoteHeadHalfHeightInStaffSpaces = 0.4;
+    // Engraved stems are 2.5 staff spaces or longer, and a little shorter at most under a slanted beam.
+    public const double MinimumStemLengthInStaffSpaces = 2;
+    // One without a beam is 3.5 long, longer to keep clear of other notation, or as long as it takes to reach the middle line.
+    private const double MaximumOrdinaryStemLengthInStaffSpaces = 8;
     public const double NotationStrokePaddingInStaffSpaces = 0.25;
     public const double FermataHeightInStaffSpaces = 1.5;
     public const double FermataClearanceInStaffSpaces = 0.75;
@@ -487,12 +493,14 @@ public static class GrandStaffLayout
 
     /// <summary>
     /// Converts MusicXML's <c>stem/@default-y</c>, measured in tenths of an interline space from
-    /// the top staff line, into this renderer's separated grand-staff coordinate system.
+    /// the top staff line, into this renderer's separated grand-staff coordinate system. Null when the end was measured from
+    /// another staff or clef than the drawn one: the note is drawn on the other staff, or its stem would end at its own head,
+    /// on the wrong side of it or far past where an unbeamed stem ends.
     /// </summary>
     public static double? GetImportedStemEndY(ScoreNote note, Staff staff, double trebleLift = 0)
     {
         ArgumentNullException.ThrowIfNull(note);
-        if (note.StemEndYInTenths is not { } endYInTenths)
+        if (note.StemEndYInTenths is not { } endYInTenths || note.Staff != staff)
         {
             return null;
         }
@@ -500,6 +508,23 @@ public static class GrandStaffLayout
         IReadOnlyList<float> staffLines = staff == Staff.Treble ? TrebleLineYs : BassLineYs;
         double staffSpace = staffLines[1] - staffLines[0];
         double y = staffLines[^1] + ((endYInTenths / 10) * staffSpace);
+        double rise = y - GetPosition(GetNotatedPitch(note), staff).Y;
+        double? length = note.StemDirection switch
+        {
+            ScoreStemDirection.Up => rise,
+            ScoreStemDirection.Down => -rise,
+            _ => null,
+        };
+        double lengthToMiddleLine = Math.Abs(y - rise - staffLines[2]);
+        double longestLength = Math.Max(
+            MaximumOrdinaryStemLengthInStaffSpaces * staffSpace,
+            lengthToMiddleLine + staffSpace);
+        bool isBeamed = note.Beams.Count > 0 || note.BeamState != BeamState.None;
+        if (length < MinimumStemLengthInStaffSpaces * staffSpace || (!isBeamed && length > longestLength))
+        {
+            return null;
+        }
+
         return SeparateStaffY(y, staff, trebleLift);
     }
 
@@ -627,7 +652,11 @@ public static class GrandStaffLayout
                         noteY + (layout.StemDirection == StemDirection.Up ? StemLength : -StemLength);
                 }
 
-                minimumY = Math.Min(minimumY, stemEndY.Value - strokePadding);
+                // A cross-staff beam's stem that ends on the other staff is not this staff's notation.
+                if (staff == Staff.Bass || stemEndY.Value > SeparateStaffY(BassLineYs[^1], Staff.Bass))
+                {
+                    minimumY = Math.Min(minimumY, stemEndY.Value - strokePadding);
+                }
             }
 
             if (note.Fermata == ScoreFermata.Inverted)
