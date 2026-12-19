@@ -15,7 +15,9 @@
             type="button"
             disabled="@(!State.CanRunCommand)"
             @onclick="() => OnCommand.InvokeAsync(State.Command)">
-        @State.CommandLabel
+        <ActionIcon Kind="@(State.Command is GrandStaffRunBarCommand.EndExercise or GrandStaffRunBarCommand.EndPractice
+            ? ActionIconKind.Stop : ActionIconKind.Play)" />
+        <span>@State.CommandLabel</span>
     </button>
 </div>
 

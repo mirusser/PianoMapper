@@ -319,6 +319,7 @@ Solid and flat; you press them, they don't lift.
 - **Quiet** (transparent, Lilac Text, Hairline Violet border): secondary actions such as Hide, End exercise and the staff header's toggles. Hover brightens the border to #8d79ad and adds a 9% white tint.
 - **Danger** (Alarm Red): delete only.
 - **Focus**: a 3px Footlight Amber outline at a 0.2rem offset. **Disabled**: 45% opacity and a not-allowed cursor.
+- **Action icons** (`ActionIcon`): small 1.05rem line icons in the button's text color, with round caps, a 0.4rem gap and visible text labels. Use them for playback and practice transport, audio, MIDI connection and saving. The icon is decorative and the text names the action for assistive technology.
 
 ### Checkbox tiles
 The whole label is the target, and the checkbox sits on the left. A Curtain Violet tile with a Hairline Violet border, 0.65rem corners, at least 2.55rem tall, holds a 1.25rem square (2px #7a679b border, 0.35rem corners). Ticked: the tile's border turns Spotlight Magenta Glow and its fill becomes `ticked-tint`, while the square fills Spotlight Magenta with a white SVG tick. Every checkbox in the app uses this tile (`.control-checkbox`).

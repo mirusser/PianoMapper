@@ -69,13 +69,25 @@
                 </div>
             }
             <div class="controls" role="group" aria-label="Current exercise actions">
-                <button type="button" @onclick="RetryAsync">Retry same notes</button>
-                <button type="button" @onclick="RetryMissedAsync" disabled="@(!Presentation.HasMissedPrompts)">Retry missed notes</button>
+                <button type="button" @onclick="RetryAsync">
+                    <ActionIcon Kind="ActionIconKind.Restart" />
+                    <span>Retry same notes</span>
+                </button>
+                <button type="button" @onclick="RetryMissedAsync" disabled="@(!Presentation.HasMissedPrompts)">
+                    <ActionIcon Kind="ActionIconKind.Restart" />
+                    <span>Retry missed notes</span>
+                </button>
                 @if (Presentation.IsComplete && Presentation.SelectedKind != runKind)
                 {
-                    <button class="button-primary" type="button" @onclick="StartNextAsync">@NextExerciseLabel</button>
+                    <button class="button-primary" type="button" @onclick="StartNextAsync">
+                        <ActionIcon Kind="ActionIconKind.Play" />
+                        <span>@NextExerciseLabel</span>
+                    </button>
                 }
-                <button class="button-quiet" type="button" @onclick="EndAsync">End exercise</button>
+                <button class="button-quiet" type="button" @onclick="EndAsync">
+                    <ActionIcon Kind="ActionIconKind.Stop" />
+                    <span>End exercise</span>
+                </button>
                 @if (Presentation.AutoNextSecondsRemaining is not null)
                 {
                     <button class="button-quiet" type="button" @onclick="CancelAutoNextAsync">Stay here</button>

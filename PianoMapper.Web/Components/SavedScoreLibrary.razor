@@ -14,7 +14,8 @@
                     type="button"
                     @onclick="SaveAsync"
                     disabled="@(CurrentScore is null || isBusy)">
-                @(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")
+                <ActionIcon Kind="ActionIconKind.Save" />
+                <span>@(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")</span>
             </button>
             <button class="button-quiet" type="button" @onclick="RefreshAsync" disabled="@isBusy">Refresh</button>
         </div>

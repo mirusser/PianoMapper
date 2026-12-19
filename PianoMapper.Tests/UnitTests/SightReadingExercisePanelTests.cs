@@ -415,7 +415,7 @@ public sealed class SightReadingExercisePanelTests
 
     private static string[] GetButtonTexts(string html) =>
         Regex.Matches(html, "<button[^>]*>(.*?)</button>", RegexOptions.Singleline)
-            .Select(match => WebUtility.HtmlDecode(Regex.Replace(match.Groups[1].Value, @"\s+", " ").Trim()))
+            .Select(match => GetButtonText(match.Groups[1].Value))
             .ToArray();
 
     private static (string Text, bool IsDisabled) GetButton(string html, string start = "<button")
@@ -424,9 +424,12 @@ public sealed class SightReadingExercisePanelTests
         Assert.InRange(buttonIndex, 0, int.MaxValue);
         int textStart = html.IndexOf('>', buttonIndex) + 1;
         return (
-            html[textStart..html.IndexOf('<', textStart)].Trim(),
+            GetButtonText(html[textStart..html.IndexOf("</button>", textStart, StringComparison.Ordinal)]),
             html[buttonIndex..textStart].Contains("disabled", StringComparison.Ordinal));
     }
+
+    private static string GetButtonText(string content) =>
+        WebUtility.HtmlDecode(Regex.Replace(Regex.Replace(content, "<[^>]+>", string.Empty), @"\s+", " ").Trim());
 
     private static async Task<string> RenderScalesSectionAsync(SightReadingExercisePresentation presentation)
     {

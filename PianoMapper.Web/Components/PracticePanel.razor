@@ -1,10 +1,12 @@
 <section class="practice-panel" aria-label="Practice controls">
     <div class="controls">
         <button type="button" @onclick="Start" disabled="@(!CanStart)">
-            Start / retry timed practice (T)
+            <ActionIcon Kind="@(State == PracticeSessionState.Idle ? ActionIconKind.Play : ActionIconKind.Restart)" />
+            <span>Start / retry timed practice (T)</span>
         </button>
         <button type="button" @onclick="Abort" disabled="@(!IsActive)">
-            Abort practice (C)
+            <ActionIcon Kind="ActionIconKind.Stop" />
+            <span>Abort practice (C)</span>
         </button>
     </div>
     <div class="control-grid">

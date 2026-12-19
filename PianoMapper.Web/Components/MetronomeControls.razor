@@ -4,7 +4,8 @@
             @onclick="Toggle"
             disabled="@(!CanToggle)"
             aria-pressed="@IsRunning">
-        @(IsRunning ? "Stop metronome" : "Start metronome")
+        <ActionIcon Kind="@(IsRunning ? ActionIconKind.Stop : ActionIconKind.Play)" />
+        <span>@(IsRunning ? "Stop metronome" : "Start metronome")</span>
     </button>
     @if (IsRunning)
     {

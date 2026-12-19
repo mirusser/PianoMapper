@@ -92,16 +92,19 @@
     </p>
     <div class="button-row">
         <button type="button" class="button-primary" @onclick="StartScaleAsync">
-            @(Presentation.NextScale is { } nextScale
+            <ActionIcon Kind="@(IsRestart ? ActionIconKind.Restart : ActionIconKind.Play)" />
+            <span>@(Presentation.NextScale is { } nextScale
                 ? $"Next scale: {nextScale.Name}"
-                : Presentation.HasProgressToLose && Presentation.RunKind == PracticeExerciseKind.Scales
+                : IsRestart
                     ? "Restart scale"
-                    : "Start scale")
+                    : "Start scale")</span>
         </button>
     </div>
 </section>
 
 @code {
+    private bool IsRestart => Presentation.HasProgressToLose && Presentation.RunKind == PracticeExerciseKind.Scales;
+
     private static readonly (ScaleHands Hands, string Label)[] ScaleHandsChoices =
     [
         (ScaleHands.Right, "Right hand"),

@@ -95,17 +95,20 @@
                                         type="button"
                                         @onclick="StartScorePlaybackAsync"
                                         disabled="@(!AudioSession.IsInitialized)">
-                                    Play / restart <kbd>P</kbd>
+                                    <ActionIcon Kind="@(ScorePlaybackSession.IsActive ? ActionIconKind.Restart : ActionIconKind.Play)" />
+                                    <span>Play / restart <kbd>P</kbd></span>
                                 </button>
                                 <button type="button"
                                         @onclick="TogglePauseScorePlaybackAsync"
                                         disabled="@(!ScorePlaybackSession.IsActive)">
-                                    @(ScorePlaybackSession.IsPaused ? "Resume" : "Pause")
+                                    <ActionIcon Kind="@(ScorePlaybackSession.IsPaused ? ActionIconKind.Play : ActionIconKind.Pause)" />
+                                    <span>@(ScorePlaybackSession.IsPaused ? "Resume" : "Pause")</span>
                                 </button>
                                 <button type="button"
                                         @onclick="StopScorePlaybackFromControlAsync"
                                         disabled="@(!ScorePlaybackSession.IsActive)">
-                                    Stop
+                                    <ActionIcon Kind="ActionIconKind.Stop" />
+                                    <span>Stop</span>
                                 </button>
                             </div>
                             <div class="control-grid">

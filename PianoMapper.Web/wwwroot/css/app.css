@@ -384,6 +384,19 @@ button:disabled {
     opacity: 0.45;
 }
 
+button:has(> .action-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+}
+
+.action-icon {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex: none;
+}
+
 kbd {
     display: inline-block;
     min-width: 1.35rem;

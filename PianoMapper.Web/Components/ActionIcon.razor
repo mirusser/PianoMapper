@@ -1,0 +1,32 @@
+<svg class="action-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"
+     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    @switch (Kind)
+    {
+        case ActionIconKind.Play:
+            <path d="M6 4.5 15 10 6 15.5Z" />
+            break;
+        case ActionIconKind.Pause:
+            <path d="M7 5v10M13 5v10" />
+            break;
+        case ActionIconKind.Stop:
+            <rect x="5" y="5" width="10" height="10" rx="1" />
+            break;
+        case ActionIconKind.Restart:
+            <path d="M4 10a6 6 0 1 1 1.76 4.24M4 4v6h6" />
+            break;
+        case ActionIconKind.Audio:
+            <path d="M3 8h3l4-3v10l-4-3H3zM13 7a4 4 0 0 1 0 6M15 5a7 7 0 0 1 0 10" />
+            break;
+        case ActionIconKind.Plug:
+            <path d="M7 3v4M13 3v4M5 7h10v2a5 5 0 0 1-10 0zM10 14v3" />
+            break;
+        case ActionIconKind.Save:
+            <path d="M3 3h11l3 3v11H3zM6 3v5h7V3M6 17v-6h8v6" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired]
+    public ActionIconKind Kind { get; set; }
+}

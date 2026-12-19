@@ -76,11 +76,13 @@
     <div class="button-row note-reading-start-actions" role="group" aria-label="Start an exercise">
         <button class="button-primary" type="button"
                 @onclick="GenerateAsync">
-            @StartVerb: @SelectedExerciseDescription
+            <ActionIcon Kind="@(IsRestart ? ActionIconKind.Restart : ActionIconKind.Play)" />
+            <span>@StartVerb: @SelectedExerciseDescription</span>
         </button>
         <button type="button" @onclick="StartRecommendedAsync"
                 title="@Presentation.RecommendedExerciseDescription">
-            Start recommended: @Presentation.RecommendedLevelName
+            <ActionIcon Kind="ActionIconKind.Play" />
+            <span>Start recommended: @Presentation.RecommendedLevelName</span>
         </button>
         <button type="button"
                 @onclick="DrillWeakNotesAsync"

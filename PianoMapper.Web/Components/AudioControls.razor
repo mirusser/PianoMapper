@@ -6,7 +6,8 @@
         <div class="control-group">
             <div class="controls">
                 <button class="button-primary" type="button" @onclick="EnableAudio" disabled="@IsInitialized">
-                    Enable audio
+                    <ActionIcon Kind="ActionIconKind.Audio" />
+                    <span>Enable audio</span>
                 </button>
                 <div class="sound-source-picker" role="group" aria-label="Sound source">
                     <button class="@GetSoundSourceClass(BrowserSoundSource.Synth)"
@@ -35,7 +36,8 @@
                 <button type="button"
                         @onclick="ConnectMidi"
                         disabled="@IsMidiConnecting">
-                    @(!HasMidiConnection ? "Connect MIDI piano" : "Reconnect MIDI piano")
+                    <ActionIcon Kind="ActionIconKind.Plug" />
+                    <span>@(!HasMidiConnection ? "Connect MIDI piano" : "Reconnect MIDI piano")</span>
                 </button>
             </div>
         </div>
