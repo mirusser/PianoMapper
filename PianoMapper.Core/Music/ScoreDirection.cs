@@ -15,4 +15,5 @@ public sealed record ScoreDirection(
     Staff Staff,
     string Text = "",
     bool IsBelow = false,
-    int Number = 1);
+    int Number = 1,
+    double? QuarterNotesPerMinute = null);

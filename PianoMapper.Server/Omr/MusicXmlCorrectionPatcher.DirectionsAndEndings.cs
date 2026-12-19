@@ -1,10 +1,90 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace PianoMapper.Server.Omr;
 
 internal sealed partial class MusicXmlCorrectionPatcher
 {
+    private static void ApplyMeasureTiming(Correction correction)
+    {
+        XElement measure = correction.Measure;
+        XElement[] attributes = Children(measure, "attributes");
+        XElement[] times = attributes.SelectMany(element => Children(element, "time")).ToArray();
+        if (times.Length > 1 || HasAttributesAfterTimedContent(measure) ||
+            times.Any(time => time.Attribute("number") is not null ||
+                Children(time, "beats").Length != 1 || Children(time, "beat-type").Length != 1 ||
+                time.Elements().Count() != 2))
+        {
+            throw Reject(ScoreCorrectionRejection.UnsupportedMeasure, "Only a single ordinary meter at the measure's start can be corrected.");
+        }
+
+        var old = correction.Old;
+        var updated = correction.New;
+        int? oldBeats = ReadOptionalMeterNumber(old, "beats");
+        int? oldBeatType = ReadOptionalMeterNumber(old, "beatType");
+        int? newBeats = ReadOptionalMeterNumber(updated, "beats");
+        int? newBeatType = ReadOptionalMeterNumber(updated, "beatType");
+        bool wasImplicit = old.GetProperty("implicit").GetBoolean();
+        bool isImplicit = updated.GetProperty("implicit").GetBoolean();
+        XElement? existingTime = times.SingleOrDefault();
+        if ((existingTime is null) != (oldBeats is null) ||
+            (existingTime is null ? null : TryParsePositive(Single(existingTime, "beats"))) != oldBeats ||
+            (existingTime is null ? null : TryParsePositive(Single(existingTime, "beat-type"))) != oldBeatType ||
+            (measure.Attribute("implicit")?.Value == "yes") != wasImplicit)
+        {
+            throw Reject(ScoreCorrectionRejection.StaleValue, "The old meter or pickup flag does not match the measure.");
+        }
+
+        if (oldBeats == newBeats && oldBeatType == newBeatType && wasImplicit == isImplicit)
+        {
+            throw Reject(ScoreCorrectionRejection.NoChange, "The measure timing is unchanged.");
+        }
+
+        measure.SetAttributeValue("implicit", isImplicit ? "yes" : null);
+        if (oldBeats == newBeats && oldBeatType == newBeatType)
+        {
+            return;
+        }
+
+        if (newBeats is null)
+        {
+            existingTime?.Remove();
+            return;
+        }
+
+        XNamespace ns = measure.Name.Namespace;
+        var timeElement = new XElement(ns + "time", new XElement(ns + "beats", newBeats), new XElement(ns + "beat-type", newBeatType));
+        if (existingTime is not null)
+        {
+            existingTime.ReplaceWith(timeElement);
+            return;
+        }
+
+        XElement? openingAttributes = attributes.FirstOrDefault();
+        if (openingAttributes is null)
+        {
+            openingAttributes = new XElement(ns + "attributes");
+            XElement? anchor = measure.Elements().FirstOrDefault(element => element.Name.LocalName != "print" &&
+                !(element.Name.LocalName == "barline" && element.Attribute("location")?.Value == "left"));
+            anchor!.AddBeforeSelf(openingAttributes);
+        }
+
+        XElement? followingAttribute = openingAttributes.Elements().FirstOrDefault(element =>
+            element.Name.LocalName is not ("divisions" or "key" or "footnote" or "level"));
+        if (followingAttribute is null)
+        {
+            openingAttributes.Add(timeElement);
+        }
+        else
+        {
+            followingAttribute.AddBeforeSelf(timeElement);
+        }
+    }
+
+    private static int? ReadOptionalMeterNumber(JsonElement value, string name) =>
+        value.GetProperty(name).ValueKind == JsonValueKind.Null ? null : value.GetProperty(name).GetInt32();
+
     // Insert point marks after the timeline check, so they do not appear as moved baseline directions.
     private static void ExecuteDirectionsAndEndings(CorrectionPlan plan)
     {

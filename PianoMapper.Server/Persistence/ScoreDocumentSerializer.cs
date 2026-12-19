@@ -62,7 +62,9 @@ internal static class ScoreDocumentSerializer
             ToDocument(measure.LeftBarline),
             ToDocument(measure.RightBarline),
             measure.Directions?.Select(ToDocument).ToArray(),
-            measure.LengthInBeats);
+            measure.LengthInBeats,
+            measure.TimeSignature?.Numerator,
+            measure.TimeSignature is { } signature ? ToDocument(signature.BeatNoteValue) : null);
 
     private static ScoreNoteDocument ToDocument(ScoreNote note) =>
         new(
@@ -90,13 +92,14 @@ internal static class ScoreDocumentSerializer
                 : new ScoreGlissandoDocument(note.Glissando.IsStart, note.Glissando.Number, note.Glissando.Kind),
             note.SoundingOctavesAboveNotated,
             note.Beams.Select(beam => new ScoreBeamDocument(beam.Number, beam.Kind)).ToArray(),
-            note.StemEndYInTenths);
+            note.StemEndYInTenths,
+            note.Voice);
 
     private static ScoreDirectionDocument ToDocument(ScoreDirection direction) =>
-        new(direction.Kind, direction.BeatOffset, direction.Staff, direction.Text, direction.IsBelow, direction.Number);
+        new(direction.Kind, direction.BeatOffset, direction.Staff, direction.Text, direction.IsBelow, direction.Number, direction.QuarterNotesPerMinute);
 
     private static ScoreDirection FromDocument(ScoreDirectionDocument direction) =>
-        new(direction.Kind, direction.BeatOffset, direction.Staff, direction.Text, direction.IsBelow, direction.Number);
+        new(direction.Kind, direction.BeatOffset, direction.Staff, direction.Text, direction.IsBelow, direction.Number, direction.QuarterNotesPerMinute);
 
     private static ScoreBarlineDocument? ToDocument(ScoreBarline? barline) =>
         barline is null
@@ -134,7 +137,8 @@ internal static class ScoreDocumentSerializer
             rest.MeasureIndex,
             rest.BeatOffset,
             rest.Staff,
-            rest.IsMeasureRest);
+            rest.IsMeasureRest,
+            rest.Voice);
 
     private static ScoreMeasure FromDocument(ScoreMeasureDocument measure) =>
         new(
@@ -144,7 +148,9 @@ internal static class ScoreDocumentSerializer
             FromDocument(measure.LeftBarline),
             FromDocument(measure.RightBarline),
             measure.Directions?.Select(FromDocument).ToArray(),
-            measure.LengthInBeats);
+            measure.LengthInBeats,
+            measure.TimeSignatureNumerator is { } numerator && measure.TimeSignatureBeatNoteValue is { } beat
+                ? new TimeSignature(numerator, FromDocument(beat)) : null);
 
     private static ScoreNote FromDocument(ScoreNoteDocument note) =>
         new(
@@ -174,6 +180,7 @@ internal static class ScoreDocumentSerializer
         {
             Beams = note.Beams?.Select(beam => new ScoreBeam(beam.Number, beam.Kind)).ToArray() ?? [],
             StemEndYInTenths = note.StemEndYInTenths,
+            Voice = note.Voice,
         };
 
     private static ScoreRest FromDocument(ScoreRestDocument rest) =>
@@ -182,7 +189,7 @@ internal static class ScoreDocumentSerializer
             rest.MeasureIndex,
             rest.BeatOffset,
             rest.Staff,
-            rest.IsMeasureRest);
+            rest.IsMeasureRest) { Voice = rest.Voice };
 
     private static NoteValue FromDocument(NoteValueDocument noteValue) =>
         new(noteValue.Denominator, noteValue.Dots, noteValue.TupletActualNotes, noteValue.TupletNormalNotes);
@@ -204,7 +211,9 @@ internal static class ScoreDocumentSerializer
         ScoreBarlineDocument? LeftBarline = null,
         ScoreBarlineDocument? RightBarline = null,
         IReadOnlyList<ScoreDirectionDocument>? Directions = null,
-        double? LengthInBeats = null);
+        double? LengthInBeats = null,
+        int? TimeSignatureNumerator = null,
+        NoteValueDocument? TimeSignatureBeatNoteValue = null);
 
     private sealed record ScoreNoteDocument(
         PitchDocument Pitch,
@@ -227,14 +236,16 @@ internal static class ScoreDocumentSerializer
         ScoreGlissandoDocument? Glissando = null,
         int SoundingOctavesAboveNotated = 0,
         IReadOnlyList<ScoreBeamDocument>? Beams = null,
-        double? StemEndYInTenths = null);
+        double? StemEndYInTenths = null,
+        string? Voice = null);
 
     private sealed record ScoreRestDocument(
         NoteValueDocument NoteValue,
         int MeasureIndex,
         double BeatOffset,
         Staff Staff,
-        bool IsMeasureRest = false);
+        bool IsMeasureRest = false,
+        string? Voice = null);
 
     private sealed record PitchDocument(NoteLetter Letter, int Alter, int Octave);
 
@@ -265,7 +276,8 @@ internal static class ScoreDocumentSerializer
         Staff Staff,
         string Text = "",
         bool IsBelow = false,
-        int Number = 1);
+        int Number = 1,
+        double? QuarterNotesPerMinute = null);
 
     private sealed record ScoreEndingDocument(string Numbers, ScoreEndingType Type);
 

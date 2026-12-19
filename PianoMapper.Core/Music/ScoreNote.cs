@@ -38,6 +38,9 @@ public sealed record ScoreNote(
     /// space measured from the top staff line. Null means the renderer chooses the endpoint.
     /// </summary>
     public double? StemEndYInTenths { get; init; }
+
+    /// <summary>The MusicXML voice within a polyphonic staff, or null when the staff contains one note voice.</summary>
+    public string? Voice { get; init; }
 }
 
 internal sealed class ScoreBeamList : IReadOnlyList<ScoreBeam>, IEquatable<ScoreBeamList>

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 using PianoMapper.Music;
 using PianoMapper.Server.Omr;
 
@@ -7,6 +8,27 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class MusicXmlArchiveTests
 {
+    [Fact]
+    public void BuildReviewXml_RestsChordsAndGraceNotes_IndexesAllDirectEventsWithoutChangingArchive()
+    {
+        var archive = MusicXmlArchive.Open(CreateArchive("score.xml", """
+            <score-partwise>
+              <part id="P1"><measure number="12"><note><rest/></note><backup><duration>2</duration></backup>
+                <note><grace/><pitch><step>C</step></pitch></note><note><chord/><pitch><step>E</step></pitch></note>
+              </measure><measure number="17"><note><rest/></note></measure></part>
+            </score-partwise>
+            """));
+
+        XDocument review = XDocument.Parse(archive.BuildReviewXml());
+
+        var measures = review.Descendants("measure").ToArray();
+        Assert.Equal(["0", "1"], measures.Select(measure => measure.Attribute("review-index")?.Value));
+        Assert.Equal(["0", "1", "2"], measures[0].Elements("note").Select(note => note.Attribute("review-index")?.Value));
+        Assert.Equal("0", measures[1].Element("note")?.Attribute("review-index")?.Value);
+        Assert.Null(measures[0].Element("backup")?.Attribute("review-index"));
+        Assert.DoesNotContain("review-index", archive.Score.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Open_RealNormalizedArchive_ExtractsAndRepackagesWithoutChangingOriginal()
     {

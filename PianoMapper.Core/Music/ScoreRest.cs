@@ -10,4 +10,7 @@ public sealed record ScoreRest(
     int MeasureIndex,
     double BeatOffset,
     Staff Staff,
-    bool IsMeasureRest = false);
+    bool IsMeasureRest = false)
+{
+    public string? Voice { get; init; }
+}

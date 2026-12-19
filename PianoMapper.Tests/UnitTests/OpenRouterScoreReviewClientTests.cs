@@ -30,7 +30,7 @@ public sealed class OpenRouterScoreReviewClientTests
         ScoreReviewResult result = await client.ReviewAsync(image, "image/png", "<score-partwise />", CancellationToken.None);
 
         Assert.Equal(NoChanges, result.Content);
-        Assert.Equal("AF86EC71198FED8DC20C0CEB9026EC75E7FAE5101E5A729F08144F7455FA9DBE",
+        Assert.Equal("7FD894015AC0C3EEE5BBD3634EEFD463735379165B3610D65D9EA2704EF9440A",
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handler.Body!))));
         Assert.Equal("Bearer", handler.Authorization?.Scheme);
         Assert.Equal("secret", handler.Authorization?.Parameter);
@@ -118,6 +118,7 @@ public sealed class OpenRouterScoreReviewClientTests
         Assert.Equal(ScoreReviewResponseValidator.MaximumRegroupEvents, definitions.GetProperty("regroupRhythms").GetProperty("maxItems").GetInt32());
         Assert.Equal(ScoreReviewResponseValidator.MinimumRegroupEvents, definitions.GetProperty("regroupRhythms").GetProperty("minItems").GetInt32());
         Assert.Equal(ScoreCorrectionKinds.ArticulationMarks, Strings(definitions.GetProperty("removedArticulation").GetProperty("properties").GetProperty("mark").GetProperty("enum")));
+        Assert.Equal(ScoreCorrectionKinds.OrnamentMarks, Strings(definitions.GetProperty("ornamentMarks").GetProperty("items").GetProperty("enum")));
         Assert.Equal([ScoreCorrectionKinds.Slur], Strings(definitions.GetProperty("removedSlur").GetProperty("properties").GetProperty("mark").GetProperty("enum")));
         Assert.Equal(ScoreReviewResponseValidator.MaximumPartIdLength,
             definitions.GetProperty("target").GetProperty("properties").GetProperty("partId").GetProperty("maxLength").GetInt32());
@@ -158,6 +159,8 @@ public sealed class OpenRouterScoreReviewClientTests
         Answer("""{"kind":"swap","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":null,"new":{"step":"G","alter":0,"octave":4},"explanation":"To note"}"""),
         Answer("""{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":3},"old":{"mark":"slur","end":{"measureIndex":1,"noteIndex":0}},"new":null,"explanation":"Slur"}"""),
         Answer("""{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":{"mark":"strong-accent","end":null},"new":null,"explanation":"Accent"}"""),
+        Answer("""{"kind":"ornament","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":[],"new":["trill-mark"],"explanation":"Missing trill"}"""),
+        Answer("""{"kind":"measureTiming","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{"beats":null,"beatType":null,"implicit":false},"new":{"beats":3,"beatType":4,"implicit":true},"explanation":"Missing meter and pickup"}"""),
         Answer("""{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":{"mark":"staccato","end":null},"new":null,"explanation":"Staccato"},{"kind":"removeMark","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":{"mark":"accent","end":null},"new":null,"explanation":"Accent"}"""),
         Answer("""{"kind":"regroup","target":{"partId":"P1","measureIndex":0,"noteIndex":8},"old":[{"noteIndex":8,"pitch":{"step":"C","alter":0,"octave":3},"duration":6,"type":"quarter","dots":0},{"noteIndex":9,"pitch":null,"duration":6,"type":"quarter","dots":0}],"new":[{"duration":6,"type":"quarter","dots":0},{"duration":6,"type":"quarter","dots":0}],"explanation":"Voice"}"""),
         Answer("""{"kind":"openingTempo","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":80,"explanation":"Tempo"}"""),
@@ -171,6 +174,7 @@ public sealed class OpenRouterScoreReviewClientTests
         Answer("", """{"target":{"partId":"P1","measureIndex":0,"noteIndex":null}}"""),
         Answer("", """{"target":{"partId":"P1","measureIndex":0},"description":"No note index."}"""),
         Answer("""{"kind":"tie","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":1,"explanation":"Unknown"}"""),
+        Answer("""{"kind":"ornament","target":{"partId":"P1","measureIndex":0,"noteIndex":4},"old":[],"new":["wavy-line"],"explanation":"Unsupported"}"""),
         Answer("""{"kind":"removeTuplet","target":{"partId":"P1","measureIndex":0,"noteIndex":2},"old":[],"new":[],"explanation":"Empty"}"""),
         Answer("""{"kind":"insert","target":{"partId":"P1","measureIndex":0,"noteIndex":3},"old":null,"new":{"position":"after","pitch":null,"duration":2,"type":"quarter","dots":0,"fingering":3},"explanation":"Fingered rest"}"""),
         Answer("""{"kind":"insert","target":{"partId":"P1","measureIndex":0,"noteIndex":3},"old":null,"new":{"position":"instead","pitch":null,"duration":2,"type":"quarter","dots":0,"fingering":null},"explanation":"Position"}"""),

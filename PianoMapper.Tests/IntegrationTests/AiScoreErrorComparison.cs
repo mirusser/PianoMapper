@@ -172,6 +172,11 @@ internal static class AiScoreErrorComparison
             marks.Add(articulation.ToString());
         }
 
+        if (note.Ornament is { } ornament)
+        {
+            marks.Add(ornament.ToString());
+        }
+
         if (note.Slur is { } slur)
         {
             marks.AddRange(slur.Chain().Select(end =>

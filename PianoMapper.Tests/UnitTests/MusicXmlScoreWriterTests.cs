@@ -370,25 +370,28 @@ public sealed class MusicXmlScoreWriterTests
                     [
                         Note(NoteLetter.G, 5, triplet, 0, 0) with
                         {
+                            Voice = "1",
                             BeamState = BeamState.Begin,
                             Beams = Beam((1, ScoreBeamKind.Begin)),
                             StemDirection = ScoreStemDirection.Up,
                         },
                         Note(NoteLetter.A, 5, triplet, 0, 2.0 / 3) with
                         {
+                            Voice = "1",
                             BeamState = BeamState.Continue,
                             Beams = Beam((1, ScoreBeamKind.Continue)),
                             StemDirection = ScoreStemDirection.Up,
                         },
                         Note(NoteLetter.B, 5, triplet, 0, 4.0 / 3) with
                         {
+                            Voice = "1",
                             BeamState = BeamState.End,
                             Beams = Beam((1, ScoreBeamKind.End)),
                             StemDirection = ScoreStemDirection.Up,
                         },
-                        Note(NoteLetter.C, 6, dottedQuarter, 0, 2),
-                        Note(NoteLetter.D, 6, eighth, 0, 5),
-                        Note(NoteLetter.C, 5, new NoteValue(2, 1), 0, 0) with { StemDirection = ScoreStemDirection.Down },
+                        Note(NoteLetter.C, 6, dottedQuarter, 0, 2) with { Voice = "1" },
+                        Note(NoteLetter.D, 6, eighth, 0, 5) with { Voice = "1" },
+                        Note(NoteLetter.C, 5, new NoteValue(2, 1), 0, 0) with { StemDirection = ScoreStemDirection.Down, Voice = "2" },
                         Note(NoteLetter.G, 2, new NoteValue(8, 1), 0, 0, Staff.Bass) with
                         {
                             BeamState = BeamState.Begin,

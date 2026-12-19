@@ -46,7 +46,7 @@ public sealed partial class MusicXmlScoreReader
     private const double DefaultQuarterNotesPerMinute = 120;
     private const double DurationTolerance = 1e-9;
     private const int MaximumDerivedDots = 3;
-    private static readonly int[] DerivableDenominators = [1, 2, 4, 8, 16, 32, 64];
+    private static readonly int[] DerivableDenominators = [1, 2, 4, 8, 16, 32, 64, 128];
 
     private static readonly FrozenSet<string> IgnoredPresentationElements = new[]
     {
@@ -451,7 +451,10 @@ public sealed partial class MusicXmlScoreReader
         else if (restElement is not null)
         {
             _ = ParseStem(noteElement);
-            rests.Add(new ScoreRest(noteValue, measureIndex, beatOffset, staff, isMeasureRest));
+            rests.Add(new ScoreRest(noteValue, measureIndex, beatOffset, staff, isMeasureRest)
+            {
+                Voice = FindChild(noteElement, VoiceElementName)?.Value.Trim() ?? "1",
+            });
         }
         else
         {
@@ -482,6 +485,7 @@ public sealed partial class MusicXmlScoreReader
             {
                 Beams = beams,
                 StemEndYInTenths = stem.EndYInTenths,
+                Voice = FindChild(noteElement, VoiceElementName)?.Value.Trim() ?? "1",
             });
         }
 
@@ -950,11 +954,11 @@ public sealed partial class MusicXmlScoreReader
 
     private static void ValidateBeamStemDirections(IEnumerable<ScoreNote> notes)
     {
-        foreach (var staffNotes in notes.GroupBy(note => note.Staff))
+        foreach (var staffNotes in notes.GroupBy(note => (note.Staff, note.Voice)))
         {
             bool isInBeamGroup = false;
             ScoreStemDirection? groupDirection = null;
-            foreach (var note in staffNotes.OrderBy(note => note.BeatOffset))
+            foreach (var note in staffNotes.OrderBy(note => note.BeatOffset).Where(note => !note.IsChordContinuation))
             {
                 switch (note.BeamState)
                 {
@@ -1049,6 +1053,7 @@ public sealed partial class MusicXmlScoreReader
             "16th" => 16,
             "32nd" => 32,
             "64th" => 64,
+            "128th" => 128,
             _ => throw new NotSupportedException($"Unsupported MusicXML note type '{type}'."),
         };
         var noteValue = new NoteValue(denominator, dots, tupletActualNotes, tupletNormalNotes);

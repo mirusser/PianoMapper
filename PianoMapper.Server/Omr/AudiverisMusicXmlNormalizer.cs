@@ -17,22 +17,33 @@ internal sealed class AudiverisMusicXmlNormalizer
 
         var score = LoadScore(compressedMusicXml);
         int divisions = 1;
+        int beats = 4;
+        int beatType = 4;
         foreach (var measure in score.Descendants().Where(element => element.Name.LocalName == "measure"))
         {
-            var divisionsElement = measure
-                .Elements()
-                .FirstOrDefault(element => element.Name.LocalName == "attributes")?
-                .Elements()
-                .FirstOrDefault(element => element.Name.LocalName == "divisions");
+            var attributes = Child(measure, "attributes");
+            var divisionsElement = Child(attributes, "divisions");
             if (divisionsElement is not null)
             {
                 divisions = ParsePositiveInt(divisionsElement, "divisions");
             }
 
+            if (Child(attributes, "time") is { } time)
+            {
+                // Only use the fingering heuristic in an ordinary meter with one beat type.
+                _ = int.TryParse(Child(time, "beats")?.Value, out beats);
+                _ = int.TryParse(Child(time, "beat-type")?.Value, out beatType);
+                if (time.Elements().Count(element => element.Name.LocalName == "beats") != 1)
+                {
+                    beats = 0;
+                }
+            }
+
             RemovePresentationOnlyElements(measure);
             RemoveTimingElementsFromNotelessMeasure(measure);
             RemoveZeroFingerings(measure);
-            if (NormalizeFingeringTuplets(measure, divisions))
+            if (beats > 0 && beatType > 0 && CanRebuildTimelines(measure) &&
+                NormalizeFingeringTuplets(measure, divisions, (double)beats * 4 * divisions / beatType))
             {
                 RebuildMonophonicStaffTimelines(measure);
             }
@@ -94,26 +105,23 @@ internal sealed class AudiverisMusicXmlNormalizer
             staffDetails.Remove();
         }
 
-        foreach (var direction in measure
-                     .Elements()
-                     .Where(element => element.Name.LocalName == "direction")
-                     .ToArray())
+    }
+
+    private static bool IsTimedElement(XElement element) => element.Name.LocalName is "note" or "backup" or "forward";
+
+    // Rebuilding a timeline would displace a direction, harmony or clef interleaved with notes. Leave those bars
+    // to the visual review, as well as grace-note bars and bars with no candidate tuplet.
+    private static bool CanRebuildTimelines(XElement measure)
+    {
+        if (!measure.Descendants().Any(element => element.Name.LocalName == "tuplet") ||
+            measure.Descendants().Any(element => element.Name.LocalName == "grace"))
         {
-            var sound = direction.Elements().FirstOrDefault(element => element.Name.LocalName == "sound");
-            var tempo = sound?.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "tempo");
-            if (tempo is null)
-            {
-                direction.Remove();
-                continue;
-            }
-
-            foreach (var attribute in sound!.Attributes().Where(attribute => attribute != tempo).ToArray())
-            {
-                attribute.Remove();
-            }
-
-            sound.RemoveNodes();
+            return false;
         }
+
+        return measure.Elements().SkipWhile(element => !IsTimedElement(element))
+            .Reverse().SkipWhile(element => !IsTimedElement(element))
+            .All(IsTimedElement);
     }
 
     // Audiveris occasionally emits a phantom measure containing nothing but a stray <backup> (a
@@ -138,12 +146,21 @@ internal sealed class AudiverisMusicXmlNormalizer
         }
     }
 
-    private static bool NormalizeFingeringTuplets(XElement measure, int divisions)
+    private static bool NormalizeFingeringTuplets(XElement measure, int divisions, double barDuration)
     {
         bool normalized = false;
         foreach (var staffNotes in GetNotesByStaff(measure))
         {
             XElement[] orderedNotes = staffNotes.ToArray();
+            // Three genuine quarter-note triplets occupy two quarters. Only the old fingering workaround is justified
+            // when the notated staff is short by precisely the additional quarter it would introduce.
+            double staffDuration = orderedNotes.GroupBy(GetHorizontalPosition)
+                .Sum(group => ParsePositiveInt(Child(group.First(), "duration")!, "duration"));
+            if (staffDuration + divisions != barDuration)
+            {
+                continue;
+            }
+
             for (int index = 0; index <= orderedNotes.Length - 3; index++)
             {
                 XElement[] sequence = orderedNotes.Skip(index).Take(3).ToArray();
@@ -161,7 +178,7 @@ internal sealed class AudiverisMusicXmlNormalizer
 
                 AddFingering(sequence[1], staffNotes.Key == 1 ? "above" : "below");
                 normalized = true;
-                index += 2;
+                break;
             }
         }
 
@@ -255,9 +272,8 @@ internal sealed class AudiverisMusicXmlNormalizer
     private static void RebuildMonophonicStaffTimelines(XElement measure)
     {
         var notesByStaff = GetNotesByStaff(measure).ToArray();
-        var timingElements = measure.Elements()
-            .Where(element => element.Name.LocalName is "note" or "backup" or "forward")
-            .ToArray();
+        var timingElements = measure.Elements().Where(IsTimedElement).ToArray();
+        XElement? trailing = timingElements.Last().ElementsAfterSelf().FirstOrDefault();
         foreach (var element in timingElements)
         {
             element.Remove();
@@ -290,16 +306,13 @@ internal sealed class AudiverisMusicXmlNormalizer
             }
         }
 
-        var rightBarline = measure.Elements().FirstOrDefault(element =>
-            element.Name.LocalName == "barline" &&
-            element.Attribute("location")?.Value != "left");
-        if (rightBarline is null)
+        if (trailing is null)
         {
             measure.Add(rebuilt);
         }
         else
         {
-            rightBarline.AddBeforeSelf(rebuilt);
+            trailing.AddBeforeSelf(rebuilt);
         }
     }
 

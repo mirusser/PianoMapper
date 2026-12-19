@@ -31,9 +31,13 @@ public sealed partial class MusicXmlScoreReader
 
         internal TimeSignature TimeSignature { get; set; } = new(4, new NoteValue(4));
 
+        internal TimeSignature CurrentTimeSignature { get; set; } = new(4, new NoteValue(4));
+
         internal bool TimeSpecified { get; set; }
 
         internal double QuarterNotesPerMinute { get; set; } = DefaultQuarterNotesPerMinute;
+
+        internal double CurrentQuarterNotesPerMinute { get; set; } = DefaultQuarterNotesPerMinute;
 
         internal bool TempoSpecified { get; set; }
 
@@ -74,6 +78,9 @@ public sealed partial class MusicXmlScoreReader
         /// <summary>The key signature that takes effect at this measure's start, when it differs from the measure before.</summary>
         internal int? KeyFifths { get; set; }
 
+        internal TimeSignature? TimeSignature { get; set; }
+        internal bool HasWrittenTimeSignature { get; set; }
+
         /// <summary>Whether a key change was given after this measure's first note and not yet followed by a note.</summary>
         internal bool HasKeyChangeAwaitingNote { get; set; }
 
@@ -113,7 +120,9 @@ public sealed partial class MusicXmlScoreReader
                 case SoundElementName:
                     if (ParseSound(element, state, warnings) is { } soundTempo)
                     {
-                        ApplyTempo(soundTempo, state);
+                        int offset = FindChild(element, "offset") is { } soundOffset ? ParseInt(soundOffset, "offset") : 0;
+                        ApplyTempo(soundTempo, state, measure, warnings, GetDirectionBeatOffset(measure, state, offset),
+                            Staff.Treble, measure.Directions.Count);
                     }
 
                     break;
@@ -124,11 +133,7 @@ public sealed partial class MusicXmlScoreReader
                     warnings.Add(name);
                     break;
                 case "direction":
-                    if (ParseDirection(element, state, measure, warnings) is { } parsedQuarterNotesPerMinute)
-                    {
-                        ApplyTempo(parsedQuarterNotesPerMinute, state);
-                    }
-
+                    ParseDirection(element, state, measure, warnings);
                     ApplyOctaveShiftDirective(element, state);
                     break;
                 case BarlineElementName:
@@ -190,6 +195,28 @@ public sealed partial class MusicXmlScoreReader
         }
 
         ValidateBeamStemDirections(measure.Notes);
+        // A voice identifier only distinguishes simultaneous lines on the same staff. Keep it when the staff has
+        // several voices, so their beams stay independent in the practice view.
+        var singleVoiceStaves = measure.Notes.Select(note => (note.Staff, note.Voice))
+            .Concat(measure.Rests.Select(rest => (rest.Staff, rest.Voice))).GroupBy(item => item.Staff)
+            .Where(group => group.Select(item => item.Voice).Distinct(StringComparer.Ordinal).Count() == 1)
+            .Select(group => group.Key).ToHashSet();
+        for (int index = 0; index < measure.Notes.Count; index++)
+        {
+            if (singleVoiceStaves.Contains(measure.Notes[index].Staff))
+            {
+                measure.Notes[index] = measure.Notes[index] with { Voice = null };
+            }
+        }
+
+        for (int index = 0; index < measure.Rests.Count; index++)
+        {
+            if (singleVoiceStaves.Contains(measure.Rests[index].Staff))
+            {
+                measure.Rests[index] = measure.Rests[index] with { Voice = null };
+            }
+        }
+
         return new ScoreMeasure(
             measure.Notes,
             measure.Rests,
@@ -197,35 +224,25 @@ public sealed partial class MusicXmlScoreReader
             measure.LeftBarline,
             measure.RightBarline,
             measure.Directions.Count == 0 ? null : measure.Directions,
-            GetImplicitMeasureLength(measureElement, measure, state));
+            GetMeasureLength(measureElement, measure, state),
+            measure.TimeSignature);
     }
 
-    private static double? GetImplicitMeasureLength(
+    private static double? GetMeasureLength(
         XElement measureElement,
         MeasureBuilder measure,
         PartState state)
     {
         string? value = measureElement.Attribute(ImplicitAttributeName)?.Value;
-        if (value is null or "no")
-        {
-            return null;
-        }
-
-        if (value != "yes")
+        if (value is not (null or "no" or "yes"))
         {
             throw new InvalidDataException(
                 $"Invalid MusicXML <measure> {ImplicitAttributeName} value '{value}'.");
         }
 
-        if (measure.MaximumCursorDivisions == 0)
-        {
-            return null;
-        }
-
-        double lengthInBeats = DivisionsToBeats(
-            measure.MaximumCursorDivisions,
-            state.Divisions,
-            state.TimeSignature);
+        double lengthInBeats = value == "yes" && measure.MaximumCursorDivisions > 0
+            ? DivisionsToBeats(measure.MaximumCursorDivisions, state.Divisions, state.TimeSignature)
+            : state.CurrentTimeSignature.Numerator * MusicalTime.GetBeats(state.CurrentTimeSignature.BeatNoteValue, state.TimeSignature);
         return lengthInBeats == state.TimeSignature.Numerator ? null : lengthInBeats;
     }
 
@@ -242,15 +259,34 @@ public sealed partial class MusicXmlScoreReader
         state.HasReportedMissingDivisions = true;
     }
 
-    private static void ApplyTempo(double parsedQuarterNotesPerMinute, PartState state)
+    private static void ApplyTempo(double tempo, PartState state, MeasureBuilder measure, MusicXmlImportWarnings warnings,
+        double beatOffset, Staff staff, int firstDirectionIndex)
     {
-        if (state.TempoSpecified && parsedQuarterNotesPerMinute != state.QuarterNotesPerMinute)
+        if (!double.IsFinite(tempo) || tempo <= 0)
         {
-            throw Unsupported(SoundElementName);
+            throw new InvalidDataException("Invalid MusicXML tempo: a positive finite value is required.");
         }
 
-        state.QuarterNotesPerMinute = parsedQuarterNotesPerMinute;
-        state.TempoSpecified = true;
+        if (!state.TempoSpecified)
+        {
+            state.QuarterNotesPerMinute = tempo;
+            state.TempoSpecified = true;
+        }
+        else if (tempo != state.CurrentQuarterNotesPerMinute)
+        {
+            warnings.Add("tempo change (practice uses opening tempo)");
+            int metronomeIndex = measure.Directions.FindIndex(firstDirectionIndex, direction => direction.Kind == ScoreDirectionKind.Metronome);
+            if (metronomeIndex >= 0)
+            {
+                measure.Directions[metronomeIndex] = measure.Directions[metronomeIndex] with { QuarterNotesPerMinute = tempo };
+            }
+            else
+            {
+                measure.Directions.Add(new ScoreDirection(ScoreDirectionKind.PlaybackTempo, beatOffset, staff, QuarterNotesPerMinute: tempo));
+            }
+        }
+
+        state.CurrentQuarterNotesPerMinute = tempo;
     }
 
     private static void ApplyOctaveShiftDirective(XElement direction, PartState state)
@@ -322,12 +358,31 @@ public sealed partial class MusicXmlScoreReader
                     break;
                 case TimeElementName:
                     var parsedTimeSignature = ParseTime(element, warnings);
-                    if (state.TimeSpecified && parsedTimeSignature != state.TimeSignature)
+                    if (parsedTimeSignature != state.CurrentTimeSignature)
                     {
-                        throw Unsupported("time");
+                        if (measure.HasWrittenTimeSignature)
+                        {
+                            throw new NotSupportedException("Unsupported MusicXML <time>: different meters within one measure.");
+                        }
+
+                        if (measure.CursorDivisions != 0 || measure.Notes.Count != 0 || measure.Rests.Count != 0)
+                        {
+                            throw new NotSupportedException("Unsupported MusicXML <time>: mid-measure meter change.");
+                        }
+
+                        if (measure.MeasureIndex == 0 && !state.TimeSpecified)
+                        {
+                            state.TimeSignature = parsedTimeSignature;
+                        }
+                        else
+                        {
+                            measure.TimeSignature = parsedTimeSignature;
+                            warnings.Add("meter change (practice metronome uses opening meter)");
+                        }
                     }
 
-                    state.TimeSignature = parsedTimeSignature;
+                    measure.HasWrittenTimeSignature = true;
+                    state.CurrentTimeSignature = parsedTimeSignature;
                     state.TimeSpecified = true;
                     break;
                 case "staves":

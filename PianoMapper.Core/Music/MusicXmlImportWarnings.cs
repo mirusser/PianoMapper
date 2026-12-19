@@ -1,7 +1,7 @@
 namespace PianoMapper.Music;
 
 /// <summary>
-/// Counts the presentation-only constructs one <see cref="MusicXmlScoreReader"/> read ignored, in
+/// Counts the presentation and practice limitations of one <see cref="MusicXmlScoreReader"/> read, in
 /// order of first occurrence.
 /// </summary>
 internal sealed class MusicXmlImportWarnings

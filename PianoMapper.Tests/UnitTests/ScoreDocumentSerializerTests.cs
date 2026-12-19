@@ -43,6 +43,7 @@ public sealed class ScoreDocumentSerializerTests
                                 new ScoreBeam(2, ScoreBeamKind.ForwardHook),
                             ],
                             StemEndYInTenths = 18.5,
+                            Voice = "2",
                         },
                         new ScoreNote(
                             new Pitch(NoteLetter.B, -1, 2),
@@ -58,8 +59,10 @@ public sealed class ScoreDocumentSerializerTests
                             2.0,
                             Staff.Treble),
                     ],
-                    [new ScoreRest(new NoteValue(4, 1), 0, 2.0, Staff.Bass)],
+                    [new ScoreRest(new NoteValue(4, 1), 0, 2.0, Staff.Bass) { Voice = "5" }],
                     LengthInBeats: 1.5),
+                new ScoreMeasure([], [], Directions: [new ScoreDirection(ScoreDirectionKind.Metronome, 0, Staff.Treble, "♩ = 90", QuarterNotesPerMinute: 90)],
+                    TimeSignature: new TimeSignature(3, new NoteValue(4))),
             ]);
 
         string json = ScoreDocumentSerializer.Serialize(expected);
@@ -78,6 +81,8 @@ public sealed class ScoreDocumentSerializerTests
         Assert.Equal(1, actual.Measures[0].Notes[0].SoundingOctavesAboveNotated);
         Assert.Equal(expected.Measures[0].Notes[0].Beams, actual.Measures[0].Notes[0].Beams);
         Assert.Equal(18.5, actual.Measures[0].Notes[0].StemEndYInTenths);
+        Assert.Equal(expected.Measures[1].TimeSignature, actual.Measures[1].TimeSignature);
+        Assert.Equal(expected.Measures[1].Directions, actual.Measures[1].Directions);
         Assert.DoesNotContain("midiNumber", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("frequency", json, StringComparison.OrdinalIgnoreCase);
     }

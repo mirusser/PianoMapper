@@ -3,7 +3,10 @@
 This is the model response contract used by the hosted image-import path. The
 server sends the complete normalized MusicXML and the original image. A model
 may only return data; it must not return executable code or a replacement XML
-document. Identifiers refer to the unmodified baseline for the entire response.
+document. The review copy of the XML has compact formatting and `review-index`
+attributes on each measure and direct note to make these zero-based addresses
+explicit. The original archive is preserved. Identifiers refer to the unmodified
+baseline for the entire response.
 
 Version 2 replaces version 1. It adds six operations (remove a false tuplet,
 insert a note or rest, delete a note or rest, swap a rest and a note, remove a
@@ -105,7 +108,7 @@ rejected as malformed.
   score means zero.
 * A **rhythm** is `{ "duration": 2, "type": "quarter", "dots": 0 }`: duration
   is a positive integer in the measure's active divisions; `type` is one of
-  `whole`, `half`, `quarter`, `eighth`, `16th`, `32nd` and `64th`, and dots
+  `whole`, `half`, `quarter`, `eighth`, `16th`, `32nd`, `64th` and `128th`, and dots
   range from zero to three. Type and dots must describe the same duration (and,
   in a tuplet, its ratio); the score reader rejects a mismatch.
 * A **fingering** is an integer 1–5, or `null` for none.
@@ -194,8 +197,24 @@ response.
   `articulations` and `notations` elements are removed. Refused: a missing
   mark, a slur whose stop is not at `end`, a slur with another start of the
   same number before its stop, two slurs from the target to `end`, and an
-  articulation that occurs more than once. Other marks are kept; adding marks
-  is unsupported.
+  articulation that occurs more than once. Other marks are kept.
+* `ornament`: add, remove or replace standalone ornaments on an existing
+  pitched note. `old` and `new` are complete lists of unique ornament names
+  (`trill-mark`, `turn`, `inverted-turn`, `mordent`, `inverted-mordent`, `shake`),
+  with an empty list for no ornaments. Existing unchanged elements are kept.
+  Refused when the old list is stale, the note is a rest or grace note, there
+  are ambiguous notation containers, a connecting wavy line, an ornament
+  accidental, or another unsupported ornament.
+* `measureTiming`: correct an ordinary written time signature at the start of
+  a measure, or mark a genuine pickup or partial measure. Target note 0 in
+  that measure. `old` and `new` are `{ "beats", "beatType", "implicit" }`.
+  Both meter fields are null when there is no explicit time signature in the
+  addressed measure, or `beats` is 1–32 and `beatType` is one of 1, 2, 4, 8,
+  16, 32, 64 or 128. `implicit` is true for a partial measure. The new meter
+  carries to the next explicit meter. Note durations and positions within the
+  measure are preserved. The patcher refuses stale values, ambiguous or
+  mid-measure meter declarations, overlong affected measures, and a partial
+  measure with no timed events or a full measure's duration.
 * `regroup`: rebuild events that Audiveris split over several voices into one
   voice, in order, each at its correct rhythm. `target` is the first event of
   the rebuilt voice, whose staff and voice number the voice keeps. `old` is an
@@ -235,7 +254,7 @@ response.
 ### Combining operations
 
 Operations are applied in this order, whatever their order in the list:
-removed marks, then rhythms and removed tuplets, then swaps, pitches and
+measure timing, removed marks and ornaments, then rhythms and removed tuplets, then swaps, pitches and
 fingerings of existing events, then regroups, then insertions, then deletions.
 After timing validation, opening tempo, opening pedal and ending-label changes
 are applied; they do not alter note timing.

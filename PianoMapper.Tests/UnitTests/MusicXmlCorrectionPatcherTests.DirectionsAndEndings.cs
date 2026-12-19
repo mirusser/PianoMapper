@@ -7,6 +7,39 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed partial class MusicXmlCorrectionPatcherTests
 {
     [Fact]
+    public void Apply_MissingMeterAndPickup_RepairsMeasureLengthsWithoutChangingNotes()
+    {
+        byte[] baseline = Score("""
+            <measure number="1"><attributes><divisions>2</divisions></attributes>
+              <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure>
+            <measure number="2"><note><pitch><step>D</step><octave>4</octave></pitch><duration>6</duration><type>half</type><dot/></note></measure>
+            """);
+        string review = Review("""
+            {"kind":"measureTiming","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{"beats":null,"beatType":null,"implicit":false},"new":{"beats":3,"beatType":4,"implicit":true},"explanation":"Printed 3/4 and quarter-note pickup"}
+            """);
+
+        Score result = ReadScore(new MusicXmlCorrectionPatcher().Apply(baseline, "Example", review));
+
+        Assert.Equal(new TimeSignature(3, new NoteValue(4)), result.TimeSignature);
+        Assert.Equal(1d, result.Measures[0].LengthInBeats);
+        Assert.Equal(1d, ScoreDerivation.Flatten(result)[1].OnsetBeats);
+        Assert.Equal(3d, ScoreDerivation.Flatten(result)[1].DurationBeats);
+    }
+
+    [Fact]
+    public void Apply_MeterTooShortForFollowingMeasure_RejectsReview()
+    {
+        byte[] baseline = Score($"""
+            <measure number="1">{FourFour}<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note></measure>
+            <measure number="2"><note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note></measure>
+            """);
+        string review = Review("""
+            {"kind":"measureTiming","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{"beats":4,"beatType":4,"implicit":false},"new":{"beats":3,"beatType":4,"implicit":false},"explanation":"Wrong meter"}
+            """);
+
+        AssertRejected(baseline, review, ScoreCorrectionRejection.InvalidTiming);
+    }
+    [Fact]
     public void Apply_OpeningDirectionsAndRhythmChanges_AppliesBothWithoutMovingOriginalDirections()
     {
         byte[] baseline = Score($"""

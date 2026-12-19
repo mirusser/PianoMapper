@@ -21,4 +21,6 @@ public enum ScoreDirectionKind
     PedalChange,
     /// <summary>A chord name above the staff, such as "Cmaj7/E".</summary>
     ChordSymbol,
+    /// <summary>A playback tempo change without a printed metronome mark.</summary>
+    PlaybackTempo,
 }

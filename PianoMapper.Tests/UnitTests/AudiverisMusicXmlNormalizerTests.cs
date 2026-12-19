@@ -8,6 +8,61 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class AudiverisMusicXmlNormalizerTests
 {
     [Fact]
+    public void Normalize_RecognizedDirectionsAndOrnaments_PreservesTheirLocations()
+    {
+        byte[] source = CreateCompressedMusicXml("""
+            <score-partwise>
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1"><measure number="1">
+                <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+                <direction><direction-type><words>Largo</words></direction-type></direction>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>half</type></note>
+                <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type><sound dynamics="100"/></direction>
+                <note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>half</type>
+                  <notations><ornaments><trill-mark/></ornaments></notations></note>
+              </measure></part>
+            </score-partwise>
+            """);
+
+        byte[] normalized = new AudiverisMusicXmlNormalizer().Normalize(source);
+        using var stream = new MemoryStream(normalized);
+        var measure = Assert.Single(new MusicXmlScoreReader().Read(stream, "recognized.mxl").Measures);
+
+        Assert.Collection(measure.Directions!,
+            direction => { Assert.Equal(ScoreDirectionKind.Words, direction.Kind); Assert.Equal(0, direction.BeatOffset); },
+            direction => { Assert.Equal(ScoreDirectionKind.Dynamics, direction.Kind); Assert.Equal(2, direction.BeatOffset); });
+        Assert.Equal(ScoreOrnament.TrillMark, measure.Notes[1].Ornament);
+    }
+
+    [Fact]
+    public void Normalize_QuarterNoteTripletThatFillsTheBar_PreservesTuplet()
+    {
+        byte[] source = CreateCompressedMusicXml("""
+            <score-partwise>
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1"><measure number="1">
+                <attributes><divisions>3</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+                <note default-x="10"><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type>
+                  <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><notations><tuplet type="start"/></notations></note>
+                <note default-x="20"><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type>
+                  <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification></note>
+                <note default-x="30"><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type>
+                  <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><notations><tuplet type="stop"/></notations></note>
+                <note default-x="40"><pitch><step>F</step><octave>4</octave></pitch><duration>6</duration><type>half</type></note>
+              </measure></part>
+            </score-partwise>
+            """);
+
+        byte[] normalized = new AudiverisMusicXmlNormalizer().Normalize(source);
+        using var stream = new MemoryStream(normalized);
+        var notes = Assert.Single(new MusicXmlScoreReader().Read(stream, "recognized.mxl").Measures).Notes;
+
+        Assert.All(notes.Take(3), note => Assert.Equal(3, note.NoteValue.TupletActualNotes));
+        Assert.Equal(2, notes[3].BeatOffset);
+        Assert.All(notes, note => Assert.Null(note.Fingering));
+    }
+
+    [Fact]
     public void Normalize_ZeroFingeringFromRecognition_RemovesItAndPreservesValidFingerings()
     {
         byte[] source = CreateCompressedMusicXml("""

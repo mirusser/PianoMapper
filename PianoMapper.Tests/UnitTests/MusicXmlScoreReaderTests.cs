@@ -356,8 +356,6 @@ public sealed partial class MusicXmlScoreReaderTests
     [InlineData("unsupported-transpose.musicxml", "<transpose>")]
     [InlineData("unsupported-multipart.musicxml", "<part>")]
     [InlineData("unsupported-timewise.musicxml", "<score-timewise>")]
-    [InlineData("unsupported-tempo-change.musicxml", "<sound>")]
-    [InlineData("unsupported-time-change.musicxml", "<time>")]
     public void Read_UnsupportedScoreSemantics_ThrowsMessageNamingElement(string fixture, string expectedElement)
     {
         var reader = new MusicXmlScoreReader();
@@ -365,6 +363,52 @@ public sealed partial class MusicXmlScoreReaderTests
         var exception = Assert.Throws<NotSupportedException>(() => reader.Read(Fixture(fixture)));
 
         Assert.Contains(expectedElement, exception.Message);
+    }
+
+    [Fact]
+    public void Read_MeterChanges_PreservesWrittenMeterAndAbsoluteNoteTiming()
+    {
+        var result = ReadMeasures("""
+            <measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+              <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note></measure>
+            <measure number="2"><attributes><time><beats>3</beats><beat-type>8</beat-type></time></attributes>
+              <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+              <note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure>
+            <measure number="3"><note><pitch><step>F</step><octave>4</octave></pitch><duration>3</duration><type>quarter</type><dot/></note></measure>
+            <measure number="4"><attributes><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+              <note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note></measure>
+            """);
+
+        Score score = result.Score;
+        Assert.Equal(new TimeSignature(4, new NoteValue(4)), score.TimeSignature);
+        Assert.Equal(new TimeSignature(3, new NoteValue(8)), score.Measures[1].TimeSignature);
+        Assert.Equal(1.5, score.Measures[1].LengthInBeats);
+        Assert.Equal(1.5, score.Measures[2].LengthInBeats);
+        Assert.Equal([0d, 4d, 4.5d, 5.5d, 7d], ScoreDerivation.Flatten(score).Select(item => item.OnsetBeats));
+
+        using var exported = new MemoryStream(new MusicXmlScoreWriter().Write(score));
+        Score roundTrip = new MusicXmlScoreReader().Read(exported, "mixed.mxl");
+        Assert.Equal(score.Measures.Select(measure => measure.TimeSignature), roundTrip.Measures.Select(measure => measure.TimeSignature));
+        Assert.Equal(score.Measures.Select(measure => measure.LengthInBeats), roundTrip.Measures.Select(measure => measure.LengthInBeats));
+    }
+
+    [Fact]
+    public void Read_TempoChanges_KeepsTempoMarksAndReportsFixedPracticeTempo()
+    {
+        var result = ReadMeasures("""
+            <measure number="1"><attributes><divisions>1</divisions></attributes>
+              <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>100</per-minute></metronome></direction-type><sound tempo="100"/></direction>
+              <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure>
+            <measure number="2"><direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="120"/></direction>
+              <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure>
+            """);
+
+        Assert.Equal(new Tempo(100), result.Score.Tempo);
+        Assert.Contains(result.Warnings, warning => warning.Construct.Contains("tempo change", StringComparison.Ordinal));
+        Assert.Contains("120", Assert.Single(result.Score.Measures[1].Directions!).Text);
+        using var exported = new MemoryStream(new MusicXmlScoreWriter().Write(result.Score));
+        var roundTrip = new MusicXmlScoreReader().ReadWithWarnings(exported, "tempo.mxl");
+        Assert.Contains(roundTrip.Warnings, warning => warning.Construct.Contains("tempo change", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -877,6 +921,23 @@ public sealed partial class MusicXmlScoreReaderTests
         Assert.Contains("<stem>", exception.Message);
         Assert.Contains("up", exception.Message);
         Assert.Contains("down", exception.Message);
+    }
+
+    [Fact]
+    public void Read_OverlappingVoicesWithOppositeBeamStems_KeepsBothVoices()
+    {
+        var score = ReadNotes("""
+            <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><stem>up</stem><beam>begin</beam></note>
+            <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><stem>up</stem><beam>end</beam></note>
+            <backup><duration>2</duration></backup>
+            <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><stem>down</stem><beam>begin</beam></note>
+            <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><stem>down</stem><beam>end</beam></note>
+            """);
+
+        Assert.Equal(4, score.Measures[0].Notes.Count);
+        Assert.Equal([0d, 0.5d, 0d, 0.5d], score.Measures[0].Notes.Select(note => note.BeatOffset));
+        Assert.Equal([ScoreStemDirection.Up, ScoreStemDirection.Up, ScoreStemDirection.Down, ScoreStemDirection.Down],
+            score.Measures[0].Notes.Select(note => note.StemDirection));
     }
 
     [Fact]

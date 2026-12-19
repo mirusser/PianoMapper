@@ -14,13 +14,14 @@ public sealed partial class MusicXmlScoreReader
     private const string PlacementAttributeName = "placement";
     private const string WordsElementName = "words";
 
-    // Returns the quarter-notes-per-minute of the direction's tempo: its <sound tempo>, else its <metronome> mark.
-    private static double? ParseDirection(
+    // A direction's <sound tempo>, or else its <metronome> mark, supplies its playback tempo.
+    private static void ParseDirection(
         XElement direction,
         PartState state,
         MeasureBuilder measure,
         MusicXmlImportWarnings warnings)
     {
+        int firstDirectionIndex = measure.Directions.Count;
         XElement? sound = null;
         int offsetDivisions = 0;
         foreach (var element in direction.Elements())
@@ -59,14 +60,17 @@ public sealed partial class MusicXmlScoreReader
         {
             foreach (var element in directionType.Elements())
             {
-                if (ParseDirectionTypeElement(element, directionPlacement, beatOffset, staff, measure, warnings) is { } tempo)
+                if (ParseDirectionTypeElement(element, directionPlacement, beatOffset, staff, measure, warnings) is { } markTempo)
                 {
-                    metronomeTempo ??= tempo;
+                    metronomeTempo ??= markTempo;
                 }
             }
         }
 
-        return (sound is null ? null : ParseSound(sound, state, warnings)) ?? metronomeTempo;
+        if (((sound is null ? null : ParseSound(sound, state, warnings)) ?? metronomeTempo) is { } tempo)
+        {
+            ApplyTempo(tempo, state, measure, warnings, beatOffset, staff, firstDirectionIndex);
+        }
     }
 
     private static double GetDirectionBeatOffset(MeasureBuilder measure, PartState state, int offsetDivisions) =>

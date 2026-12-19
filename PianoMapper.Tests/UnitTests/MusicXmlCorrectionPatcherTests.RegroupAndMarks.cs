@@ -7,6 +7,48 @@ namespace PianoMapper.Tests.UnitTests;
 /// <summary>Removing spurious slurs and articulations, and regrouping events Audiveris split over several voices.</summary>
 public sealed partial class MusicXmlCorrectionPatcherTests
 {
+    [Fact]
+    public void Apply_OrnamentCorrection_PreservesOtherMarksAndTiming()
+    {
+        byte[] baseline = Score($"""
+            <measure number="1">{FourFour}
+            <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>half</type><notations><ornaments><mordent/><turn placement="above"/></ornaments><articulations><accent/></articulations></notations></note>
+            <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note>
+            </measure>
+            """);
+        string review = Review("""
+            {"kind":"ornament","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":["mordent","turn"],"new":["turn","trill-mark"],"explanation":"Trill and turn"},
+            {"kind":"ornament","target":{"partId":"P1","measureIndex":0,"noteIndex":1},"old":[],"new":["inverted-mordent"],"explanation":"Missing ornament"}
+            """);
+
+        byte[] result = new MusicXmlCorrectionPatcher().Apply(baseline, "Example", review);
+
+        var notes = ReadScore(result).Measures[0].Notes;
+        Assert.Equal(ScoreOrnament.Turn | ScoreOrnament.TrillMark, notes[0].Ornament);
+        Assert.Equal(ScoreOrnament.InvertedMordent, notes[1].Ornament);
+        Assert.Equal(ScoreArticulation.Accent, notes[0].Articulation);
+        Assert.Equal(2, notes[1].BeatOffset);
+        Assert.Equal("above", MusicXmlArchive.Open(result).Score.Descendants("turn").Single().Attribute("placement")?.Value);
+        Assert.Single(MusicXmlArchive.Open(baseline).Score.Descendants("mordent"));
+    }
+
+    [Theory]
+    [InlineData("<mordent/>", "[]", nameof(ScoreCorrectionRejection.StaleValue))]
+    [InlineData("<trill-mark/><wavy-line type=\"start\"/>", "[\"trill-mark\"]", nameof(ScoreCorrectionRejection.ProtectedMark))]
+    public void Apply_StaleOrSpanningOrnament_RejectsReview(string ornaments, string old, string reason)
+    {
+        byte[] baseline = Score($"""
+            <measure number="1">{FourFour}
+            <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>whole</type><notations><ornaments>{ornaments}</ornaments></notations></note>
+            </measure>
+            """);
+        string review = Review($$"""
+            {"kind":"ornament","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{{old}},"new":["turn"],"explanation":"Turn"}
+            """);
+
+        AssertRejected(baseline, review, Enum.Parse<ScoreCorrectionRejection>(reason));
+    }
+
     private const string StaccatoAndAccent = "<notations><articulations><staccato placement=\"above\" /><accent /></articulations></notations>";
 
     [Fact]

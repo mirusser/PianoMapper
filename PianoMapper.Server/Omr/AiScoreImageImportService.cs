@@ -99,7 +99,7 @@ internal sealed class AiScoreImageImportService(
             {
                 images = [new ScoreReviewImage(image, contentType)];
             }
-            ScoreReviewResult review = await reviewClient.ReviewAsync(images, archive.XmlText, cancellationToken)
+            ScoreReviewResult review = await reviewClient.ReviewAsync(images, archive.BuildReviewXml(), cancellationToken)
                 .ConfigureAwait(false);
             using var json = JsonDocument.Parse(review.Content);
             var operations = json.RootElement.GetProperty("operations");

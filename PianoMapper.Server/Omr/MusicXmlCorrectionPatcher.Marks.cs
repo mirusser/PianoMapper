@@ -8,6 +8,61 @@ internal sealed partial class MusicXmlCorrectionPatcher
 {
     private const string DefaultSlurNumber = "1";
 
+    private static void ApplyOrnaments(XElement note, JsonElement oldValue, JsonElement newValue)
+    {
+        XElement[] notations = Children(note, "notations");
+        XElement[] containers = notations.SelectMany(notation => Children(notation, "ornaments")).ToArray();
+        XElement[] marks = containers.SelectMany(container => container.Elements()).ToArray();
+        if (IsGrace(note) || Children(note, "pitch").Length != 1 || notations.Length > 1 || containers.Length > 1 ||
+            marks.Any(mark => !ScoreCorrectionKinds.OrnamentMarks.Contains(mark.Name.LocalName, StringComparer.Ordinal)) ||
+            note.Descendants().Any(mark => mark.Name.LocalName == "accidental-mark"))
+        {
+            throw Reject(ScoreCorrectionRejection.ProtectedMark, "Only standalone ornaments on pitched notes can be corrected.");
+        }
+
+        var oldMarks = oldValue.EnumerateArray().Select(mark => mark.GetString()!).ToHashSet(StringComparer.Ordinal);
+        var newMarks = newValue.EnumerateArray().Select(mark => mark.GetString()!).ToHashSet(StringComparer.Ordinal);
+        if (marks.Length != oldMarks.Count || !oldMarks.SetEquals(marks.Select(mark => mark.Name.LocalName)))
+        {
+            throw Reject(ScoreCorrectionRejection.StaleValue, "The old ornaments do not match the note.");
+        }
+
+        if (oldMarks.SetEquals(newMarks))
+        {
+            throw Reject(ScoreCorrectionRejection.NoChange, "The ornaments are unchanged.");
+        }
+
+        XNamespace ns = note.Name.Namespace;
+        XElement notation = notations.SingleOrDefault() ?? new XElement(ns + "notations");
+        XElement container = containers.SingleOrDefault() ?? new XElement(ns + "ornaments");
+        foreach (var mark in marks.Where(mark => !newMarks.Contains(mark.Name.LocalName)))
+        {
+            mark.Remove();
+        }
+
+        foreach (string mark in newMarks.Except(oldMarks))
+        {
+            container.Add(new XElement(ns + mark));
+        }
+
+        if (container.Parent is null && container.HasElements)
+        {
+            notation.Add(container);
+        }
+
+        if (notation.Parent is null)
+        {
+            note.Add(notation);
+        }
+
+        if (container.Parent is not null)
+        {
+            RemoveIfEmpty(container);
+        }
+
+        RemoveEmptyNotations(note);
+    }
+
     /// <summary>For a slur removal, the note where the review says the slur stops, found on the unmodified baseline.</summary>
     private static XElement? ResolveSlurEnd(JsonElement oldValue, XElement[] parts, JsonElement target)
     {

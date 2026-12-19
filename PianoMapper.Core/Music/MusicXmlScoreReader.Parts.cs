@@ -76,7 +76,8 @@ public sealed partial class MusicXmlScoreReader
                 $"The MusicXML parts have different numbers of measures ({upper.Measures.Count} and {lower.Measures.Count}).");
         }
 
-        if (upper.State.TimeSignature != lower.State.TimeSignature)
+        if (upper.State.TimeSignature != lower.State.TimeSignature ||
+            upper.Measures.Zip(lower.Measures).Any(pair => pair.First.TimeSignature != pair.Second.TimeSignature))
         {
             throw new NotSupportedException("Unsupported MusicXML element <time>: the two parts have different time signatures.");
         }
@@ -109,7 +110,8 @@ public sealed partial class MusicXmlScoreReader
                 MergeOptionalBarlines(first.LeftBarline, second.LeftBarline),
                 MergeOptionalBarlines(first.RightBarline, second.RightBarline),
                 MergeDirections(first.Directions, second.Directions),
-                first.LengthInBeats))
+                first.LengthInBeats,
+                first.TimeSignature))
             .ToList();
 
     private static ScoreBarline? MergeOptionalBarlines(ScoreBarline? upper, ScoreBarline? lower) =>

@@ -67,7 +67,10 @@ public sealed partial class MusicXmlScoreWriter
     {
         ScoreMeasure measure = state.Score.Measures[index];
         var element = new XElement("measure", new XAttribute(NumberAttributeName, index + 1));
-        if (measure.LengthInBeats is not null)
+        state.WrittenTimeSignature = measure.TimeSignature ?? state.WrittenTimeSignature;
+        double writtenLength = state.WrittenTimeSignature.Numerator * MusicalTime.GetBeats(
+            state.WrittenTimeSignature.BeatNoteValue, state.Score.TimeSignature);
+        if (measure.LengthInBeats is { } length && length != writtenLength)
         {
             element.Add(new XAttribute("implicit", "yes"));
         }
@@ -121,22 +124,35 @@ public sealed partial class MusicXmlScoreWriter
                 "attributes",
                 new XElement("divisions", state.Divisions),
                 WriteKey(state.KeyFifths),
-                new XElement(
-                    "time",
-                    new XElement("beats", meter.Numerator),
-                    new XElement("beat-type", meter.BeatNoteValue.Denominator)),
+                WriteTime(meter),
                 new XElement("staves", BassStaffNumber),
                 WriteClef(TrebleStaffNumber, "G", 2),
                 WriteClef(BassStaffNumber, "F", 4));
         }
 
-        if (measure.KeyFifths is not { } keyFifths || keyFifths == state.KeyFifths)
+        var attributes = new XElement("attributes");
+        if (measure.KeyFifths is { } keyFifths && keyFifths != state.KeyFifths)
         {
-            return null;
+            state.KeyFifths = keyFifths;
+            attributes.Add(WriteKey(keyFifths));
         }
 
-        state.KeyFifths = keyFifths;
-        return new XElement("attributes", WriteKey(keyFifths));
+        if (measure.TimeSignature is { } signature)
+        {
+            attributes.Add(WriteTime(signature));
+        }
+
+        return attributes.HasElements ? attributes : null;
+    }
+
+    private static XElement WriteTime(TimeSignature meter)
+    {
+        if (meter.BeatNoteValue is not { Dots: 0, TupletActualNotes: 1, TupletNormalNotes: 1 })
+        {
+            throw new NotSupportedException("A time signature whose beat is dotted or a tuplet cannot be written as MusicXML.");
+        }
+
+        return new XElement("time", new XElement("beats", meter.Numerator), new XElement("beat-type", meter.BeatNoteValue.Denominator));
     }
 
     private static XElement WriteKey(int fifths) => new("key", new XElement("fifths", fifths));
@@ -283,7 +299,9 @@ public sealed partial class MusicXmlScoreWriter
             Score = score;
             Divisions = divisions;
             KeyFifths = score.KeyFifths;
+            WrittenTimeSignature = score.TimeSignature;
             QuarterNotesPerMinute = score.Tempo.BeatsPerMinute / MusicalTime.GetBeats(new NoteValue(4), score.TimeSignature);
+            CurrentQuarterNotesPerMinute = QuarterNotesPerMinute;
             TieStops = FindTieStops();
         }
 
@@ -292,9 +310,12 @@ public sealed partial class MusicXmlScoreWriter
         internal int Divisions { get; }
 
         internal double QuarterNotesPerMinute { get; }
+        internal double CurrentQuarterNotesPerMinute { get; set; }
 
         /// <summary>The key signature in effect.</summary>
         internal int KeyFifths { get; set; }
+
+        internal TimeSignature WrittenTimeSignature { get; set; }
 
         /// <summary>The octaves the notes written so far sound above their written pitch; 0 outside an octave shift.</summary>
         internal int ActiveOctaveShift { get; set; }

@@ -32,6 +32,33 @@ internal sealed class MusicXmlArchive
 
     internal XDocument Score { get; }
 
+    /// <summary>Compact review copy with the exact zero-based addresses used by the patcher. The saved XML stays intact.</summary>
+    internal string BuildReviewXml()
+    {
+        XElement root = new(Score.Root!);
+        foreach (var whitespace in root.DescendantNodes().OfType<XText>()
+                     .Where(node => node.Parent!.HasElements && string.IsNullOrWhiteSpace(node.Value)).ToArray())
+        {
+            whitespace.Remove();
+        }
+
+        foreach (var part in root.Elements().Where(element => element.Name.LocalName == "part"))
+        {
+            int measureIndex = 0;
+            foreach (var measure in part.Elements().Where(element => element.Name.LocalName == "measure"))
+            {
+                measure.SetAttributeValue("review-index", measureIndex++);
+                int noteIndex = 0;
+                foreach (var note in measure.Elements().Where(element => element.Name.LocalName == "note"))
+                {
+                    note.SetAttributeValue("review-index", noteIndex++);
+                }
+            }
+        }
+
+        return root.ToString(SaveOptions.DisableFormatting);
+    }
+
     internal static MusicXmlArchive Open(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);

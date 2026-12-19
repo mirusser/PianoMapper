@@ -1730,6 +1730,26 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
+    public void BuildScore_MeterChange_DrawsNewSignatureAndUsesItAtTheNextWindow()
+    {
+        var score = new Score("Mixed meter", new TimeSignature(4, new NoteValue(4)), new Tempo(100), 0,
+        [
+            new ScoreMeasure([new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(1), 0, 0, Staff.Treble)], []),
+            new ScoreMeasure([new ScoreNote(new Pitch(NoteLetter.D, 0, 4), new NoteValue(4, 1), 1, 0, Staff.Treble)], [],
+                LengthInBeats: 1.5, TimeSignature: new TimeSignature(3, new NoteValue(8))),
+        ]);
+
+        var first = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+        var change = first.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature && glyph.X > GrandStaffLayout.ScoreX0).ToArray();
+        Assert.Equal(4, change.Length);
+        Assert.Equal(["3", "8", "3", "8"], change.Select(glyph => glyph.Text));
+        Assert.True(change.Max(glyph => glyph.X) < first.Notes.Max(note => note.X));
+
+        var second = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 1);
+        Assert.Equal(["3", "8", "3", "8"], second.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature).Select(glyph => glyph.Text));
+    }
+
+    [Fact]
     public void BuildScore_ExplicitAccidentalInKeySignature_ReturnsCourtesyGlyph()
     {
         var note = new ScoreNote(

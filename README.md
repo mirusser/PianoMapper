@@ -152,7 +152,7 @@ The live AI evaluation is skipped unless explicitly enabled; running it incurs p
 ## ⚖️ Boundaries
 
 > [!IMPORTANT]
-> - MusicXML import takes one two-staff part or two single-staff parts. Grace notes, tempo or meter changes, and more than two staves fail with a readable error.
+> - MusicXML import takes one two-staff part or two single-staff parts. Meter changes at bar boundaries and numeric tempo changes are retained. Practice uses the opening tempo and metronome meter. Grace notes, mid-measure meter changes, and more than two staves fail with a readable error.
 > - Image and PDF recognition is approximate. Check pitches, rhythm, and fingering against the source before you practice.
 > - AI review is experimental, sends your image and score to OpenRouter, and each review costs OpenRouter credit.
 > - Playback ignores segno, coda, D.C., D.S., and Fine.

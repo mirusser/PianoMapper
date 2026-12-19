@@ -59,14 +59,16 @@ public static class ScoreTiming
 
     /// <summary>
     /// What to save of a <paramref name="source"/> that is <paramref name="shown"/> in another meter: the shown score, unless
-    /// that meter has no place for the source's repeats and endings (see <see cref="Apply"/>). Saving it would lose them for
-    /// good, so then it is the source in its own meter, at the tempo that sounds like the shown one.
+    /// that meter has no place for the source's repeats and endings or changes the written meter sequence.
+    /// In that case save the source in its own meter, at the tempo that sounds like the shown one.
     /// </summary>
     public static Score GetScoreToSave(Score source, Score shown)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(shown);
-        if (!HasRepeatsOrEndings(source) || HasRepeatsOrEndings(shown))
+        bool losesMeterChanges = source.Measures.Any(measure => measure.TimeSignature is not null) &&
+            !shown.Measures.Any(measure => measure.TimeSignature is not null);
+        if (!losesMeterChanges && (!HasRepeatsOrEndings(source) || HasRepeatsOrEndings(shown)))
         {
             return shown;
         }

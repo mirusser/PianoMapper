@@ -8,6 +8,48 @@ namespace PianoMapper.Server.Omr;
 /// </summary>
 internal sealed partial class MusicXmlCorrectionPatcher
 {
+    private static void ValidateMeterChanges(XElement[] parts, HashSet<XElement> changedMeasures)
+    {
+        if (changedMeasures.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var part in parts)
+        {
+            var meter = new Meter(DefaultDivisions, DefaultBeats, DefaultBeatType);
+            bool affected = false;
+            foreach (var measure in Children(part, "measure"))
+            {
+                bool changed = changedMeasures.Contains(measure);
+                if (changed || Children(measure, "attributes").Any(attributes => Children(attributes, "time").Length != 0))
+                {
+                    affected = changed;
+                }
+
+                meter = ReadMeter(measure, meter);
+                if (!affected)
+                {
+                    continue;
+                }
+
+                if (meter is not { Divisions: int divisions, Beats: int beats, BeatType: int beatType })
+                {
+                    throw Reject(ScoreCorrectionRejection.UnsupportedMeasure, "The corrected meter cannot be read.");
+                }
+
+                TimingSnapshot snapshot = Snapshot(measure);
+                long end = snapshot.Onsets.Select(item => (long)item.Value + PositiveDuration(item.Key))
+                    .Concat(snapshot.Marks.Values.Select(mark => (long)mark.After)).DefaultIfEmpty(0).Max();
+                long barLength = (long)beats * 4 * divisions;
+                if (end * beatType > barLength || (changed && measure.Attribute("implicit")?.Value == "yes" &&
+                    (end == 0 || end * beatType >= barLength)))
+                {
+                    throw Reject(ScoreCorrectionRejection.InvalidTiming, "The corrected meter or pickup does not fit the timed events.");
+                }
+            }
+        }
+    }
     /// <summary>
     /// Checks every measure with a timing edit: its meter must be readable and come before its notes, each re-timed voice
     /// must fill the bar without overlapping itself, chords must stay together, and no other voice, direction or forward

@@ -86,15 +86,18 @@ The [correction contract](ai-score-import-contract.md) (version 2) lets the mode
 - remove a false tuplet
 - insert or delete a note or rest, or turn a rest into a note and back
 - remove a spurious slur, staccato, staccatissimo, tenuto, accent, or strong accent
+- add, remove, or replace standalone trill, turn, mordent and shake symbols
+- correct a missing or misread measure-start time signature and genuine pickup or partial-measure flags
+- add a missing opening numeric tempo or pedal mark and correct a numbered ending label
 - regroup notes that recognition split over several voices (for example a bass line spread over four voices at wrong onsets) back into one voice in order, keeping notes and fingerings
 
-The model returns any other needed change in a separate list. The server applies the operations it can express and shows you the rest as changes to make by hand. It can't add or remove measures, add marks, or remove marks other than those listed.
+The model returns other needed changes in a separate list. The server applies supported operations and shows the remaining changes to make by hand. Adding or removing measures, grace-note repair, later tempo corrections, and ornaments with connecting wavy lines or ornament accidentals require manual changes.
 
 The server fails closed:
 
 - One stale, conflicting, out-of-range, or otherwise invalid operation rejects the whole review. So do malformed, incomplete, or uncertain responses and corrections that fail timing or MusicXML validation.
 - Ties, slurs, beams, chords, and grace notes are protected. The server refuses any operation that would break them.
-- The server checks timing only in measures with a rhythm change, a removed tuplet, a regroup, an insertion, or a deletion, so pitch, fingering, and rest/note corrections work on any score the importer reads.
+- The server checks altered note timelines for rhythm, tuplet, regroup, insertion and deletion edits. Meter corrections additionally check that all affected measures fit the new meter and genuine partial measures are shorter than a full bar.
 
 The release quality threshold isn't decided yet.
 
@@ -111,6 +114,8 @@ The release quality threshold isn't decided yet.
 `POST api/score-images/convert-with-ai` is documented in [docs/http-api.md](http-api.md#score-routes).
 
 ## Live evaluation
+
+The [complex PDF corpus](../PianoMapper.Tests/Fixtures/complex-score-import/README.md) contains freely licensed real scores, captured Audiveris output and a separate opt-in live evaluation that actually runs PDF recognition, rendering and model review. It records the original and improved archives and per-case outcomes for manual comparison.
 
 The live fixture evaluation runs apart from ordinary tests and can cost money. Set a credit limit on the OpenRouter key, export `AiScoreReview__ApiKey` and `AiScoreReview__Model` (for example with `set -a; . ~/.config/pianomapper-ai.env; set +a`), then run:
 

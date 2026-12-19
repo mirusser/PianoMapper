@@ -79,6 +79,10 @@ internal static class ScoreReviewSummary
             ScoreCorrectionKinds.Delete => $"{Place(target, string.Empty)}: deleted {FormatEvent(oldValue)}.",
             ScoreCorrectionKinds.Swap => $"{Place(target, string.Empty)}: {FormatPitchOrRest(oldValue)} → {FormatPitchOrRest(newValue)}.",
             ScoreCorrectionKinds.RemoveMark => $"{Place(target, string.Empty)}: removed {FormatMark(oldValue)}.",
+            ScoreCorrectionKinds.Ornament => $"{Place(target, string.Empty)}: ornaments " +
+                $"{FormatOrnaments(oldValue)} → {FormatOrnaments(newValue)}.",
+            ScoreCorrectionKinds.MeasureTiming => $"{Place(target, string.Empty)}: " +
+                $"{FormatMeasureTiming(oldValue)} → {FormatMeasureTiming(newValue)}.",
             ScoreCorrectionKinds.OpeningTempo => $"{Place(target, string.Empty)}: added quarter-note tempo {newValue.GetInt32()}.",
             ScoreCorrectionKinds.OpeningPedal => $"{Place(target, string.Empty)}: added an opening pedal mark on staff {newValue.GetInt32()}.",
             ScoreCorrectionKinds.Ending => $"{Place(target, string.Empty)}: changed ending {oldValue.GetProperty("number").GetInt32()} to {newValue.GetInt32()}.",
@@ -87,6 +91,17 @@ internal static class ScoreReviewSummary
                     (item, rhythm) => FormatPitchOrRest(item.GetProperty("pitch")) + " " + FormatRhythm(rhythm))) + " into one voice.",
             _ => $"{Place(target, string.Empty)}: {kind} {FormatValue(oldValue, kind)} → {FormatValue(newValue, kind)}.",
         };
+    }
+
+    private static string FormatOrnaments(JsonElement value) => value.GetArrayLength() == 0
+        ? "none"
+        : string.Join(", ", value.EnumerateArray().Select(mark => mark.GetString()));
+
+    private static string FormatMeasureTiming(JsonElement value)
+    {
+        string meter = value.GetProperty("beats").ValueKind == JsonValueKind.Null
+            ? "inherited meter" : string.Create(CultureInfo.InvariantCulture, $"{value.GetProperty("beats").GetInt32()}/{value.GetProperty("beatType").GetInt32()}");
+        return value.GetProperty("implicit").GetBoolean() ? meter + " (partial measure)" : meter + " (regular measure)";
     }
 
     /// <summary>"Part P1, measure 2, event 3", one-based, with a position word before the event or without an event.</summary>

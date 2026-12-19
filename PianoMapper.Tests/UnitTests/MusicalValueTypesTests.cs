@@ -7,7 +7,7 @@ public sealed class MusicalValueTypesTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    [InlineData(128)]
+    [InlineData(256)]
     public void NoteValueConstructor_UnsupportedDenominator_Throws(int denominator)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new NoteValue(denominator));
@@ -16,7 +16,8 @@ public sealed class MusicalValueTypesTests
     [Theory]
     [InlineData(32, 0.125)]
     [InlineData(64, 0.0625)]
-    public void NoteValue_ThirtySecondAndSixtyFourth_LastTheirFractionOfABeat(int denominator, double expectedBeats)
+    [InlineData(128, 0.03125)]
+    public void NoteValue_ShortValues_LastTheirFractionOfABeat(int denominator, double expectedBeats)
     {
         var noteValue = new NoteValue(denominator);
 

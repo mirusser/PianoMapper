@@ -62,8 +62,15 @@ internal sealed partial class MusicXmlCorrectionPatcher
             }
 
             plan.TakeTimingSnapshots();
+            var meterChanges = plan.Of(ScoreCorrectionKinds.MeasureTiming).Select(correction => correction.Measure).ToHashSet();
+            foreach (var correction in plan.Of(ScoreCorrectionKinds.MeasureTiming))
+            {
+                ApplyMeasureTiming(correction);
+            }
+
             Execute(plan);
             ValidateTimelines(parts, plan.TimingEdits);
+            ValidateMeterChanges(parts, meterChanges);
             ExecuteDirectionsAndEndings(plan);
             SetTitle(scoreRoot, title + ScoreImageApi.ImprovedTitleSuffix);
             return SaveReadable(archive);
@@ -101,6 +108,10 @@ internal sealed partial class MusicXmlCorrectionPatcher
             case ScoreCorrectionKinds.Swap:
                 plan.Claim(note, NoteAspect.Pitch);
                 plan.Claim(note, NoteAspect.Kind);
+                plan.Claim(note, NoteAspect.Ornament);
+                break;
+            case ScoreCorrectionKinds.Ornament:
+                plan.Claim(note, NoteAspect.Ornament);
                 break;
             case ScoreCorrectionKinds.RemoveTuplet:
                 correction.Members = FindTupletGroup(note);
@@ -125,6 +136,7 @@ internal sealed partial class MusicXmlCorrectionPatcher
             case ScoreCorrectionKinds.OpeningTempo:
             case ScoreCorrectionKinds.OpeningPedal:
             case ScoreCorrectionKinds.Ending:
+            case ScoreCorrectionKinds.MeasureTiming:
                 // Measure-level operations are anchored to its first baseline note, but do not alter note timing.
                 break;
             case ScoreCorrectionKinds.Delete:
@@ -153,6 +165,11 @@ internal sealed partial class MusicXmlCorrectionPatcher
         foreach (var correction in plan.Of(ScoreCorrectionKinds.RemoveMark))
         {
             ApplyMarkRemoval(correction.Note, correction.Old, correction.EndNote);
+        }
+
+        foreach (var correction in plan.Of(ScoreCorrectionKinds.Ornament))
+        {
+            ApplyOrnaments(correction.Note, correction.Old, correction.New);
         }
 
         foreach (var correction in plan.Of(ScoreCorrectionKinds.Rhythm))
@@ -549,6 +566,7 @@ internal sealed partial class MusicXmlCorrectionPatcher
         Pitch,
         Rhythm,
         Fingering,
+        Ornament,
 
         /// <summary>Whether the event is a rest or a note.</summary>
         Kind,

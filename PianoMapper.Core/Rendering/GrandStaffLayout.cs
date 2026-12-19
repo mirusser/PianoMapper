@@ -331,6 +331,7 @@ public static class GrandStaffLayout
                 16 => 2,
                 32 => 3,
                 64 => 4,
+                128 => 5,
                 _ => 0,
             });
     }
@@ -363,6 +364,7 @@ public static class GrandStaffLayout
                 16 => 2,
                 32 => 3,
                 64 => 4,
+                128 => 5,
                 _ => 0,
             });
     }

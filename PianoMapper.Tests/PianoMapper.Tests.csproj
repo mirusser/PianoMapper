@@ -40,6 +40,9 @@
         <Content Include="Fixtures\ai-score-import\*.mxl" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\ai-score-import\*.png" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\ai-score-import\*.pdf" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\complex-score-import\*.pdf" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\complex-score-import\*.musicxml" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\complex-score-import\*.mxl" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
 </Project>

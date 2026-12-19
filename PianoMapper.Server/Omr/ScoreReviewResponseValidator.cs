@@ -26,8 +26,8 @@ internal static class ScoreReviewResponseValidator
     internal const int MinimumFinger = 1;
     internal const int MaximumFinger = 5;
 
-    /// <summary>The note types a rhythm value may name: those the score reader accepts, whole through 64th.</summary>
-    internal static IReadOnlyList<string> RhythmTypes { get; } = ["whole", "half", "quarter", "eighth", "16th", "32nd", "64th"];
+    /// <summary>The note types a rhythm value may name: those the score reader accepts, whole through 128th.</summary>
+    internal static IReadOnlyList<string> RhythmTypes { get; } = ["whole", "half", "quarter", "eighth", "16th", "32nd", "64th", "128th"];
 
     internal static IReadOnlyList<string> Steps { get; } = ["A", "B", "C", "D", "E", "F", "G"];
 
@@ -136,6 +136,8 @@ internal static class ScoreReviewResponseValidator
         ScoreCorrectionKinds.Swap => (IsPitch(oldValue) && newValue.ValueKind == JsonValueKind.Null) ||
             (oldValue.ValueKind == JsonValueKind.Null && IsPitch(newValue)),
         ScoreCorrectionKinds.RemoveMark => IsRemovedMark(oldValue) && newValue.ValueKind == JsonValueKind.Null,
+        ScoreCorrectionKinds.Ornament => IsOrnamentSet(oldValue) && IsOrnamentSet(newValue),
+        ScoreCorrectionKinds.MeasureTiming => targetNote == 0 && IsMeasureTiming(oldValue) && IsMeasureTiming(newValue),
         ScoreCorrectionKinds.Regroup => IsRegroup(targetNote, oldValue, newValue),
         ScoreCorrectionKinds.OpeningTempo => targetNote == 0 && oldValue.ValueKind == JsonValueKind.Null &&
             TryInteger(newValue, 1, 400, out _),
@@ -147,6 +149,26 @@ internal static class ScoreReviewResponseValidator
             TryInteger(newValue, 1, 99, out _),
         _ => false,
     };
+
+    private static bool IsOrnamentSet(JsonElement value) => value.ValueKind == JsonValueKind.Array &&
+        value.GetArrayLength() <= ScoreCorrectionKinds.OrnamentMarks.Count &&
+        value.EnumerateArray().All(item => IsOneOf(item, ScoreCorrectionKinds.OrnamentMarks)) &&
+        value.EnumerateArray().Select(item => item.GetString()).Distinct(StringComparer.Ordinal).Count() == value.GetArrayLength();
+
+    private static bool IsMeasureTiming(JsonElement value)
+    {
+        if (!HasFields(value, "beats", "beatType", "implicit") ||
+            value.GetProperty("implicit").ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
+
+        var beats = value.GetProperty("beats");
+        var beatType = value.GetProperty("beatType");
+        return (beats.ValueKind == JsonValueKind.Null && beatType.ValueKind == JsonValueKind.Null) ||
+            (TryInteger(beats, 1, 32, out _) && TryInteger(beatType, 1, 128, out int denominator) &&
+             denominator is 1 or 2 or 4 or 8 or 16 or 32 or 64 or 128);
+    }
 
     /// <summary>A slur with the place of its stop, or an articulation with a null end.</summary>
     private static bool IsRemovedMark(JsonElement value)

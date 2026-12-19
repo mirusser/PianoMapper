@@ -164,20 +164,21 @@ public sealed partial class MusicXmlScoreReaderTests
     [Theory]
     [InlineData("32nd", 32)]
     [InlineData("64th", 64)]
+    [InlineData("128th", 128)]
     public void Read_ShortNoteTypes_ImportWithTheirDenominator(string type, int expectedDenominator)
     {
-        // divisions 16 per quarter: a 32nd is 2 divisions, a 64th is 1.
+        int duration = 128 / expectedDenominator;
         var result = ReadMeasures($"""
             <measure number="1">
-              <attributes><divisions>16</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
-              <note><pitch><step>C</step><octave>4</octave></pitch><duration>{(expectedDenominator == 32 ? 2 : 1)}</duration><type>{type}</type></note>
-              <note><pitch><step>D</step><octave>4</octave></pitch><duration>{(expectedDenominator == 32 ? 2 : 1)}</duration><type>{type}</type></note>
+              <attributes><divisions>32</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+              <note><pitch><step>C</step><octave>4</octave></pitch><duration>{duration}</duration><type>{type}</type></note>
+              <note><pitch><step>D</step><octave>4</octave></pitch><duration>{duration}</duration><type>{type}</type></note>
             </measure>
             """);
 
         var notes = Assert.Single(result.Score.Measures).Notes;
         Assert.All(notes, note => Assert.Equal(new NoteValue(expectedDenominator), note.NoteValue));
-        Assert.Equal(expectedDenominator == 32 ? 0.125 : 0.0625, notes[1].BeatOffset);
+        Assert.Equal(4d / expectedDenominator, notes[1].BeatOffset);
     }
 
     [Fact]
@@ -194,7 +195,7 @@ public sealed partial class MusicXmlScoreReaderTests
     }
 
     [Theory]
-    [InlineData("128th")]
+    [InlineData("256th")]
     [InlineData("breve")]
     [InlineData("long")]
     public void Read_NoteTypeBeyondTheSupportedRange_ThrowsReadableError(string type)

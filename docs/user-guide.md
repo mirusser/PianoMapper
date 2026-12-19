@@ -93,9 +93,9 @@ The browser rejects files over 10 MiB before parsing or recognition.
 
 Import takes one two-staff part or two single-staff piano parts. Playback and grading use sounding pitch; the staff shows written position, including supported octave-shift brackets.
 
-The grand staff draws dotted values through 64th notes, tuplets, chords, beam groups, key signatures, ties, rests, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, accidental marks, slurs, arpeggios, and glissando/slide.
+The grand staff draws dotted values through 128th notes, tuplets, chords, beam groups, key signatures, time-signature changes, ties, rests, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, turn, mordent, accidental marks, slurs, arpeggios, and glissando/slide.
 
-Import fails with a readable error on more than two staves in total, grace notes, tempo or time-signature changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation-only content it accepts but can't show as warnings.
+Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with a warning that practice still uses the opening tempo and metronome meter. Import fails with a readable error on more than two staves in total, grace notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
 
 ### Repeats and endings
 

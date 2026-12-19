@@ -165,6 +165,7 @@ internal sealed partial class MusicXmlCorrectionPatcher
                 "16th" => 2,
                 "32nd" => 3,
                 "64th" => 4,
+                "128th" => 5,
                 _ => 0,
             };
             if (newRhythms[index].GetProperty("type").GetString() != oldType ||

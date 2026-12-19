@@ -333,7 +333,7 @@ internal static class GrandStaffSceneBuilder
                     keyFifthsByMeasure[Math.Max(0, measureIndex - 1)],
                     measureIndex,
                     clampedMeasure,
-                    visibleMeasureCount),
+                    visibleMeasureCount) + GetTimeChangeWidth(measure, measureIndex, clampedMeasure, visibleMeasureCount),
                 clampedMeasure,
                 reserveArrivingTieRoom && measureIndex == clampedMeasure,
                 measureNotes,
@@ -347,6 +347,16 @@ internal static class GrandStaffSceneBuilder
         double trebleLift = GetTrebleLift(visibleNotes, keyFifthsByMeasure) + (nameRowLift ?? 0);
         var glyphs = CreateClefGlyphs(trebleLift);
         AddScoreSignatures(glyphs, score, keyFifthsByMeasure, clampedMeasure, trebleLift);
+        for (int measureIndex = clampedMeasure + 1; measureIndex < lastMeasureIndexExclusive; measureIndex++)
+        {
+            ScoreMeasure measure = score.Measures[measureIndex];
+            if (measure.TimeSignature is { } timeSignature)
+            {
+                double width = GetTimeChangeWidth(measure, measureIndex, clampedMeasure, visibleMeasureCount);
+                AddTimeSignatureGlyphs(glyphs, timeSignature, notationMeasureLayouts[measureIndex].StartX - width / 2, trebleLift);
+            }
+        }
+
         AddKeyChangeGlyphs(
             glyphs,
             score,
@@ -1169,6 +1179,7 @@ internal static class GrandStaffSceneBuilder
                     8 => EighthRestHeightInStaffSpaces,
                     32 => 3.5,
                     64 => 4,
+                    128 => 4.5,
                     _ => RestHeightInStaffSpaces,
                 };
 
@@ -1205,6 +1216,7 @@ internal static class GrandStaffSceneBuilder
         16 => "𝄿",
         32 => "𝅀",
         64 => "𝅁",
+        128 => "𝅂",
         _ => null,
     };
 
@@ -2708,7 +2720,7 @@ internal static class GrandStaffSceneBuilder
         double trebleLift)
     {
         var beams = new List<GrandStaffBeam>();
-        foreach (var measureStaff in notes.GroupBy(item => (item.Note.MeasureIndex, item.Note.Staff)))
+        foreach (var measureStaff in notes.GroupBy(item => (item.Note.MeasureIndex, item.Note.Staff, item.Note.Voice)))
         {
             IReadOnlyList<BeamStem> stems = BuildChordGroups(measureStaff.OrderBy(item => item.Note.BeatOffset).ToArray());
             if (stems.Any(stem => stem[0].Note.Beams.Count > 0))
@@ -3293,8 +3305,15 @@ internal static class GrandStaffSceneBuilder
             : KeySignatureX0
                 + ((accidentalCount - 1) * spacing)
                 + TimeSignatureGapAfterKeySignature;
-        AddTimeSignatureGlyphs(glyphs, score.TimeSignature, timeSignatureX, trebleLift);
+        TimeSignature meter = score.Measures.Take(firstVisibleMeasure + 1).LastOrDefault(measure => measure.TimeSignature is not null)
+            ?.TimeSignature ?? score.TimeSignature;
+        AddTimeSignatureGlyphs(glyphs, meter, timeSignatureX, trebleLift);
     }
+
+    private static double GetTimeChangeWidth(ScoreMeasure measure, int measureIndex, int firstVisibleMeasure, int visibleMeasureCount) =>
+        measureIndex <= firstVisibleMeasure || measure.TimeSignature is null
+            ? 0
+            : Math.Min(TimeSignatureGapAfterKeySignature, (GrandStaffLayout.ScoreX1 - GrandStaffLayout.ScoreX0) / visibleMeasureCount * 0.2);
 
     private static double GetOpeningKeySignatureSpacing(int accidentalCount) =>
         accidentalCount <= 1

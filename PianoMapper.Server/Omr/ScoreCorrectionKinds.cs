@@ -11,6 +11,8 @@ internal static class ScoreCorrectionKinds
     internal const string Delete = "delete";
     internal const string Swap = "swap";
     internal const string RemoveMark = "removeMark";
+    internal const string Ornament = "ornament";
+    internal const string MeasureTiming = "measureTiming";
     internal const string Regroup = "regroup";
     internal const string OpeningTempo = "openingTempo";
     internal const string OpeningPedal = "openingPedal";
@@ -23,11 +25,14 @@ internal static class ScoreCorrectionKinds
     internal const string Slur = "slur";
 
     internal static IReadOnlyList<string> All { get; } =
-        [Pitch, Rhythm, Fingering, RemoveTuplet, Insert, Delete, Swap, RemoveMark, Regroup, OpeningTempo, OpeningPedal, Ending];
+        [Pitch, Rhythm, Fingering, RemoveTuplet, Insert, Delete, Swap, RemoveMark, Ornament, MeasureTiming, Regroup, OpeningTempo, OpeningPedal, Ending];
 
     internal static IReadOnlyList<string> Positions { get; } = [Before, After];
 
     /// <summary>The <c>articulations</c> children a <see cref="RemoveMark"/> may take off a single note.</summary>
     internal static IReadOnlyList<string> ArticulationMarks { get; } =
         ["staccato", "staccatissimo", "tenuto", "accent", "strong-accent"];
+
+    internal static IReadOnlyList<string> OrnamentMarks { get; } =
+        ["trill-mark", "turn", "inverted-turn", "mordent", "inverted-mordent", "shake"];
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace PianoMapper.Music;
@@ -40,7 +41,7 @@ public sealed partial class MusicXmlScoreWriter
     private static void WriteEvents(XElement measureElement, ScoreMeasure measure, PartState state)
     {
         IReadOnlyList<MeasureEvent> events = GetEvents(measure, state);
-        int[] voices = AssignVoices(events);
+        string[] voices = AssignVoices(events);
         int cursor = 0;
         int furthest = 0;
         for (int index = 0; index < events.Count; index++)
@@ -70,7 +71,7 @@ public sealed partial class MusicXmlScoreWriter
         // An implicit (pickup) measure is as long as the reader's cursor gets, so a short one is filled out.
         if (measure.LengthInBeats is not null && state.GetLengthInDivisions(measure) is var length && furthest < length)
         {
-            MoveCursor(measureElement, ref cursor, length, TrebleFirstVoice, Staff.Treble);
+            MoveCursor(measureElement, ref cursor, length, TrebleFirstVoice.ToString(CultureInfo.InvariantCulture), Staff.Treble);
         }
     }
 
@@ -121,31 +122,52 @@ public sealed partial class MusicXmlScoreWriter
 
     // Notation programs expect the notes that overlap on one staff in voices of their own: each event takes the lowest
     // voice that is free by its onset. The treble staff's voices start at 1 and the bass staff's at 5.
-    private static int[] AssignVoices(IReadOnlyList<MeasureEvent> events)
+    private static string[] AssignVoices(IReadOnlyList<MeasureEvent> events)
     {
-        int[] voices = new int[events.Count];
+        string[] voices = new string[events.Count];
         foreach (var staffEvents in Enumerable.Range(0, events.Count).GroupBy(index => events[index].Staff))
         {
+            var writtenVoices = staffEvents.Select(index => GetWrittenVoice(events[index])).OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
             var voiceEnds = new List<int>();
+            var generatedVoices = new List<string>();
+            int nextVoice = staffEvents.Key == Staff.Bass ? BassFirstVoice : TrebleFirstVoice;
             foreach (int index in staffEvents.OrderBy(index => events[index].Onset))
             {
                 MeasureEvent measureEvent = events[index];
+                if (GetWrittenVoice(measureEvent) is { } writtenVoice)
+                {
+                    voices[index] = writtenVoice;
+                    continue;
+                }
+
                 int voice = voiceEnds.FindIndex(end => end <= measureEvent.Onset);
                 if (voice < 0)
                 {
                     voice = voiceEnds.Count;
                     voiceEnds.Add(0);
+                    string generated;
+                    do
+                    {
+                        generated = (nextVoice++).ToString(CultureInfo.InvariantCulture);
+                    }
+                    while (writtenVoices.Contains(generated));
+
+                    generatedVoices.Add(generated);
                 }
 
                 voiceEnds[voice] = measureEvent.Onset + measureEvent.Duration;
-                voices[index] = (measureEvent.Staff == Staff.Bass ? BassFirstVoice : TrebleFirstVoice) + voice;
+                voices[index] = generatedVoices[voice];
             }
         }
 
         return voices;
     }
 
-    private static void MoveCursor(XElement measureElement, ref int cursor, int target, int voice, Staff staff)
+    private static string? GetWrittenVoice(MeasureEvent measureEvent) =>
+        measureEvent.Rest?.Voice ?? measureEvent.Notes.FirstOrDefault()?.Voice;
+
+    private static void MoveCursor(XElement measureElement, ref int cursor, int target, string voice, Staff staff)
     {
         if (target > cursor)
         {
@@ -199,7 +221,7 @@ public sealed partial class MusicXmlScoreWriter
                     }))),
             new XElement(StaffElementName, GetStaffNumber(staff)));
 
-    private static XElement WriteNote(ScoreNote note, bool isChord, int voice, PartState state)
+    private static XElement WriteNote(ScoreNote note, bool isChord, string voice, PartState state)
     {
         var element = new XElement("note");
         if (isChord)
@@ -256,7 +278,7 @@ public sealed partial class MusicXmlScoreWriter
         return element;
     }
 
-    private static XElement WriteRest(ScoreRest rest, int duration, int voice, PartState state)
+    private static XElement WriteRest(ScoreRest rest, int duration, string voice, PartState state)
     {
         var restElement = new XElement("rest");
         if (rest.IsMeasureRest)
@@ -290,6 +312,7 @@ public sealed partial class MusicXmlScoreWriter
             16 => "16th",
             32 => "32nd",
             64 => "64th",
+            128 => "128th",
             _ => throw new NotSupportedException($"A 1/{value.Denominator} note cannot be written as MusicXML."),
         }));
         for (int dot = 0; dot < value.Dots; dot++)

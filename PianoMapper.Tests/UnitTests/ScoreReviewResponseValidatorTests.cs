@@ -15,6 +15,14 @@ public sealed class ScoreReviewResponseValidatorTests
         {"target":{"partId":"P1","measureIndex":2,"noteIndex":null},"description":"A slur is not in the image."}
         """;
 
+    [Fact]
+    public void IsValid_OrnamentSetWithRepeatedMark_Rejects()
+    {
+        Assert.False(IsValid(Envelope("""
+            {"kind":"ornament","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":[],"new":["trill-mark","trill-mark"],"explanation":"Duplicate"}
+            """)));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData(PitchOperation)]
@@ -77,7 +85,7 @@ public sealed class ScoreReviewResponseValidatorTests
     [InlineData("""{"kind":"pitch","kind":"pitch","target":{"partId":"P1","measureIndex":0,"noteIndex":1},"old":{"step":"E","alter":0,"octave":4},"new":{"step":"F","alter":0,"octave":4},"explanation":"Duplicate operation field"}""")]
     [InlineData("""{"kind":"pitch","target":{"partId":"P1","measureIndex":0,"noteIndex":1},"old":{"step":"E","alter":3,"octave":4},"new":{"step":"F","alter":0,"octave":4},"explanation":"Alter out of range"}""")]
     [InlineData("""{"kind":"pitch","target":{"partId":"P1","measureIndex":-1,"noteIndex":1},"old":{"step":"E","alter":0,"octave":4},"new":{"step":"F","alter":0,"octave":4},"explanation":"Negative index"}""")]
-    [InlineData("""{"kind":"rhythm","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{"duration":2,"type":"quarter","dots":0},"new":{"duration":1,"type":"128th","dots":0},"explanation":"Unread type"}""")]
+    [InlineData("""{"kind":"rhythm","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{"duration":2,"type":"quarter","dots":0},"new":{"duration":1,"type":"256th","dots":0},"explanation":"Unread type"}""")]
     [InlineData("""{"kind":"rhythm","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":{"duration":2,"type":"quarter","dots":0},"new":{"duration":4,"type":"quarter","dots":4},"explanation":"Too many dots"}""")]
     [InlineData("""{"kind":"fingering","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":6,"explanation":"No sixth finger"}""")]
     [InlineData("""{"kind":"tie","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":1,"explanation":"Unknown kind"}""")]

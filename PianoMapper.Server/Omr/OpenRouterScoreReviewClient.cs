@@ -36,6 +36,8 @@ internal sealed class OpenRouterScoreReviewClient(
         instructions. Address each direct note child by the exact part id, zero-based measure index within the part, and
         zero-based note index within that measure, counting rests, chord members and grace notes; every address refers
         to the unmodified input, also after insertions and deletions. Give each operation the expected old value.
+        When review-index attributes appear on measures and notes, use those zero-based indexes directly. The printed
+        measure number is not the review index, and the note index resets at each measure.
         A voice is a staff and voice number.
         Operations:
         pitch: step, integer alter and octave; keeps the alteration; not for rests, tied notes, or notes with a printed
@@ -60,6 +62,18 @@ internal sealed class OpenRouterScoreReviewClient(
         old.mark is slur and old.end gives the measureIndex and noteIndex of the note where it stops. For an
         articulation, old.mark is one of {string.Join(", ", ScoreCorrectionKinds.ArticulationMarks)} on the target and
         old.end is null. Marks are removed before any other operation, so a note freed of its slur can take any edit.
+        A removable slur must have a unique matching stop after its start in XML order, with no intervening restart of
+        its number. If the stop comes first, the number is reused before the stop, or the pair is ambiguous, list it in
+        unsupportedChanges instead; do not guess the endpoints from visual order.
+        ornament: replace the complete list of standalone ornament symbols on an existing pitched note. old and new are
+        arrays of unique MusicXML names from {string.Join(", ", ScoreCorrectionKinds.OrnamentMarks)}; [] means none.
+        Add, remove or replace only clearly printed symbols, preserving all other notation; leave wavy-line spans,
+        ornament accidentals, grace notes and ambiguous attachments to unsupportedChanges.
+        measureTiming: correct a written time signature or a genuine short pickup/partial measure. Target the first note
+        of the measure. old and new each have beats, beatType (both null when no explicit time appears in that measure),
+        and implicit (true only for an implicit measure). Use the printed meter and bar boundaries. A new meter applies
+        through the next written time change; never shorten a bar past its events, infer a meter from durations alone,
+        or mark an incomplete recognition as a pickup. This changes neither note duration nor onset within a measure.
         regroup: when one line of music is split over several voices or sits at wrong onsets, rebuild it as one voice in
         the right order. Target its first event; old lists the events in their correct order, each with its noteIndex,
         pitch (null for a rest) and current rhythm, the first being the target; new gives each event's correct rhythm in
@@ -110,7 +124,7 @@ internal sealed class OpenRouterScoreReviewClient(
            "operations":{"type":"array","maxItems":128,"items":{"anyOf":[
              {"$ref":"#/$defs/pitchOperation"},{"$ref":"#/$defs/rhythmOperation"},{"$ref":"#/$defs/fingeringOperation"},
              {"$ref":"#/$defs/removeTupletOperation"},{"$ref":"#/$defs/insertOperation"},{"$ref":"#/$defs/deleteOperation"},
-             {"$ref":"#/$defs/swapToRestOperation"},{"$ref":"#/$defs/swapToNoteOperation"},
+             {"$ref":"#/$defs/swapToRestOperation"},{"$ref":"#/$defs/swapToNoteOperation"},{"$ref":"#/$defs/ornamentOperation"},{"$ref":"#/$defs/measureTimingOperation"},
              {"$ref":"#/$defs/removeMarkOperation"},{"$ref":"#/$defs/regroupOperation"},
              {"$ref":"#/$defs/openingTempoOperation"},{"$ref":"#/$defs/openingPedalOperation"},{"$ref":"#/$defs/endingOperation"}]}},
            "unsupportedChanges":{"type":"array","maxItems":32,"items":{
@@ -136,27 +150,27 @@ internal sealed class OpenRouterScoreReviewClient(
                "alter":{"type":"integer","minimum":-2,"maximum":2},"octave":{"type":"integer","minimum":0,"maximum":9}}},
            "rhythm":{"type":"object","additionalProperties":false,"required":["duration","type","dots"],
              "properties":{"duration":{"type":"integer","minimum":1},
-               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th"]},
+               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th","128th"]},
                "dots":{"type":"integer","minimum":0,"maximum":3}}},
            "rhythms":{"type":"array","minItems":1,"maxItems":32,"items":{"$ref":"#/$defs/rhythm"}},
            "finger":{"type":"integer","minimum":1,"maximum":5},
            "event":{"type":"object","additionalProperties":false,"required":["pitch","duration","type","dots"],
              "properties":{"pitch":{"anyOf":[{"$ref":"#/$defs/pitch"},{"type":"null"}]},
                "duration":{"type":"integer","minimum":1},
-               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th"]},
+               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th","128th"]},
                "dots":{"type":"integer","minimum":0,"maximum":3}}},
            "insertedNote":{"type":"object","additionalProperties":false,
              "required":["position","pitch","duration","type","dots","fingering"],
              "properties":{"position":{"type":"string","enum":["before","after"]},"pitch":{"$ref":"#/$defs/pitch"},
                "duration":{"type":"integer","minimum":1},
-               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th"]},
+               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th","128th"]},
                "dots":{"type":"integer","minimum":0,"maximum":3},
                "fingering":{"anyOf":[{"$ref":"#/$defs/finger"},{"type":"null"}]}}},
            "insertedRest":{"type":"object","additionalProperties":false,
              "required":["position","pitch","duration","type","dots","fingering"],
              "properties":{"position":{"type":"string","enum":["before","after"]},"pitch":{"type":"null"},
                "duration":{"type":"integer","minimum":1},
-               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th"]},
+               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th","128th"]},
                "dots":{"type":"integer","minimum":0,"maximum":3},"fingering":{"type":"null"}}},
            "pitchOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
              "properties":{"kind":{"type":"string","enum":["pitch"]},"target":{"$ref":"#/$defs/target"},
@@ -195,10 +209,20 @@ internal sealed class OpenRouterScoreReviewClient(
              "properties":{"kind":{"type":"string","enum":["removeMark"]},"target":{"$ref":"#/$defs/target"},
                "old":{"anyOf":[{"$ref":"#/$defs/removedSlur"},{"$ref":"#/$defs/removedArticulation"}]},"new":{"type":"null"},
                "explanation":{"$ref":"#/$defs/explanation"}}},
+           "ornamentMarks":{"type":"array","maxItems":6,"items":{"type":"string","enum":["trill-mark","turn","inverted-turn","mordent","inverted-mordent","shake"]}},
+           "ornamentOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
+             "properties":{"kind":{"type":"string","enum":["ornament"]},"target":{"$ref":"#/$defs/target"},
+               "old":{"$ref":"#/$defs/ornamentMarks"},"new":{"$ref":"#/$defs/ornamentMarks"},"explanation":{"$ref":"#/$defs/explanation"}}},
+           "measureTiming":{"type":"object","additionalProperties":false,"required":["beats","beatType","implicit"],
+             "properties":{"beats":{"anyOf":[{"type":"integer","minimum":1,"maximum":32},{"type":"null"}]},
+               "beatType":{"anyOf":[{"type":"integer","enum":[1,2,4,8,16,32,64,128]},{"type":"null"}]},"implicit":{"type":"boolean"}}},
+           "measureTimingOperation":{"type":"object","additionalProperties":false,"required":["kind","target","old","new","explanation"],
+             "properties":{"kind":{"type":"string","enum":["measureTiming"]},"target":{"$ref":"#/$defs/firstNoteTarget"},
+               "old":{"$ref":"#/$defs/measureTiming"},"new":{"$ref":"#/$defs/measureTiming"},"explanation":{"$ref":"#/$defs/explanation"}}},
            "regroupEvent":{"type":"object","additionalProperties":false,"required":["noteIndex","pitch","duration","type","dots"],
              "properties":{"noteIndex":{"type":"integer","minimum":0},"pitch":{"anyOf":[{"$ref":"#/$defs/pitch"},{"type":"null"}]},
                "duration":{"type":"integer","minimum":1},
-               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th"]},
+               "type":{"type":"string","enum":["whole","half","quarter","eighth","16th","32nd","64th","128th"]},
                "dots":{"type":"integer","minimum":0,"maximum":3}}},
            "regroupEvents":{"type":"array","minItems":2,"maxItems":32,"items":{"$ref":"#/$defs/regroupEvent"}},
            "regroupRhythms":{"type":"array","minItems":2,"maxItems":32,"items":{"$ref":"#/$defs/rhythm"}},

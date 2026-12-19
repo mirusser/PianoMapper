@@ -35,6 +35,18 @@ public sealed partial class MusicXmlScoreWriter
             return WriteHarmony(direction, state);
         }
 
+        if (direction.QuarterNotesPerMinute is { } tempo)
+        {
+            state.CurrentQuarterNotesPerMinute = tempo;
+        }
+
+        if (direction.Kind == ScoreDirectionKind.PlaybackTempo)
+        {
+            var sound = new XElement("sound", new XAttribute("tempo", Format(state.CurrentQuarterNotesPerMinute)));
+            AddOffset(sound, direction.BeatOffset, state);
+            return sound;
+        }
+
         var element = new XElement(
             "direction",
             new XAttribute(PlacementAttributeName, direction.IsBelow ? BelowPlacement : AbovePlacement),
@@ -43,9 +55,8 @@ public sealed partial class MusicXmlScoreWriter
         element.Add(new XElement(StaffElementName, GetStaffNumber(direction.Staff)));
         if (direction.Kind == ScoreDirectionKind.Metronome)
         {
-            // The score's tempo goes with every printed tempo mark, so a mark that says another tempo, or none, never
-            // changes it.
-            element.Add(new XElement("sound", new XAttribute("tempo", Format(state.QuarterNotesPerMinute))));
+            // A printed mark without an explicit tempo change uses the current playback tempo.
+            element.Add(new XElement("sound", new XAttribute("tempo", Format(state.CurrentQuarterNotesPerMinute))));
         }
 
         return element;

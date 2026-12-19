@@ -164,7 +164,8 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
         using var host = CreateHost(factory, new FixtureConverter(), model);
         using var client = host.CreateClient();
-        string normalizedXml = MusicXmlArchive.Open(new AudiverisMusicXmlNormalizer().Normalize(FixtureConverter.Baseline)).XmlText;
+        var normalized = MusicXmlArchive.Open(new AudiverisMusicXmlNormalizer().Normalize(FixtureConverter.Baseline));
+        string normalizedXml = normalized.XmlText;
 
         ScoreImageAiResult result = await ImportAsync(client, Guid.NewGuid());
 
@@ -175,7 +176,8 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal("Part P1, measure 1, event 2: fingering 1 → 3.", result.Summary);
         using var sent = JsonDocument.Parse(Assert.Single(model.Bodies));
         var content = sent.RootElement.GetProperty("messages")[1].GetProperty("content");
-        Assert.Equal("Complete normalized MusicXML:\n" + normalizedXml, content[0].GetProperty("text").GetString());
+        Assert.Equal("Complete normalized MusicXML:\n" + normalized.BuildReviewXml(), content[0].GetProperty("text").GetString());
+        Assert.DoesNotContain("review-index", MusicXmlArchive.Open(result.Original!).XmlText, StringComparison.Ordinal);
         Assert.Equal("data:image/png;base64," + Convert.ToBase64String(Upload),
             content[1].GetProperty("image_url").GetProperty("url").GetString());
         var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
