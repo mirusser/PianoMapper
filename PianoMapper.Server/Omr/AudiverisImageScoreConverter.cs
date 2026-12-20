@@ -1,4 +1,8 @@
 using System.Collections.Frozen;
+using System.Runtime.ExceptionServices;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace PianoMapper.Server.Omr;
 
@@ -85,12 +89,117 @@ internal sealed class AudiverisImageScoreConverter(
 
             return isPdf
                 ? await ReadPdfAsync(inputPath, cancellationToken).ConfigureAwait(false)
-                : await ReadAsync(inputPath, null, cancellationToken).ConfigureAwait(false);
+                : await ReadImageAsync(inputPath, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             Directory.Delete(temporaryDirectory, recursive: true);
         }
+    }
+
+    /// <summary>Use the original reading when it covers the page and has consistent symbols. A distorted or doubtful photo
+    /// gets a flattened or differently scaled reading, and a final layout retry if its systems still split.</summary>
+    private async Task<AudiverisReading> ReadImageAsync(string inputPath, CancellationToken cancellationToken)
+    {
+        using Image<L8> source = await Image.LoadAsync<L8>(inputPath, cancellationToken).ConfigureAwait(false);
+        if (source.Width < 96 || source.Height < 80 || (long)source.Width * source.Height > 40_000_000)
+        {
+            return await ReadAsync(inputPath, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        ScorePhotoGeometry? geometry = ScorePhotoGeometry.Analyze(source, cancellationToken);
+        if (geometry is not null)
+        {
+            logger.LogInformation("Photo geometry found {Staves} staves and at least {Bars} bars", geometry.StaffCount, geometry.MinimumBars);
+        }
+        var readings = new List<PhotoReadingQuality>();
+        ExceptionDispatchInfo? firstFailure = null;
+        PhotoReadingQuality? first = await TryRead(inputPath, false).ConfigureAwait(false);
+        if (first is not null && !first.NeedsRetry && geometry?.HasDistortion != true)
+        {
+            return first.Reading;
+        }
+
+        string retryPath = Path.Combine(Path.GetDirectoryName(inputPath)!, "retry.png");
+        bool straighten = geometry?.HasDistortion == true && (first is null || geometry.StaffCount >= first.Staves);
+        try
+        {
+            using Image<L8> retry = geometry is null ? CreateResolutionRetry(source) : geometry.CreateRetry(source, straighten, cancellationToken);
+            await retry.SaveAsPngAsync(retryPath, cancellationToken).ConfigureAwait(false);
+            PhotoReadingQuality? second = await TryRead(retryPath, false).ConfigureAwait(false);
+            if (geometry is not null && (second is null || second.Coverage.IsIncomplete || second.LayoutIssues > 0))
+            {
+                await TryRead(retryPath, true).ConfigureAwait(false);
+            }
+            else if (!straighten && geometry is not null && first is not null && second is not null &&
+                first.ProblemRate > 0 && second.ProblemRate >= first.ProblemRate)
+            {
+                // A stubborn rhythm or doubtful symbol can become clear at a higher resolution than the first retry.
+                string largerPath = Path.Combine(Path.GetDirectoryName(inputPath)!, "larger.png");
+                using Image<L8> larger = CreateResolutionRetry(source, 1.5);
+                await larger.SaveAsPngAsync(largerPath, cancellationToken).ConfigureAwait(false);
+                await TryRead(largerPath, false).ConfigureAwait(false);
+            }
+        }
+        catch (InvalidDataException exception)
+        {
+            logger.LogWarning("The photo could not be flattened: {Reason}", exception.Message);
+        }
+
+        if (readings.Count == 0)
+        {
+            firstFailure!.Throw();
+        }
+
+        PhotoReadingQuality best = readings.OrderBy(candidate => candidate.Coverage.MissingStaves)
+            .ThenBy(candidate => candidate.Coverage.MissingBars).ThenBy(candidate => candidate.Coverage.IsUnverified).ThenBy(candidate => candidate.LayoutIssues)
+            .ThenBy(candidate => candidate.ProblemRate).First();
+        if (best.Coverage.MissingStaves >= 2 || (best.Coverage.MissingBars >= 2 &&
+            best.Coverage.MissingBars * 5 >= best.Bars + best.Coverage.MissingBars))
+        {
+            throw new InvalidDataException("The photo appears to contain staves or bars that Audiveris could not read. Try a flatter, clearer photo of the whole score.");
+        }
+
+        AudiverisReading selected = best.Reading with
+        {
+            OtherReadings = [.. readings.Where(candidate => candidate != best && candidate.Bars == best.Bars &&
+                candidate.Staves == best.Staves).OrderBy(candidate => candidate.ProblemRate).Select(candidate => candidate.Reading)],
+        };
+        if (best.Coverage.IsIncomplete)
+        {
+            var archive = MusicXmlArchive.Open(selected.CompressedMusicXml);
+            best.Coverage.Write(archive.Score);
+            selected = selected with { CompressedMusicXml = archive.Save() };
+        }
+
+        logger.LogInformation("Kept the image reading with {Staves} staves, {Bars} bars and {Problems} recognition problems",
+            best.Staves, best.Bars, best.Problems.Count + best.DoubtfulBars);
+        return selected;
+
+        async Task<PhotoReadingQuality?> TryRead(string path, bool layoutRetry)
+        {
+            try
+            {
+                AudiverisReading reading = await ReadAsync(path, null, cancellationToken, layoutRetry).ConfigureAwait(false);
+                PhotoReadingQuality assessed = PhotoReadingQuality.Measure(reading, geometry, normalizer, cancellationToken);
+                readings.Add(assessed);
+                logger.LogInformation("Image reading has {Staves} staves, {Bars} bars, {Problems} structural problems and {Doubtful} doubtful bars",
+                    assessed.Staves, assessed.Bars, assessed.Problems.Count, assessed.DoubtfulBars);
+                return assessed;
+            }
+            catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or TimeoutException)
+            {
+                firstFailure ??= ExceptionDispatchInfo.Capture(exception);
+                logger.LogWarning("An image reading failed: {Reason}", exception.Message);
+                return null;
+            }
+        }
+    }
+
+    private static Image<L8> CreateResolutionRetry(Image<L8> source, double requestedScale = 1.7)
+    {
+        double scale = Math.Min(requestedScale, Math.Sqrt(40_000_000.0 / ((long)source.Width * source.Height)));
+        return source.Clone(context => context.Resize((int)Math.Round(source.Width * scale), (int)Math.Round(source.Height * scale), KnownResamplers.Lanczos3));
     }
 
     /// <summary>
@@ -172,7 +281,7 @@ internal sealed class AudiverisImageScoreConverter(
 
     /// <param name="pdfSettings">How to read a PDF, or null for an image.</param>
     private async Task<AudiverisReading> ReadAsync(
-        string inputPath, PdfSettings? pdfSettings, CancellationToken cancellationToken)
+        string inputPath, PdfSettings? pdfSettings, CancellationToken cancellationToken, bool imageLayoutRetry = false)
     {
         bool isPdf = pdfSettings is not null;
         string outputDirectory = Path.Combine(Path.GetDirectoryName(inputPath)!, $"output-{Guid.NewGuid():N}");
@@ -191,6 +300,10 @@ internal sealed class AudiverisImageScoreConverter(
             {
                 pdfArguments.AddRange(["-constant", ImpliedTripletSwitch]);
             }
+        }
+        else if (imageLayoutRetry)
+        {
+            pdfArguments.AddRange(["-constant", IndentationSwitch, "-constant", MinimumPdfStaffLength]);
         }
 
         var result = await processRunner.RunAsync(

@@ -38,6 +38,20 @@ internal sealed class AudiverisProject : IDisposable
     /// <returns>The number of the page in the PDF or image, counted from 1.</returns>
     internal int GetPageNumber(int index) => ReadPageNumber(pages[index].FullName)!.Value;
 
+    internal IReadOnlyList<ProjectSystemLayout> ReadLayout(int index)
+    {
+        XElement sheet = ParseXml(ReadBounded(pages[index], MaximumPageXmlBytes)).Root!;
+        return [.. sheet.Descendants("system").Select(system =>
+        {
+            XElement[] parts = [.. system.Elements("part")];
+            return new ProjectSystemLayout(
+                [.. parts.Select(part => part.Attribute("id")?.Value ?? string.Empty)],
+                [.. system.Elements("stack").Select(stack => stack.Attribute("id")?.Value ?? string.Empty)],
+                parts.Sum(part => part.Elements("staff").Count()),
+                CanJoin(system, parts));
+        })];
+    }
+
     internal ProjectPage ReadPage(int index)
     {
         ZipArchiveEntry entry = pages[index];
@@ -68,12 +82,13 @@ internal sealed class AudiverisProject : IDisposable
 
     private static void ReadSystem(XElement system, List<ProjectSymbol> pageSymbols, List<ProjectBar> pageBars)
     {
-        if (system.Elements("part").ToArray() is not [var part])
+        XElement[] parts = [.. system.Elements("part")];
+        if (parts.Length != 1 && !CanJoin(system, parts))
         {
             throw new InvalidDataException("The Audiveris project has a system with several instruments.");
         }
 
-        ProjectStaff[] staves = [.. part.Elements("staff")
+        ProjectStaff[] staves = [.. parts.SelectMany(part => part.Elements("staff"))
             .Where(staff => staff.Attribute("id") is not null)
             .Select((staff, index) => ReadStaff(staff, index + 1))];
         XElement graph = GetChild(system, "sig");
@@ -82,15 +97,15 @@ internal sealed class AudiverisProject : IDisposable
         staves = [.. staves.Select(staff => MeasureLedgerSteps(staff, symbols.Values))];
         ILookup<(string Id, string Kind), string> links = ReadLinks(graph);
         XElement[] stacks = [.. system.Elements("stack")];
-        XElement[] measures = [.. part.Elements("measure")];
-        if (stacks.Length != measures.Length || staves.Length == 0)
+        XElement[][] measures = [.. parts.Select(part => part.Elements("measure").ToArray())];
+        if (measures.Any(own => stacks.Length != own.Length) || staves.Length == 0)
         {
             throw new InvalidDataException("The Audiveris project has bars without a place on the page.");
         }
 
-        foreach (var (stack, measure) in stacks.Zip(measures))
+        foreach (var (index, stack) in stacks.Index())
         {
-            ProjectChord[] chords = ReadChords(measure, symbols, links);
+            ProjectChord[] chords = [.. measures.SelectMany(own => ReadChords(own[index], symbols, links))];
             // Where a clef, key or meter after the last barline announces the next line stands a bar of its own.
             if (chords.Length > 0)
             {
@@ -99,6 +114,49 @@ internal sealed class AudiverisProject : IDisposable
         }
 
         pageSymbols.AddRange(symbols.Values);
+    }
+
+    /// <summary>A split system must have the same two horizontal staff extents and actual barline locations.</summary>
+    private static bool CanJoin(XElement system, XElement[] parts)
+    {
+        if (parts.Length != 2 || parts.Any(part => part.Elements("staff").Count() != 1))
+        {
+            return false;
+        }
+
+        ProjectStaff upper = ReadStaff(parts[0].Element("staff")!, 1);
+        ProjectStaff lower = ReadStaff(parts[1].Element("staff")!, 2);
+        double space = GetStaffSpace(upper);
+        if (space <= 0 || upper.Id == lower.Id || Math.Abs(GetStaffSpace(lower) - space) > space * 0.3 ||
+            upper.GetBottom(upper.TopLine[0].X) >= lower.GetTop(lower.TopLine[0].X) ||
+            Math.Abs(upper.TopLine[0].X - lower.TopLine[0].X) > space ||
+            Math.Abs(upper.TopLine[^1].X - lower.TopLine[^1].X) > space)
+        {
+            return false;
+        }
+
+        XElement[] stacks = [.. system.Elements("stack")];
+        XElement[] first = [.. parts[0].Elements("measure")];
+        XElement[] second = [.. parts[1].Elements("measure")];
+        if (stacks.Length == 0 || first.Length != stacks.Length || second.Length != stacks.Length)
+        {
+            return false;
+        }
+
+        Dictionary<string, ProjectSymbol> barlines = GetChild(GetChild(system, "sig"), "inters").Elements("staff-barline")
+            .Select(ReadSymbol).OfType<ProjectSymbol>().ToDictionary(symbol => symbol.Id);
+        return stacks.Index().All(item => item.Item.Attribute("id") is { } id &&
+            first[item.Index].Attribute("id")?.Value == id.Value && second[item.Index].Attribute("id")?.Value == id.Value &&
+            AlignedRightBarlines(first[item.Index], second[item.Index]));
+
+        bool AlignedRightBarlines(XElement a, XElement b)
+        {
+            string? firstId = a.Element("right-barline")?.Element("staff-barlines")?.Value.Trim();
+            string? secondId = b.Element("right-barline")?.Element("staff-barlines")?.Value.Trim();
+            return firstId is not null && secondId is not null && barlines.TryGetValue(firstId, out var firstLine) &&
+                barlines.TryGetValue(secondId, out var secondLine) && firstLine.Staff == upper.Id && secondLine.Staff == lower.Id &&
+                Math.Abs(firstLine.Box.CenterX - secondLine.Box.CenterX) <= space;
+        }
     }
 
     private static ProjectStaff ReadStaff(XElement staff, int number)

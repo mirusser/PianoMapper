@@ -19,5 +19,7 @@ internal sealed record AudiverisReadingProblems(
     /// </summary>
     internal IReadOnlyList<int> SuspectMeasures { get; init; } = [];
 
+    internal PhotoCoverage? Coverage { get; init; }
+
     internal int Count => OverfullMeasures.Count + ShortMeasures.Count + LostMeasures.Count + StavesWithoutClef;
 }

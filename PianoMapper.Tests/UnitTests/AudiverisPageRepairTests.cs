@@ -32,6 +32,140 @@ public sealed class AudiverisPageRepairTests
         Assert.Equal(["0 B4 1/4", "1 B4 1/4", "2 F5 1/4"], GetTreble(Apply(page, isScan: true).Score, 0));
     }
 
+    [Fact]
+    public void Apply_ScanWithTightlyBoundedRealNotehead_PreservesTheCorrectChord()
+    {
+        RecognizedPage page = new RecognizedPage(bars: 1)
+            .AddChord(0, staff: 1, 0, "quarter", 4, 8).AddQuarters(0, staff: 1, 1, 2)
+            .AddQuarters(0, staff: 2, 0, 1, 2);
+        AudiverisReading reading = page.CreateReading(isScan: true) with
+        {
+            Project = page.CreateProject(sheet =>
+            {
+                XElement bounds = sheet.Descendants("head").Single(head => (string?)head.Attribute("id") == "c0-8").Element("bounds")!;
+                // A tight recognition box can lie entirely inside a genuine filled oval.
+                bounds.SetAttributeValue("x", (double)bounds.Attribute("x")! + 5);
+                bounds.SetAttributeValue("y", (double)bounds.Attribute("y")! + 5);
+                bounds.SetAttributeValue("w", 16);
+                bounds.SetAttributeValue("h", 12);
+            }),
+        };
+
+        string[] correct = GetTreble(Open(reading), 0);
+        Assert.Equal(["0 B4 1/4", "0 F5 1/4", "1 B4 1/4", "2 B4 1/4"], correct);
+        var (score, findings) = Apply(reading);
+        Assert.Equal(correct, GetTreble(score, 0));
+        Assert.Equal([0], findings.Doubtful);
+    }
+
+    [Fact]
+    public void Apply_ScanWithUncertainLedgerHeadAndTuplet_MarksBothBars()
+    {
+        RecognizedPage page = new RecognizedPage(bars: 2)
+            .AddChord(0, staff: 1, 0, "quarter", -2).AddQuarters(0, staff: 1, 1, 2)
+            .AddQuarters(0, staff: 2, 0, 1, 2).AddGoodBars(1);
+        PageBox head = page.GetHeadBox(1, staff: 1, 1, position: 4);
+        AudiverisReading reading = page.CreateReading(isScan: true) with
+        {
+            Project = page.CreateProject(sheet =>
+            {
+                sheet.Descendants("head").First().SetAttributeValue("grade", "0.3");
+                sheet.Descendants("inters").Single().Add(new XElement("tuplet",
+                    new XAttribute("id", "uncertain-tuplet"), new XAttribute("shape", "TUPLET_THREE"),
+                    new XAttribute("grade", "0.48"), new XElement("bounds", new XAttribute("x", head.Left),
+                        new XAttribute("y", head.Top - 70), new XAttribute("w", 12), new XAttribute("h", 20))));
+            }),
+        };
+
+        Assert.Equal([0, 1], Apply(reading).Findings.Doubtful.Order());
+    }
+
+    [Fact]
+    public void Apply_ScanWithMisalignedOnsets_MarksTheBalancedBar()
+    {
+        RecognizedPage page = new RecognizedPage(bars: 1).AddGoodBars(0);
+        AudiverisReading reading = page.CreateReading(isScan: true);
+        var archive = MusicXmlArchive.Open(reading.CompressedMusicXml);
+        XElement[] notes = [.. archive.Score.Descendants("note").Take(3)];
+        notes[0].Element("duration")!.Value = "4";
+        notes[0].Element("type")!.Value = "eighth";
+        notes[1].Element("duration")!.Value = "12";
+        notes[1].Element("type")!.AddAfterSelf(new XElement("dot"));
+
+        var (score, findings) = Apply(reading with { CompressedMusicXml = archive.Save() });
+
+        Assert.Equal([0], findings.Doubtful);
+        Assert.Equal(["0 B4 1/8", "0.5 B4 1/4.", "2 B4 1/4"], GetTreble(score, 0));
+    }
+
+    [Fact]
+    public void Apply_ScanWithWeakFalseTriplet_RestoresOrdinaryEighthsWhenBothHandsAlign()
+    {
+        var page = new RecognizedPage(bars: 1);
+        foreach (double onset in new[] { 0, 0.5, 1, 1.5, 2, 2.5 }) page.AddChord(0, staff: 1, onset, "eighth", 4);
+        page.AddQuarters(0, staff: 2, 0, 1, 2);
+        PageBox head = page.GetHeadBox(0, staff: 1, 0.5, position: 4);
+        AudiverisReading reading = page.CreateReading(isScan: true) with
+        {
+            Project = page.CreateProject(sheet => sheet.Descendants("inters").Single().Add(new XElement("tuplet",
+                new XAttribute("id", "fingering-as-tuplet"), new XAttribute("shape", "TUPLET_THREE"), new XAttribute("grade", "0.48"),
+                new XElement("bounds", new XAttribute("x", head.Left), new XAttribute("y", head.Top - 70),
+                    new XAttribute("w", 12), new XAttribute("h", 20))))),
+        };
+        var archive = MusicXmlArchive.Open(reading.CompressedMusicXml);
+        BarRhythm.ScaleDurations(archive.Score, 3);
+        XElement[] notes = [.. archive.Score.Descendants("note").Take(3)];
+        foreach (XElement note in notes)
+        {
+            note.Element("duration")!.Value = "8";
+            note.Add(new XElement("time-modification", new XElement("actual-notes", 3), new XElement("normal-notes", 2)));
+        }
+
+        notes[0].Add(new XElement("notations", new XElement("tuplet", new XAttribute("type", "start"))));
+        notes[2].Add(new XElement("notations", new XElement("tuplet", new XAttribute("type", "stop"))));
+        archive.Score.Descendants("backup").Single().Element("duration")!.Value = "60";
+
+        var (score, findings) = Apply(reading with { CompressedMusicXml = archive.Save() });
+
+        Assert.Equal(["0 B4 1/8", "0.5 B4 1/8", "1 B4 1/8", "1.5 B4 1/8", "2 B4 1/8", "2.5 B4 1/8"], GetTreble(score, 0));
+        Assert.Empty(score.Score.Descendants("time-modification"));
+        Assert.Equal([0], findings.Completed);
+    }
+
+    [Fact]
+    public void Apply_ScanWithWeakGenuineTriplet_PreservesTheFullAlignedBar()
+    {
+        RecognizedPage page = new RecognizedPage(bars: 1)
+            .AddChord(0, staff: 1, 0, "eighth", 4).AddChord(0, staff: 1, 1.0 / 3, "eighth", 4)
+            .AddChord(0, staff: 1, 2.0 / 3, "eighth", 4).AddQuarters(0, staff: 1, 1, 2).AddQuarters(0, staff: 2, 0, 1, 2);
+        PageBox head = page.GetHeadBox(0, staff: 1, 1.0 / 3, position: 4);
+        AudiverisReading reading = page.CreateReading(isScan: true) with
+        {
+            Project = page.CreateProject(sheet => sheet.Descendants("inters").Single().Add(new XElement("tuplet",
+                new XAttribute("id", "weak-triplet"), new XAttribute("shape", "TUPLET_THREE"), new XAttribute("grade", "0.48"),
+                new XElement("bounds", new XAttribute("x", head.Left), new XAttribute("y", head.Top - 70),
+                    new XAttribute("w", 12), new XAttribute("h", 20))))),
+        };
+        var archive = MusicXmlArchive.Open(reading.CompressedMusicXml);
+        BarRhythm.ScaleDurations(archive.Score, 3);
+        XElement[] notes = [.. archive.Score.Descendants("note").Take(3)];
+        foreach (XElement note in notes)
+        {
+            note.Element("duration")!.Value = "8";
+            note.Add(new XElement("time-modification", new XElement("actual-notes", 3), new XElement("normal-notes", 2)));
+        }
+
+        notes[0].Add(new XElement("notations", new XElement("tuplet", new XAttribute("type", "start"))));
+        notes[2].Add(new XElement("notations", new XElement("tuplet", new XAttribute("type", "stop"))));
+        archive.Score.Descendants("backup").Single().Element("duration")!.Value = "72";
+
+        var (score, findings) = Apply(reading with { CompressedMusicXml = archive.Save() });
+
+        Assert.Equal(3, score.Score.Descendants("time-modification").Count());
+        Assert.Empty(findings.Completed);
+        Assert.Equal([0], findings.Doubtful);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

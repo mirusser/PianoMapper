@@ -56,7 +56,7 @@ public sealed partial class PdfRecognitionAccuracyTests(ITestOutputHelper output
     [InlineData(Bach, new int[0], new int[0])]
     [InlineData(Beethoven, new[] { 4, 8, 10, 15 }, new int[0])]
     [InlineData(Chopin, new[] { 3, 4, 8, 9, 10, 11, 12 }, new int[0])]
-    [InlineData(Mozart, new[] { 2, 5, 6, 9, 10, 12, 13, 16, 17, 18, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31 }, new[] { 7, 14, 23 })]
+    [InlineData(Mozart, new[] { 2, 3, 5, 6, 9, 10, 12, 13, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31 }, new[] { 7, 14 })]
     public void Import_StoredRecognition_ListsItsMeasuresWorthChecking(string name, int[] listed, int[] wrongButNotListed)
     {
         AudiverisReading reading = RecognizedScore.ReadStored(name);
@@ -64,6 +64,7 @@ public sealed partial class PdfRecognitionAccuracyTests(ITestOutputHelper output
         AudiverisReadingProblems problems = AudiverisReadingCheck.Find(PdfRecognitionAccuracy.Import(reading), string.Empty);
 
         int[] suspects = [.. problems.OverfullMeasures.Concat(problems.ShortMeasures).Union(problems.SuspectMeasures).Order()];
+        output.WriteLine($"{name}: suspect bars {string.Join(", ", suspects)}");
         Assert.Equal(listed, suspects);
         IEnumerable<int> wrong = PdfRecognitionAccuracy.Measure(PrintedScore.Read(name), reading).Details
             .Select(detail => int.Parse(MeasurePattern().Match(detail).Groups[1].ValueSpan, CultureInfo.InvariantCulture));

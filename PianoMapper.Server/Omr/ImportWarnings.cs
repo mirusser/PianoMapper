@@ -24,6 +24,13 @@ internal static class ImportWarnings
                 : $"clef not read on {problems.StavesWithoutClef} staves (their notes may be wrong)");
         }
 
+        if (problems.Coverage is { IsIncomplete: true } coverage)
+        {
+            if (coverage.IsUnverified) warnings.Add("photo staff and measure coverage could not be fully verified");
+            if (coverage.MissingStaves > 0) warnings.Add($"photo may be missing {coverage.MissingStaves} {(coverage.MissingStaves == 1 ? "staff" : "staves")}");
+            if (coverage.MissingBars > 0) warnings.Add($"photo may be missing {coverage.MissingBars} {(coverage.MissingBars == 1 ? "measure" : "measures")}");
+        }
+
         return warnings;
     }
 

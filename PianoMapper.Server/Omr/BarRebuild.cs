@@ -109,7 +109,7 @@ internal static class BarRebuild
         return new BarChord(elements, GetStaff(bar, chord), voice, BarChord.GetColumn(elements), null, new ChordRhythm(0, type, chord.Dots, 1, 1));
     }
 
-    private static int GetTypeIndex(PlacedBar bar, ProjectChord chord) => chord.IsRest
+    internal static int GetTypeIndex(PlacedBar bar, ProjectChord chord) => chord.IsRest
         ? Array.IndexOf(RestShapes, chord.Symbols[0].Shape)
         : chord.Symbols[0].Shape switch
         {

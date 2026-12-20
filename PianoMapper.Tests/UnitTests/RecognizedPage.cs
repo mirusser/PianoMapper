@@ -95,7 +95,8 @@ internal sealed class RecognizedPage
     /// <summary>Adds a note that Audiveris recognized in a piece of a beam.</summary>
     internal RecognizedPage AddInventedNote(int bar, int staff, double beat, int position, bool isTimed = true, string notations = "")
     {
-        ink.Add((GetHeadBox(bar, staff, beat, position), IsOval: false));
+        PageBox head = GetHeadBox(bar, staff, beat, position);
+        ink.Add((head with { Width = head.Width + StaffSpace }, IsOval: false));
         return Add(new Chord(bar, staff, beat, "quarter", [position]) { IsTimed = isTimed, Notations = notations }, isPrinted: false);
     }
 

@@ -88,18 +88,32 @@ internal sealed class AudiverisRhythmRepair(AudiverisMusicXmlNormalizer normaliz
         // Only the page can tell that nothing else is missing where a staff is silent.
         int[] repairable = [.. wrong.Concat(silent.Where(findings.Staves.ContainsKey))];
         var otherReadings = new Lazy<RecognizedBar[][]>(() => [.. reading.OtherReadings.Select(other => ReadOther(other, cancellationToken))]);
+        if (reading.OtherReadings.Count > 0)
+        {
+            foreach (int index in findings.Scanned)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (otherReadings.Value.Any(other => BarBorrowing.CanCompare(bars, other, index) &&
+                    !other[index].IsOverfull && !other[index].IsShort && ScanBarCheck.Disagrees(bars[index], other[index])))
+                {
+                    findings.Doubtful.Add(index);
+                }
+            }
+        }
+
         var repairs = new List<BarRepair>();
         foreach (int index in repairable)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (FindRepair(bars, index, silent.Contains(index), findings.Incomplete.Contains(index), otherReadings) is { } repair)
+            if (FindRepair(bars, index, silent.Contains(index), findings.Incomplete.Contains(index), otherReadings,
+                reading.Pdf is null && findings.Scanned.Contains(index), findings.UncertainPitches.GetValueOrDefault(index) ?? []) is { } repair)
             {
                 repairs.Add(repair);
             }
         }
 
         logger.LogInformation(
-            "{Partial} short bar(s) complete a pickup; {Completed} bar(s) got notes back; {Repaired} of {Wrong} bar(s) with a wrong rhythm are repaired",
+            "{Partial} short bar(s) complete a pickup; {Completed} bar(s) repaired using page evidence; {Repaired} of {Wrong} bar(s) with a wrong rhythm are repaired",
             partial.Length, findings.Completed.Count, repairs.Count, wrong.Length + silent.Length);
         foreach (int index in partial)
         {
@@ -137,9 +151,17 @@ internal sealed class AudiverisRhythmRepair(AudiverisMusicXmlNormalizer normaliz
     /// <param name="isSilent">Whether a silent staff is all that is wrong with the bar.</param>
     /// <param name="lacksNotes">Whether a printed note is known to be missing.</param>
     private static BarRepair? FindRepair(
-        RecognizedBar[] bars, int index, bool isSilent, bool lacksNotes, Lazy<RecognizedBar[][]> otherReadings)
+        RecognizedBar[] bars, int index, bool isSilent, bool lacksNotes, Lazy<RecognizedBar[][]> otherReadings, bool preferOther,
+        IReadOnlyList<(int Staff, int Key, int Alter)> uncertainPitches)
     {
         RecognizedBar bar = bars[index];
+        Func<RecognizedBar, bool>? canBorrow = preferOther
+            ? alternative => ScanBarCheck.PreservesConfidentPitches(bar, alternative, uncertainPitches, lacksNotes) : null;
+        if (preferOther && BarBorrowing.Find(bars, index, otherReadings.Value, canBorrow) is { } alternative)
+        {
+            return Borrow(alternative);
+        }
+
         var rhythm = new BarRhythm(bar);
         // Stretching other notes over a silence only hides what is missing there.
         if (!(isSilent && lacksNotes) && BarChord.ReadAll(bar, rhythm) is { } chords &&
@@ -151,12 +173,12 @@ internal sealed class AudiverisRhythmRepair(AudiverisMusicXmlNormalizer normaliz
                 divisions => BarRhythmWriter.Write(bar.Measure, chords, found, rhythm, divisions));
         }
 
-        return BarBorrowing.Find(bars, index, otherReadings.Value) is { } borrowed
-            ? new BarRepair(
-                index,
-                borrowed.Divisions / (int)BigInteger.GreatestCommonDivisor(borrowed.Divisions, bar.Divisions),
-                divisions => BarBorrowing.Write(bar.Measure, borrowed, divisions / borrowed.Divisions))
-            : null;
+        return BarBorrowing.Find(bars, index, otherReadings.Value, canBorrow) is { } borrowed ? Borrow(borrowed) : null;
+
+        BarRepair Borrow(RecognizedBar borrowed) => new(
+            index,
+            borrowed.Divisions / (int)BigInteger.GreatestCommonDivisor(borrowed.Divisions, bar.Divisions),
+            divisions => BarBorrowing.Write(bar.Measure, borrowed, divisions / borrowed.Divisions));
     }
 
     /// <summary>Whether a note that got longer now sounds on when the next one of its staff starts.</summary>

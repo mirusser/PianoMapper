@@ -11,10 +11,15 @@ internal static class BarBorrowing
     /// <summary>A voice may start late or end early, but no symbol may need a change.</summary>
     private const int MaximumCost = 3 * BarRhythmSearch.VoiceChangeCost;
 
-    internal static RecognizedBar? Find(RecognizedBar[] bars, int index, IEnumerable<RecognizedBar[]> otherReadings) =>
-        otherReadings.Where(other => other.Length == bars.Length && HasSameNotation(bars, other, index))
+    internal static RecognizedBar? Find(RecognizedBar[] bars, int index, IEnumerable<RecognizedBar[]> otherReadings,
+        Func<RecognizedBar, bool>? canBorrow = null) =>
+        otherReadings.Where(other => CanCompare(bars, other, index) && (canBorrow is null || canBorrow(other[index])))
             .Select(other => other[index])
             .FirstOrDefault(LinesUp);
+
+    internal static bool CanCompare(RecognizedBar[] bars, RecognizedBar[] other, int index) =>
+        other.Length == bars.Length && bars[index].Measure.Attribute("number")?.Value == other[index].Measure.Attribute("number")?.Value &&
+        HasSameNotation(bars, other, index);
 
     /// <summary>Replaces what is in the bar, but not its barlines, line break, or the clefs, key and meter it starts with.</summary>
     /// <param name="scale">What to multiply the borrowed durations by.</param>

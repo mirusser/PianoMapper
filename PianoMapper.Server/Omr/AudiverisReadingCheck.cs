@@ -22,6 +22,7 @@ internal static partial class AudiverisReadingCheck
             MissingClefPattern().Count(log))
         {
             SuspectMeasures = SuspectMeasures.Read(score),
+            Coverage = PhotoCoverage.Read(score),
         };
     }
 

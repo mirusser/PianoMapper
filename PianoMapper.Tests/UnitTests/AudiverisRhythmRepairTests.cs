@@ -211,6 +211,38 @@ public sealed class AudiverisRhythmRepairTests
         Assert.Equal([2], AudiverisReadingCheck.Find(repaired, string.Empty).SuspectMeasures);
     }
 
+    [Fact]
+    public void NormalizeAndRepair_AlternativeScanDisagreesAboutPitch_ListsTheBarAndPreservesTheReading()
+    {
+        AudiverisReading reading = new RecognizedPage(bars: 1).AddGoodBars(0).CreateReading(isScan: true);
+        AudiverisReading other = new RecognizedPage(bars: 1)
+            .AddChord(0, staff: 1, 0, "quarter", 6).AddQuarters(0, staff: 1, 1, 2)
+            .AddQuarters(0, staff: 2, 0, 1, 2).CreateReading(isScan: true);
+
+        byte[] repaired = Repair(reading with { OtherReadings = [other] });
+
+        Assert.Equal("B4", Read(repaired).Measures[0].Notes.First().Pitch.ToString());
+        Assert.Equal([1], AudiverisReadingCheck.Find(repaired, string.Empty).SuspectMeasures);
+    }
+
+    [Fact]
+    public void NormalizeAndRepair_UncertainExtraHeadAndAlignedAlternative_RemovesOnlyTheUncertainPitch()
+    {
+        RecognizedPage page = new RecognizedPage(bars: 2).AddGoodBars(0)
+            .AddQuarters(1, staff: 1, 0).AddChord(1, staff: 1, 0.5, "quarter", 6).AddQuarters(1, staff: 1, 1, 2)
+            .AddQuarters(1, staff: 2, 0, 1, 2);
+        AudiverisReading reading = page.CreateReading(isScan: true) with
+        {
+            Project = page.CreateProject(sheet => sheet.Descendants("head").Single(head => head.Attribute("id")?.Value == "c7-6").SetAttributeValue("grade", "0.33")),
+            OtherReadings = [new RecognizedPage(bars: 2).AddGoodBars(0, 1).CreateReading(isScan: true)],
+        };
+
+        byte[] repaired = Repair(reading);
+
+        Assert.Equal(["B4", "B4", "B4"], Read(repaired).Measures[1].Notes.Where(note => note.Staff == Staff.Treble).Select(note => note.Pitch.ToString()));
+        Assert.Equal([2], AudiverisReadingCheck.Find(repaired, string.Empty).SuspectMeasures);
+    }
+
     public static TheoryData<string> UnusableReadings => ["adds up but not lined up", "key", "clef", "clef until mid-bar", "meter", "bars"];
 
     [Theory]

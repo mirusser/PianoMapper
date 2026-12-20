@@ -47,6 +47,50 @@ public sealed class AudiverisProjectTests
     public void ReadPage_BarWithoutNotes_IsLeftOut() =>
         Assert.Equal(2, new RecognizedPage(bars: 3).AddGoodBars(0, 2).ReadPage().Bars.Count);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadLayout_TwoPartsWithSharedStacks_ChecksTheirActualBarlines(bool aligned)
+    {
+        byte[] content = new RecognizedPage(bars: 1).AddGoodBars(0).CreateProject(sheet =>
+        {
+            XElement system = sheet.Descendants("system").Single();
+            XElement upper = system.Element("part")!;
+            upper.SetAttributeValue("id", "1");
+            system.Element("stack")!.SetAttributeValue("id", "1");
+            XElement lower = new XElement(upper);
+            lower.SetAttributeValue("id", "2");
+            upper.Elements("staff").Last().Remove();
+            lower.Elements("staff").First().Remove();
+            upper.AddAfterSelf(lower);
+            foreach (var (index, part) in new[] { upper, lower }.Index())
+            {
+                XElement measure = part.Element("measure")!;
+                measure.SetAttributeValue("id", "1");
+                measure.Element("head-chords")!.Value = string.Join(' ', Enumerable.Range(index * 3, 3).Select(chord => $"c{chord}"));
+                measure.Elements("voice").Where((_, voice) => voice / 3 != index).Remove();
+                string id = $"right-{index}";
+                measure.Add(new XElement("right-barline", new XElement("staff-barlines", id)));
+                system.Descendants("inters").Single().Add(new XElement("staff-barline", new XAttribute("id", id), new XAttribute("staff", index + 1),
+                    new XElement("bounds", new XAttribute("x", aligned || index == 0 ? 760 : 810),
+                        new XAttribute("y", 200 + (index * 240)), new XAttribute("w", 3), new XAttribute("h", 80))));
+            }
+        });
+        using var project = new AudiverisProject(content);
+
+        Assert.Equal(aligned, Assert.Single(project.ReadLayout(0)).HasAlignedParts);
+        if (aligned)
+        {
+            ProjectBar bar = Assert.Single(project.ReadPage(0).Bars);
+            Assert.Equal(2, bar.Staves.Count);
+            Assert.Equal(6, bar.Chords.Count);
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => project.ReadPage(0));
+        }
+    }
+
     // Four lines and spaces above the staff, the note below stands 48 pixels from it: 12 for each, and not 10 as on the staff.
     [Fact]
     public void ReadPage_NoteOnALedgerLine_TellsHowFarApartThoseStand()

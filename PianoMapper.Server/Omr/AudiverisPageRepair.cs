@@ -98,9 +98,27 @@ internal sealed class AudiverisPageRepair
             {
                 pitches.Apply(placed, FindPrinted, hasOctaveShift[measure]);
             }
+            else
+            {
+                findings.Scanned.Add(measure);
+                findings.UncertainPitches[measure] = ScanBarCheck.GetUncertainPitches(placed);
+                if (ScanBarCheck.HasDoubtfulSymbols(placed) || ScanBarCheck.HasDoubtfulRhythm(placed)) findings.Doubtful.Add(measure);
+            }
+
+            bool canDelete = true;
+            if (ink is not null && bar.Chords.SelectMany(chord => chord.Symbols).Any(ink.HasDenseHead))
+            {
+                findings.Doubtful.Add(measure);
+                RecognizedBar recognized = ReadBar(measure);
+                canDelete = recognized.IsOverfull || recognized.IsShort || bar.Chords.Any(chord => !chord.IsTimed);
+            }
 
             RebuildBar(measure, placed, IsInvented, FindPrinted);
             RestoreLostNotes(measure, placed, printed[index]);
+            if (ink is not null)
+            {
+                RepairFalseTriplets(measure, placed);
+            }
             // An unnamed symbol before a note, or a clef that nothing names, also leaves its pitch a guess.
             if (ink is null
                 ? printed[index].Any(note => note is { Head: not null, Key: null })
@@ -117,8 +135,40 @@ internal sealed class AudiverisPageRepair
                 Math.Abs(own.Box.CenterY - head.Box.CenterY) < page.StaffSpace / 4);
 
             bool IsInvented(ProjectSymbol symbol) =>
-                symbol.Kind == ProjectPage.HeadKind && (ink?.IsPieceOfBeam(symbol) ?? FindPrinted(symbol) is null);
+                symbol.Kind == ProjectPage.HeadKind && (ink is null ? FindPrinted(symbol) is null : canDelete && ink.IsPieceOfBeam(symbol));
         }
+    }
+
+    /// <summary>A weak triplet digit can be a fingering. Restore ordinary values only if every such group is uncertain
+    /// and the resulting unchanged note types fill both staves with their columns aligned.</summary>
+    private void RepairFalseTriplets(int measure, PlacedBar placed)
+    {
+        if (!CanAddNotes(measure)) return;
+        int uncertain = ScanBarCheck.UncertainTriplets(placed).Count;
+        if (uncertain == 0) return;
+
+        RecognizedBar[] bars = RecognizedBar.ReadAll(score);
+        RecognizedBar bar = bars[measure];
+        if (bar.IsPickup || (bar.IsShort && RecognizedBar.CompletesPickup(bars, measure)) || bar.Measure.Descendants("grace").Any() ||
+            (!bar.IsOverfull && !bar.IsShort && bar.FindSilentGaps(placed.Bar.Staves.Count).Count == 0 && !ScanBarCheck.HasDoubtfulRhythm(placed))) return;
+        XElement[] marks = [.. bar.Measure.Descendants("tuplet")];
+        if (marks.Count(mark => mark.Attribute("type")?.Value == "start") != uncertain ||
+            marks.Count(mark => mark.Attribute("type")?.Value == "stop") != uncertain) return;
+
+        var rhythm = new BarRhythm(bar);
+        if (BarChord.ReadAll(bar, rhythm) is not { } chords) return;
+        BarChord[] tupletted = [.. chords.Where(chord => chord.Written.IsTuplet)];
+        if (tupletted.Length != uncertain * 3 || tupletted.Any(chord => chord.BeamGroup is not null ||
+            chord.Written.ActualNotes != 3 || chord.Written.NormalNotes != 2 || chord.Written.TypeIndex != BarRhythm.EighthTypeIndex ||
+            chord.Written.Dots != 0)) return;
+
+        BarChord[] ordinary = [.. chords.Select(chord => chord with { Written = chord.Written with { ActualNotes = 1, NormalNotes = 1 } })];
+        IReadOnlyList<ChordRhythm[]> alternatives = BarRhythmSearch.FindCheapest(ordinary, rhythm, maximumCost: 0);
+        if (alternatives.Count != 1 || ordinary.Zip(alternatives[0]).Any(pair => pair.First.Written.TypeIndex != pair.Second.TypeIndex ||
+            pair.First.Written.Dots != pair.Second.Dots || pair.Second.IsTuplet)) return;
+
+        new BarRebuildResult(chords, alternatives[0], rhythm).Write(score, bar.Measure, bar.Divisions);
+        findings.Completed.Add(measure);
     }
 
     /// <summary>Mends a bar in which Audiveris invented notes, or which it left notes out of.</summary>

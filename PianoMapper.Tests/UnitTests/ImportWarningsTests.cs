@@ -30,4 +30,28 @@ public sealed class ImportWarningsTests
         Assert.Equal(
             ["measure 4 may be misread", "clef not read on 1 staff (its notes may be wrong)"],
             ImportWarnings.Describe(new AudiverisReadingProblems([4], [], [], 1)));
+
+    [Fact]
+    public void Describe_PhotoCoverage_SurvivesTheMusicXmlArchive()
+    {
+        var archive = MusicXmlArchive.Open(RecognizedScore.CreateThreeFour(("1", 3)));
+        new PhotoCoverage(1, 2).Write(archive.Score);
+
+        var warnings = ImportWarnings.Describe(AudiverisReadingCheck.Find(archive.Save(), string.Empty));
+
+        Assert.Equal(["photo may be missing 1 staff", "photo may be missing 2 measures"], warnings);
+    }
+
+    [Fact]
+    public void Measure_ImageWithNoReliableGeometryAndMostlyInvalidBars_ReportsUnverifiedCoverage()
+    {
+        var reading = new AudiverisReading(RecognizedScore.CreateThreeFour(("1", 4), ("2", 4), ("3", 3)), string.Empty);
+
+        PhotoReadingQuality quality = PhotoReadingQuality.Measure(reading, geometry: null, new AudiverisMusicXmlNormalizer(), CancellationToken.None);
+
+        Assert.True(quality.Coverage.IsUnverified);
+        var archive = MusicXmlArchive.Open(reading.CompressedMusicXml);
+        quality.Coverage.Write(archive.Score);
+        Assert.Contains("photo staff and measure coverage could not be fully verified", ImportWarnings.Describe(AudiverisReadingCheck.Find(archive.Save(), string.Empty)));
+    }
 }

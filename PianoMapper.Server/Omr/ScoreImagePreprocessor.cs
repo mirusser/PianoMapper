@@ -2,6 +2,7 @@ using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace PianoMapper.Server.Omr;
 
@@ -40,6 +41,7 @@ internal static class ScoreImagePreprocessor
 
         using (image)
         {
+            image.Mutate(context => context.AutoOrient());
             ClearOuterEdge(image);
             await image.SaveAsPngAsync(outputPath, cancellationToken).ConfigureAwait(false);
         }

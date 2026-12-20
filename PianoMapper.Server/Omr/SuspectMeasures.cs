@@ -13,6 +13,9 @@ internal static class SuspectMeasures
 
     /// <param name="positions">The 1-based positions of the measures.</param>
     internal static void Write(XDocument score, IEnumerable<int> positions)
+        => WriteField(score, FieldName, string.Join(' ', positions.Union(Read(score)).Order()));
+
+    internal static void WriteField(XDocument score, string name, string value)
     {
         XElement root = score.Root!;
         XNamespace ns = root.Name.Namespace;
@@ -30,7 +33,8 @@ internal static class SuspectMeasures
             identification.Add(miscellaneous);
         }
 
-        miscellaneous.Add(new XElement(ns + "miscellaneous-field", new XAttribute("name", FieldName), string.Join(' ', positions)));
+        miscellaneous.Elements().Where(element => element.Name.LocalName == "miscellaneous-field" && element.Attribute("name")?.Value == name).Remove();
+        miscellaneous.Add(new XElement(ns + "miscellaneous-field", new XAttribute("name", name), value));
     }
 
     /// <returns>The 1-based positions of the measures, in order.</returns>

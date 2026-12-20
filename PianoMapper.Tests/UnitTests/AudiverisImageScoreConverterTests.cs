@@ -307,6 +307,87 @@ public sealed class AudiverisImageScoreConverterTests
     }
 
     [Fact]
+    public async Task ConvertAsync_PhotoWithMissingSystem_PrefersTheReadingCoveringThePage()
+    {
+        RecognizedPage partial = new RecognizedPage(bars: 3).AddGoodBars(0, 1, 2);
+        RecognizedPage complete = new RecognizedPage(bars: 6).AddGoodBars(0, 1, 2, 3, 4, 5);
+        byte[] fullProject = partial.CreateProject(sheet => sheet.Descendants("system").Single().AddAfterSelf(new System.Xml.Linq.XElement(sheet.Descendants("system").Single())));
+        int calls = 0;
+        var runner = new FakeAudiverisProcessRunner(command =>
+        {
+            string output = GetArgumentAfter(command.Arguments, "-output");
+            bool retry = ++calls > 1;
+            File.WriteAllBytes(Path.Combine(output, "score.mxl"), (retry ? complete : partial).CreateMusicXml());
+            File.WriteAllBytes(Path.Combine(output, "score.omr"), retry ? fullProject : partial.CreateProject());
+            return new AudiverisProcessResult(0, string.Empty);
+        });
+        using Image<L8> image = ScorePhotoGeometryTests.CreatePage(curved: true);
+        await using var source = new MemoryStream();
+        await image.SaveAsPngAsync(source);
+        source.Position = 0;
+
+        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None);
+
+        Assert.Equal(2, calls);
+        Assert.Equal(6, MusicXmlArchive.Open(result.CompressedMusicXml).Score.Descendants("measure").Count());
+        Assert.Empty(result.OtherReadings);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_PhotoStillMissingASystemAfterRetry_RejectsIncompletePage()
+    {
+        RecognizedPage partial = new RecognizedPage(bars: 3).AddGoodBars(0, 1, 2);
+        int calls = 0;
+        var runner = new FakeAudiverisProcessRunner(command =>
+        {
+            calls++;
+            string output = GetArgumentAfter(command.Arguments, "-output");
+            File.WriteAllBytes(Path.Combine(output, "score.mxl"), partial.CreateMusicXml());
+            File.WriteAllBytes(Path.Combine(output, "score.omr"), partial.CreateProject());
+            return new AudiverisProcessResult(0, string.Empty);
+        });
+        using Image<L8> image = ScorePhotoGeometryTests.CreatePage(curved: true);
+        await using var source = new MemoryStream();
+        await image.SaveAsPngAsync(source);
+        source.Position = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None));
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_PhotoWithUnresolvedSymbol_RetriesAtALargerResolution()
+    {
+        RecognizedPage page = new RecognizedPage(bars: 3).AddGoodBars(0, 1, 2);
+        byte[] score = new RecognizedPage(bars: 6).AddGoodBars(0, 1, 2, 3, 4, 5).CreateMusicXml();
+        byte[] Project(bool uncertain) => page.CreateProject(sheet =>
+        {
+            if (uncertain) sheet.Descendants("head").First().SetAttributeValue("grade", "0.3");
+            sheet.Descendants("system").Single().AddAfterSelf(new System.Xml.Linq.XElement(sheet.Descendants("system").Single()));
+        });
+        var widths = new List<int>();
+        var runner = new FakeAudiverisProcessRunner(command =>
+        {
+            using Image<L8> prepared = Image.Load<L8>(command.Arguments[^1]);
+            widths.Add(prepared.Width);
+            string output = GetArgumentAfter(command.Arguments, "-output");
+            File.WriteAllBytes(Path.Combine(output, "score.mxl"), score);
+            File.WriteAllBytes(Path.Combine(output, "score.omr"), Project(widths.Count < 3));
+            return new AudiverisProcessResult(0, string.Empty);
+        });
+        using Image<L8> image = ScorePhotoGeometryTests.CreatePage(curved: false);
+        await using var source = new MemoryStream();
+        await image.SaveAsPngAsync(source);
+        source.Position = 0;
+
+        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None);
+
+        Assert.Equal(3, widths.Count);
+        Assert.Equal(image.Width * 3 / 2, widths[2]);
+        Assert.Equal(2, result.OtherReadings.Count);
+    }
+
+    [Fact]
     public async Task ConvertAsync_AudiverisFailure_ThrowsReadableError()
     {
         var runner = new FakeAudiverisProcessRunner(_ =>

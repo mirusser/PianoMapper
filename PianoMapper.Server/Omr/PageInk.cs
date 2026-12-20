@@ -22,8 +22,10 @@ internal sealed class PageInk
     /// <summary>How far from a staff to look for notes.</summary>
     private const double StaffReach = 5.5;
 
-    /// <summary>A notehead is an oval in its box; a piece of a beam fills it.</summary>
+    /// <summary>A very dense head may be a piece of a beam, or a genuine filled notehead on a scan.</summary>
     private const double BeamFill = 0.96;
+    private const double BeamContinuation = 0.5;
+    private const double ContinuationFill = 0.7;
 
     // Where an accidental would be, and how much ink it has in strokes too long for a staff line or slur.
     private const double AccidentalReach = 1.35;
@@ -137,12 +139,32 @@ internal sealed class PageInk
         return found;
     }
 
-    /// <summary>Whether a filled notehead that was read is a piece of a beam.</summary>
-    internal bool IsPieceOfBeam(ProjectSymbol head)
+    internal bool HasDenseHead(ProjectSymbol head)
     {
         var (left, top, right, bottom) = Clip(head.Box.Left, head.Box.Top, head.Box.Right, head.Box.Bottom);
         return head.Shape == PrintedSymbol.BlackNotehead &&
             CountBlack(left, top, right, bottom) > BeamFill * (right - left) * (bottom - top);
+    }
+
+    /// <summary>Dense ink that continues beyond the head at beam thickness. A staff line or stem alone is too thin.</summary>
+    internal bool IsPieceOfBeam(ProjectSymbol head)
+    {
+        if (!HasDenseHead(head))
+        {
+            return false;
+        }
+
+        double reach = BeamContinuation * page.StaffSpace;
+        double top = head.Box.Top + (head.Box.Height / 4);
+        double bottom = head.Box.Bottom - (head.Box.Height / 4);
+        return HasContinuation(head.Box.Left - reach, head.Box.Left) || HasContinuation(head.Box.Right, head.Box.Right + reach);
+
+        bool HasContinuation(double start, double end)
+        {
+            var (left, y1, right, y2) = Clip(start, top, end, bottom);
+            return right > left && right - left >= reach - 1 && y2 > y1 &&
+                CountBlack(left, y1, right, y2) >= ContinuationFill * (right - left) * (y2 - y1);
+        }
     }
 
     /// <summary>Whether something as large as an accidental stands right before a notehead and was not read.</summary>

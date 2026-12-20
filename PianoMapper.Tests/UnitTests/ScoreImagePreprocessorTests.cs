@@ -1,6 +1,7 @@
 using PianoMapper.Server.Omr;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -67,6 +68,31 @@ public sealed class ScoreImagePreprocessorTests
 
             Assert.Equal("The score image format could not be decoded.", exception.Message);
             Assert.False(File.Exists(outputPath));
+        }
+        finally
+        {
+            File.Delete(outputPath);
+        }
+    }
+
+    [Fact]
+    public async Task PrepareAsync_PhonePhotoWithOrientation_RotatesBeforeRecognition()
+    {
+        await using var source = new MemoryStream();
+        using (var image = new Image<Rgba32>(30, 20, new Rgba32(255, 255, 255)))
+        {
+            image.Metadata.ExifProfile = new ExifProfile();
+            image.Metadata.ExifProfile.SetValue(ExifTag.Orientation, (ushort)6);
+            await image.SaveAsJpegAsync(source);
+        }
+
+        source.Position = 0;
+        string outputPath = Path.Combine(Path.GetTempPath(), $"pianomapper-test-{Guid.NewGuid():N}.png");
+        try
+        {
+            await ScoreImagePreprocessor.PrepareAsync(source, outputPath, CancellationToken.None);
+            using var result = await Image.LoadAsync<Rgba32>(outputPath);
+            Assert.Equal((20, 30), (result.Width, result.Height));
         }
         finally
         {

@@ -51,6 +51,23 @@ public sealed class PageInkTests
         Assert.Equal([false, true], page.Bars[0].Chords.Select(chord => ink.IsPieceOfBeam(chord.Symbols[0])));
     }
 
+    [Fact]
+    public void IsPieceOfBeam_OnlyTheNoteBoxIsFilled_IsFalse()
+    {
+        ProjectPage page = new RecognizedPage(bars: 1).AddGoodBars(0).ReadPage();
+        ProjectSymbol head = page.Bars[0].Chords[0].Symbols[0];
+        using Image<L8> picture = Image.Load<L8>(page.Image);
+        for (int y = (int)head.Box.Top; y < head.Box.Bottom; y++)
+        {
+            for (int x = (int)head.Box.Left; x < head.Box.Right; x++)
+            {
+                picture[x, y] = new L8(0);
+            }
+        }
+
+        Assert.False(PageInk.Read(page with { Image = Save(picture) })!.IsPieceOfBeam(head));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
