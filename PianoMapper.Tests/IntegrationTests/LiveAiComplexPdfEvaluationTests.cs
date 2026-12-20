@@ -20,7 +20,8 @@ public sealed class LiveAiComplexPdfEvaluationTests(ITestOutputHelper output)
 
         var runner = new AudiverisProcessRunner();
         var converter = new AudiverisImageScoreConverter(new AudiverisOptions(
-            RequiredEnvironment("Omr__AudiverisExecutable"), TimeSpan.FromMinutes(5)), runner);
+            RequiredEnvironment("Omr__AudiverisExecutable"), TimeSpan.FromMinutes(5)), runner, new AudiverisMusicXmlNormalizer(),
+            NullLogger<AudiverisImageScoreConverter>.Instance);
         var renderer = new PdfBoxPageRenderer(new PdfRendererOptions(
             RequiredEnvironment("Omr__JavaExecutable"), RequiredEnvironment("Omr__PdfRendererClassPath"),
             TimeSpan.FromMinutes(2)), runner);
@@ -52,9 +53,10 @@ public sealed class LiveAiComplexPdfEvaluationTests(ITestOutputHelper output)
             {
                 byte[] pdf = await File.ReadAllBytesAsync(path);
                 using var input = new MemoryStream(pdf, writable: false);
-                byte[] raw = await converter.ConvertAsync(input, Path.GetFileName(path), CancellationToken.None);
-                await File.WriteAllBytesAsync(Path.Combine(caseDirectory, "recognized.mxl"), raw);
-                byte[] baseline = new AudiverisMusicXmlNormalizer().Normalize(raw);
+                AudiverisReading reading = await converter.ConvertAsync(input, Path.GetFileName(path), CancellationToken.None);
+                await File.WriteAllBytesAsync(Path.Combine(caseDirectory, "recognized.mxl"), reading.CompressedMusicXml);
+                byte[] baseline = new AudiverisRhythmRepair(
+                    new AudiverisMusicXmlNormalizer(), NullLogger<AudiverisRhythmRepair>.Instance).NormalizeAndRepair(reading, CancellationToken.None);
                 await File.WriteAllBytesAsync(Path.Combine(caseDirectory, "original.mxl"), baseline);
                 Score original = ReadScore(baseline, name);
                 measureCount = original.Measures.Count;

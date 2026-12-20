@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -38,7 +39,12 @@ elif command == "dotnet" and args[0] == "build":
     if os.environ.get("TEST_BUILD_FAIL"):
         sys.exit(1)
     (state / "build-ready").touch()
+elif command == "curl":
+    if os.environ.get("TEST_CURL_FAIL"):
+        sys.exit(22)
+    Path(args[args.index("--output") + 1]).write_text("downloaded")
 elif command == "dotnet" and args[0] == "run":
+    (state / "tessdata-prefix").write_text(os.environ.get("TESSDATA_PREFIX", ""))
     if os.environ.get("TEST_REQUIRE_READY") and not all(
         (state / name).exists() for name in ("postgres-ready", "build-ready")
     ):
@@ -51,7 +57,12 @@ class RunWebStartupTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.state = Path(self.temporary.name)
-        for name in ("docker", "dotnet"):
+        # The script installs tools next to itself, so a copy keeps the tests out of the repository's .tools.
+        self.script = self.state / "repo" / "scripts" / RUN_WEB.name
+        self.script.parent.mkdir(parents=True)
+        shutil.copy(RUN_WEB, self.script)
+        self.tools = self.state / "repo" / ".tools"
+        for name in ("docker", "dotnet", "curl"):
             command = self.state / name
             command.write_text(FAKE_COMMAND)
             command.chmod(0o755)
@@ -65,16 +76,23 @@ class RunWebStartupTests(unittest.TestCase):
             "Omr__AudiverisExecutable": "/bin/true",
         })
         self.environment.pop("ConnectionStrings__PianoMapper", None)
+        self.environment.pop("TESSDATA_PREFIX", None)
 
     def run_script(self, *args):
         return subprocess.run(
-            [str(RUN_WEB), *args], env=self.environment, capture_output=True,
+            [str(self.script), *args], env=self.environment, capture_output=True,
             text=True, timeout=10,
         )
 
     def calls(self):
         path = self.state / "calls"
         return path.read_text().splitlines() if path.exists() else []
+
+    def downloads(self):
+        return [call for call in self.calls() if call.startswith("curl")]
+
+    def tessdata_prefix(self):
+        return (self.state / "tessdata-prefix").read_text()
 
     def test_build_and_postgres_overlap_and_both_finish_before_run(self):
         result = self.run_script()
@@ -100,7 +118,7 @@ class RunWebStartupTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
             ["dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build -- --example"],
-            self.calls(),
+            [call for call in self.calls() if not call.startswith("curl")],
         )
 
     def test_arguments_with_docker_are_forwarded_to_dotnet_run(self):
@@ -112,6 +130,36 @@ class RunWebStartupTests(unittest.TestCase):
             self.calls(),
         )
         self.assertFalse(any(call.startswith("dotnet build") for call in self.calls()))
+
+    def test_text_data_is_downloaded_once_and_passed_to_the_app(self):
+        checksum = self.state / "sha256sum"
+        checksum.write_text("#!/bin/sh\nexit 0\n")
+        checksum.chmod(0o755)
+        for _ in range(2):
+            result = self.run_script()
+            self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, len(self.downloads()))
+        self.assertEqual("downloaded", (Path(self.tessdata_prefix()) / "eng.traineddata").read_text())
+
+    def test_text_data_with_wrong_checksum_is_not_kept_and_app_still_runs(self):
+        result = self.run_script()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("", self.tessdata_prefix())
+        self.assertEqual([], [path for path in self.tools.rglob("*") if path.is_file()])
+
+    def test_failed_text_data_download_does_not_stop_the_app(self):
+        self.environment["TEST_CURL_FAIL"] = "1"
+        result = self.run_script()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("", self.tessdata_prefix())
+        self.assertIn("without reading printed words", result.stderr)
+
+    def test_existing_tessdata_prefix_is_kept_without_a_download(self):
+        self.environment["TESSDATA_PREFIX"] = "/my/tessdata"
+        result = self.run_script()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("/my/tessdata", self.tessdata_prefix())
+        self.assertEqual([], self.downloads())
 
 
 if __name__ == "__main__":

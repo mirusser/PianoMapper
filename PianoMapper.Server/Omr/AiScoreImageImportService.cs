@@ -16,7 +16,7 @@ namespace PianoMapper.Server.Omr;
 /// </summary>
 internal sealed class AiScoreImageImportService(
     IImageScoreConverter converter,
-    AudiverisMusicXmlNormalizer normalizer,
+    AudiverisRhythmRepair rhythmRepair,
     IPdfPageRenderer pdfPageRenderer,
     OpenRouterScoreReviewClient reviewClient,
     MusicXmlCorrectionPatcher patcher,
@@ -33,7 +33,8 @@ internal sealed class AiScoreImageImportService(
             var existing = await artifacts.FindImportAsync(importId, hash, cancellationToken).ConfigureAwait(false);
             if (existing is not null)
             {
-                return await ReadSavedAsync(existing, cancellationToken).ConfigureAwait(false);
+                // The log of that import is gone, so only the measures that do not add up can still be named.
+                return await ReadSavedAsync(existing, string.Empty, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (IsStorageFailure(exception))
@@ -43,11 +44,11 @@ internal sealed class AiScoreImageImportService(
         }
 
         using var imageStream = new MemoryStream(image, writable: false);
-        byte[] raw = await converter.ConvertAsync(imageStream, sourceName, cancellationToken).ConfigureAwait(false);
-        byte[] baseline = normalizer.Normalize(raw);
+        AudiverisReading reading = await converter.ConvertAsync(imageStream, sourceName, cancellationToken).ConfigureAwait(false);
+        byte[] baseline = rhythmRepair.NormalizeAndRepair(reading, cancellationToken);
         if (isStorageUnavailable)
         {
-            return Unsaved(baseline);
+            return Unsaved(baseline, reading.Log);
         }
 
         string title = Path.GetFileNameWithoutExtension(sourceName);
@@ -61,12 +62,12 @@ internal sealed class AiScoreImageImportService(
                     review.Summary, review.ManualFixes, cancellationToken).ConfigureAwait(false)
                 : await artifacts.CreateOriginalImportAsync(importId, hash, originalScore, baseline, review.Status,
                     review.Summary, review.ManualFixes, cancellationToken).ConfigureAwait(false);
-            return await ReadSavedAsync(saved, cancellationToken).ConfigureAwait(false);
+            return await ReadSavedAsync(saved, reading.Log, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsStorageFailure(exception))
         {
             logger.LogError(exception, "Could not save the AI score import ({Status}); the original was returned unsaved", review.Status);
-            return Unsaved(baseline);
+            return Unsaved(baseline, reading.Log);
         }
     }
 
@@ -151,7 +152,8 @@ internal sealed class AiScoreImageImportService(
         }
     }
 
-    private async Task<ScoreImageAiResult> ReadSavedAsync(ScoreImportRecord saved, CancellationToken cancellationToken)
+    private async Task<ScoreImageAiResult> ReadSavedAsync(
+        ScoreImportRecord saved, string log, CancellationToken cancellationToken)
     {
         byte[]? original = (await artifacts.FindAsync(saved.OriginalId, cancellationToken).ConfigureAwait(false))?.Content;
         byte[]? improved = saved.ImprovedId is Guid id
@@ -162,15 +164,25 @@ internal sealed class AiScoreImageImportService(
             original, improved, original is null ? null : saved.OriginalId,
             improved is null ? null : saved.ImprovedId,
             wasDeleted ? "A previously saved score version was deleted." : saved.Summary,
-            wasDeleted ? [] : saved.ManualFixes);
+            wasDeleted ? [] : saved.ManualFixes)
+        {
+            ImportWarnings = DescribeProblems(improved ?? original, log),
+        };
     }
 
     private static ReviewOutcome ValidationFailed() => new(ScoreImageAiStatus.ValidationFailed,
         "AI corrections could not be validated. The original was saved.", null, []);
 
-    private static ScoreImageAiResult Unsaved(byte[] original) => new(
+    private static ScoreImageAiResult Unsaved(byte[] original, string log) => new(
         ScoreImageAiStatus.PersistenceFailed, original, null, null, null,
-        "The original is available in this session, but saving could not be confirmed.", []);
+        "The original is available in this session, but saving could not be confirmed.", [])
+    {
+        ImportWarnings = DescribeProblems(original, log),
+    };
+
+    /// <param name="opened">The version the learner gets to see, if any is left.</param>
+    private static IReadOnlyList<string> DescribeProblems(byte[]? opened, string log) =>
+        opened is null ? [] : ImportWarnings.Describe(AudiverisReadingCheck.Find(opened, log));
 
     /// <summary>
     /// The storage-failure policy: any database error while looking up or saving the import returns the original for

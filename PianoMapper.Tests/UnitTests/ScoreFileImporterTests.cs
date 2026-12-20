@@ -269,6 +269,26 @@ public sealed class ScoreFileImporterTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadWithAiAsync_ServerReportsMeasures_ListsThemForTheVersionThatOpens(bool hasImproved)
+    {
+        var payload = new ScoreImageAiResult(hasImproved ? ScoreImageAiStatus.Improved : ScoreImageAiStatus.NoChanges,
+            CreateCompressedScore("C"), hasImproved ? CreateCompressedScore("D") : null,
+            Guid.NewGuid(), hasImproved ? Guid.NewGuid() : null, "Summary", [])
+        {
+            ImportWarnings = ["measures 1, 9 may be misread", "measure 8 on page 1 is missing"],
+        };
+        await using var image = new MemoryStream([1]);
+
+        var result = await CreateAiImporter(payload).ReadWithAiAsync(image, "photo.png", Guid.NewGuid());
+
+        MusicXmlReadResult opened = hasImproved ? result.Improved! : result.Original!;
+        Assert.Equal(payload.ImportWarnings, opened.Warnings.Select(warning => warning.Construct));
+        Assert.All(opened.Warnings, warning => Assert.Equal(1, warning.Count));
+    }
+
     [Fact]
     public async Task ReadWithAiAsync_ServerRefuses_ReportsTheStatus()
     {

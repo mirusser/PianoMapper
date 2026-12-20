@@ -162,6 +162,16 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         MusicXmlReadResult? original = hasOriginal ? Parse(result.Original!, Path.ChangeExtension(sourceName, ".mxl")) : null;
         string improvedName = Path.GetFileNameWithoutExtension(sourceName) + ScoreImageApi.ImprovedTitleSuffix + ".mxl";
         MusicXmlReadResult? improved = hasImproved ? Parse(result.Improved!, improvedName) : null;
+        // The server checked the version that opens: the improved one if there is one.
+        if (improved is not null)
+        {
+            improved = AddServerWarnings(improved, result.ImportWarnings);
+        }
+        else if (original is not null)
+        {
+            original = AddServerWarnings(original, result.ImportWarnings);
+        }
+
         return new AiScoreImportResult(result.Status, original, improved, result.OriginalId, result.ImprovedId, result.Summary,
             result.ManualFixes!);
     }
@@ -202,15 +212,16 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         using var musicXml = new MemoryStream(musicXmlBytes, writable: false);
         string convertedName = Path.ChangeExtension(sourceName, ".mxl");
         MusicXmlReadResult result = new MusicXmlScoreReader().ReadWithWarnings(musicXml, convertedName);
-        return result with { Warnings = [.. ReadServerWarnings(response), .. result.Warnings] };
+        return AddServerWarnings(result, ReadServerWarnings(response));
     }
 
-    private static IEnumerable<MusicXmlImportWarning> ReadServerWarnings(HttpResponseMessage response) =>
+    private static MusicXmlReadResult AddServerWarnings(MusicXmlReadResult result, IEnumerable<string> warnings) =>
+        result with { Warnings = [.. warnings.Select(warning => new MusicXmlImportWarning(warning, 1)), .. result.Warnings] };
+
+    private static IEnumerable<string> ReadServerWarnings(HttpResponseMessage response) =>
         response.Headers.TryGetValues(ScoreImageApi.ImportWarningsHeader, out var values)
-            ? values
-                .SelectMany(value => value.Split(
-                    ScoreImageApi.ImportWarningSeparator,
-                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                .Select(warning => new MusicXmlImportWarning(warning, 1))
+            ? values.SelectMany(value => value.Split(
+                ScoreImageApi.ImportWarningSeparator,
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             : [];
 }

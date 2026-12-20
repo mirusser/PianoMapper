@@ -12,4 +12,8 @@ public sealed record ScoreImageAiResult(
     Guid? OriginalId,
     Guid? ImprovedId,
     string Summary,
-    IReadOnlyList<string> ManualFixes);
+    IReadOnlyList<string> ManualFixes)
+{
+    /// <summary>What the recognizer may have read wrong in the version that opens, the improved one if there is one.</summary>
+    public IReadOnlyList<string> ImportWarnings { get; init; } = [];
+}

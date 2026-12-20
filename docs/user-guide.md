@@ -137,6 +137,13 @@ The hosted app converts JPEG, PNG, and PDF files with Audiveris into the same sc
 
 Recognition is approximate. Check pitches, rhythm, and fingering before you rely on playback or grading.
 
+- A PDF of up to five pages is read at two resolutions at once, because neither is better for every score, and the reading with fewer problems is kept. If measures in it are still too long, it is read once more with unmarked triplets allowed. That takes up to three times as long as one reading: 12 to 50 seconds for the one-page test scores. A longer PDF, or one whose pages the app can't count, is read once.
+- The app then compares the score with its pages. A PDF made by notation software places every symbol exactly, so the app corrects the pitches from it. On a scan or photo, it can only see that something as large as a notehead was not read. Either way, it puts a missed chord back where its staff would otherwise be silent, and adds notes that Audiveris recognized but couldn't time if a rhythm fits them.
+- A short measure that completes a pickup stays short. Any other measure whose notes don't add up, or in which a staff has neither a note nor a rest for a while, gets the rhythm closest to what was read that fills it and lines up the notes printed above each other. If nothing fits, or several rhythms fit equally well, the app takes the measure from one of the other readings, if it adds up and lines up there. Otherwise it stays as read. When more than half of the measures don't add up, the time signature is probably misread and none is changed.
+- **Simplified on import** names the measures that still don't add up, the ones whose notes or rhythm the app repaired, and the ones that lack a note or accidental the page seems to print ("measures 4, 10 may be misread"). It also names any measure Audiveris lost or clef it couldn't read. Check those first. Measures where only pitches were corrected from the PDF aren't named. A measure that isn't named can still hold wrong notes, above all on a scan or photo, where nothing confirms the pitches.
+- A key change at the start of a line that only one staff has is taken as a misreading and removed, and the notes it changed get their pitch back.
+- Saved scores aren't read again. Import the PDF again to get a better reading.
+
 ### Alternate recognizer
 
 When Audiveris can't read an image, for example because it misses a staff, the app offers **Try alternate recognizer (slower, less precise)**. It runs [oemer](https://github.com/BreezeWhite/oemer) on the server. You start it yourself; it never replaces an Audiveris result, and it takes images only, not PDFs. Setup: [docs/make.md](make.md#alternate-image-recognizer-oemer).

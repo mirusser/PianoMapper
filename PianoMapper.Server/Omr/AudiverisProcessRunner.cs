@@ -59,8 +59,7 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
             throw;
         }
 
-        await standardOutput;
-        return new AudiverisProcessResult(process.ExitCode, await standardError);
+        return new AudiverisProcessResult(process.ExitCode, await standardError, await standardOutput);
     }
 
     private static bool IsPrivateSetting(string name) =>

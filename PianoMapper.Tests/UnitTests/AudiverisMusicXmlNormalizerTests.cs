@@ -35,6 +35,31 @@ public sealed class AudiverisMusicXmlNormalizerTests
     }
 
     [Fact]
+    public void Normalize_RecognizedTextWithoutLettersOrDigits_RemovesOnlyThatText()
+    {
+        byte[] source = CreateCompressedMusicXml("""
+            <score-partwise>
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1"><measure number="1">
+                <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+                <direction><direction-type><words>_</words></direction-type></direction>
+                <direction><direction-type><words>Grave</words></direction-type></direction>
+                <direction><direction-type><words>.</words></direction-type><direction-type><dynamics><p/></dynamics></direction-type></direction>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+              </measure></part>
+            </score-partwise>
+            """);
+
+        byte[] normalized = new AudiverisMusicXmlNormalizer().Normalize(source);
+        using var stream = new MemoryStream(normalized);
+        var measure = Assert.Single(new MusicXmlScoreReader().Read(stream, "recognized.mxl").Measures);
+
+        Assert.Collection(measure.Directions!,
+            direction => { Assert.Equal(ScoreDirectionKind.Words, direction.Kind); Assert.Equal("Grave", direction.Text); },
+            direction => Assert.Equal(ScoreDirectionKind.Dynamics, direction.Kind));
+    }
+
+    [Fact]
     public void Normalize_QuarterNoteTripletThatFillsTheBar_PreservesTuplet()
     {
         byte[] source = CreateCompressedMusicXml("""
@@ -301,6 +326,84 @@ public sealed class AudiverisMusicXmlNormalizerTests
         Assert.Equal(3, measure.Notes.Count(note => note.Staff == Staff.Bass));
         Assert.All(measure.Notes, note => Assert.Equal(Math.Floor(note.BeatOffset), note.BeatOffset));
         Assert.Single(measure.Notes, note => note.Fingering is not null);
+    }
+
+    private const string NewLine = "<print new-system=\"yes\"/>";
+
+    // A misread key signature lowers every G of the staff until the next key: here bars 2 and 3 of the upper staff.
+    [Fact]
+    public void Normalize_KeyChangeAtALineStartOnOneStaff_RemovesItAndRestoresItsPitches()
+    {
+        Score score = NormalizeKeys(3,
+            Bar(),
+            Bar(start: NewLine + Key(2, staff: 1), upper: "G4 C5 G5", lower: "G3# D3"),
+            Bar(start: NewLine, upper: "G4 F4"),
+            Bar(start: NewLine + Key(3), upper: "G4#"));
+
+        Assert.Equal([3, 3, 3, 3], ScoreKeys.GetKeyFifthsByMeasure(score));
+        Assert.Equal(["G#4", "C5", "G#5", "G#3", "D3"], score.Measures[1].Notes.Select(note => note.Pitch.ToString()));
+        Assert.Equal(["G#4", "F4"], score.Measures[2].Notes.Select(note => note.Pitch.ToString()));
+        Assert.Equal(["G#4"], score.Measures[3].Notes.Select(note => note.Pitch.ToString()));
+    }
+
+    // A printed accidental holds for its whole bar on its own line or space, but for no other octave.
+    [Fact]
+    public void Normalize_FalseKeyChange_LeavesNotesWithAPrintedAccidental()
+    {
+        Score score = NormalizeKeys(-3, Bar(), Bar(start: NewLine + Key(-2, staff: 2), lower: "A2n A2 A3 B2b"));
+
+        Assert.Equal([-3, -3], ScoreKeys.GetKeyFifthsByMeasure(score));
+        Assert.Equal(["A2", "A2", "Ab3", "Bb2"], score.Measures[1].Notes.Select(note => note.Pitch.ToString()));
+    }
+
+    public static TheoryData<string, string[], int[]> RealKeyChanges => new()
+    {
+        { "both staves", [Bar(), Bar(start: NewLine + Key(2), upper: "G4")], [3, 2] },
+        { "each staff", [Bar(), Bar(start: NewLine + Key(2, staff: 1) + Key(2, staff: 2), upper: "G4")], [3, 2] },
+        { "other staff read a line later", [Bar(), Bar(start: NewLine + Key(2, staff: 1), upper: "G4"), Bar(start: NewLine + Key(2, staff: 2))], [3, 2, 2] },
+        { "not at a line start", [Bar(), Bar(start: Key(2, staff: 1), upper: "G4")], [3, 2] },
+        { "back to the opening key", [Bar(), Bar(start: NewLine + Key(0), upper: "G4"), Bar(start: NewLine + Key(3, staff: 1), upper: "G4#")], [3, 0, 3] },
+    };
+
+    [Theory]
+    [MemberData(nameof(RealKeyChanges))]
+    public void Normalize_KeyChangeThatIsNotClearlyFalse_KeepsIt(string change, string[] bars, int[] expectedKeys)
+    {
+        Score score = NormalizeKeys(3, bars);
+
+        Assert.Equal(expectedKeys, ScoreKeys.GetKeyFifthsByMeasure(score));
+        Assert.True(score.Measures[1].Notes.Single(note => note.Staff == Staff.Treble).Pitch == new Pitch(NoteLetter.G, 0, 4), change);
+    }
+
+    private static string Key(int fifths, int? staff = null) =>
+        $"<attributes><key{(staff is null ? string.Empty : $" number=\"{staff}\"")}><fifths>{fifths}</fifths></key></attributes>";
+
+    /// <summary>One bar for two staves. "G4#" sounds sharp without a printed sharp, and "A2n" has a printed natural.</summary>
+    private static string Bar(string start = "", string upper = "", string lower = "")
+    {
+        string[] upperNotes = upper.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return $"<measure>{start}{string.Concat(upperNotes.Select(note => KeyNote(note, 1)))}" +
+            $"{(upperNotes.Length == 0 ? string.Empty : $"<backup><duration>{upperNotes.Length}</duration></backup>")}" +
+            $"{string.Concat(lower.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(note => KeyNote(note, 2)))}</measure>";
+    }
+
+    private static string KeyNote(string note, int staff)
+    {
+        string alter = note[^1] switch { '#' => "<alter>1</alter>", 'b' => "<alter>-1</alter>", _ => string.Empty };
+        return $"<note><pitch><step>{note[0]}</step>{alter}<octave>{note[1]}</octave></pitch><duration>1</duration>" +
+            $"<type>quarter</type>{(note[^1] == 'n' ? "<accidental>natural</accidental>" : string.Empty)}<staff>{staff}</staff></note>";
+    }
+
+    /// <summary>The bars as the app reads them, after an opening bar attribute block with the given key on both staves.</summary>
+    private static Score NormalizeKeys(int openingFifths, params string[] bars)
+    {
+        string opening = $"<attributes><divisions>1</divisions><key><fifths>{openingFifths}</fifths></key>" +
+            "<time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>";
+        string measures = string.Concat(bars);
+        byte[] source = CreateCompressedMusicXml("<score-partwise><part-list><score-part id=\"P1\"><part-name>Piano</part-name>" +
+            $"</score-part></part-list><part id=\"P1\">{measures.Insert("<measure>".Length, opening)}</part></score-partwise>");
+        using var stream = new MemoryStream(new AudiverisMusicXmlNormalizer().Normalize(source));
+        return new MusicXmlScoreReader().Read(stream, "recognized.mxl");
     }
 
     private static byte[] CreateCompressedMusicXml(string scoreXml)

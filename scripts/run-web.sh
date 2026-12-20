@@ -9,6 +9,9 @@ readonly pdfbox_version="3.0.8"
 readonly jbig2_version="3.0.5"
 readonly pdfbox_sha512="768847238f683568507bf73570a2b6fedcbe58b25c7b4f97fba536ba110b290fe96ba065aed58629d41fb94857d76bc1978c2f31d294b553c69f287f71ee9600"
 readonly jbig2_sha512="c527df3dbe7069314c683f5ede8b01af21932bb5c7f413c13b4f5b60162e48ab779f074c636598705b52546387ad19414f81541fadabfcaeed13ce7eb3d23e8b"
+readonly tessdata_version="4.1.0"
+readonly tessdata_file="eng.traineddata"
+readonly tessdata_sha256="daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly repo_root
@@ -17,6 +20,7 @@ readonly audiveris_directory="${tools_directory}/audiveris-${audiveris_version}"
 readonly local_audiveris="${audiveris_directory}/opt/audiveris/bin/Audiveris"
 readonly local_oemer="${tools_directory}/oemer/venv/bin/oemer"
 readonly pdfbox_directory="${tools_directory}/pdfbox-${pdfbox_version}"
+readonly tessdata_directory="${tools_directory}/tessdata-${tessdata_version}"
 
 require_command() {
     local command_name="$1"
@@ -111,6 +115,29 @@ install_pdfbox() {
     trap - EXIT
 }
 
+# Audiveris needs this data to read printed words such as "Grave". The app works without it, so a failed download is
+# reported to the caller instead of stopping the start.
+install_tessdata() {
+    if [[ -f "${tessdata_directory}/${tessdata_file}" ]]; then
+        return
+    fi
+
+    mkdir -p "${tools_directory}"
+    installer_temporary_directory="$(mktemp -d "${tools_directory}/.tessdata-install.XXXXXX")"
+    trap cleanup_installer EXIT
+    local download="${installer_temporary_directory}/${tessdata_file}"
+    local status=0
+    echo "Installing English text recognition data for Audiveris (one-time download, about 23 MB)..."
+    curl --fail --location --show-error --connect-timeout 10 --output "${download}" \
+        "https://github.com/tesseract-ocr/tessdata/raw/${tessdata_version}/${tessdata_file}" &&
+        printf '%s  %s\n' "${tessdata_sha256}" "${download}" | sha256sum --check &&
+        mkdir -p "${tessdata_directory}" &&
+        mv "${download}" "${tessdata_directory}/${tessdata_file}" || status=$?
+    cleanup_installer
+    trap - EXIT
+    return "${status}"
+}
+
 # Optional AI image review settings (AiScoreReview__* variables, including the OpenRouter key) kept outside the
 # repository. Without the file, startup is unchanged. A variable already set in the environment, for example
 # `AiScoreReview__Enabled=false make`, wins over the file. Only the file name is printed, never a value.
@@ -177,6 +204,14 @@ if ! command -v "${audiveris_executable}" >/dev/null 2>&1; then
 fi
 
 export Omr__AudiverisExecutable="${audiveris_executable}"
+
+if [[ -z "${TESSDATA_PREFIX:-}" ]]; then
+    if install_tessdata; then
+        export TESSDATA_PREFIX="${tessdata_directory}"
+    else
+        echo "Could not install the text recognition data. Scores are imported without reading printed words." >&2
+    fi
+fi
 
 if [[ "${AiScoreReview__Enabled:-false}" == true ]]; then
     if [[ -z "${Omr__PdfRendererClassPath:-}" ]]; then

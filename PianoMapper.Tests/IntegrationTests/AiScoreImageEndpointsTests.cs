@@ -17,6 +17,7 @@ using Npgsql;
 using PianoMapper.Scores;
 using PianoMapper.Server.Omr;
 using PianoMapper.Server.Persistence;
+using PianoMapper.Tests.UnitTests;
 
 namespace PianoMapper.Tests.IntegrationTests;
 
@@ -269,7 +270,10 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         var measure = MusicXmlArchive.Open(result.Improved!).Score.Descendants("measure").First().Elements("note").ToArray();
         Assert.NotNull(measure[3].Element("rest"));
         Assert.Null(measure[2].Element("time-modification"));
-        Assert.Equal(new AudiverisMusicXmlNormalizer().Normalize(FixtureConverter.Read("clean-blurred-audiveris.mxl")), result.Original);
+        // Its first measure, which the review corrects, leaves the lower staff silent at the end.
+        Assert.Equal(
+            PdfRecognitionAccuracy.Import(new AudiverisReading(FixtureConverter.Read("clean-blurred-audiveris.mxl"), string.Empty)), result.Original);
+        Assert.Equal([1], AudiverisReadingCheck.Find(result.Original!, string.Empty).SuspectMeasures);
         Assert.Equal(result.Improved, await client.GetByteArrayAsync(SavedScoreApiRoutes.Source(result.ImprovedId.Value)));
         var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
         Assert.Equal(new[] { "example", "example - AI-improved" }, page!.Scores.Select(score => score.Title).Order(StringComparer.Ordinal));
@@ -624,12 +628,107 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(ScoreImageApi.CompressedMusicXmlMediaType, response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(MusicXmlArchive.Open(new AudiverisMusicXmlNormalizer().Normalize(FixtureConverter.Baseline)).XmlText,
             MusicXmlArchive.Open(await response.Content.ReadAsByteArrayAsync()).XmlText);
+        Assert.False(response.Headers.Contains(ScoreImageApi.ImportWarningsHeader));
         Assert.Equal(1, converter.Count);
         Assert.Equal(0, model.Count);
         var source = await host.Services.GetRequiredService<PostgresDatabase>().GetDataSourceAsync(CancellationToken.None);
         Assert.Equal(0, await CountImportsAsync(source));
         var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
         Assert.Equal(0, page?.TotalCount);
+    }
+
+    [Fact]
+    public async Task Convert_DoubtfulReading_NamesWhatToCheckInTheWarningsHeader()
+    {
+        var converter = new DoubtfulConverter();
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, converter, new FakeModel("none"));
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/score-images/convert") { Content = new ByteArrayContent(Upload) };
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.pdf");
+
+        using var response = await client.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(
+            string.Join(ScoreImageApi.ImportWarningSeparator, DoubtfulConverter.Warnings),
+            Assert.Single(response.Headers.GetValues(ScoreImageApi.ImportWarningsHeader)));
+    }
+
+    // Only bar 17 of this Mozart reading still does not add up, but a repaired bar is a guess the learner should check.
+    [Fact]
+    public async Task Convert_ReadingWithRepairableBars_ReturnsThemRepairedAndStillNamesThem()
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new MozartConverter(), new FakeModel("none"));
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/score-images/convert") { Content = new ByteArrayContent(Upload) };
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.pdf");
+
+        using var response = await client.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(MozartConverter.Warning, Assert.Single(response.Headers.GetValues(ScoreImageApi.ImportWarningsHeader)));
+        var left = AudiverisReadingCheck.Find(await response.Content.ReadAsByteArrayAsync(), string.Empty);
+        Assert.Equal([17], left.OverfullMeasures);
+        Assert.Empty(left.ShortMeasures);
+    }
+
+    // The saved score itself remembers which bars were repaired.
+    [Fact]
+    public async Task ConvertWithAi_ReadingWithRepairableBars_NamesThemAgainWhenRepeated()
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new MozartConverter(), new FakeModel("none"));
+        using var client = host.CreateClient();
+        Guid importId = Guid.NewGuid();
+
+        ScoreImageAiResult result = await ImportAsync(client, importId);
+        ScoreImageAiResult retry = await ImportAsync(client, importId);
+
+        Assert.Equal([MozartConverter.Warning], result.ImportWarnings);
+        Assert.Equal([MozartConverter.Warning], retry.ImportWarnings);
+        Assert.Equal([17], AudiverisReadingCheck.Find(result.Original!, string.Empty).OverfullMeasures);
+    }
+
+    // A repeated import is answered from the saved scores, which do not keep what the log said is missing.
+    [Fact]
+    public async Task ConvertWithAi_DoubtfulReading_NamesWhatToCheck()
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new DoubtfulConverter(), new FakeModel("none"));
+        using var client = host.CreateClient();
+        Guid importId = Guid.NewGuid();
+
+        ScoreImageAiResult result = await ImportAsync(client, importId);
+        ScoreImageAiResult retry = await ImportAsync(client, importId);
+
+        Assert.Equal(ScoreImageAiStatus.NoChanges, result.Status);
+        Assert.Equal(DoubtfulConverter.Warnings, result.ImportWarnings);
+        Assert.Equal(DoubtfulConverter.Warnings.Take(1), retry.ImportWarnings);
+    }
+
+    [Fact]
+    public async Task ConvertWithAi_ImprovedVersionMendsAMeasure_NoLongerNamesIt()
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new DoubtfulConverter(), new FakeModel("partial-measure"));
+        using var client = host.CreateClient();
+
+        ScoreImageAiResult result = await ImportAsync(client, Guid.NewGuid());
+
+        Assert.Equal(ScoreImageAiStatus.Improved, result.Status);
+        Assert.Equal(["measure 2 may be misread", .. DoubtfulConverter.Warnings.Skip(1)], result.ImportWarnings);
+    }
+
+    [Fact]
+    public async Task ConvertWithAi_StorageUnavailable_StillNamesWhatToCheck()
+    {
+        await using var factory = new PianoMapperServerFactory("Host=127.0.0.1;Port=1;Database=missing;Username=missing;Password=missing;Timeout=1");
+        using var host = CreateHost(factory, new DoubtfulConverter(), new FakeModel("none"));
+        using var client = host.CreateClient();
+
+        Assert.Equal(DoubtfulConverter.Warnings, (await ImportAsync(client, Guid.NewGuid())).ImportWarnings);
     }
 
     private static OpenRouterScoreReviewOptions Options(bool isEnabled = true) => new(
@@ -725,24 +824,52 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         internal static byte[] Read(string name) =>
             File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", name));
 
-        public Task<byte[]> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken)
+        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken)
         {
             Count++;
-            return Task.FromResult((byte[])archive.Clone());
+            return Task.FromResult(new AudiverisReading((byte[])archive.Clone(), string.Empty));
         }
+    }
+
+    /// <summary>Answers with a reading whose second and fourth bar do not add up, and whose log misses a bar and a clef.</summary>
+    private sealed class DoubtfulConverter : IImageScoreConverter
+    {
+        internal static readonly string[] Warnings =
+        [
+            "measures 2, 4 may be misread",
+            "measure 3 on page 1 is missing",
+            "clef not read on 1 staff (its notes may be wrong)",
+        ];
+
+        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
+            Task.FromResult(new AudiverisReading(
+                RecognizedScore.CreateThreeFour(("1", 3), ("2", 4), ("4", 3), ("5", 2), ("6", 3)),
+                """
+                WARN  [score]  ClefBuilder 658  | Staff#2 no recognized header clef.
+                WARN  [score]  PartwiseBuilder 2228 | Error visiting Measure{#3} in {Page#1.1}
+                """));
+    }
+
+    private sealed class MozartConverter : IImageScoreConverter
+    {
+        internal const string Warning = "measures 2, 5, 6, 9, 10, 12, 13, 16, 17, 18, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31 may be misread";
+
+        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
+            Task.FromResult(RecognizedScore.ReadStored("Mozart_K331_1st-mov"));
     }
 
     private sealed class ThrowingConverter(Exception exception) : IImageScoreConverter
     {
-        public Task<byte[]> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
-            Task.FromException<byte[]>(exception);
+        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
+            Task.FromException<AudiverisReading>(exception);
     }
 
     /// <summary>
-    /// A stand-in for OpenRouter. Modes: changed, none, stale, malformed, timeout, unavailable (503, retry now); and, for
-    /// the blurred clean baseline, partial (a removed tuplet, a swap and a fingering with one unsupported change),
-    /// partial-stale (the same with a stale fingering), unsupported (no operations, one unsupported change) and
-    /// unsupported-missing (an unsupported change in a measure that does not exist).
+    /// A stand-in for OpenRouter. Modes: changed, none, stale, malformed, timeout, unavailable (503, retry now); for the
+    /// doubtful reading, partial-measure (its fourth bar is short by design); and, for the blurred clean baseline, partial
+    /// (a removed tuplet, a swap and a fingering with one unsupported change), partial-stale (the same with a stale
+    /// fingering), unsupported (no operations, one unsupported change) and unsupported-missing (an unsupported change in a
+    /// measure that does not exist).
     /// </summary>
     private sealed class FakeModel(string mode) : HttpMessageHandler
     {
@@ -781,6 +908,14 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
                        {"kind":"openingTempo","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":80,"explanation":"Tempo"},
                        {"kind":"openingPedal","target":{"partId":"P1","measureIndex":0,"noteIndex":0},"old":null,"new":1,"explanation":"Pedal"}],
                      "unsupportedChanges":[],"summary":"Added opening directions."}
+                    """,
+                "partial-measure" => """
+                    {"version":2,"coverage":"complete","uncertain":false,
+                     "operations":[
+                       {"kind":"measureTiming","target":{"partId":"P1","measureIndex":3,"noteIndex":0},
+                        "old":{"beats":null,"beatType":null,"implicit":false},
+                        "new":{"beats":null,"beatType":null,"implicit":true},"explanation":"A short bar."}],
+                     "unsupportedChanges":[],"summary":"Marked a short bar."}
                     """,
                 "partial" or "partial-stale" => """
                     {"version":2,"coverage":"complete","uncertain":false,
@@ -897,9 +1032,9 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
 
         internal TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<byte[]> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken)
+        public async Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken)
         {
-            var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var completion = new TaskCompletionSource<AudiverisReading>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
             Started.SetResult();
             try

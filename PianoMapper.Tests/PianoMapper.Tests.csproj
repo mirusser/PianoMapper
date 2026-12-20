@@ -43,6 +43,9 @@
         <Content Include="Fixtures\complex-score-import\*.pdf" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\complex-score-import\*.musicxml" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\complex-score-import\*.mxl" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\complex-score-import\*.omr" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\complex-score-import\*.ly" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Fixtures\complex-score-import\*.facts.txt" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
 </Project>

@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
 using PianoMapper.Server.Omr;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -6,6 +9,10 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class AudiverisImageScoreConverterTests
 {
+    private const string PdfResolution = "org.audiveris.omr.image.ImageLoading.pdfResolution=";
+    private const string ImpliedTriplets = "org.audiveris.omr.sheet.ProcessingSwitches.implicitTuplets=true";
+    private const string TextResolution = "org.audiveris.omr.text.tesseract.TesseractOrder.typicalImageResolution=";
+
     [Fact]
     public async Task ConvertAsync_Pdf_PassesOriginalBytesAndDisablesIndentation()
     {
@@ -18,19 +25,221 @@ public sealed class AudiverisImageScoreConverterTests
             Assert.Contains("org.audiveris.omr.sheet.ProcessingSwitches.indentations=false", command.Arguments);
             Assert.Contains("org.audiveris.omr.sheet.grid.LinesRetriever.minStaffLength=20", command.Arguments);
             File.WriteAllBytes(Path.Combine(GetArgumentAfter(command.Arguments, "-output"), "score.mxl"), expected);
-            return new AudiverisProcessResult(0, string.Empty);
+            return new AudiverisProcessResult(0, string.Empty, "the log");
         });
-        var converter = new AudiverisImageScoreConverter(new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)), runner);
+        var converter = CreateConverter(runner);
         await using var source = new MemoryStream(pdf);
 
-        Assert.Equal(expected, await converter.ConvertAsync(source, "score.PDF", CancellationToken.None));
+        AudiverisReading reading = await converter.ConvertAsync(source, "score.PDF", CancellationToken.None);
+
+        Assert.Equal(expected, reading.CompressedMusicXml);
+        Assert.Equal("the log", reading.Log);
+    }
+
+    // Words are only read well when the text recognition knows the resolution of the page it gets.
+    [Fact]
+    public async Task ConvertAsync_ShortPdf_ReadsItAt300And350DpiAtTheSameTime()
+    {
+        var bothStarted = new CountdownEvent(2);
+        var runner = new FakePdfRunner(_ =>
+        {
+            bothStarted.Signal();
+            Assert.True(bothStarted.Wait(TimeSpan.FromSeconds(10)), "The second reading did not start before the first one ended.");
+            return Reading(3);
+        });
+
+        await ConvertPdfAsync(runner);
+
+        Assert.Equal(["300", "350"], runner.Resolutions.Order());
+        // Told 350, Tesseract misses a tempo mark of the Beethoven page and reads fingerings that are not there.
+        Assert.All(runner.Commands, command => Assert.Equal("300", GetConstant(command, TextResolution)));
+    }
+
+    // The readings below are bars of quarter notes in 3/4, so any other number than 3 is a bar that does not add up.
+    [Theory]
+    [InlineData(new[] { 3, 4, 4 }, new[] { 3, 3, 4 }, "350")]
+    [InlineData(new[] { 3, 3, 4 }, new[] { 3, 4, 4 }, "300")]
+    [InlineData(new[] { 3, 3, 2 }, new[] { 3, 2, 3 }, "300")]
+    public async Task ConvertAsync_ShortPdf_KeepsTheReadingWithFewerProblemsAnd300DpiOnATie(int[] at300, int[] at350, string kept)
+    {
+        var runner = new FakePdfRunner(resolution => Reading(resolution == "300" ? at300 : at350));
+
+        AudiverisReading reading = await ConvertPdfAsync(runner);
+
+        Assert.Equal(CreateScore(kept == "300" ? at300 : at350), reading.CompressedMusicXml);
+    }
+
+    // The log knows about problems the score does not show.
+    [Fact]
+    public async Task ConvertAsync_ShortPdf_CountsTheProblemsInTheLogToo()
+    {
+        var runner = new FakePdfRunner(resolution => Reading(resolution == "300" ? [3, 3] : [3]) with
+        {
+            Log = resolution == "300" ? "Staff#2 no recognized header clef." : "fine",
+        });
+
+        AudiverisReading reading = await ConvertPdfAsync(runner);
+
+        Assert.Equal("fine", reading.Log);
+        Assert.Equal(CreateScore(3), reading.CompressedMusicXml);
+    }
+
+    public static TheoryData<string> FailedReadings => ["exit", "no score", "two scores", "timeout", "not loadable"];
+
+    [Theory]
+    [MemberData(nameof(FailedReadings))]
+    public async Task ConvertAsync_OneReadingFails_KeepsTheOther(string failure)
+    {
+        foreach (string failed in new[] { "300", "350" })
+        {
+            var runner = new FakePdfRunner(resolution => resolution == failed ? Fail(failure) : Reading(3, 4));
+
+            AudiverisReading reading = await ConvertPdfAsync(runner);
+
+            Assert.Equal(CreateScore(3, 4), reading.CompressedMusicXml);
+        }
+    }
+
+    [Fact]
+    public async Task ConvertAsync_EveryReadingFails_ReportsWhatWentWrongAt300Dpi()
+    {
+        var runner = new FakePdfRunner(resolution => Fail(resolution == "300" ? "two scores" : "timeout"));
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => ConvertPdfAsync(runner));
+    }
+
+    [Theory]
+    [InlineData(5, 2)]
+    [InlineData(6, 1)]
+    public async Task ConvertAsync_LongPdf_IsReadOnceAt300Dpi(int pages, int readings)
+    {
+        var runner = new FakePdfRunner(_ => Reading(3));
+
+        await ConvertPdfAsync(runner, pages);
+
+        Assert.Equal(readings, runner.Commands.Count);
+        Assert.Contains("300", runner.Resolutions);
+    }
+
+    // A piece that prints the "3" of its triplets only once gets overfull bars unless Audiveris may assume the rest.
+    [Fact]
+    public async Task ConvertAsync_BestReadingHasOverfullBars_RetriesItWithImpliedTriplets()
+    {
+        var runner = new FakePdfRunner(reading => reading switch
+        {
+            "300" => Reading(4, 4, 4),
+            "350" => Reading(4, 4, 3),
+            "350 triplets" => Reading(3, 3, 4),
+            _ => throw new InvalidOperationException(reading),
+        });
+
+        AudiverisReading kept = await ConvertPdfAsync(runner);
+
+        Assert.Equal(CreateScore(3, 3, 4), kept.CompressedMusicXml);
+        Assert.Equal(3, runner.Commands.Count);
+    }
+
+    // A bar that the kept reading got wrong can be right in one of them.
+    [Fact]
+    public async Task ConvertAsync_SeveralReadings_PassesTheOthersAlongBestFirst()
+    {
+        var runner = new FakePdfRunner(reading => reading switch
+        {
+            "300" => Reading(4, 4, 4),
+            "350" => Reading(4, 4, 3),
+            _ => Reading(3, 3, 4),
+        });
+
+        AudiverisReading kept = await ConvertPdfAsync(runner);
+
+        Assert.Equal([CreateScore(4, 4, 3), CreateScore(4, 4, 4)], kept.OtherReadings.Select(other => other.CompressedMusicXml));
+    }
+
+    // The repair compares a reading with its pages: what Audiveris recognized there and what the PDF prints.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    public async Task ConvertAsync_Pdf_PassesTheProjectsAndThePdfAlong(int pages)
+    {
+        var runner = new FakePdfRunner(reading => Reading(3) with { Projects = [Encoding.UTF8.GetBytes(reading)] });
+
+        AudiverisReading kept = await ConvertPdfAsync(runner, pages);
+
+        Assert.Equal("300", Encoding.UTF8.GetString(kept.Project!));
+        Assert.StartsWith("%PDF-1.4", Encoding.UTF8.GetString(kept.Pdf!), StringComparison.Ordinal);
+        Assert.Equal(pages == 1 ? ["350"] : [], kept.OtherReadings.Select(other => Encoding.UTF8.GetString(other.Project!)));
+        Assert.All(kept.OtherReadings, other => Assert.Same(kept.Pdf, other.Pdf));
+    }
+
+    // It cannot be told which of them belongs to the score.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task ConvertAsync_NotExactlyOneProject_PassesNoneAlong(int projects)
+    {
+        var runner = new FakePdfRunner(_ => Reading(3) with { Projects = [.. Enumerable.Repeat(new byte[] { 1 }, projects)] });
+
+        Assert.Null((await ConvertPdfAsync(runner)).Project);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_OtherReadingFailed_IsNotPassedAlong()
+    {
+        var runner = new FakePdfRunner(reading => reading == "350" ? Fail("not loadable") : Reading(3, 2));
+
+        Assert.Empty((await ConvertPdfAsync(runner)).OtherReadings);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_BestReadingHasOnlyShortBars_IsNotRetried()
+    {
+        var runner = new FakePdfRunner(reading => reading == "300" ? Reading(3, 2, 3) : Reading(4, 4, 4));
+
+        await ConvertPdfAsync(runner);
+
+        Assert.Equal(2, runner.Commands.Count);
+    }
+
+    [Theory]
+    [InlineData(new[] { 4, 3, 3 })]
+    [InlineData(new[] { 2, 2, 3 })]
+    [InlineData(null)]
+    public async Task ConvertAsync_RetryIsNoBetterOrFails_KeepsTheFirstReading(int[]? retried)
+    {
+        var runner = new FakePdfRunner(reading =>
+            reading != "300 triplets" ? Reading(3, 3, 4) : retried is null ? Fail("timeout") : Reading(retried));
+
+        AudiverisReading kept = await ConvertPdfAsync(runner);
+
+        Assert.Equal(CreateScore(3, 3, 4), kept.CompressedMusicXml);
+        Assert.Equal(3, runner.Commands.Count);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_Cancelled_StopsWithoutKeepingAReadingOrItsFiles()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var runner = new FakePdfRunner(resolution =>
+        {
+            if (resolution == "300")
+            {
+                return Reading(3);
+            }
+
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConvertPdfAsync(runner, cancellationToken: cancellation.Token));
+
+        Assert.All(runner.Commands, command => Assert.False(Directory.Exists(Path.GetDirectoryName(command.Arguments[^1]))));
     }
 
     [Fact]
     public async Task ConvertAsync_InvalidPdf_DoesNotStartAudiveris()
     {
         var runner = new FakeAudiverisProcessRunner(_ => throw new InvalidOperationException());
-        var converter = new AudiverisImageScoreConverter(new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)), runner);
+        var converter = CreateConverter(runner);
         await using var source = new MemoryStream(new byte[1024].Concat("%PDF-"u8.ToArray()).ToArray());
 
         await Assert.ThrowsAsync<InvalidDataException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None));
@@ -47,7 +256,7 @@ public sealed class AudiverisImageScoreConverterTests
             File.WriteAllBytes(Path.Combine(output, "two.mxl"), [2]);
             return new AudiverisProcessResult(0, string.Empty);
         });
-        var converter = new AudiverisImageScoreConverter(new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)), runner);
+        var converter = CreateConverter(runner);
         await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
 
         var exception = await Assert.ThrowsAsync<NotSupportedException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None));
@@ -66,16 +275,17 @@ public sealed class AudiverisImageScoreConverterTests
             using var preparedImage = Image.Load<Rgba32>(inputPath);
             Assert.Equal(new Rgba32(255, 255, 255), preparedImage[0, 0]);
             File.WriteAllBytes(Path.Combine(outputDirectory, "piano-example.mxl"), expectedMusicXml);
+            File.WriteAllBytes(Path.Combine(outputDirectory, "piano-example.omr"), [1, 2]);
             return new AudiverisProcessResult(0, string.Empty);
         });
-        var converter = new AudiverisImageScoreConverter(
-            new AudiverisOptions("custom-audiveris", TimeSpan.FromMinutes(2)),
-            runner);
+        var converter = CreateConverter(runner, "custom-audiveris");
         await using var source = new MemoryStream(imageBytes);
 
-        byte[] result = await converter.ConvertAsync(source, "piano-example.jpg", CancellationToken.None);
+        AudiverisReading result = await converter.ConvertAsync(source, "piano-example.jpg", CancellationToken.None);
 
-        Assert.Equal(expectedMusicXml, result);
+        Assert.Equal(expectedMusicXml, result.CompressedMusicXml);
+        Assert.Equal([1, 2], result.Project);
+        Assert.Null(result.Pdf);
         Assert.NotNull(runner.Command);
         Assert.Equal("custom-audiveris", runner.Command.ExecutablePath);
         Assert.Contains("-batch", runner.Command.Arguments);
@@ -101,9 +311,7 @@ public sealed class AudiverisImageScoreConverterTests
     {
         var runner = new FakeAudiverisProcessRunner(_ =>
             new AudiverisProcessResult(1, "No staff lines found."));
-        var converter = new AudiverisImageScoreConverter(
-            new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)),
-            runner);
+        var converter = CreateConverter(runner);
         await using var source = new MemoryStream(await CreateImageBytesAsync(saveAsJpeg: false));
 
         var exception = await Assert.ThrowsAsync<InvalidDataException>(
@@ -117,9 +325,7 @@ public sealed class AudiverisImageScoreConverterTests
     {
         var runner = new FakeAudiverisProcessRunner(_ =>
             new AudiverisProcessResult(0, string.Empty));
-        var converter = new AudiverisImageScoreConverter(
-            new AudiverisOptions("audiveris", TimeSpan.FromMinutes(2)),
-            runner);
+        var converter = CreateConverter(runner);
         await using var source = new MemoryStream(await CreateImageBytesAsync(saveAsJpeg: true));
 
         var exception = await Assert.ThrowsAsync<InvalidDataException>(
@@ -127,6 +333,36 @@ public sealed class AudiverisImageScoreConverterTests
 
         Assert.Contains("did not produce", exception.Message);
     }
+
+    private static AudiverisImageScoreConverter CreateConverter(IAudiverisProcessRunner runner, string executable = "audiveris") => new(
+        new AudiverisOptions(executable, TimeSpan.FromMinutes(2)), runner, new AudiverisMusicXmlNormalizer(),
+        NullLogger<AudiverisImageScoreConverter>.Instance);
+
+    private static async Task<AudiverisReading> ConvertPdfAsync(
+        FakePdfRunner runner, int pages = 1, CancellationToken cancellationToken = default)
+    {
+        string pageObjects = string.Concat(Enumerable.Repeat("<</Type/Page>>", pages));
+        await using var source = new MemoryStream(Encoding.Latin1.GetBytes("%PDF-1.4 " + pageObjects));
+        return await CreateConverter(runner).ConvertAsync(source, "score.pdf", cancellationToken);
+    }
+
+    private static byte[] CreateScore(params int[] quartersPerBar) =>
+        RecognizedScore.CreateThreeFour([.. quartersPerBar.Select((quarters, index) => ($"{index + 1}", quarters))]);
+
+    private static FakeReading Reading(params int[] quartersPerBar) => new([CreateScore(quartersPerBar)]);
+
+    private static FakeReading Fail(string failure) => failure switch
+    {
+        "exit" => new FakeReading([CreateScore(3)], ExitCode: 1),
+        "no score" => new FakeReading([]),
+        "two scores" => new FakeReading([CreateScore(3), CreateScore(3)]),
+        "timeout" => throw new TimeoutException(),
+        "not loadable" => new FakeReading([[1, 2, 3]]),
+        _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
+    };
+
+    private static string? GetConstant(AudiverisCommand command, string name) =>
+        command.Arguments.SingleOrDefault(argument => argument.StartsWith(name, StringComparison.Ordinal))?[name.Length..];
 
     private static string GetArgumentAfter(IReadOnlyList<string> arguments, string option)
     {
@@ -177,5 +413,45 @@ public sealed class AudiverisImageScoreConverterTests
             Timeout = timeout;
             return Task.FromResult(resultFactory(command));
         }
+    }
+
+    /// <param name="Scores">The archives Audiveris writes; one when all goes well.</param>
+    private sealed record FakeReading(IReadOnlyList<byte[]> Scores, string Log = "", int ExitCode = 0)
+    {
+        internal IReadOnlyList<byte[]> Projects { get; init; } = [];
+    }
+
+    /// <summary>
+    /// Answers each reading of a PDF by what it asks for, such as "350" or "350 triplets", on a thread of its own as a real
+    /// process would.
+    /// </summary>
+    private sealed class FakePdfRunner(Func<string, FakeReading> read) : IAudiverisProcessRunner
+    {
+        private readonly ConcurrentQueue<AudiverisCommand> commands = new();
+
+        internal IReadOnlyCollection<AudiverisCommand> Commands => commands;
+
+        internal IEnumerable<string?> Resolutions => commands.Select(command => GetConstant(command, PdfResolution));
+
+        public Task<AudiverisProcessResult> RunAsync(
+            AudiverisCommand command,
+            TimeSpan timeout,
+            CancellationToken cancellationToken) => Task.Run(() =>
+        {
+            commands.Enqueue(command);
+            bool hasImpliedTriplets = command.Arguments.Contains(ImpliedTriplets);
+            FakeReading reading = read(GetConstant(command, PdfResolution) + (hasImpliedTriplets ? " triplets" : string.Empty));
+            foreach (var (index, score) in reading.Scores.Index())
+            {
+                File.WriteAllBytes(Path.Combine(GetArgumentAfter(command.Arguments, "-output"), $"score-{index}.mxl"), score);
+            }
+
+            foreach (var (index, project) in reading.Projects.Index())
+            {
+                File.WriteAllBytes(Path.Combine(GetArgumentAfter(command.Arguments, "-output"), $"score-{index}.omr"), project);
+            }
+
+            return new AudiverisProcessResult(reading.ExitCode, string.Empty, reading.Log);
+        }, CancellationToken.None);
     }
 }

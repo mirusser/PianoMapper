@@ -54,8 +54,9 @@ The three `/api/scores` routes are database routes and follow the error rules ab
 | `originalId`, `improvedId` | Saved-score ids, or null when not saved |
 | `summary` | A short message about the review's outcome |
 | `manualFixes` | Changes the review found but couldn't make, for the learner. Present for PartiallyImproved, possible for ImprovementFailed, otherwise empty. |
+| `importWarnings` | What the recognition is unsure about in the version that opens, for the learner, such as "measures 4, 10 may be misread". Empty when nothing is doubtful. |
 
-A retry with the same id and file returns what the first request saved, without converting or reviewing again. AI review failures aren't HTTP errors: they return `200` with the original and a failure status.
+A retry with the same id and file returns what the first request saved, without converting or reviewing again. Its `importWarnings` then name only measures that don't add up, were repaired or lack something the page prints, not lost measures or unread clefs. AI review failures aren't HTTP errors: they return `200` with the original and a failure status.
 
 **Errors** (plain text)
 

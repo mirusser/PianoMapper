@@ -36,4 +36,15 @@ public sealed class AudiverisProcessRunnerTests
             Environment.SetEnvironmentVariable(colonKey, previousColon);
         }
     }
+
+    // Audiveris writes its log, with the bars and clefs it could not read, to standard output.
+    [Fact]
+    public async Task RunAsync_ProcessWritesToBothStreams_ReturnsThemApart()
+    {
+        var result = await new AudiverisProcessRunner().RunAsync(
+            new AudiverisCommand("/bin/sh", ["-c", "echo log; echo problem >&2"]), TimeSpan.FromSeconds(10), CancellationToken.None);
+
+        Assert.Equal("log\n", result.StandardOutput);
+        Assert.Equal("problem\n", result.StandardError);
+    }
 }

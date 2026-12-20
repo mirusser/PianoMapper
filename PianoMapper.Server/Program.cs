@@ -41,6 +41,7 @@ builder.Services.AddSingleton(new PdfRendererOptions(builder.Configuration["Omr:
 builder.Services.AddSingleton<IPdfPageRenderer, PdfBoxPageRenderer>();
 builder.Services.AddSingleton<IImageScoreConverter, AudiverisImageScoreConverter>();
 builder.Services.AddSingleton<AudiverisMusicXmlNormalizer>();
+builder.Services.AddSingleton<AudiverisRhythmRepair>();
 builder.Services.AddSingleton<MusicXmlCorrectionPatcher>();
 builder.Services.AddTransient<AiScoreImageImportService>();
 builder.Services.AddSingleton<OemerImageScoreConverter>();
@@ -62,8 +63,9 @@ app.MapAiScoreImageEndpoints();
 
 app.MapPost("/api/score-images/convert", async (
     HttpRequest request,
+    HttpResponse response,
     IImageScoreConverter converter,
-    AudiverisMusicXmlNormalizer normalizer,
+    AudiverisRhythmRepair rhythmRepair,
     CancellationToken cancellationToken) =>
 {
     if (request.ContentLength is > ScoreImageApi.MaximumImageBytes)
@@ -79,8 +81,14 @@ app.MapPost("/api/score-images/convert", async (
 
     try
     {
-        byte[] audiverisMusicXml = await converter.ConvertAsync(request.Body, sourceName, cancellationToken);
-        byte[] musicXml = normalizer.Normalize(audiverisMusicXml);
+        AudiverisReading reading = await converter.ConvertAsync(request.Body, sourceName, cancellationToken);
+        byte[] musicXml = rhythmRepair.NormalizeAndRepair(reading, cancellationToken);
+        var warnings = ImportWarnings.Describe(AudiverisReadingCheck.Find(musicXml, reading.Log));
+        if (warnings.Count > 0)
+        {
+            response.Headers[ScoreImageApi.ImportWarningsHeader] = string.Join(ScoreImageApi.ImportWarningSeparator, warnings);
+        }
+
         string downloadName = $"{Path.GetFileNameWithoutExtension(sourceName)}.mxl";
         return Results.File(
             musicXml,
@@ -131,7 +139,7 @@ app.MapPost(ScoreImageApi.AlternateConversionRoute, async (
         OemerPostProcessResult recognized = postProcessor.Process(oemerMusicXml);
         if (recognized.SuspectMeasures.Count > 0)
         {
-            response.Headers[ScoreImageApi.ImportWarningsHeader] = DescribeSuspectMeasures(recognized.SuspectMeasures);
+            response.Headers[ScoreImageApi.ImportWarningsHeader] = ImportWarnings.DescribeSuspectMeasures(recognized.SuspectMeasures);
         }
 
         string downloadName = $"{Path.GetFileNameWithoutExtension(sourceName)}.mxl";
@@ -166,7 +174,3 @@ persistence.MapProgressEndpoints();
 app.MapFallbackToFile("index.html");
 
 app.Run();
-
-// The wording the learner sees (the client lists it under "Simplified on import"); ASCII only, as it travels in a header.
-static string DescribeSuspectMeasures(IReadOnlyList<int> measures) =>
-    $"{(measures.Count == 1 ? "measure" : "measures")} {string.Join(", ", measures)} may be misread";

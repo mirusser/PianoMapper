@@ -16,6 +16,7 @@ internal sealed class AudiverisMusicXmlNormalizer
         ArgumentNullException.ThrowIfNull(compressedMusicXml);
 
         var score = LoadScore(compressedMusicXml);
+        AudiverisKeyRepair.RemoveFalseChanges(score);
         int divisions = 1;
         int beats = 4;
         int beatType = 4;
@@ -40,6 +41,7 @@ internal sealed class AudiverisMusicXmlNormalizer
             }
 
             RemovePresentationOnlyElements(measure);
+            RemoveStrayWords(measure);
             RemoveTimingElementsFromNotelessMeasure(measure);
             RemoveZeroFingerings(measure);
             if (beats > 0 && beatType > 0 && CanRebuildTimelines(measure) &&
@@ -53,6 +55,28 @@ internal sealed class AudiverisMusicXmlNormalizer
         using var validationStream = new MemoryStream(normalized);
         _ = new MusicXmlScoreReader().Read(validationStream, "recognized.mxl");
         return normalized;
+    }
+
+    // Text recognition can read a line or a speck as "_" or ".".
+    private static void RemoveStrayWords(XElement measure)
+    {
+        foreach (var words in measure.Descendants()
+                     .Where(element => element.Name.LocalName == "words" && !element.Value.Any(char.IsLetterOrDigit))
+                     .ToArray())
+        {
+            var directionType = words.Parent!;
+            var direction = directionType.Parent!;
+            words.Remove();
+            if (!directionType.HasElements)
+            {
+                directionType.Remove();
+            }
+
+            if (Child(direction, "direction-type") is null)
+            {
+                direction.Remove();
+            }
+        }
     }
 
     // Zero is not a piano finger number; Audiveris can mistake other printed marks for a fingering.

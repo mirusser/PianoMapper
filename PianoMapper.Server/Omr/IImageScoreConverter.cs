@@ -2,7 +2,7 @@ namespace PianoMapper.Server.Omr;
 
 internal interface IImageScoreConverter
 {
-    Task<byte[]> ConvertAsync(
+    Task<AudiverisReading> ConvertAsync(
         Stream image,
         string sourceName,
         CancellationToken cancellationToken);

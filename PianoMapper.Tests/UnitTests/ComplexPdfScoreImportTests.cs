@@ -8,7 +8,7 @@ public sealed class ComplexPdfScoreImportTests
 {
     [Theory]
     [InlineData("bach-minuet-bwv-anh120", 30)]
-    [InlineData("chopin-prelude-9", 11)]
+    [InlineData("chopin-prelude-9", 12)]
     [InlineData("pathetique-page-1", 19)]
     [InlineData("Mozart_K331_1st-mov", 31)]
     public void Normalize_RealAudiverisPdfRecognitions_LoadsEveryRecognizedMeasure(string name, int measureCount)
@@ -31,9 +31,19 @@ public sealed class ComplexPdfScoreImportTests
     }
 
     [Fact]
+    public void Normalize_BeethovenRecognition_KeepsBothPrintedTempoWords()
+    {
+        Score score = Read(Normalize("pathetique-page-1"));
+
+        Assert.Contains("Grave", GetWords(score.Measures[0]));
+        Assert.Contains("Allegro di molto e con brio", GetWords(score.Measures[10]));
+    }
+
+    [Fact]
     public void Apply_BachSourceVerifiedMeterPickupAndFiveTrills_RepairsRecognizedScore()
     {
-        byte[] baseline = Normalize("bach-minuet-bwv-anh120");
+        // At 300 DPI the 3/4 is not read.
+        byte[] baseline = Normalize("bach-minuet-bwv-anh120-300dpi");
         var archive = MusicXmlArchive.Open(baseline);
         Assert.Empty(archive.Score.Descendants("trill-mark"));
         // The published LilyPond source has two quarter-note pickups and two complementary short endings.
@@ -76,6 +86,10 @@ public sealed class ComplexPdfScoreImportTests
 
         Assert.Contains("<grace>", exception.Message, StringComparison.Ordinal);
     }
+
+    private static IEnumerable<string?> GetWords(ScoreMeasure measure) => (measure.Directions ?? [])
+        .Where(direction => direction.Kind == ScoreDirectionKind.Words)
+        .Select(direction => direction.Text);
 
     private static object MeasureTiming(int measure, int? beats = null, int? beatType = null) => new
     {

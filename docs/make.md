@@ -17,6 +17,7 @@
 - **Docker** with the Compose plugin, running (`sudo systemctl start docker`). If Docker is not running, `make` and `make run-release` print that command and exit with code 2 before doing anything else. Setting `ConnectionStrings__PianoMapper` skips the Docker check and the PostgreSQL start entirely.
 - **.NET SDK 11** on your `PATH` for `make`.
 - **Audiveris**: an `audiveris` command on `PATH` is used if present. Otherwise, on Linux x86_64, the first run downloads Audiveris 5.10.2 (about 68 MiB, checksum-verified) into `.tools/` and reuses it afterwards; that needs `curl`, `ar`, `sha256sum`, `tar` and `unzstd`. On other platforms install Audiveris yourself and set `Omr__AudiverisExecutable`.
+- **Text recognition data** (optional): the first run downloads the English data that Audiveris needs to read printed words such as "Grave" (about 23 MB, checksum-verified) into `.tools/`, using `curl` and `sha256sum`. If that fails, `make` says so and starts anyway; scores are then imported without their words, and the next start tries again.
 - **For `make run-release` and `make publish-release` only**: Linux x86_64 plus `curl`, `gzip`, `sha512sum` and `tar`.
 - **With AI review enabled**: `curl` and `sha512sum` for the one-time PDFBox download, and Java (Audiveris's bundled runtime or `java` on `PATH`) to render PDF pages.
 
@@ -26,15 +27,16 @@
 2. Loads the optional AI review settings from `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`) when that file exists, printing only its path. Without the file nothing changes. See [AI review settings](#ai-review-settings).
 3. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. For the default development run, the .NET build runs at the same time; both must succeed before the server starts. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
 4. Finds Audiveris, or installs the repo-local copy, and exports `Omr__AudiverisExecutable`.
-5. When AI review is enabled, installs PDFBox 3.0.8 into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` (Audiveris's bundled Java, else `java` on `PATH`), unless you set them. Without Java it prints that AI review of PDFs is unavailable and starts anyway.
-6. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
-7. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
+5. Installs the text recognition data into `.tools/tessdata-4.1.0/` on first use and exports `TESSDATA_PREFIX`, unless you set it.
+6. When AI review is enabled, installs PDFBox 3.0.8 into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` (Audiveris's bundled Java, else `java` on `PATH`), unless you set them. Without Java it prints that AI review of PDFs is unavailable and starts anyway.
+7. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
+8. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
 
 Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
 ## What `make run-release` adds
 
-`make run-release` does steps 1 to 6 above, then runs `scripts/publish-aot.sh --run`:
+`make run-release` does steps 1 to 7 above, then runs `scripts/publish-aot.sh --run`:
 
 1. On first use, downloads a pinned .NET SDK 11.0.101 (about 200 MiB, checksum-verified) and the `wasm-tools` workload (about 360 MiB) into `.tools/`. Together they use about 2 GiB on disk. The script installs the workload into the local SDK so AOT publishing can run with regular user permissions.
 2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net11.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes, and an unchanged relaunch takes seconds.
@@ -50,8 +52,9 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | --- | --- | --- |
 | `ConnectionStrings__PianoMapper` | Use this PostgreSQL connection instead of the compose one. Skips the Docker check and `docker compose up`. | `make`: from `appsettings.Development.json`. `make run-release`: the compose database on port 5434. |
 | `Omr__AudiverisExecutable` | Path to the Audiveris launcher. | `audiveris` on `PATH`, else `.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris` |
-| `Omr__TimeoutSeconds` | How long one Audiveris recognition, or rendering a PDF's pages for AI review, may take. | `180` |
-| `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and the PDFBox class path that render PDF pages for AI review. Without both, AI review of a PDF reports unavailable and keeps the original. | Set by `make` when AI review is enabled (step 5 above), otherwise unset |
+| `TESSDATA_PREFIX` | Folder with the Tesseract language data (`eng.traineddata`) that Audiveris reads words with. Setting it skips the download. | `.tools/tessdata-4.1.0` |
+| `Omr__TimeoutSeconds` | How long one Audiveris reading, or rendering a PDF's pages for AI review, may take. A PDF of up to five pages is read two or three times, each with this limit. | `180` |
+| `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and the PDFBox class path that render PDF pages for AI review. Without both, AI review of a PDF reports unavailable and keeps the original. | Set by `make` when AI review is enabled (step 6 above), otherwise unset |
 | `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognizer](#alternate-image-recognizer-oemer). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
 | `ASPNETCORE_URLS` | Address of the published server. Only `make run-release` reads it. | `http://localhost:5080` |

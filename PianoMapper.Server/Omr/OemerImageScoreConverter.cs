@@ -6,7 +6,7 @@ namespace PianoMapper.Server.Omr;
 /// </summary>
 internal sealed class OemerImageScoreConverter(
     OemerOptions options,
-    IAudiverisProcessRunner processRunner) : IImageScoreConverter
+    IAudiverisProcessRunner processRunner)
 {
     private const string MusicXmlSearchPattern = "*.musicxml";
 
