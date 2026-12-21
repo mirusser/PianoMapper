@@ -1,0 +1,89 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject TimeProvider Time
+
+@* The page's latest message, in the header's corner. It closes on its own after a while, or with its button. The live
+   region stays when it is closed, so a screen reader announces the next message. *@
+<div class="@(isShown ? "status-chip" : null)">
+    <span role="status">@(isShown ? Message : null)</span>
+    @if (isShown)
+    {
+        @* A press must not take the focus from the play surface: losing it stops a timed run. *@
+        <button class="button-quiet status-chip-close"
+                type="button"
+                aria-label="Close message"
+                title="Close"
+                @onclick="Close"
+                @onmousedown:preventDefault>
+            <ActionIcon Kind="ActionIconKind.Close" />
+        </button>
+    }
+</div>
+
+@code {
+    internal static readonly TimeSpan Duration = TimeSpan.FromSeconds(10);
+
+    private ITimer? timer;
+    private int shownVersion;
+    private bool isShown;
+
+    [Parameter, EditorRequired]
+    public string Message { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Counts the messages. A changed count shows the message again, also one with the same text as the last (the same
+    /// failure twice), while a page render on its own does not bring a closed message back.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public int Version { get; set; }
+
+    protected override void OnInitialized() => Show();
+
+    protected override void OnParametersSet()
+    {
+        if (Version != shownVersion)
+        {
+            Show();
+        }
+    }
+
+    public void Dispose() => timer?.Dispose();
+
+    internal void Close() => isShown = false;
+
+    private void Show()
+    {
+        shownVersion = Version;
+        isShown = true;
+        timer ??= Time.CreateTimer(_ => _ = InvokeAsync(CloseWhenSeenAsync), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        RestartTimer();
+    }
+
+    private void RestartTimer() => timer?.Change(Duration, Timeout.InfiniteTimeSpan);
+
+    // Some messages say what happened while the learner was in another window, so they wait for them to come back.
+    private async Task CloseWhenSeenAsync()
+    {
+        if (await HasPageFocusAsync())
+        {
+            Close();
+            StateHasChanged();
+        }
+        else
+        {
+            RestartTimer();
+        }
+    }
+
+    private async Task<bool> HasPageFocusAsync()
+    {
+        try
+        {
+            return await JS.InvokeAsync<bool>("document.hasFocus");
+        }
+        catch (JSException)
+        {
+            return true;
+        }
+    }
+}

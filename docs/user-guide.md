@@ -87,7 +87,7 @@ With the **FP-10** sound source selected, the metronome click goes to the keyboa
 - **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works in both the hosted app and standalone PWA.
 - **JPEG, PNG, and PDF** need the hosted app, which converts them with Audiveris. See [Image and PDF import](#image-and-pdf-import).
 
-The browser rejects files over 10 MiB before parsing or recognition.
+Load a file at the bottom of the **Saved scores** card. The browser rejects files over 10 MiB before parsing or recognition.
 
 ### What MusicXML import covers
 

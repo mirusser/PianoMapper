@@ -18,7 +18,7 @@
                        PanelToggled="TogglePanel" />
             <p class="eyebrow">PianoER</p>
         </div>
-        <p class="status-chip" role="status">@audioStatus</p>
+        <StatusNotice Message="@AudioStatus" Version="@audioStatusVersion" />
     </header>
     <section @ref="playSurface" class="play-surface" tabindex="0" aria-label="Piano play surface">
         <div class="control-dashboard">
@@ -35,36 +35,22 @@
                            SoundSourceSelected="SelectSoundSourceAsync"
                            ConnectMidi="ConnectMidiAsync" />
 
-            <details class="score-card control-card-wide settings-card"
-                     aria-labelledby="score-card-heading"
-                     open
-                     hidden="@(!panelVisibility.IsVisible(PagePanel.ImportedScore))">
-                <summary class="control-card-heading">
-                    <h2 id="score-card-heading">Imported score</h2>
-                    <span>@(loadedScore is not null ? loadedScore.Title : "No score loaded")</span>
-                    <button class="button-quiet panel-hide-button"
-                            type="button"
-                            @onclick="() => HidePanel(PagePanel.ImportedScore)"
-                            @onclick:preventDefault>
-                        Hide
-                    </button>
-                </summary>
-                <div class="score-library-column">
-                    <ScoreFilePicker ScoreLoaded="HandleImportedScoreLoadedAsync"
-                                     AiScoreLoaded="HandleAiScoreLoadedAsync"
-                                     HasLoadedScore="@(loadedScore is not null)"
-                                     ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync" />
-                    <SavedScoreLibrary @ref="savedScoreLibrary"
-                                       CurrentScore="@loadedScore"
-                                       ImportedScore="@importedScore"
-                                       CurrentSavedScoreId="@loadedSavedScoreId"
-                                       ScoreLoaded="HandleSavedScoreLoadedAsync"
-                                       ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync"
-                                       ScoreSaved="HandleSavedScoreSaved"
-                                       ScoreDeleted="HandleSavedScoreDeleted"
-                                       ScoreRenamed="HandleSavedScoreRenamed" />
-                </div>
-            </details>
+            <SavedScoreLibrary @ref="savedScoreLibrary"
+                               IsVisible="@panelVisibility.IsVisible(PagePanel.ImportedScore)"
+                               Hide="() => HidePanel(PagePanel.ImportedScore)"
+                               CurrentScore="@loadedScore"
+                               ImportedScore="@importedScore"
+                               CurrentSavedScoreId="@loadedSavedScoreId"
+                               ScoreLoaded="HandleSavedScoreLoadedAsync"
+                               ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync"
+                               ScoreSaved="HandleSavedScoreSaved"
+                               ScoreDeleted="HandleSavedScoreDeleted"
+                               ScoreRenamed="HandleSavedScoreRenamed">
+                <ScoreFilePicker ScoreLoaded="HandleImportedScoreLoadedAsync"
+                                 AiScoreLoaded="HandleAiScoreLoadedAsync"
+                                 HasLoadedScore="@(loadedScore is not null)"
+                                 ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync" />
+            </SavedScoreLibrary>
 
             @if (loadedScore is not null && selectedScore is not null)
             {
@@ -909,7 +895,19 @@
     private readonly AsyncTicker visualizationTicker = new();
     private readonly LiveGrandStaffRenderMemo liveGrandStaffRenderMemo = new();
     private readonly AsyncTicker autoNextTicker = new();
-    private string audioStatus = "Starting audio...";
+    private int audioStatusVersion;
+
+    // The header's message. Every one set here is new to the learner, also one with the same text as the last.
+    private string AudioStatus
+    {
+        get;
+        set
+        {
+            field = value;
+            audioStatusVersion++;
+        }
+    } = "Starting audio...";
+
     private string midiStatus = string.Empty;
     private string? fingeringReachStatus;
     private string? fingeringGenerationStatus;
@@ -1573,14 +1571,14 @@
         {
             if (!await AudioSession.CanStartWithoutUserGestureAsync())
             {
-                audioStatus = "Select Enable audio to start audio.";
+                AudioStatus = "Select Enable audio to start audio.";
                 return;
             }
         }
         catch (JSException exception)
         {
             Logger.LogWarning(exception, "Audio could not start when the page opened");
-            audioStatus = AudioStartFailedStatus;
+            AudioStatus = AudioStartFailedStatus;
             return;
         }
 
@@ -1594,13 +1592,13 @@
             audioClockAnchor = await AudioSession.InitializeAsync();
             soundSource = await AudioSession.GetSoundSourceAsync();
             await AttachKeyboardAsync();
-            audioStatus = AudioReadyStatus;
+            AudioStatus = AudioReadyStatus;
             EnsureVisualizationRefresh();
         }
         catch (JSException exception)
         {
             Logger.LogWarning(exception, "Audio could not start");
-            audioStatus = AudioStartFailedStatus;
+            AudioStatus = AudioStartFailedStatus;
         }
     }
 
@@ -1609,7 +1607,7 @@
         await AudioSession.StartNoteAsync(TestNoteId, TestPitch, GetAnchorTime(), shouldMeasureLatency: false);
         testNoteIsActive = true;
         RefreshKeyboardState(GetAnchorTime());
-        audioStatus = "Test note is playing.";
+        AudioStatus = "Test note is playing.";
     }
 
     private async Task StopTestNoteAsync()
@@ -1617,7 +1615,7 @@
         await AudioSession.StopNoteAsync(TestNoteId, GetAnchorTime());
         testNoteIsActive = false;
         RefreshKeyboardState(GetAnchorTime());
-        audioStatus = AudioReadyStatus;
+        AudioStatus = AudioReadyStatus;
     }
 
     private async Task SelectSoundSourceAsync(BrowserSoundSource selectedSource)
@@ -1628,7 +1626,7 @@
         }
 
         isSoundSourceChanging = true;
-        audioStatus = selectedSource switch
+        AudioStatus = selectedSource switch
         {
             BrowserSoundSource.Piano => "Loading PC piano samples...",
             BrowserSoundSource.ExternalMidi => "Switching sound to the FP-10...",
@@ -1645,11 +1643,11 @@
             RefreshCanvasScene(currentTime);
             await AudioSession.SetSoundSourceAsync(selectedSource);
             soundSource = selectedSource;
-            audioStatus = AudioReadyStatus;
+            AudioStatus = AudioReadyStatus;
         }
         catch (JSException exception)
         {
-            audioStatus = $"Sound could not change: {exception.Message}";
+            AudioStatus = $"Sound could not change: {exception.Message}";
         }
         finally
         {
@@ -1743,7 +1741,7 @@
     private async Task ShowTimingAsync()
     {
         var summary = await AudioSession.GetSchedulingLatencyAsync();
-        audioStatus = summary.SampleCount == 0
+        AudioStatus = summary.SampleCount == 0
             ? "No keyboard timing samples recorded yet."
             : $"{summary.SampleCount} samples: median {summary.MedianMilliseconds:F1} ms, p95 {summary.P95Milliseconds:F1} ms.";
     }
@@ -1774,12 +1772,12 @@
         displayTempo = score.Tempo;
         // A new score is a new context: what the status said about the exercise or the last score no longer holds.
         string loadedStatus = string.IsNullOrWhiteSpace(score.Title) ? "Score loaded." : $"Loaded {score.Title}.";
-        audioStatus = AudioSession.IsInitialized ? loadedStatus : $"{loadedStatus} Select Enable audio to start audio.";
+        AudioStatus = AudioSession.IsInitialized ? loadedStatus : $"{loadedStatus} Select Enable audio to start audio.";
 
         if (metronomeWasRunning)
         {
             await StartMetronomeAsync();
-            audioStatus = $"Metronome on at {TimingLabel}.";
+            AudioStatus = $"Metronome on at {TimingLabel}.";
         }
 
         ResetScoreWindowPair();
@@ -1906,7 +1904,7 @@
         await SetSelectedScoreAsync(null);
         loadedSavedScoreId = null;
         ResetNoteReadingSession();
-        audioStatus = AudioSession.IsInitialized
+        AudioStatus = AudioSession.IsInitialized
             ? "Score unloaded."
             : "Score unloaded. Select Enable audio to start audio.";
 
@@ -1972,7 +1970,7 @@
             ? await AudioSession.GetCurrentTimeAsync()
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
-        audioStatus = $"Selected {SelectedMeasureRangeLabel} of {score.Title}.";
+        AudioStatus = $"Selected {SelectedMeasureRangeLabel} of {score.Title}.";
     }
 
     private async ValueTask SetSelectedScoreAsync(Score? score)
@@ -2021,7 +2019,7 @@
             ? await AudioSession.GetCurrentTimeAsync()
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
-        audioStatus = playRepeats
+        AudioStatus = playRepeats
             ? "Repeats and endings are followed."
             : "Repeats and endings are skipped: the measures are played straight through.";
     }
@@ -2051,13 +2049,13 @@
         TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync();
         await ScorePlaybackSession.PauseAsync(currentTime);
         RefreshCanvasScene(currentTime);
-        audioStatus = "Playback paused. Resume to continue from here, or stop.";
+        AudioStatus = "Playback paused. Resume to continue from here, or stop.";
     }
 
     private async Task StopScorePlaybackFromControlAsync()
     {
         await StopScorePlaybackAsync();
-        audioStatus = "Playback stopped.";
+        AudioStatus = "Playback stopped.";
     }
 
     private async Task PlayScoreAsync(bool isResume)
@@ -2119,7 +2117,7 @@
         string verb = isResume ? "Resumed" : "Playing";
         // The loaded score's title, which a rename updates; the played range keeps the one it was selected with.
         string title = loadedScore?.Title ?? score.Title;
-        audioStatus = playScoreWithClick
+        AudioStatus = playScoreWithClick
             ? $"{verb} {title}, {SelectedMeasureRangeLabel}, with click."
             : $"{verb} {title}, {SelectedMeasureRangeLabel}.";
     }
@@ -2288,7 +2286,7 @@
         }).ToArray();
         RefreshCanvasScene(await AudioSession.GetCurrentTimeAsync());
         EnsureVisualizationRefresh();
-        audioStatus = $"Playing a random measure at {TimingLabel}.";
+        AudioStatus = $"Playing a random measure at {TimingLabel}.";
     }
 
     /// <summary>
@@ -2622,7 +2620,7 @@
         }
         catch (ScoreFingeringGenerationException exception)
         {
-            audioStatus = $"Could not generate the exercise with the current fingering reach profile: {exception.Message}";
+            AudioStatus = $"Could not generate the exercise with the current fingering reach profile: {exception.Message}";
             return false;
         }
     }
@@ -2650,19 +2648,19 @@
             }
 
             RefreshCanvasScene(currentTime);
-            audioStatus = readyStatus;
+            AudioStatus = readyStatus;
             return;
         }
 
         if (!AudioSession.IsInitialized)
         {
             RefreshCanvasScene(currentTime);
-            audioStatus = "Rhythm mode needs audio enabled for the click. Enable audio, then generate again.";
+            AudioStatus = "Rhythm mode needs audio enabled for the click. Enable audio, then generate again.";
             return;
         }
 
         RefreshCanvasScene(currentTime);
-        audioStatus = "Rhythm exercise ready. Play the first note when you are ready: the click starts with it.";
+        AudioStatus = "Rhythm exercise ready. Play the first note when you are ready: the click starts with it.";
     }
 
     /// <summary>
@@ -2691,14 +2689,23 @@
         if (!AudioSession.IsInitialized)
         {
             RefreshCanvasScene(currentTime);
-            audioStatus = "Play-along needs audio enabled for the count-in. Enable audio, then generate again.";
+            AudioStatus = "Play-along needs audio enabled for the count-in. Enable audio, then generate again.";
             return;
         }
 
         await playAlongController.StartAsync(onTimeTolerance);
         practiceTicker.Start(TickSightReadingPlayAlongAsync, CanvasRefreshInterval);
         RefreshCanvasScene(currentTime);
-        audioStatus = "Play-along count-in started.";
+        AudioStatus = "Play-along count-in started.";
+    }
+
+    // The run loops name their state on every tick, so only a change is a new message.
+    private void ShowRunStatus(string runStatus)
+    {
+        if (runStatus != AudioStatus)
+        {
+            AudioStatus = runStatus;
+        }
     }
 
     private async Task<bool> TickSightReadingPlayAlongAsync(CancellationToken cancellationToken)
@@ -2715,13 +2722,13 @@
             practiceCoordinator.CurrentTime,
             playAlongController.VisibleCursorBeats,
             practiceCoordinator.GetVisibleVerdicts(sightReadingExerciseCoordinator.RunMode));
-        audioStatus = playAlongController.State switch
+        ShowRunStatus(playAlongController.State switch
         {
             PracticeSessionState.CountingIn => "Play-along count-in.",
             PracticeSessionState.Running => "Play-along in progress. Play the notes as the cursor reaches them.",
             PracticeSessionState.Finished => "Play-along complete.",
-            _ => audioStatus,
-        };
+            _ => AudioStatus,
+        });
         if (!isStillRunning)
         {
             await SaveSightReadingHistoryIfCompletedAsync();
@@ -2752,7 +2759,7 @@
         ResetNoteReadingSession();
         ResetScoreWindowPair();
         RefreshCanvasScene(currentTime);
-        audioStatus = selectedScore is null
+        AudioStatus = selectedScore is null
             ? "Exercise ended."
             : "Returned to the loaded score.";
     }
@@ -2768,7 +2775,7 @@
         score = ScorePracticeSelection.FilterStaff(playedScore, practiceStaff);
         if (!score.Measures.Any(measure => measure.Notes.Count > 0))
         {
-            audioStatus = "No notes on the selected staff in these measures.";
+            AudioStatus = "No notes on the selected staff in these measures.";
             return;
         }
 
@@ -2790,7 +2797,7 @@
         await StartTimedPracticePassAsync(score, playedScore);
         practiceTicker.Start(TickPracticeAsync, CanvasRefreshInterval);
         RefreshCanvasScene(currentTime);
-        audioStatus = "Practice count-in started.";
+        AudioStatus = "Practice count-in started.";
     }
 
     /// <param name="score">The practised staff of <paramref name="playedScore"/>, which is graded.</param>
@@ -3158,13 +3165,13 @@
         int? tappedTempo = manualTapTempoTracker.Register(await AudioSession.GetCurrentTimeAsync());
         if (!tappedTempo.HasValue)
         {
-            audioStatus = $"Tap {manualTapTempoTracker.TapCount} of 4 to set the tempo.";
+            AudioStatus = $"Tap {manualTapTempoTracker.TapCount} of 4 to set the tempo.";
             return;
         }
 
         await ApplyTimingAsync(displayTimeSignature, new Tempo(tappedTempo.Value));
         manualTapTempoTracker.Reset();
-        audioStatus = $"Tempo set to {tappedTempo.Value} BPM from your taps.";
+        AudioStatus = $"Tempo set to {tappedTempo.Value} BPM from your taps.";
     }
 
     private async Task SelectOnTimeToleranceAsync(ChangeEventArgs eventArgs)
@@ -3181,32 +3188,32 @@
             RefreshCanvasScene(currentTime);
         }
 
-        audioStatus = $"On-time tolerance set to {milliseconds} ms.";
+        AudioStatus = $"On-time tolerance set to {milliseconds} ms.";
     }
 
     private async Task ToggleMetronomeAsync()
     {
         if (ScorePlaybackSession.IsActive)
         {
-            audioStatus = "Score playback controls the metronome until playback finishes.";
+            AudioStatus = "Score playback controls the metronome until playback finishes.";
             return;
         }
 
         if (IsExerciseMetronomeLocked)
         {
-            audioStatus = "The timing exercise controls the metronome until the run is complete.";
+            AudioStatus = "The timing exercise controls the metronome until the run is complete.";
             return;
         }
 
         if (Metronome.IsRunning)
         {
             await StopMetronomeAsync();
-            audioStatus = "Metronome off.";
+            AudioStatus = "Metronome off.";
         }
         else
         {
             await StartMetronomeAsync();
-            audioStatus = $"Metronome on at {TimingLabel}.";
+            AudioStatus = $"Metronome on at {TimingLabel}.";
         }
     }
 
@@ -3278,7 +3285,7 @@
         }
 
         RefreshCanvasScene(currentTime);
-        audioStatus = metronomeWasRunning
+        AudioStatus = metronomeWasRunning
             ? $"Metronome on at {TimingLabel}."
             : playbackWasActive
                 ? $"Timing set to {TimingLabel}. Start playback again to use it."
@@ -3398,12 +3405,12 @@
             isFingeringEditing = true;
             showFingerings = true;
             selectedScoreNoteAddress = null;
-            audioStatus = "Fingering edit mode enabled.";
+            AudioStatus = "Fingering edit mode enabled.";
         }
         else
         {
             ExitFingeringEditMode();
-            audioStatus = "Fingering edit mode closed.";
+            AudioStatus = "Fingering edit mode closed.";
         }
 
         ResetNoteReadingSession();
@@ -3420,14 +3427,14 @@
     {
         if (!fingeringProfileSettings.TryEditReach(hand, isMaximum, text, out FingeringProfileSettings settings, out string? rejection))
         {
-            audioStatus = fingeringReachStatus = rejection;
+            AudioStatus = fingeringReachStatus = rejection;
             return;
         }
 
         ApplyFingeringProfile(settings);
         fingeringSession.ClearAlternatives();
         await fingeringProfileStore.SaveAsync(settings);
-        audioStatus = fingeringReachStatus = fingeringProfileStore.IsStorageAvailable
+        AudioStatus = fingeringReachStatus = fingeringProfileStore.IsStorageAvailable
             ? "Updated the fingering reach profile."
             : "Updated the fingering reach profile for this session. Browser storage is unavailable, so it will not be remembered.";
     }
@@ -3487,7 +3494,7 @@
             fingeringSession.FollowEdit(lockAddress, fingerNumber);
         }
 
-        audioStatus = fingerNumber is int number
+        AudioStatus = fingerNumber is int number
             ? $"Set {selectedNote.Pitch} to finger {number}."
             : $"Removed fingering from {selectedNote.Pitch}.";
     }
@@ -3499,7 +3506,7 @@
             return;
         }
 
-        audioStatus = fingeringSession.ToggleLock(address, fingerNumber)
+        AudioStatus = fingeringSession.ToggleLock(address, fingerNumber)
             ? $"Locked the selected fingering to finger {fingerNumber} for this session."
             : "Unlocked the selected fingering.";
     }
@@ -3524,7 +3531,7 @@
         await ApplyFingeringEditAsync(editedScore);
         fingeringSession.ClearAlternatives();
         string handName = hand == Staff.Treble ? "right" : "left";
-        audioStatus = $"Assigned {selectedNote.Pitch} to the {handName} hand.";
+        AudioStatus = $"Assigned {selectedNote.Pitch} to the {handName} hand.";
     }
 
     private Task RegenerateAllFingeringsAsync() => RegenerateFingeringsAsync(preserveLocks: false);
@@ -3551,7 +3558,7 @@
         }
         catch (JSException exception)
         {
-            audioStatus = fingeringGenerationStatus = $"Could not regenerate fingering numbers: {exception.Message}";
+            AudioStatus = fingeringGenerationStatus = $"Could not regenerate fingering numbers: {exception.Message}";
             return;
         }
 
@@ -3561,7 +3568,7 @@
         }
 
         isFingeringGenerating = true;
-        audioStatus = fingeringGenerationStatus = "Generating fingering numbers…";
+        AudioStatus = fingeringGenerationStatus = "Generating fingering numbers…";
         try
         {
             await AbortPracticeAsync(updateStatus: false);
@@ -3582,11 +3589,11 @@
             fingeringSession.ShowAlternatives(generation.Alternatives);
             int noteCount = generation.BestScore.Measures.Sum(measure => measure.Notes.Count);
             string saveAction = loadedSavedScoreId.HasValue ? "Save changes" : "Save score";
-            audioStatus = fingeringGenerationStatus = $"Generated fingering numbers for {noteCount} notes. Use {saveAction} to persist them.";
+            AudioStatus = fingeringGenerationStatus = $"Generated fingering numbers for {noteCount} notes. Use {saveAction} to persist them.";
         }
         catch (ScoreFingeringGenerationException exception)
         {
-            audioStatus = fingeringGenerationStatus = $"Could not generate fingerings: {exception.Message}";
+            AudioStatus = fingeringGenerationStatus = $"Could not generate fingerings: {exception.Message}";
         }
         finally
         {
@@ -3609,7 +3616,7 @@
         ScoreFingeringAlternative selectedAlternative = fingeringSession.SelectAlternative(alternativeIndex);
         await ApplyFingeringEditAsync(selectedAlternative.Score);
         string saveAction = loadedSavedScoreId.HasValue ? "Save changes" : "Save score";
-        audioStatus = fingeringGenerationStatus = $"Showing fingering alternative {alternativeIndex + 1}. Use {saveAction} to persist it.";
+        AudioStatus = fingeringGenerationStatus = $"Showing fingering alternative {alternativeIndex + 1}. Use {saveAction} to persist it.";
     }
 
     private async Task ApplyFingeringEditAsync(Score editedScore)
@@ -3645,7 +3652,7 @@
             ? await AudioSession.GetCurrentTimeAsync()
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
-        audioStatus = IsSightReadingExerciseActive
+        AudioStatus = IsSightReadingExerciseActive
             ? "The note reading exercise remains active. Play the highlighted note."
             : mode switch
             {
@@ -3673,7 +3680,7 @@
         if (selectedScore is { } score &&
             !ScorePracticeSelection.FilterStaff(score, staff).Measures.Any(measure => measure.Notes.Count > 0))
         {
-            audioStatus = "No notes on the selected staff in these measures.";
+            AudioStatus = "No notes on the selected staff in these measures.";
         }
     }
 
@@ -3696,7 +3703,7 @@
             ? await AudioSession.GetCurrentTimeAsync()
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
-        audioStatus = IsSightReadingExerciseActive
+        AudioStatus = IsSightReadingExerciseActive
             ? "Exercise restarted. Play the highlighted notes."
             : "Score highlights reset. Play the first highlighted note.";
     }
@@ -3879,7 +3886,7 @@
         if (ExerciseClick.IsRunning)
         {
             await StopExerciseClickAsync();
-            audioStatus = "Click stopped (focus lost). Retry the exercise to play with the click again.";
+            AudioStatus = "Click stopped (focus lost). Retry the exercise to play with the click again.";
             await InvokeAsync(StateHasChanged);
         }
 
@@ -3887,7 +3894,7 @@
         if (sightReadingExerciseCoordinator.AutoNextRemaining is not null)
         {
             sightReadingExerciseCoordinator.CancelAutoNext();
-            audioStatus = "Next exercise cancelled (focus lost). Choose Next exercise when you are back.";
+            AudioStatus = "Next exercise cancelled (focus lost). Choose Next exercise when you are back.";
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -3969,7 +3976,7 @@
             return;
         }
 
-        audioStatus = midiOutputName is null
+        AudioStatus = midiOutputName is null
             ? "FP-10 MIDI output disconnected. Reconnect it or select a PC sound."
             : AudioReadyStatus;
     }
@@ -4017,7 +4024,7 @@
                 await HandleReleaseHeldNotesCommandAsync(command);
                 break;
             case BrowserInputCommandKind.OctaveChanged:
-                audioStatus = $"Octave {keyboardState.CurrentOctave} selected.";
+                AudioStatus = $"Octave {keyboardState.CurrentOctave} selected.";
                 RefreshCanvasScene(command.EventTime);
                 break;
             case BrowserInputCommandKind.PreviousMeasures:
@@ -4088,7 +4095,7 @@
                 lastNoteCheckGrade = result.IsCorrect ? result.Verdict ?? Verdict.Correct : Verdict.WrongPitch;
             }
 
-            audioStatus = GetNoteReadingStatus(command.Pitch.Value, result);
+            AudioStatus = GetNoteReadingStatus(command.Pitch.Value, result);
             await StartExerciseClickOnRhythmAnchorAsync();
             tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
             await SaveSightReadingHistoryIfCompletedAsync();
@@ -4105,7 +4112,6 @@
         else
         {
             tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
-            audioStatus = $"Playing {command.Pitch}.";
         }
 
         await audioTask;
@@ -4121,7 +4127,7 @@
                 command.EventTime);
             if (result.WasTracked && result.Verdict.HasValue)
             {
-                audioStatus = GetNoteReadingReleaseStatus(result);
+                AudioStatus = GetNoteReadingReleaseStatus(result);
                 lastNoteCheckGrade = result.Verdict;
             }
 
@@ -4134,11 +4140,6 @@
                     await PulseNextPracticeHintAsync();
                 }
             }
-        }
-
-        if (!IsIdleNoteCheckingActive)
-        {
-            audioStatus = "Audio is ready.";
         }
 
         await audioTask;
@@ -4169,7 +4170,7 @@
 
         await AudioSession.ClearAsync(command.EventTime);
         testNoteIsActive = false;
-        audioStatus = metronomeWasRunning
+        AudioStatus = metronomeWasRunning
             ? "Metronome off."
             : practiceWasActive
                 ? "Practice aborted."
@@ -4184,7 +4185,7 @@
         testNoteIsActive = false;
         if (!ScorePlaybackSession.IsActive)
         {
-            audioStatus = "Held notes released.";
+            AudioStatus = "Held notes released.";
         }
     }
 
@@ -4236,7 +4237,7 @@
             scoreCursorState = null;
             secondaryScoreCursorState = null;
             RefreshCanvasScene(currentTime);
-            audioStatus = "Audio is ready.";
+            AudioStatus = "Audio is ready.";
             EnsureVisualizationRefresh();
             await InvokeAsync(StateHasChanged);
             return false;
@@ -4256,7 +4257,7 @@
         await StopExerciseClickAsync();
         ResetNoteReadingSession();
         ResetScoreWindowPair();
-        audioStatus = "Passage complete. Starting the selected measures again.";
+        AudioStatus = "Passage complete. Starting the selected measures again.";
     }
 
     private async Task PulseNextPracticeHintAsync()
@@ -4321,13 +4322,13 @@
             practiceCoordinator.CurrentTime,
             cursorBeats,
             practiceCoordinator.GetVisibleVerdicts());
-        audioStatus = practiceCoordinator.State switch
+        ShowRunStatus(practiceCoordinator.State switch
         {
             PracticeSessionState.CountingIn => "Practice count-in.",
             PracticeSessionState.Running => "Practice in progress.",
             PracticeSessionState.Finished => "Practice finished.",
-            _ => audioStatus,
-        };
+            _ => AudioStatus,
+        });
         if (shouldRender ||
             practiceCoordinator.State != stateBeforeUpdate ||
             practiceCoordinator.CountInTicksDue != countInTicksBeforeUpdate)
@@ -4347,7 +4348,7 @@
                 await StartTimedPracticePassAsync(score, playedScore);
                 await PulseTimedPracticeHintAsync(isRestart: true);
                 RefreshCanvasScene(practiceCoordinator.CurrentTime);
-                audioStatus = "Passage complete. Practice count-in started again.";
+                AudioStatus = "Passage complete. Practice count-in started again.";
                 await InvokeAsync(StateHasChanged);
                 return true;
             }
@@ -4386,7 +4387,7 @@
 
         if (updateStatus)
         {
-            audioStatus = wasSightReadingPlayAlong
+            AudioStatus = wasSightReadingPlayAlong
                 ? "Play-along stopped. Retry to try again."
                 : "Practice aborted.";
             await InvokeAsync(StateHasChanged);

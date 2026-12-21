@@ -6,7 +6,7 @@ namespace PianoMapper.Web.Components;
 /// </summary>
 public enum PagePanel
 {
-    ImportedScore,
+    ImportedScore, // Stored panel-visibility key for Saved scores.
     LoadedScore,
     FreePlay,
     Notation, // Stored panel-visibility key for Fingering tools.

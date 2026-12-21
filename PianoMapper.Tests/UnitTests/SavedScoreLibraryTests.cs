@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
@@ -92,6 +93,63 @@ public sealed class SavedScoreLibraryTests
         Assert.Empty(rename.Requests);
         Assert.Null(rename.Renamed);
         Assert.Contains("Could not rename saved score", rename.Html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SavedScoreLibrary_WithOrWithoutScores_KeepsSavingInTheBarBelowThem(bool hasScores)
+    {
+        string html = await RenderCardAsync(hasScores ? new RenamingHandler() : new SavingHandler());
+
+        int bar = html.IndexOf("saved-score-bar", StringComparison.Ordinal);
+        int save = html.IndexOf("Save score", StringComparison.Ordinal);
+        int pages = html.IndexOf("saved-score-pagination", StringComparison.Ordinal);
+        Assert.InRange(html.IndexOf(hasScores ? "saved-score-list" : "No saved scores yet.", StringComparison.Ordinal), 0, bar);
+        Assert.InRange(save, bar, html.Length);
+        Assert.Equal(hasScores, pages > save);
+        Assert.Equal(hasScores, pages >= 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SavedScoreLibrary_Rendered_IsOneCardWithTheFileLoadingBelowTheScores(bool isVisible)
+    {
+        string html = await RenderCardAsync(new RenamingHandler(), isVisible);
+
+        Match card = Regex.Match(html, "^<details(?<attributes>[^>]*)>");
+        Assert.True(card.Success, html);
+        Assert.Single(Regex.Matches(html, "<details"));
+        Assert.Equal(!isVisible, card.Groups["attributes"].Value.Contains(" hidden", StringComparison.Ordinal));
+        Assert.Matches("<h2[^>]*>Saved scores</h2>", html);
+        Assert.Contains("panel-hide-button", html, StringComparison.Ordinal);
+        int lastScore = html.LastIndexOf("saved-score-pagination", StringComparison.Ordinal);
+        Assert.InRange(lastScore, 0, html.IndexOf("file-loading", StringComparison.Ordinal));
+    }
+
+    private static async Task<string> RenderCardAsync(HttpMessageHandler handler, bool isVisible = true)
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(new SavedScoreClient(
+                new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }))
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var root = await renderer.RenderComponentAsync<SavedScoreLibrary>(
+                ParameterView.FromDictionary(new Dictionary<string, object?>
+                {
+                    [nameof(SavedScoreLibrary.IsVisible)] = isVisible,
+                    [nameof(SavedScoreLibrary.ChildContent)] =
+                        (RenderFragment)(builder => builder.AddMarkupContent(0, "<p id=\"file-loading\"></p>")),
+                }));
+            await root.QuiescenceTask;
+            return root.ToHtmlString();
+        });
     }
 
     private sealed record RenameOutcome(

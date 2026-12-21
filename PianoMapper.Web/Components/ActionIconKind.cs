@@ -9,4 +9,6 @@ public enum ActionIconKind
     Audio,
     Plug,
     Save,
+    Refresh,
+    Close,
 }

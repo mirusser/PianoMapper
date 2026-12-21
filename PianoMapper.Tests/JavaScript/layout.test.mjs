@@ -3,6 +3,31 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const stylesheetUrl = new URL("../../PianoMapper.Web/wwwroot/css/app.css", import.meta.url);
+const narrowWindow = "@media (max-width: 48rem)";
+
+// Every rule of the stylesheet as { media, selectors, body }; media is undefined outside a media query.
+const readRules = async () => {
+    const stylesheet = (await readFile(stylesheetUrl, "utf8")).replaceAll(/\/\*[\s\S]*?\*\//g, "");
+    const rules = [];
+    const open = [];
+
+    for (const [, prelude, body] of stylesheet.matchAll(/([^{}]*)\{|([^{}]*)\}/g)) {
+        if (prelude !== undefined) {
+            open.push(prelude.trim());
+        } else {
+            const selectors = open.pop().split(/,\s*(?![^()]*\))/);
+            rules.push({ media: open.find(outer => outer.startsWith("@media")), selectors, body });
+        }
+    }
+
+    return rules;
+};
+
+// The declarations of every rule that lists the selector, joined in source order.
+const declarationsOf = (rules, selector, media) => rules
+    .filter(rule => rule.media === media && rule.selectors.includes(selector))
+    .map(rule => rule.body)
+    .join("");
 
 test("page layout does not cap the available browser width", async () => {
     const stylesheet = await readFile(stylesheetUrl, "utf8");
@@ -23,4 +48,63 @@ test("focused white piano keys stay behind black keys", async () => {
 
     assert.ok(focus && white && black && activeWhite);
     assert.ok((stack(focus) || stack(activeWhite) || stack(white)) < stack(black));
+});
+
+test("page, cards and boxes share their insets", async () => {
+    const rules = await readRules();
+    const padding = selector => declarationsOf(rules, selector).match(/(?<![\w-])padding:\s*([^;]*);/)?.[1];
+
+    assert.match(padding("main"), /var\(--page-inset\)/);
+    for (const card of [".control-card", ".score-card", ".visualization-panel", ".visualization-help"]) {
+        assert.match(padding(card) ?? "", /var\(--card-inset\)/, card);
+    }
+    for (const box of [".section-box", ".timing-section", ".learning-disclosure", ".fingering-editor"]) {
+        assert.match(padding(box) ?? "", /var\(--box-inset\)/, box);
+    }
+
+    const menu = declarationsOf(rules, ".panel-menu");
+    assert.match(menu, /left:\s*var\(--page-inset\);/);
+    assert.match(menu, /width:[^;]*var\(--page-inset\)/);
+});
+
+test("in a narrow window the card is the only bordered layer", async () => {
+    const rules = await readRules();
+    const insets = declarationsOf(rules, ":root", narrowWindow);
+
+    assert.match(insets, /--page-inset:\s*0\.25rem;/);
+    assert.match(insets, /--card-inset:\s*0\.5rem;/);
+
+    for (const box of [
+        ".section-box",
+        ".timing-section",
+        ":where(.control-card, .score-card, .visualization-panel) .learning-disclosure",
+        ".fingering-editor",
+        ".manual-metronome-section .metronome-controls",
+    ]) {
+        const declarations = declarationsOf(rules, box, narrowWindow);
+        assert.match(declarations, /(?<![\w-])padding:\s*0;/, box);
+        assert.match(declarations, /(?<![\w-])border:\s*0;/, box);
+        assert.match(declarations, /background:\s*none;/, box);
+    }
+});
+
+test("the play surface's focus outline fits the page inset", async () => {
+    const focus = declarationsOf(await readRules(), ".play-surface:focus-visible");
+
+    assert.match(focus, /outline-offset:[^;]*var\(--page-inset\) - 3px/);
+});
+
+test("long file names and term columns do not widen a narrow page", async () => {
+    const rules = await readRules();
+
+    for (const status of [".status-chip", ".score-library-column > p"]) {
+        assert.match(declarationsOf(rules, status), /overflow-wrap:\s*anywhere;/, status);
+    }
+    assert.match(declarationsOf(rules, ".music-term-grid"), /minmax\(min\(100%,/);
+});
+
+test("a stacked control group is as tall as its controls", async () => {
+    const group = declarationsOf(await readRules(), ".control-group", "@media (max-width: 32rem)");
+
+    assert.match(group, /flex-basis:\s*auto;/);
 });

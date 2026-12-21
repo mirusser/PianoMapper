@@ -104,9 +104,11 @@ spacing:
   snug: "0.5rem"
   card-gap: "0.65rem"
   card: "0.75rem"
-  box: "0.95rem"
+  card-narrow: "0.5rem"
+  box: "0.75rem"
   group: "1.5rem"
-  page: "clamp(0.75rem, 1.5vw, 1.5rem)"
+  page: "clamp(0.25rem, 0.75vw, 0.75rem)"
+  page-narrow: "0.25rem"
 components:
   button:
     backgroundColor: "{colors.plum}"
@@ -178,10 +180,10 @@ components:
     rounded: "{rounded.box}"
     padding: "{spacing.box}"
   status-chip:
-    backgroundColor: "rgb(37 28 66 / 80%)"
+    backgroundColor: "{colors.riser-violet}"
     textColor: "#f7eafa"
-    rounded: "{rounded.pill}"
-    padding: "0.65rem 0.9rem"
+    rounded: "1.4rem"
+    padding: "0.2rem 0.25rem 0.2rem 0.9rem"
   run-bar:
     textColor: "{colors.lilac-text}"
     typography: "{typography.label}"
@@ -274,7 +276,7 @@ Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by
 ### Hierarchy
 - **Wordmark** (800, 1.25rem, 0.18em tracking, uppercase): "PianoER" in the page header, filled with the magenta-to-cyan gradient.
 - **Headline** (800, 1.1rem): the grand staff panel's heading.
-- **Title** (700, 1rem): card headings (Audio, Imported score, Free play), each followed by a muted 0.78rem context span ("4/4 · 120 BPM").
+- **Title** (700, 1rem): card headings (Audio, Saved scores, Free play), each followed by a muted 0.78rem context span ("4/4 · 120 BPM").
 - **Control** (700, 0.875rem): buttons and the status chip.
 - **Label** (700, 0.8 to 0.82rem): tiles, segmented options, dropdown items, field labels.
 - **Note** (400, 0.78rem, line-height 1.45, Muted Lilac): helper text under controls. It is used sparingly; PRODUCT.md keeps page copy minimal.
@@ -284,11 +286,13 @@ Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by
 
 ## Layout
 
-The page uses the full browser width (`max-width: none`) with fluid page padding (`clamp(0.75rem, 1.5vw, 1.5rem)`). Cards stack in one column, 0.65rem apart, inside a dashboard grid that is three columns in principle, though almost every card spans the full row. Inside a card, content splits into `section-pair` boxes side by side (two equal columns) or a 2×2 grid. Tiles flow in rows with a 12rem flexible basis; button rows divide their width equally. The grand staff canvas is `clamp(25rem, 46vw, 34rem)` tall in free play, and the 88-key piano scrolls sideways under 64rem.
+The page uses the full browser width (`max-width: none`) and keeps the space around the content small, so the staff, the keys and the text get the width. Three custom properties in `app.css` hold those insets, and every panel uses them: `--page-inset` (`clamp(0.25rem, 0.75vw, 0.75rem)`, the page's padding), `--card-inset` (0.75rem, the padding of a card and of the staff and piano panels) and `--box-inset` (0.75rem, the side padding of a box inside a card). Cards stack in one column, 0.65rem apart, inside a dashboard grid that is three columns in principle, though almost every card spans the full row. Inside a card, content splits into `section-pair` boxes side by side (two equal columns) or a 2×2 grid. Tiles flow in rows with a 12rem flexible basis; button rows divide their width equally. The grand staff canvas is `clamp(25rem, 46vw, 34rem)` tall in free play, and the 88-key piano scrolls sideways under 64rem.
 
-Spacing is set by hand, not from a scale. The values that recur are 0.4 and 0.5rem between controls, 0.75rem for card padding and gaps between boxes, 0.95rem inside a section box, and 1.5rem between control groups.
+Spacing is set by hand, not from a scale. The values that recur are 0.4 and 0.5rem between controls, 0.75rem for gaps between boxes, and 1.5rem between control groups.
 
-Breakpoints: **75rem** (narrow cards hide the context span in their heading), **56rem** (the dashboard and section pairs stack to one column), **48rem** (the header stacks, segmented pickers wrap two to a row, the 12 key buttons reflow), **32rem** (button rows stack, card headings wrap, and the timing gauge becomes a two-column grid). There is no phone layout beyond this.
+Breakpoints: **75rem** (narrow cards hide the context span in their heading), **56rem** (the dashboard and section pairs stack to one column), **48rem** (the insets shrink to 0.25rem for the page and 0.5rem for a card, the card becomes the only bordered layer, the header stacks, segmented pickers wrap two to a row, the 12 key buttons reflow), **32rem** (button rows stack, card headings wrap, and the timing gauge becomes a two-column grid). There is no phone layout beyond this.
+
+**The One Border Rule (narrow windows).** Up to 48rem only the card has a border. The boxes inside it (section boxes, disclosures, the fingering editor, the metronome controls, the staff's option panels, the saved-score list) lose their border, fill and side padding, so their text and controls stand about 13px from the screen edge, however deep they are nested. The kickers, 1rem of space and a 1px Hairline Violet line keep the groups apart. Messages (the inline alert, the amber note that an exercise or playback controls the clock) keep their own box.
 
 ## Elevation & Depth
 
@@ -306,7 +310,7 @@ Flat, with tonal layers. Depth comes from see-through violet fills over the lit 
 
 ## Shapes
 
-Gently rounded and consistent. Controls use 0.6rem corners, tiles and canvases 0.65rem, section boxes 0.7rem, cards and popovers 0.75rem, so each container is a little rounder than what it holds. The status chip, timing gauge and counters are pills (999px). Piano keys are square at the top with tiny 0.18rem corners at the bottom, like real keys. Inside a joined row (segmented pickers, the sound source picker), only the end segments are rounded, at `calc(0.6rem - 1px)`, so a chosen end segment's ring follows the corner.
+Gently rounded and consistent. Controls use 0.6rem corners, tiles and canvases 0.65rem, section boxes 0.7rem, cards and popovers 0.75rem, so each container is a little rounder than what it holds. The status chip, timing gauge and counters are pills (999px). Up to 48rem the boxes inside a card have no border, so they have no corners either. Piano keys are square at the top with tiny 0.18rem corners at the bottom, like real keys. Inside a joined row (segmented pickers, the sound source picker), only the end segments are rounded, at `calc(0.6rem - 1px)`, so a chosen end segment's ring follows the corner.
 
 Marks are drawn by hand in CSS or SVG: chevrons are rotated 2px Spotlight Magenta Glow corners, the tick is an SVG path with round caps, and the ☰ icon is three 2px gradient bars. On the staff, the brace and the note flags are filled outlines traced from the user's reference engravings (`grand-staff-brace.js`, `grand-staff-flag.js`). Spacing on the staff is measured in staff spaces, not in canvas units.
 
@@ -334,10 +338,10 @@ The Practice card's activity picker (note reading, guided scales, guided chords)
 `DropdownSelect` replaces every native select. Closed, it looks like a filled field: Riser Violet with an Edge Violet border, 0.6rem corners, and a Spotlight Magenta Glow chevron. Open, its list is a popover like the panel menu (Curtain Violet, 0.75rem corners, popover shadow). Options are 0.45rem rounded rows; the current choice gets a magenta tick and a 22% magenta fill, and the option under the arrow keys gets a 2px amber outline. A muted hint can sit on a second line.
 
 ### Cards and section boxes
-Cards are `<details>` panels (Card Veil, Hairline Violet border, 0.75rem corners, 0.75rem padding). A card's summary row holds the title, a muted context span, and on the right a magenta chevron and a quiet Hide button. Inside a card, **section boxes** (Box Veil, 0.7rem corners, 0.95rem padding, 0.8rem gap) group related controls under a cyan kicker. The Manual metronome box gets a slightly lighter violet gradient.
+Cards are `<details>` panels (Card Veil, Hairline Violet border, 0.75rem corners, `--card-inset` padding: 0.75rem, or 0.5rem up to 48rem). A card's summary row holds the title, a muted context span, and on the right a magenta chevron and a quiet Hide button. Inside a card, **section boxes** (Box Veil, 0.7rem corners, `--box-inset` padding, 0.8rem gap) group related controls under a cyan kicker. The Manual metronome box gets a slightly lighter violet gradient. Up to 48rem a section box is a plain group: no border, fill or padding, and a line above it when it follows another.
 
 ### Navigation
-The ☰ panel menu (a quiet square button at the left of the header) opens a popover anchored beneath it, listing every page section as a checkbox tile, with no note. The header also holds the gradient wordmark and, on the right, a pill-shaped status chip (`role="status"`).
+The ☰ panel menu (a quiet square button at the left of the header) opens a popover anchored beneath it, listing every page section as a checkbox tile, with no note. The header also holds the gradient wordmark and, on the right, a pill-shaped status chip (`StatusNotice`, `role="status"`) with the latest message. It floats in the corner, so it comes and goes without moving the page; up to 48rem it has a row of its own. It closes with its × button or after 10 seconds, counted only while the app has the focus, and the next message brings it back. The × never takes the focus, because losing it stops a timed run.
 
 ### Signature: the grand staff panel
 The panel with the widest canvas on the page: a 1.1rem headline, a muted context ("Free play · C4–C5"), and quiet dropdown toggles (Staff view, Color key) on the right. The Color key opens in place below the header, pushing the staff down; it is closed by default, not remembered between visits, and stays the app's purple even when the staff is light.
@@ -366,6 +370,7 @@ The Audio card's sound-source picker and the fingering editor's chosen buttons s
 - **Do** keep solid Spotlight Magenta (#bd338f) for the primary action only, and show a chosen option with `rgb(189 51 143 / 30%)` plus a 1px inset #ff7bd5 ring.
 - **Do** show keyboard focus as a 3px Footlight Amber (#fbc86d) outline everywhere except the piano keys, which use an inset Cue Cyan Live (#22d3ee) ring.
 - **Do** separate layers with see-through violet fills and 1px Hairline Violet (#51436c) borders instead of shadows.
+- **Do** take the space around a panel's content from `--page-inset`, `--card-inset` and `--box-inset`, and check the result at 320 and 390px.
 - **Do** make every checkbox a `.control-checkbox` tile with the checkbox on the left, and every select a `DropdownSelect`.
 - **Do** keep beams and beat lines gray in both staff modes, so barlines stand out.
 - **Do** measure staff marks in staff spaces and fit staff text from `measureText` in `canvas.js`, and check them on both the 240px and 304px canvases.
@@ -377,5 +382,6 @@ The Audio card's sound-source picker and the fingering editor's chosen buttons s
 - **Don't** use the native `<select>`, or put a bordered box inside another bordered box (the octave picker lost its own border for this reason).
 - **Don't** add explanatory notes to the page or the menu; keep labels short and put detail in the docs.
 - **Don't** draw braces, flags or ties as approximate curves; use the traced outlines and conventional engraving placement.
-- **Don't** make cards, buttons or boxes glow; glows belong to keys and live feedback.
+- **Don't** give a box inside a card its own border or side padding up to 48rem; every nested layer takes width from the controls.
+- **Don't** make cards, buttons or boxes glow; glows belong to keys and live feedback. Don't blur or smudge panel borders either; the user tried it and went back to the crisp line.
 - **Don't** add a second gradient. Spotlight Magenta Glow to Cue Cyan Pale (#ff7bd5 → #86e8f3) is the only one, for the wordmark and the chosen tab.

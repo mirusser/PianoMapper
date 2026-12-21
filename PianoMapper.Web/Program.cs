@@ -18,6 +18,7 @@ builder.Services.AddScoped(_ => new ScoreFileImporter(new HttpClient
     BaseAddress = new Uri(builder.HostEnvironment.BaseAddress),
     Timeout = Timeout.InfiniteTimeSpan,
 }));
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<WebAudioSession>();
 builder.Services.AddScoped<IBrowserScoreAudio>(services => services.GetRequiredService<WebAudioSession>());
 builder.Services.AddScoped<IBrowserMetronomeAudio>(services => services.GetRequiredService<WebAudioSession>());

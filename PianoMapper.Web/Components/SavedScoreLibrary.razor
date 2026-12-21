@@ -1,24 +1,23 @@
 @inject SavedScoreClient Client
 @inject IJSRuntime JS
 
-<section class="saved-score-library" aria-label="Saved score library">
-    @if (isLoadingScore)
-    {
-        <ScoreLoadingIndicator />
-    }
+<details class="score-card control-card-wide settings-card"
+         aria-labelledby="saved-scores-heading"
+         open
+         hidden="@(!IsVisible)">
+    <summary class="control-card-heading">
+        <h2 id="saved-scores-heading">Saved scores</h2>
+        <span class="saved-score-count">@(savedScores?.TotalCount.ToString(CultureInfo.CurrentCulture) ?? "…")</span>
+        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
+            Hide
+        </button>
+    </summary>
+    <div class="score-library-column">
+        @if (isLoadingScore)
+        {
+            <ScoreLoadingIndicator />
+        }
 
-    <details class="learning-disclosure">
-        <summary>Saved scores <span class="saved-score-count">@(savedScores?.TotalCount.ToString(CultureInfo.CurrentCulture) ?? "…")</span></summary>
-        <div class="controls saved-score-library-actions">
-            <button class="button-primary"
-                    type="button"
-                    @onclick="SaveAsync"
-                    disabled="@(CurrentScore is null || isBusy)">
-                <ActionIcon Kind="ActionIconKind.Save" />
-                <span>@(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")</span>
-            </button>
-            <button class="button-quiet" type="button" @onclick="RefreshAsync" disabled="@isBusy">Refresh</button>
-        </div>
         @if (savedScores is null)
         {
             <p class="control-note">Loading saved scores…</p>
@@ -95,6 +94,25 @@
                         </li>
                     }
                 </ul>
+            }
+        }
+
+        <div class="saved-score-bar">
+            <div class="controls">
+                <button class="button-primary"
+                        type="button"
+                        @onclick="SaveAsync"
+                        disabled="@(CurrentScore is null || isBusy)">
+                    <ActionIcon Kind="ActionIconKind.Save" />
+                    <span>@(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")</span>
+                </button>
+                <button class="button-quiet" type="button" @onclick="RefreshAsync" disabled="@isBusy">
+                    <ActionIcon Kind="ActionIconKind.Refresh" />
+                    <span>Refresh</span>
+                </button>
+            </div>
+            @if (savedScores is { Scores.Count: > 0 })
+            {
                 <div class="saved-score-pagination" aria-label="Saved-score pages">
                     <button class="button-quiet"
                             type="button"
@@ -111,14 +129,16 @@
                     </button>
                 </div>
             }
-        }
-    </details>
+        </div>
 
-    @if (!string.IsNullOrEmpty(status))
-    {
-        <p class="control-note" role="status">@status</p>
-    }
-</section>
+        @if (!string.IsNullOrEmpty(status))
+        {
+            <p class="control-note" role="status">@status</p>
+        }
+
+        @ChildContent
+    </div>
+</details>
 
 @code {
     private SavedScorePage? savedScores;
@@ -131,6 +151,17 @@
     private int PageCount => savedScores is null
         ? 1
         : Math.Max(1, (int)Math.Ceiling((double)savedScores.TotalCount / SavedScorePage.DefaultPageSize));
+
+    /// <summary>Whether the page shows the card; a hidden card keeps its state.</summary>
+    [Parameter]
+    public bool IsVisible { get; set; } = true;
+
+    [Parameter]
+    public EventCallback Hide { get; set; }
+
+    /// <summary>The way to load a score from a file, drawn below the saved scores.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
 
     /// <summary>The loaded score as it is shown, which can be in another meter than <see cref="ImportedScore"/>.</summary>
     [Parameter]
