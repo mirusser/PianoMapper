@@ -345,7 +345,8 @@ input {
     font: inherit;
 }
 
-button {
+button,
+.file-button {
     min-height: 2.55rem;
     padding: 0.62rem 0.85rem;
     border: 1px solid transparent;
@@ -358,11 +359,13 @@ button {
     transition: background 140ms ease, transform 140ms ease;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled),
+.file-button:hover:not(:has(input:disabled)) {
     background: color-mix(in srgb, #43326b 80%, white);
 }
 
-button:active:not(:disabled) {
+button:active:not(:disabled),
+.file-button:active:not(:has(input:disabled)) {
     transform: translateY(1px);
 }
 
@@ -396,14 +399,25 @@ button:active:not(:disabled) {
 button:focus-visible,
 input:focus-visible,
 .dropdown-select-control:focus-visible,
+.file-button:has(input:focus-visible),
 summary:focus-visible {
     outline: 3px solid #fbc86d;
     outline-offset: 0.2rem;
 }
 
-button:disabled {
+button:disabled,
+.file-button:has(input:disabled) {
     cursor: not-allowed;
     opacity: 0.45;
+}
+
+/* A file input drawn as a button: its label is the button and the input stays under it for the keyboard. */
+.file-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
 }
 
 button:has(> .action-icon) {
@@ -766,7 +780,8 @@ kbd {
 }
 
 .segmented-picker input,
-.scale-key-picker input {
+.scale-key-picker input,
+.file-button input {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1050,7 +1065,8 @@ kbd {
     background: linear-gradient(135deg, rgb(41 31 69 / 75%), rgb(23 17 45 / 90%));
 }
 
-.exercise-progress-summary {
+.exercise-progress-summary,
+.restore-counts {
     margin: 0;
     color: #f7eafa;
     font-size: 0.9rem;
@@ -1504,7 +1520,8 @@ input[type="file"]::file-selector-button:hover {
     text-align: center;
 }
 
-.saved-score-search {
+.saved-score-search,
+.access-token-field {
     display: grid;
     gap: 0.3rem;
     margin-top: 0.75rem;
@@ -1512,7 +1529,8 @@ input[type="file"]::file-selector-button:hover {
     font-size: 0.78rem;
 }
 
-.saved-score-search input {
+.saved-score-search input,
+.access-token-field input {
     width: 100%;
     min-height: 2.3rem;
     padding: 0.45rem 0.65rem;
@@ -1522,7 +1540,8 @@ input[type="file"]::file-selector-button:hover {
     color: #fff8ff;
 }
 
-.saved-score-search input:focus {
+.saved-score-search input:focus,
+.access-token-field input:focus {
     border-color: #ff7bd5;
     background: #2d204b;
     box-shadow: 0 0 0 3px rgb(255 123 213 / 22%);
@@ -1546,10 +1565,10 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .saved-score-list li {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.5rem;
     align-items: center;
-    justify-content: space-between;
     padding: 0;
     overflow: hidden;
     border: 1px solid #403059;
@@ -1573,7 +1592,7 @@ input[type="file"]::file-selector-button:hover {
 
 .saved-score-row {
     display: flex;
-    flex: 1 1 auto;
+    grid-area: 1 / 1;
     align-self: stretch;
     align-items: center;
     min-width: 0;
@@ -1595,6 +1614,18 @@ input[type="file"]::file-selector-button:hover {
     min-width: 0;
 }
 
+/* The score being loaded says so under its title, over its details, so the row keeps its size. */
+.saved-score-list .score-loading-indicator {
+    grid-area: 1 / 1;
+    align-self: end;
+    padding: 0 0.8rem 0.7rem;
+    font-size: 0.75rem;
+}
+
+.saved-score-list li:has(.score-loading-indicator) small {
+    visibility: hidden;
+}
+
 .saved-score-list strong,
 .saved-score-list small {
     display: block;
@@ -1614,7 +1645,6 @@ input[type="file"]::file-selector-button:hover {
 
 .saved-score-actions {
     display: flex;
-    flex: none;
     align-self: stretch;
     gap: 0.5rem;
     align-items: center;
@@ -1671,6 +1701,52 @@ input[type="file"]::file-selector-button:hover {
 .saved-score-pagination span {
     color: #b9accf;
     font-size: 0.78rem;
+}
+
+.storage-card > .section-box,
+.storage-card > .inline-alert,
+.storage-card > .learning-disclosure > :not(summary) {
+    margin-top: 0.75rem;
+}
+
+.storage-card > .controls > .control-note {
+    margin: 0;
+}
+
+.storage-card .section-box > button {
+    justify-self: start;
+}
+
+.access-token-field,
+.storage-list {
+    width: min(100%, 30rem);
+}
+
+/* Rows split by lines, not a second bordered box inside the one around them. */
+.storage-list {
+    margin: 0;
+    padding: 0;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    list-style: none;
+}
+
+.storage-list li {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.4rem 0;
+    overflow-wrap: anywhere;
+}
+
+.storage-list li + li {
+    border-top: 1px solid #51436c;
+}
+
+.storage-list small {
+    margin-left: auto;
+    color: #b9accf;
+    font-size: 0.75rem;
 }
 
 .visualization-stack {
@@ -2571,6 +2647,7 @@ input[type="file"]::file-selector-button:hover {
     .section-box > .fingering-editor,
     .exercise-progress + .practice-setup,
     .view-options + .color-key,
+    .restore-preview,
     :where(.control-card, .score-card, .visualization-panel) .learning-disclosure {
         padding-top: 1rem;
         border-top: 1px solid #51436c;
@@ -2643,14 +2720,16 @@ input[type="file"]::file-selector-button:hover {
     .fingering-tools-card > summary,
     .loaded-score-card > summary,
     .practice-card > summary,
-    .progress-card > summary {
+    .progress-card > summary,
+    .storage-card > summary {
         flex-wrap: wrap;
         gap: 0.3rem 0.6rem;
     }
 
     /* After the chevron and Hide, so those two stay on the heading's first line. */
     .loaded-score-card > summary span,
-    .progress-card > summary span {
+    .progress-card > summary span,
+    .storage-card > summary span:not(:empty) {
         flex-basis: 100%;
         order: 2;
     }
@@ -2752,7 +2831,7 @@ input[type="file"]::file-selector-button:hover {
     }
 
     .saved-score-list li {
-        flex-wrap: wrap;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .saved-score-actions {

@@ -212,9 +212,9 @@ The browser stores every finished session in IndexedDB. The Progress panel and g
 
 Open **Device storage** to check browser storage and request persistence. Export a `.pmb` backup of all committed scores, their sources, import identities, exercise summaries and preferences. Keep the backup somewhere you can access if browser data is cleared. Unsaved score edits are excluded.
 
-**Restore backup** previews additions, identical records and conflicts. Confirm to add missing records, keep local conflicts or recover conflicting scores as separate copies. Choose whether to apply the backup's preferences. If another tab changes a record or setting you want to restore, preview the backup again.
+**Restore backup** previews additions, identical records and conflicts. Confirm to add the missing records together and keep this device's version of each conflict. You can also restore conflicting scores as separate copies. Choose whether to apply the backup's preferences. If another tab changes a record or setting you want to restore, preview the backup again.
 
-On a private HTTPS host configured for recovery, open **Server backup and recovery** and enter the owner's access token for each operation. **Import existing server data** previews the old shared PostgreSQL collection. Dismissing the upgrade reminder leaves this option available.
+On a private HTTPS host configured for recovery, open **Server backup and recovery** and enter the owner's access token for each operation. **Import existing server data** previews the old shared PostgreSQL collection. Dismissing the upgrade reminder leaves this option available, and you can import again later.
 
 **Back up to server** creates a dated snapshot. If the connection drops before confirmation, **Retry server backup** resends the same snapshot. Check for changes since that snapshot and back up again to include later work. Use **List server snapshots** to choose a previous backup. Each browser profile has its own library. Backups and restores are manual.
 

@@ -78,3 +78,6 @@
 [layout] Don't blur or smudge panel borders — keep the crisp 1px #51436c line. (cause: the user asked for smudged edges, saw them and wanted the crisp borders back)
 [layout] Don't keep the saved-score library as a box inside an "Imported score" card — make Saved scores its own card, with loading a file (label, button, AI checkbox) at its bottom. (cause: the user reads the library as the main thing and file loading as part of it)
 [layout] Don't put routine storage messages above the app — keep offline details inside Device storage and give it the same Hide button and menu choice as the other panels. (cause: redundant status text and a missing panel choice)
+[layout] Don't build a new card from bare labels, native inputs and loose notes — make it from the existing section boxes, tiles, field and alert styles in `app.css`. (cause: the Device storage card shipped unstyled)
+[copy] Don't let a card explain itself in notes — keep labels, state and warnings on the card and put the explanation in the user guide. (cause: the user found Device storage too wordy)
+[layout] Don't put a loading indicator above the content it belongs to — draw it where the result or the clicked item is, in space that is already there, so nothing moves. (cause: the score loading spinner pushed the saved-score list down)

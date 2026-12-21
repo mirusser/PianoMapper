@@ -16,11 +16,13 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class SavedScoreLibraryTests
 {
+    private const string LoadingClass = "score-loading-indicator";
     private static readonly TimeSignature fourFour = new(4, new NoteValue(4));
     private static readonly TimeSignature threeFour = new(3, new NoteValue(4));
     private static readonly TimeSignature twoFour = new(2, new NoteValue(4));
     private static readonly SavedScoreSummary original =
         new(Guid.NewGuid(), "Original", 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private static readonly SavedScoreSummary second = original with { Id = Guid.NewGuid(), Title = "Second" };
 
     [Theory]
     [InlineData(true)]
@@ -126,6 +128,63 @@ public sealed class SavedScoreLibraryTests
         Assert.Contains("panel-hide-button", html, StringComparison.Ordinal);
         int lastScore = html.LastIndexOf("saved-score-pagination", StringComparison.Ordinal);
         Assert.InRange(lastScore, 0, html.IndexOf("file-loading", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LoadAsync_ScoreStillLoading_ShowsProgressInItsRowAndKeepsTheListDisabled()
+    {
+        string html = await LoadAsync(new TaskCompletionSource<HttpResponseMessage>().Task);
+
+        string[] rows = [.. Regex.Matches(html, "<li.*?</li>", RegexOptions.Singleline).Select(match => match.Value)];
+        Assert.Equal(2, rows.Length);
+        Assert.Single(Regex.Matches(html, LoadingClass));
+        Assert.Contains(LoadingClass, rows[1], StringComparison.Ordinal);
+        Assert.All(rows, row => Assert.All(
+            Regex.Matches(row, "<button[^>]*>").Select(match => match.Value),
+            button => Assert.Contains(" disabled", button, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task LoadAsync_LoadFails_EnablesTheListAgain()
+    {
+        string html = await LoadAsync(Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+
+        Assert.DoesNotContain(LoadingClass, html, StringComparison.Ordinal);
+        Assert.Contains("Could not load saved score", html, StringComparison.Ordinal);
+        Assert.DoesNotMatch("<button class=\"saved-score-row\"[^>]* disabled", html);
+    }
+
+    // Loads the second of two saved scores, which is answered with the given response.
+    private static async Task<string> LoadAsync(Task<HttpResponseMessage> response)
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(
+                new HttpClient(new LoadingHandler(response)) { BaseAddress = new Uri("https://localhost/") })))
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            SavedScoreLibrary? library = null;
+            LibraryHost? host = null;
+            var root = await renderer.RenderComponentAsync<LibraryHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                // A score parameter is never assumed unchanged, so the host's render below reaches the library.
+                [nameof(LibraryHost.Shown)] = RepeatScore(),
+                [nameof(LibraryHost.Captured)] = (Action<LibraryHost, SavedScoreLibrary>)((capturedHost, capturedLibrary) =>
+                    (host, library) = (capturedHost, capturedLibrary)),
+            }));
+            Task loading = library!.LoadAsync(second.Id);
+            if (response.IsCompleted)
+            {
+                await loading;
+            }
+
+            host!.Render();
+            return root.ToHtmlString();
+        });
     }
 
     private static async Task<string> RenderCardAsync(HttpMessageHandler handler, bool isVisible = true)
@@ -303,6 +362,18 @@ public sealed class SavedScoreLibraryTests
                     new SavedScoreDetails(Guid.NewGuid(), Saved!, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)),
             };
         }
+    }
+
+    // Lists two saved scores and gives the request for one of them the fixed response.
+    private sealed class LoadingHandler(Task<HttpResponseMessage> response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            request.RequestUri!.AbsolutePath.Contains(second.Id.ToString(), StringComparison.Ordinal)
+                ? response
+                : Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new SavedScorePage([original, second], 2)),
+                });
     }
 
     // Lists the one saved score and accepts every rename.

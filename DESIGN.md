@@ -322,6 +322,7 @@ Solid and flat; you press them, they don't lift.
 - **Primary** (Spotlight Magenta): only for the action that starts something.
 - **Quiet** (transparent, Lilac Text, Hairline Violet border): secondary actions such as Hide, End exercise and the staff header's toggles. Hover brightens the border to #8d79ad and adds a 9% white tint.
 - **Danger** (Alarm Red): delete only.
+- **File button** (`.file-button`): a label drawn as a default button over its file input, for a file that is read as soon as it is chosen (Restore backup). The input stays focusable under the label, so the button takes its focus ring and disabled look.
 - **Focus**: a 3px Footlight Amber outline at a 0.2rem offset. **Disabled**: 45% opacity and a not-allowed cursor.
 - **Action icons** (`ActionIcon`): small 1.05rem line icons in the button's text color, with round caps, a 0.4rem gap and visible text labels. Use them for playback and practice transport, audio, MIDI connection and saving. The icon is decorative and the text names the action for assistive technology.
 

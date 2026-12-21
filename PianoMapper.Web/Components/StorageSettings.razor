@@ -4,7 +4,7 @@
 @inject NavigationManager Navigation
 @implements IAsyncDisposable
 
-<details class="control-card control-card-wide settings-card"
+<details class="control-card control-card-wide settings-card storage-card"
          aria-labelledby="device-storage-heading"
          hidden="@(!IsVisible)"
          @ref="storageElement">
@@ -15,105 +15,166 @@
             Hide
         </button>
     </summary>
-    <p class="control-note" id="offline-status" role="status" hidden></p>
-    <button type="button" class="button-quiet" id="offline-retry" hidden>Retry offline setup</button>
-    <p class="control-note">Saved scores and practice history belong to this browser profile.</p>
     @if (storage?.HasLegacyData == true && !legacyImported)
     {
-        <p class="control-note">Upgrading? Use Import existing server data on your private HTTPS host to copy the earlier shared collection.</p>
-        <button type="button" class="button-quiet" @onclick="DismissReminderAsync" disabled="@isBusy">Dismiss import reminder</button>
+        <div class="controls">
+            <p class="control-note">Your earlier shared library can be imported from the server.</p>
+            <button type="button" class="button-quiet" @onclick="DismissReminderAsync" disabled="@isBusy">Dismiss import reminder</button>
+        </div>
     }
-    @if (storage is null)
-    {
-        <p class="control-note" role="status">Checking storage…</p>
-    }
-    else if (storage.IsAvailable)
-    {
-        @if (storage.Usage is long usage && storage.Quota is long quota)
-        {
-            <p class="control-note">@FormatSize(usage) used · @FormatSize(quota) estimated capacity</p>
-        }
-        <p class="control-note">@(storage.IsPersistent ? "Persistent storage granted." : "Browser storage may be cleared or evicted.")</p>
-        <button type="button" class="button-quiet" @onclick="PersistAsync">Request persistent storage</button>
-    }
-    else
-    {
-        <p role="alert">Device storage is unavailable. You can practise, but work may be lost when you close the page. @storage.Error</p>
-        <button type="button" @onclick="RetryStorageAsync">Retry storage</button>
-    }
-    <div class="controls">
-        <button type="button" class="button-quiet" @onclick="ExportAsync" disabled="@isBusy">Export backup</button>
-        <label>
-            Restore backup
-            <InputFile @key="fileGeneration" OnChange="PreviewFileAsync" accept=".pmb" disabled="@isBusy" />
-        </label>
-    </div>
-    <p class="control-note">Backups contain committed scores, their sources, progress and settings. Unsaved work is excluded.</p>
-
-    @if (new Uri(Navigation.BaseUri).Scheme == Uri.UriSchemeHttps)
-    {
-        <details>
-            <summary>Server backup and recovery</summary>
-            <p class="control-note">On a private configured host, import the previously shared server collection or create a dated snapshot of this device. These operations are manual.</p>
-            <label>Recovery access token <input type="password" autocomplete="off" @bind="accessToken" /></label>
-            <div class="controls">
-                <button type="button" @onclick="ImportLegacyAsync" disabled="@isBusy">Import existing server data</button>
-                <button type="button" @onclick="UploadAsync" disabled="@isBusy">@(lastServerBackup?.HasPending == true ? "Retry server backup" : "Back up to server")</button>
-                <button type="button" @onclick="ListAsync" disabled="@isBusy">List server snapshots</button>
+    <div class="section-pair">
+        <section class="section-box" aria-labelledby="this-browser-heading">
+            <span class="section-box-kicker" id="this-browser-heading">This browser</span>
+            @* offline-status.js fills and shows these two, so they are always here and Blazor never changes them. *@
+            <p class="control-note" id="offline-status" role="status" hidden></p>
+            <button type="button" class="button-quiet" id="offline-retry" hidden>Retry offline setup</button>
+            @if (storage is null)
+            {
+                <p class="control-note" role="status">Checking storage…</p>
+            }
+            else if (storage.IsAvailable)
+            {
+                <p class="control-note">
+                    @if (storage.Usage is long usage && storage.Quota is long quota)
+                    {
+                        @($"{FormatSize(usage)} used of about {FormatSize(quota)}. ")
+                    }
+                    @(storage.IsPersistent ? "Persistent storage granted." : "The browser may clear this data.")
+                </p>
+                @if (!storage.IsPersistent)
+                {
+                    <button type="button" class="button-quiet" @onclick="PersistAsync">Request persistent storage</button>
+                }
+            }
+            else
+            {
+                <p class="inline-alert" role="alert">Storage is unavailable. Work may be lost when you close the page. @storage.Error</p>
+                <button type="button" @onclick="RetryStorageAsync">Retry storage</button>
+            }
+        </section>
+        <section class="section-box" aria-labelledby="backup-heading">
+            <span class="section-box-kicker" id="backup-heading">Backup</span>
+            <div class="button-row">
+                <button type="button" @onclick="ExportAsync" disabled="@isBusy">Export backup</button>
+                <label class="file-button">
+                    <InputFile @key="fileGeneration" OnChange="PreviewFileAsync" accept=".pmb" disabled="@isBusy" />
+                    Restore backup
+                </label>
             </div>
+            @if (!HasServerBackup)
+            {
+                <p class="control-note">Server backup needs a private HTTPS host.</p>
+            }
+        </section>
+    </div>
+    @if (HasServerBackup)
+    {
+        <details class="learning-disclosure">
+            <summary>Server backup and recovery</summary>
+            <label class="access-token-field">
+                <span>Access token</span>
+                <input type="password" autocomplete="off" @bind="accessToken" />
+            </label>
+            <div class="controls">
+                <button type="button" @onclick="UploadAsync" disabled="@isBusy">@(lastServerBackup?.HasPending == true ? "Retry server backup" : "Back up to server")</button>
+                <button type="button" class="button-quiet" @onclick="ListAsync" disabled="@isBusy">List server snapshots</button>
+                <button type="button" class="button-quiet" @onclick="ImportLegacyAsync" disabled="@isBusy" aria-describedby="legacy-import-note">Import existing server data</button>
+            </div>
+            <p class="control-note" id="legacy-import-note">
+                @(legacyImported ? "Server data already imported." : "Importing copies the library that everyone on this server shared.")
+            </p>
             @if (lastServerBackup?.Snapshot is { } last)
             {
-                <p class="control-note">Last confirmed backup @last.CreatedAt.ToLocalTime().ToString("g").
-                    @(lastServerBackup.HasChanges ? "Local changes since that snapshot." : "Current stored records match that snapshot.")</p>
+                <p class="control-note">Last backup @FormatDate(last) · @(lastServerBackup.HasChanges ? "changed since" : "up to date")</p>
             }
-            @if (legacyImported)
+            @if (snapshots.Count > 0)
             {
-                <p class="control-note">Existing server data was imported previously. You can import again explicitly.</p>
-            }
-            @foreach (BackupSnapshot snapshot in snapshots)
-            {
-                <button type="button" @onclick="() => FetchSnapshotAsync(snapshot.Id)" disabled="@isBusy">
-                    Restore @snapshot.CreatedAt.ToLocalTime().ToString("g") (@FormatSize(snapshot.Size))
-                </button>
+                <ul class="storage-list" aria-label="Server snapshots">
+                    @foreach (BackupSnapshot snapshot in snapshots)
+                    {
+                        <li @key="snapshot.Id">
+                            <span>@FormatDate(snapshot)</span>
+                            <small>@FormatSize(snapshot.Size)</small>
+                            <button type="button"
+                                    class="button-quiet"
+                                    @onclick="() => FetchSnapshotAsync(snapshot.Id)"
+                                    disabled="@isBusy"
+                                    aria-label="Restore @FormatDate(snapshot)">
+                                Restore
+                            </button>
+                        </li>
+                    }
+                </ul>
             }
         </details>
     }
-    else
+    @if (preview is not null || restoreProgress is not null)
     {
-        <p class="control-note">Server backup and recovery require a private HTTPS host.</p>
-    }
-    @if (preview is not null)
-    {
-        <div role="status">
-            <p>@preview.Additions additions · @preview.Identical identical · @preview.Conflicts conflicts</p>
-            <p class="control-note">Your existing records win conflicts. Missing records will be added together.</p>
-            @if (preview.ScoreConflicts.Count > 0)
+        <section class="section-box restore-preview" aria-labelledby="restore-preview-heading">
+            <span class="section-box-kicker" id="restore-preview-heading">Restore preview</span>
+            @if (preview is null)
             {
-                <ul>
-                    @foreach (string title in preview.ScoreConflicts)
+                <ScoreLoadingIndicator Text="@(restoreProgress!)" />
+            }
+            else
+            {
+                <p class="restore-counts" role="status">@preview.Additions additions · @preview.Identical identical · @preview.Conflicts conflicts</p>
+                @if (preview.Conflicts > 0)
+                {
+                    <p class="control-note">Conflicts keep this device's version.</p>
+                }
+                @if (preview.ScoreConflicts.Count > 0)
+                {
+                    <ul class="storage-list" aria-label="Conflicting scores">
+                        @foreach (string title in preview.ScoreConflicts)
+                        {
+                            <li>@title</li>
+                        }
+                    </ul>
+                }
+                @if (preview.ScoreConflicts.Count > 0 || preview.Preferences > 0)
+                {
+                    <div class="controls view-option-controls">
+                        @if (preview.ScoreConflicts.Count > 0)
+                        {
+                            <label class="control-checkbox">
+                                <input type="checkbox" @bind="copyConflicts" />
+                                Restore conflicting scores as copies
+                            </label>
+                        }
+                        @if (preview.Preferences > 0)
+                        {
+                            <label class="control-checkbox">
+                                <input type="checkbox" @bind="applyPreferences" />
+                                Apply backed-up preferences
+                            </label>
+                        }
+                    </div>
+                }
+                <div class="controls">
+                    <button type="button" class="button-primary" @onclick="RestoreAsync" disabled="@isBusy">Confirm restore</button>
+                    <button type="button" class="button-quiet" @onclick="CancelAsync" disabled="@isBusy">Cancel</button>
+                    @if (restoreProgress is not null)
                     {
-                        <li>@title</li>
+                        <ScoreLoadingIndicator Text="@restoreProgress" />
                     }
-                </ul>
-                <label><input type="checkbox" @bind="copyConflicts" /> Recover conflicting scores as separate copies</label>
+                </div>
             }
-            @if (preview.Preferences > 0)
-            {
-                <label><input type="checkbox" @bind="applyPreferences" /> Apply backed-up preferences</label>
-            }
-            <div class="controls">
-                <button type="button" class="button-primary" @onclick="RestoreAsync" disabled="@isBusy">Confirm restore</button>
-                <button type="button" @onclick="CancelAsync" disabled="@isBusy">Cancel</button>
-            </div>
-        </div>
+        </section>
     }
-    @if (backupMessage is not null)
+    @if (backupError is not null)
     {
-        <p role="status">@backupMessage</p>
+        <p class="inline-alert" role="alert">@backupError</p>
+    }
+    else if (backupMessage is not null)
+    {
+        <p class="control-note" role="status">@backupMessage</p>
     }
 </details>
 
 @code {
+    private const string ReadingBackup = "Reading backup…";
+
     [Parameter]
     public bool IsVisible { get; set; } = true;
 
@@ -128,6 +189,8 @@
     private IReadOnlyList<BackupSnapshot> snapshots = [];
     private string accessToken = string.Empty;
     private string? backupMessage;
+    private string? backupError;
+    private string? restoreProgress;
     private bool isBusy;
     private bool applyPreferences;
     private bool copyConflicts;
@@ -135,26 +198,31 @@
     private bool legacyImported;
     private int fileGeneration;
 
-    private async Task RunBackupOperationAsync(Func<Task> operation)
+    private bool HasServerBackup => new Uri(Navigation.BaseUri).Scheme == Uri.UriSchemeHttps;
+
+    private async Task RunBackupOperationAsync(Func<Task> operation, string? progress = null)
     {
         isBusy = true;
+        restoreProgress = progress;
         backupMessage = null;
+        backupError = null;
         try
         {
             await operation();
         }
         catch (Exception exception) when (exception is JSException or InvalidDataException or IOException or NotSupportedException)
         {
-            backupMessage = exception.Message;
+            backupError = exception.Message;
         }
         finally
         {
             accessToken = string.Empty;
+            restoreProgress = null;
             isBusy = false;
         }
     }
 
-    private Task ExportAsync() => RunBackupOperationAsync(async () =>
+    internal Task ExportAsync() => RunBackupOperationAsync(async () =>
     {
         long size = await Library.InvokeAsync<long>("exportBackup");
         backupMessage = $"Exported {FormatSize(size)}.";
@@ -166,7 +234,7 @@
         await RefreshAsync();
     });
 
-    private Task PreviewFileAsync(InputFileChangeEventArgs args) => RunBackupOperationAsync(async () =>
+    internal Task PreviewFileAsync(InputFileChangeEventArgs args) => RunBackupOperationAsync(async () =>
     {
         await CancelAsync();
         fileGeneration++;
@@ -174,7 +242,7 @@
         using var buffer = new MemoryStream((int)args.File.Size);
         await stream.CopyToAsync(buffer);
         await PreviewAsync(buffer.ToArray(), false);
-    });
+    }, ReadingBackup);
 
     private async Task PreviewAsync(byte[] bytes, bool isLegacy)
     {
@@ -185,14 +253,14 @@
         legacyImport = isLegacy;
     }
 
-    private Task RestoreAsync() => RunBackupOperationAsync(async () =>
+    internal Task RestoreAsync() => RunBackupOperationAsync(async () =>
     {
         await Library.InvokeAsync<object?>("restoreBackup", default, applyPreferences, copyConflicts, legacyImport);
         preview = null;
         legacyImported |= legacyImport;
         await Restored.InvokeAsync(applyPreferences);
-        backupMessage = "Recovery completed on this device.";
-    });
+        backupMessage = "Restore complete.";
+    }, "Restoring backup…");
 
     private async Task CancelAsync()
     {
@@ -205,27 +273,27 @@
         await CancelAsync();
         byte[] bytes = await Library.InvokeAsync<byte[]>("fetchBackup", default, accessToken, null);
         await PreviewAsync(bytes, true);
-    });
+    }, ReadingBackup);
 
-    private Task FetchSnapshotAsync(Guid id) => RunBackupOperationAsync(async () =>
+    internal Task FetchSnapshotAsync(Guid id) => RunBackupOperationAsync(async () =>
     {
         await CancelAsync();
         byte[] bytes = await Library.InvokeAsync<byte[]>("fetchBackup", default, accessToken, id);
         await PreviewAsync(bytes, false);
-    });
+    }, ReadingBackup);
 
-    private Task ListAsync() => RunBackupOperationAsync(async () =>
+    internal Task ListAsync() => RunBackupOperationAsync(async () =>
     {
         snapshots = await Library.InvokeAsync<BackupSnapshot[]>("listServerBackups", default, accessToken);
-        backupMessage = $"{snapshots.Count} server snapshots.";
+        backupMessage = snapshots.Count == 0 ? "No server snapshots." : null;
     });
 
     private Task UploadAsync() => RunBackupOperationAsync(async () =>
     {
         try
         {
-            BackupSnapshot snapshot = await Library.InvokeAsync<BackupSnapshot>("uploadBackup", default, accessToken);
-            backupMessage = $"Server confirmed snapshot {snapshot.CreatedAt.ToLocalTime():g}.";
+            await Library.InvokeAsync<BackupSnapshot>("uploadBackup", default, accessToken);
+            backupMessage = "Backed up to server.";
         }
         finally
         {
@@ -233,7 +301,7 @@
         }
     });
 
-    private async Task RefreshBackupStatusAsync()
+    internal async Task RefreshBackupStatusAsync()
     {
         try
         {
@@ -328,5 +396,11 @@
         }
     }
 
-    private static string FormatSize(long bytes) => $"{bytes / (1024d * 1024):N1} MiB";
+    private static string FormatDate(BackupSnapshot snapshot) => snapshot.CreatedAt.ToLocalTime().ToString("g");
+
+    private static string FormatSize(long bytes)
+    {
+        double mebibytes = bytes / (1024d * 1024);
+        return mebibytes < 1024 ? $"{mebibytes:N1} MiB" : $"{mebibytes / 1024:N1} GiB";
+    }
 }
