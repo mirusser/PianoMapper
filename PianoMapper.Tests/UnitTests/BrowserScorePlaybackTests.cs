@@ -1,4 +1,5 @@
 using PianoMapper.Music;
+using PianoMapper.Web.Audio;
 using PianoMapper.Web.Playback;
 
 namespace PianoMapper.Tests.UnitTests;
@@ -118,7 +119,7 @@ public sealed class BrowserScorePlaybackTests
         TimeSpan anchor = await playback.StartAsync(score);
 
         Assert.Equal(["stop", "schedule"], audio.Calls);
-        Assert.Equal(TimeSpan.FromMilliseconds(50), audio.ScheduledLead);
+        Assert.Equal(TimeSpan.FromMilliseconds(30), audio.ScheduledLead);
         var scheduledEvent = Assert.Single(audio.ScheduledEvents);
         Assert.Equal(TimeSpan.FromSeconds(1), scheduledEvent.StartTime);
         Assert.Equal(TimeSpan.FromSeconds(0.5), scheduledEvent.Duration);
@@ -379,7 +380,63 @@ public sealed class BrowserScorePlaybackTests
         Assert.Equal(TimeSpan.Zero, audio.ScheduledEvents[0].StartTime);
     }
 
+    [Fact]
+    public async Task StartAsync_Click_IsHandedOverWithTheNotes()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+
+        await playback.StartAsync(CreateFourNoteScore(), null, QuarterNoteClick);
+
+        Assert.Equal(4, audio.ScheduledEvents.Count);
+        Assert.Equal(QuarterNoteClick, audio.ScheduledClick);
+        Assert.Equal(TimeSpan.FromMilliseconds(30), audio.ScheduledLead);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_Click_CountsItsBeatsFromTheScoresBeginning()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10)) { PickedAnchor = TimeSpan.FromSeconds(10) };
+        var playback = new BrowserScorePlayback(audio);
+        await playback.StartAsync(CreateFourNoteScore(), null, QuarterNoteClick);
+        await playback.PauseAsync(TimeSpan.FromSeconds(11.2));
+
+        await playback.ResumeAsync(CreateFourNoteScore(), null, QuarterNoteClick);
+
+        Assert.Equal(TimeSpan.FromSeconds(1.2), audio.ScheduledClick?.ScorePosition);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_PausedAtTheEnd_StartsNoClick()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        await playback.StartAsync(CreateFourNoteScore(), null, QuarterNoteClick);
+        await playback.PauseAsync(TimeSpan.FromSeconds(13));
+
+        await playback.ResumeAsync(CreateFourNoteScore(), null, QuarterNoteClick);
+
+        Assert.Null(audio.ScheduledClick);
+        Assert.False(playback.IsActive);
+    }
+
+    [Fact]
+    public async Task StartAsync_ScoreWithoutNotes_StartsNoClick()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        var score = new Score("Rests", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0, [new ScoreMeasure([], [])]);
+
+        await playback.StartAsync(score, null, QuarterNoteClick);
+
+        Assert.Null(audio.ScheduledClick);
+        Assert.False(playback.IsActive);
+    }
+
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
+
+    private static ScoreClick QuarterNoteClick { get; } =
+        new(TimeSpan.FromSeconds(0.5), 4, [0], 1, MetronomeTimbre.Sine);
 
     private static Score CreateScore(double beatOffset) =>
         new(
@@ -421,8 +478,10 @@ public sealed class BrowserScorePlaybackTests
 
         internal TimeSpan ScheduledLead { get; private set; }
 
-        /// <summary>The anchor the audio engine reports; by default the clock plus the requested lead.</summary>
-        internal TimeSpan? PickedAnchor { get; set; }
+        internal ScoreClick? ScheduledClick { get; private set; }
+
+        /// <summary>The anchor the audio engine reports; by default 50 ms after the clock, whatever the requested lead.</summary>
+        internal TimeSpan PickedAnchor { get; set; } = currentTime + TimeSpan.FromMilliseconds(50);
 
         public ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(currentTime);
@@ -436,12 +495,14 @@ public sealed class BrowserScorePlaybackTests
         public ValueTask<TimeSpan> ScheduleScoreAheadAsync(
             IReadOnlyList<BrowserScoreAudioEvent> events,
             TimeSpan lead,
+            ScoreClick? click = null,
             CancellationToken cancellationToken = default)
         {
             Calls.Add("schedule");
             ScheduledEvents = events;
             ScheduledLead = lead;
-            return ValueTask.FromResult(PickedAnchor ?? currentTime + lead);
+            ScheduledClick = click;
+            return ValueTask.FromResult(PickedAnchor);
         }
 
         public ValueTask StopScoreAsync(CancellationToken cancellationToken = default)

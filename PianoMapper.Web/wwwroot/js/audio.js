@@ -11,7 +11,7 @@ import {
     isSoundSource,
     readSoundSourcePreference,
 } from "./audio-preferences.js";
-import { attachAudioClock, detachAudioClock, toPageTime } from "./audio-clock.js";
+import { attachAudioClock, detachAudioClock, toAudioTime, toPageTime } from "./audio-clock.js";
 import {
     clearMidiOutput,
     hasMidiOutput,
@@ -56,12 +56,10 @@ const metronomeClickDurationSeconds = 0.04;
 // A click may start this late and still sound its first beat (immediately) instead of skipping it: an exercise starts
 // its click on the learner's first key, which is already a few milliseconds in the past by the time it is requested.
 const metronomeStartGraceSeconds = 0.05;
-// A click sent to the FP-10 is handed to the MIDI port this long before it is due: late enough that stopping the
-// metronome still cancels it, early enough that the port's own timestamp, not this page's timers, sets the beat.
-const metronomeMidiLeadMilliseconds = 40;
-// A note for the FP-10 is handed to the MIDI port only this long before it is due, with its exact timestamp. Firefox
-// cannot take back a message once it is on the port (MIDIOutput.clear() and close() drop nothing), so a score handed over
-// in full kept playing on the FP-10 after Stop.
+// A note or a click for the FP-10 is handed to the MIDI port only this long before it is due, with its exact timestamp.
+// Firefox cannot take back a message once it is on the port (MIDIOutput.clear() and close() drop nothing), so a score
+// handed over in full kept playing on the FP-10 after Stop. Longer than the lead a metronome starts with, so its first
+// click goes out with the start and not from a timer, which the page's work after the start held up until it was over.
 const externalMidiLeadSeconds = 0.1;
 // A score note for the PC sounds enters the audio graph only this long before it is due. Chromium renders every started
 // note all the time, also one that is due minutes later: with a long score's thousand notes in the graph at once, a phone
@@ -242,14 +240,36 @@ export async function scheduleScore(events) {
 // the nodes a task created until it ends. An anchor read before that work left the first notes already past when
 // they arrived, and a past note is silent or cut short. So the anchor is read at the start of a task of its own, and
 // that task ends right after the notes are created.
-export async function scheduleScoreAhead(packedEvents, leadSeconds, velocity) {
+//
+// With `click`, the metronome starts in that same task, on the same anchor: started by the caller once it knew the anchor,
+// its first click was over before the audio thread got it.
+export async function scheduleScoreAhead(packedEvents, leadSeconds, velocity, click = null) {
     const events = unpackScoreEvents(packedEvents, velocity);
     await prepareScoreSound(events);
-    await nextTask();
-    const anchorSeconds = audioContext.currentTime + leadSeconds;
+    const anchorSeconds = await pickAnchorAhead(leadSeconds);
+    if (click) {
+        // The click goes first: handing a long score to the FP-10 takes longer than the lead. The notes of the score it
+        // replaces end before that, as ending them silences the FP-10.
+        stopScore();
+        startScoreClick(click, anchorSeconds);
+    }
+
     createScoreNotes(events, anchorSeconds);
     await nextTask();
     return anchorSeconds;
+}
+
+function startScoreClick(click, scoreStartSeconds) {
+    startMetronome(
+        scoreStartSeconds - click.scorePositionSeconds,
+        click.secondsPerBeat,
+        click.beatsPerMeasure,
+        click.groupStartBeatIndices,
+        click.volume,
+        click.timbre,
+        null,
+        // Resumed within the start's grace after a beat, it would sound that beat again, just before the score plays on.
+        Math.ceil(click.scorePositionSeconds / click.secondsPerBeat));
 }
 
 // A long score's events arrive as one byte array of float64 triples (frequency, start offset, duration), which Blazor
@@ -268,6 +288,15 @@ function unpackScoreEvents(packedEvents, velocity) {
     }
 
     return events;
+}
+
+// The audio-clock time `leadSeconds` from now, in a task of its own. In the first task after the page was busy, Firefox still
+// reads the audio clock from before that work, however long it took; in the second it is at most a block behind, which
+// toAudioTime makes up for.
+async function pickAnchorAhead(leadSeconds) {
+    await nextTask();
+    await nextTask();
+    return toAudioTime(performance.now()) + leadSeconds;
 }
 
 function nextTask() {
@@ -362,7 +391,8 @@ export function startMetronome(
     groupStartBeatIndices = [0],
     volume = 1,
     timbre = "sine",
-    beatCount = null) {
+    beatCount = null,
+    firstBeatIndex = 0) {
     ensureReady();
     stopMetronome();
 
@@ -384,12 +414,30 @@ export function startMetronome(
     metronomeTimbre = timbre === "triangle" ? "triangle" : "sine";
     metronomeBeatCount = Number.isInteger(beatCount) ? beatCount : null;
     nextMetronomeBeatIndex = Math.max(
-        0,
+        firstBeatIndex,
         Math.ceil((audioContext.currentTime - metronomeStartGraceSeconds - anchorSeconds) / secondsPerBeat));
     scheduleMetronomeClicks(metronomeStartGraceSeconds);
     metronomeInterval = window.setInterval(
         () => scheduleMetronomeClicks(),
         metronomeSchedulerIntervalMilliseconds);
+}
+
+// Starts the metronome `leadSeconds` from now and returns the audio-clock time of its first beat. The caller cannot pick
+// that time, for the reasons it cannot pick a score's (see scheduleScoreAhead): the page's work before and after the start
+// used the lead up, so the first click, which lasts only 40 ms, was over before the audio thread got it.
+export async function startMetronomeAhead(
+    leadSeconds,
+    secondsPerBeat,
+    beatsPerMeasure,
+    groupStartBeatIndices,
+    volume,
+    timbre,
+    beatCount) {
+    ensureReady();
+    const anchorSeconds = await pickAnchorAhead(leadSeconds);
+    startMetronome(anchorSeconds, secondsPerBeat, beatsPerMeasure, groupStartBeatIndices, volume, timbre, beatCount);
+    await nextTask();
+    return anchorSeconds;
 }
 
 export function setMetronomeSound(volume, timbre) {
@@ -430,7 +478,10 @@ function scheduleMetronomeClicks(lateGraceSeconds = 0) {
         0,
         Math.ceil((audioContext.currentTime - lateGraceSeconds - metronomeAnchorSeconds) / metronomeSecondsPerBeat));
     nextMetronomeBeatIndex = Math.max(nextMetronomeBeatIndex, firstUnsoundedBeatIndex);
-    const scheduleUntil = audioContext.currentTime + metronomeLookaheadSeconds;
+    // A count-in is only a few clicks: they are all scheduled at the start, as a slow page is busy past the next one.
+    const scheduleUntil = metronomeBeatCount === null
+        ? audioContext.currentTime + metronomeLookaheadSeconds
+        : Number.POSITIVE_INFINITY;
     while (true) {
         const clickTime = metronomeAnchorSeconds + (nextMetronomeBeatIndex * metronomeSecondsPerBeat);
         if (clickTime > scheduleUntil ||
@@ -504,12 +555,19 @@ function scheduleExternalMidiClick(click, startTime, frequency, peakGain) {
 
     const midiNumber = frequencyToMidiNumber(frequency);
     const noteOnTimestamp = toPageTime(startTime);
-    click.midiSendTimer = window.setTimeout(() => {
+    const send = () => {
         if (hasMidiOutput()) {
             sendMidiNoteOn(midiNumber, velocity, noteOnTimestamp);
             sendMidiNoteOff(midiNumber, noteOnTimestamp + (metronomeClickDurationSeconds * 1000));
         }
-    }, Math.max(0, delayMilliseconds - metronomeMidiLeadMilliseconds));
+    };
+    const sendDelayMilliseconds = delayMilliseconds - (externalMidiLeadSeconds * 1000);
+    if (sendDelayMilliseconds > 0) {
+        click.midiSendTimer = window.setTimeout(send, sendDelayMilliseconds);
+    } else {
+        send();
+    }
+
     click.midiEndTimer = window.setTimeout(
         () => scheduledMetronomeClicks.delete(click),
         delayMilliseconds + (metronomeClickDurationSeconds * 1000));
@@ -644,13 +702,15 @@ function sendToExternalMidiWhenDue(note, timeSeconds, send) {
 }
 
 // Cancels what has not been handed to the FP-10 yet. A note-on already on the port cannot be taken back, so that note is
-// ended 1 ms after it starts (at once, if it already sounds).
+// ended 1 ms after it starts (at once, if it already sounds). No timer stays behind: a stopped long score's thousand made
+// Firefox slower to hand over the next one.
 function silenceExternalMidiNote(note) {
     for (const timer of note.sendTimers) {
         window.clearTimeout(timer);
     }
 
     note.sendTimers.clear();
+    window.clearTimeout(note.endTimer);
     if (note.noteOnTimestamp !== undefined && hasMidiOutput()) {
         sendMidiNoteOff(note.midiNumber, note.noteOnTimestamp + 1);
     }
@@ -878,7 +938,7 @@ function releaseExternalMidiNote(note, releaseTimeSeconds, onDisconnected) {
         sendToExternalMidiWhenDue(note, releaseTimeSeconds, () => sendMidiNoteOff(note.midiNumber, noteOffTimestamp));
     }
 
-    window.setTimeout(
+    note.endTimer = window.setTimeout(
         () => onDisconnected?.(),
         Math.max(0, (releaseTimeSeconds - audioContext.currentTime) * 1000) + 25);
 }

@@ -81,3 +81,4 @@
 [layout] Don't build a new card from bare labels, native inputs and loose notes — make it from the existing section boxes, tiles, field and alert styles in `app.css`. (cause: the Device storage card shipped unstyled)
 [copy] Don't let a card explain itself in notes — keep labels, state and warnings on the card and put the explanation in the user guide. (cause: the user found Device storage too wordy)
 [layout] Don't put a loading indicator above the content it belongs to — draw it where the result or the clicked item is, in space that is already there, so nothing moves. (cause: the score loading spinner pushed the saved-score list down)
+[audio] Don't read the audio clock in C# and add a lead to schedule a sound — let `audio.js` pick the start (`startMetronomeAhead`, `scheduleScoreAhead`) and check in Firefox that a retry on a long score sounds its first click. (cause: the count-in's first click was silent, the bug score playback had before)

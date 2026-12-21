@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.JSInterop;
 using PianoMapper.Music;
 using PianoMapper.Web.Audio;
@@ -287,6 +288,26 @@ public sealed class WebAudioSessionTests
     }
 
     [Fact]
+    public async Task ScheduleScoreAheadAsync_Click_IsPassedWithTheEvents()
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+        await session.InitializeAsync();
+        var click = new ScoreClick(TimeSpan.FromSeconds(0.5), 6, [0, 3], 1, MetronomeTimbre.Triangle)
+        {
+            ScorePosition = TimeSpan.FromSeconds(1.2),
+        };
+
+        await session.ScheduleScoreAheadAsync([], TimeSpan.FromMilliseconds(50), click);
+
+        // The names audio.js reads, in the JSON that Blazor sends it.
+        Assert.Equal(
+            """{"scorePositionSeconds":1.2,"secondsPerBeat":0.5,"beatsPerMeasure":6,"groupStartBeatIndices":[0,3],"volume":1,"timbre":"triangle"}""",
+            JsonSerializer.Serialize(module.Arguments["scheduleScoreAhead"]![3], JsonSerializerOptions.Web));
+    }
+
+    [Fact]
     public async Task MetronomeCommands_InitializedSession_StartsStopsAndChangesSound()
     {
         var calls = new List<string>();
@@ -311,6 +332,27 @@ public sealed class WebAudioSessionTests
         Assert.Contains("module:stopMetronome", calls);
         Assert.Equal([12.05, 0.5, 6, new[] { 0, 3 }, 1d, "sine", 4], module.Arguments["startMetronome"]);
         Assert.Equal([0.3d, "triangle"], module.Arguments["setMetronomeSound"]);
+    }
+
+    [Fact]
+    public async Task StartMetronomeAheadAsync_InitializedSession_ReturnsTheFirstBeatTheAudioEnginePicked()
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+        await session.InitializeAsync();
+
+        TimeSpan anchor = await session.StartMetronomeAheadAsync(
+            TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromSeconds(0.5),
+            6,
+            [0, 3],
+            1,
+            MetronomeTimbre.Sine,
+            beatCount: 6);
+
+        Assert.Equal(TimeSpan.FromSeconds(5.5), anchor);
+        Assert.Equal([0.05, 0.5, 6, new[] { 0, 3 }, 1d, "sine", 6], module.Arguments["startMetronomeAhead"]);
     }
 
     private sealed class RecordingJsRuntime(List<string> calls, IJSObjectReference module) : IJSRuntime
@@ -357,6 +399,7 @@ public sealed class WebAudioSessionTests
                 "initialize" => anchor,
                 "getCurrentTime" => 3.0,
                 "scheduleScoreAhead" => 4.25,
+                "startMetronomeAhead" => 5.5,
                 "getSoundSource" => soundSource,
                 "canStartWithoutUserGesture" => canStartWithoutUserGesture,
                 _ => default(TValue),

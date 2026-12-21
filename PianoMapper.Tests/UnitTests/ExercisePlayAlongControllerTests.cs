@@ -556,8 +556,21 @@ public sealed class ExercisePlayAlongControllerTests
 
         internal int? BeatsPerMeasure { get; private set; }
 
-        public ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default) =>
-            clock.GetCurrentTimeAsync(cancellationToken);
+        public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
+            TimeSpan lead,
+            TimeSpan beatDuration,
+            int beatsPerMeasure,
+            IReadOnlyList<int> groupStartBeatIndices,
+            double volume,
+            MetronomeTimbre timbre,
+            int? beatCount = null,
+            CancellationToken cancellationToken = default)
+        {
+            TimeSpan anchor = clock.CurrentTime + lead;
+            await StartMetronomeAsync(
+                anchor, beatDuration, beatsPerMeasure, groupStartBeatIndices, volume, timbre, beatCount, cancellationToken);
+            return anchor;
+        }
 
         public ValueTask StartMetronomeAsync(
             TimeSpan anchor,
@@ -610,6 +623,7 @@ public sealed class ExercisePlayAlongControllerTests
         public ValueTask<TimeSpan> ScheduleScoreAheadAsync(
             IReadOnlyList<BrowserScoreAudioEvent> events,
             TimeSpan lead,
+            ScoreClick? click = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

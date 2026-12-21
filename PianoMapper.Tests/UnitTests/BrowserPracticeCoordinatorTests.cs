@@ -15,7 +15,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
-        await coordinator.StartAsync(performance.Played);
+        await StartAsync(coordinator, audio, performance.Played);
 
         for (int beat = 0; beat < 20; beat++)
         {
@@ -56,11 +56,32 @@ public sealed class BrowserPracticeCoordinatorTests
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         var score = CreateScore();
 
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
 
         Assert.Equal(PracticeSessionState.CountingIn, coordinator.State);
         Assert.Equal(TimeSpan.FromSeconds(12.05), coordinator.PracticeAnchor);
         Assert.Empty(audio.ScheduledEvents);
+    }
+
+    [Fact]
+    public async Task StartAsync_CountInStartsLaterThanAsked_RunFollowsItsFirstClick()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
+        int stopCountAtCountIn = 0;
+
+        await coordinator.StartAsync(CreateScore(), new GradingOptions(), _ =>
+        {
+            stopCountAtCountIn = audio.StopCount;
+            return ValueTask.FromResult(TimeSpan.FromSeconds(10.4));
+        });
+
+        // A one-measure count-in of 2 s from the click that sounded, not from the clock when the start was asked for.
+        Assert.Equal(TimeSpan.FromSeconds(12.4), coordinator.PracticeAnchor);
+        Assert.Equal(PracticeSessionState.CountingIn, coordinator.State);
+        // Stopping the notes of the last run clears the FP-10's output, so it must not come after the first click.
+        Assert.Equal(1, stopCountAtCountIn);
+        Assert.Equal(1, audio.StopCount);
     }
 
     [Fact]
@@ -69,7 +90,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         Score score = CreateTwoStaffScore();
-        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+        await StartAsync(coordinator, audio, ScorePracticeSelection.FilterStaff(score, Staff.Treble));
 
         await coordinator.PlayAccompanimentAsync(score, Staff.Bass);
 
@@ -93,7 +114,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         Score score = CreateTwoStaffScore();
-        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+        await StartAsync(coordinator, audio, ScorePracticeSelection.FilterStaff(score, Staff.Treble));
 
         await coordinator.PlayAccompanimentAsync(score, Staff.Bass, volume);
 
@@ -106,7 +127,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         Score score = CreateTwoStaffScore();
-        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+        await StartAsync(coordinator, audio, ScorePracticeSelection.FilterStaff(score, Staff.Treble));
         await coordinator.AbortAsync();
 
         await coordinator.PlayAccompanimentAsync(score, Staff.Bass);
@@ -120,7 +141,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         Score score = CreateTwoStaffScore();
-        await coordinator.StartAsync(ScorePracticeSelection.FilterStaff(score, Staff.Bass));
+        await StartAsync(coordinator, audio, ScorePracticeSelection.FilterStaff(score, Staff.Bass));
         await coordinator.PlayAccompanimentAsync(score, Staff.Treble);
         int stopCount = audio.StopCount;
 
@@ -135,7 +156,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
-        await coordinator.StartAsync(CreateScore());
+        await StartAsync(coordinator, audio, CreateScore());
         var performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), coordinator.PracticeAnchor);
         timeline.Complete(performed, coordinator.PracticeAnchor + TimeSpan.FromSeconds(0.5));
         audio.CurrentTime = performed.ReleaseTime!.Value;
@@ -154,7 +175,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
         Score score = CreateScore();
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
         audio.CurrentTime = coordinator.PracticeAnchor;
         await coordinator.UpdateAsync();
         GradingResult? initialResult = coordinator.Result;
@@ -182,7 +203,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
-        await coordinator.StartAsync(CreateScore());
+        await StartAsync(coordinator, audio, CreateScore());
         TimeSpan anchor = coordinator.PracticeAnchor;
         timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor);
 
@@ -213,7 +234,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
-        await coordinator.StartAsync(CreateLongScore(noteCount: 2));
+        await StartAsync(coordinator, audio, CreateLongScore(noteCount: 2));
         TimeSpan anchor = coordinator.PracticeAnchor;
         PerformedNote performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor);
         audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.6);
@@ -238,7 +259,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         Score score = CreateLongScore(noteCount: 2);
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
         TimeSpan anchor = coordinator.PracticeAnchor;
 
         // At 60 BPM the second note is due one beat plus the 200 ms onset window after the anchor.
@@ -261,7 +282,7 @@ public sealed class BrowserPracticeCoordinatorTests
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
-        await coordinator.StartAsync(CreateLongScore(noteCount: 4));
+        await StartAsync(coordinator, audio, CreateLongScore(noteCount: 4));
 
         // At 60 BPM the first two notes are due 1.3 s after the anchor; the last two are still ahead.
         audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromSeconds(1.3);
@@ -282,7 +303,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
         Score score = CreateScore();
         ScorePerformance performance = ScorePerformance.CreateLinear(score);
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
         PerformedNote performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), coordinator.PracticeAnchor);
         timeline.Complete(performed, coordinator.PracticeAnchor + TimeSpan.FromSeconds(0.25));
         audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromSeconds(0.5);
@@ -304,7 +325,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
         Score score = CreateLongScore(noteCount: 8);
         ScorePerformance performance = ScorePerformance.CreateLinear(score);
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
         TimeSpan anchor = coordinator.PracticeAnchor;
         timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor + TimeSpan.FromSeconds(3));
 
@@ -328,7 +349,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
         var options = new GradingOptions { OnTimeTolerance = TimeSpan.FromMilliseconds(100) };
-        await coordinator.StartAsync(CreateScore(), options);
+        await StartAsync(coordinator, audio, CreateScore(), options);
         TimeSpan startTime = coordinator.PracticeAnchor + TimeSpan.FromMilliseconds(80);
         var performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), startTime);
         timeline.Complete(performed, startTime + TimeSpan.FromSeconds(0.5));
@@ -346,11 +367,11 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         var score = CreateScore();
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
 
         await coordinator.AbortAsync();
         audio.CurrentTime = TimeSpan.FromSeconds(20);
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
 
         Assert.Equal(PracticeSessionState.CountingIn, coordinator.State);
         Assert.Equal(TimeSpan.FromSeconds(22.05), coordinator.PracticeAnchor);
@@ -364,7 +385,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         Assert.Empty(coordinator.GetNextPitches());
 
-        await coordinator.StartAsync(CreateScore());
+        await StartAsync(coordinator, audio, CreateScore());
         Assert.Equal([60], coordinator.GetNextPitches().Select(pitch => pitch.MidiNumber));
 
         await coordinator.AbortAsync();
@@ -378,7 +399,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
         Score score = CreateLongScore(noteCount: 20);
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
 
         await PlayPerfectly(coordinator, audio, timeline, noteCount: 20);
 
@@ -393,7 +414,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
-        await coordinator.StartAsync(CreateLongScore(noteCount: 20));
+        await StartAsync(coordinator, audio, CreateLongScore(noteCount: 20));
 
         // Notes 4 and 5 are a gap in the performance and note 13 is a lone missed note; all three are older than the
         // timeline's retention window by the time the run finishes, as are the notes that were played.
@@ -412,7 +433,7 @@ public sealed class BrowserPracticeCoordinatorTests
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
         Score score = CreateScore();
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
         var oldNote = timeline.Start(new Pitch(NoteLetter.C, 0, 4), coordinator.PracticeAnchor);
         timeline.Complete(oldNote, coordinator.PracticeAnchor + TimeSpan.FromSeconds(0.5));
         audio.CurrentTime = oldNote.ReleaseTime!.Value;
@@ -421,7 +442,7 @@ public sealed class BrowserPracticeCoordinatorTests
         timeline.Remove([oldNote]);
 
         audio.CurrentTime = TimeSpan.FromSeconds(40);
-        await coordinator.StartAsync(score);
+        await StartAsync(coordinator, audio, score);
         audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromSeconds(3);
         await coordinator.UpdateAsync();
 
@@ -512,6 +533,17 @@ public sealed class BrowserPracticeCoordinatorTests
                     []),
             ]);
 
+    // As the page starts a run: the count-in's first click is due a moment after the audio clock.
+    private static ValueTask StartAsync(
+        BrowserPracticeCoordinator coordinator,
+        FakePracticeAudio audio,
+        Score score,
+        GradingOptions? gradingOptions = null) =>
+        coordinator.StartAsync(
+            score,
+            gradingOptions ?? new GradingOptions(),
+            _ => ValueTask.FromResult(audio.CurrentTime + TimeSpan.FromMilliseconds(50)));
+
     private sealed class FakePracticeAudio(TimeSpan currentTime) : IBrowserScoreAudio
     {
         internal TimeSpan CurrentTime { get; set; } = currentTime;
@@ -538,6 +570,7 @@ public sealed class BrowserPracticeCoordinatorTests
         public ValueTask<TimeSpan> ScheduleScoreAheadAsync(
             IReadOnlyList<BrowserScoreAudioEvent> events,
             TimeSpan lead,
+            ScoreClick? click = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

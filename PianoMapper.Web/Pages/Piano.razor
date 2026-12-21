@@ -2164,12 +2164,13 @@
         }
 
         keyboardPlaybackPulseTracker.Reset();
+        ScoreClick? click = playScoreWithClick ? ExerciseClick.CreateScoreClick(score) : null;
         TimeSpan playbackAnchor = isResume
-            ? await ScorePlaybackSession.ResumeAsync(score, playbackStaff)
-            : await ScorePlaybackSession.StartAsync(score, playbackStaff);
-        if (playScoreWithClick && ScorePlaybackSession.IsActive)
+            ? await ScorePlaybackSession.ResumeAsync(score, playbackStaff, click)
+            : await ScorePlaybackSession.StartAsync(score, playbackStaff, click);
+        if (click is not null && ScorePlaybackSession.IsActive)
         {
-            await ExerciseClick.StartAsync(score, playbackAnchor);
+            ExerciseClick.FollowScore(score, playbackAnchor);
         }
 
         displayTimeSignature = score.TimeSignature;
@@ -2866,11 +2867,11 @@
     /// <param name="playedScore">The selected measures as played, both staves.</param>
     private async Task StartTimedPracticePassAsync(Score score, Score playedScore)
     {
-        await practiceCoordinator.StartAsync(score, new GradingOptions { OnTimeTolerance = onTimeTolerance });
-        TimeSpan countInStart = practiceCoordinator.PracticeAnchor -
-            MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
         // Only the count-in clicks: a click for beat 1 of the run would already be on the FP-10 when the run stops it.
-        await ExerciseClick.StartAsync(score, countInStart, beatCount: score.TimeSignature.Numerator);
+        await practiceCoordinator.StartAsync(
+            score,
+            new GradingOptions { OnTimeTolerance = onTimeTolerance },
+            cancellationToken => ExerciseClick.StartAsync(score, score.TimeSignature.Numerator, cancellationToken));
         // After the click, whose first beat is only the scheduling lead away: the other staff starts a measure later.
         if (ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherPracticeStaff) is { } accompanimentStaff)
         {

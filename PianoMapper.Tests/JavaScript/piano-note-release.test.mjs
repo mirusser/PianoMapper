@@ -201,8 +201,8 @@ test("a failed sample load does not swallow a later note off for an earlier note
     });
 });
 
-test("a score scheduled ahead is anchored on the audio clock of a fresh task and handed over in a task of its own", async () => {
-    await withPianoAudio(async ({ context, sources }) => {
+test("a score scheduled ahead is anchored once the audio clock is fresh and handed over in a task of its own", async () => {
+    await withPianoAudio(async ({ context, sources, elapse }) => {
         const originalSetTimeout = globalThis.setTimeout;
         const tasks = [];
         globalThis.setTimeout = callback => tasks.push(callback);
@@ -215,12 +215,20 @@ test("a score scheduled ahead is anchored on the audio clock of a fresh task and
                     anchor = value;
                 });
 
-            // Firefox refreshes the audio clock only between tasks, so the call's own task must not pick the anchor.
+            // The page was busy for 300 ms, as it is right after loading a long score. In the first task after that Firefox
+            // still reads the audio clock from before it (measured), and only in the second where it is, up to a block
+            // behind: notes anchored on the old clock were due before the audio thread got them.
+            elapse(300);
+            await settleMicrotasks();
+            assert.equal(sources.length, 0);
+            assert.equal(tasks.length, 1);
+            context.currentTime = 2.01;
+            tasks.shift()();
             await settleMicrotasks();
             assert.equal(sources.length, 0);
             assert.equal(tasks.length, 1);
 
-            context.currentTime = 2.3;
+            context.currentTime = 2.29;
             tasks.shift()();
             await settleMicrotasks();
 
@@ -409,12 +417,14 @@ function assertCloseTo(actual, expected) {
 async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+    const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
     const sources = [];
     const gains = [];
     const gates = new Map();
     const pendingTimers = new Map();
     const intervals = new Map();
+    let pageTime = 5000;
     let nextTimerId = 1;
     let context;
 
@@ -493,6 +503,10 @@ async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
             return { ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) };
         },
     });
+    Object.defineProperty(globalThis, "performance", {
+        configurable: true,
+        value: { now: () => pageTime },
+    });
     Object.defineProperty(globalThis, "window", {
         configurable: true,
         value: {
@@ -522,6 +536,9 @@ async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
             gains,
             pendingTimers,
             runIntervals: () => [...intervals.values()].forEach(callback => callback()),
+            elapse(milliseconds) {
+                pageTime += milliseconds;
+            },
             holdLayer(suffix) {
                 const gate = {};
                 gate.promise = new Promise((resolve, reject) => {
@@ -545,6 +562,7 @@ async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
         await disposeAudio();
         restoreProperty("document", originalDocument);
         restoreProperty("fetch", originalFetch);
+        restoreProperty("performance", originalPerformance);
         restoreProperty("window", originalWindow);
     }
 }

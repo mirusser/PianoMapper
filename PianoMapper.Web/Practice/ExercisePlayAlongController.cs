@@ -57,10 +57,11 @@ internal sealed class ExercisePlayAlongController(
             GradeDuration = exercise.RunMode.GetGradedAxes().HasFlag(GradedAxes.Duration),
         };
         hasCompletedRun = false;
-        await practice.StartAsync(score, gradingOptions, cancellationToken);
-        TimeSpan runStart = practice.PracticeAnchor -
-            MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
-        await click.StartAsync(score, runStart, cancellationToken: cancellationToken);
+        await practice.StartAsync(
+            score,
+            gradingOptions,
+            startCancellationToken => click.StartAsync(score, cancellationToken: startCancellationToken),
+            cancellationToken);
     }
 
     /// <summary>

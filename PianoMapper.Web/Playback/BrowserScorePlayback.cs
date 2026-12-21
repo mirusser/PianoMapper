@@ -4,7 +4,9 @@ namespace PianoMapper.Web.Playback;
 
 internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
 {
-    private static readonly TimeSpan SchedulingLead = TimeSpan.FromMilliseconds(50);
+    // Time for the first notes to reach the audio thread, which took up to 13 ms in Firefox right after a long score was
+    // loaded. All of it is heard as delay after pressing Play.
+    private static readonly TimeSpan SchedulingLead = TimeSpan.FromMilliseconds(30);
     private TimeSpan? anchor;
     private TimeSpan? pausedPosition;
     private TimeSpan completionTime;
@@ -17,15 +19,19 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
     internal bool IsPaused => pausedPosition.HasValue;
 
     /// <summary>
-    /// Schedules the score from an anchor the audio engine picks when it takes the notes over, and returns it so
-    /// another audio track (the click) can share its grid. Picking it here instead would leave the first notes past
-    /// by the time they arrive, because building and passing a long score's events takes longer than the lead.
+    /// Schedules the score, and the click if there is one, from an anchor the audio engine picks when it takes the notes
+    /// over, and returns that anchor. Picking it here instead would leave the first notes past by the time they arrive,
+    /// because building and passing a long score's events takes longer than the lead.
     /// </summary>
     internal ValueTask<TimeSpan> StartAsync(Score score, CancellationToken cancellationToken = default) =>
-        StartAsync(score, null, cancellationToken);
+        StartAsync(score, null, null, cancellationToken);
 
-    internal ValueTask<TimeSpan> StartAsync(Score score, Staff? staff, CancellationToken cancellationToken = default) =>
-        PlayFromAsync(score, TimeSpan.Zero, staff, cancellationToken);
+    internal ValueTask<TimeSpan> StartAsync(
+        Score score,
+        Staff? staff,
+        ScoreClick? click = null,
+        CancellationToken cancellationToken = default) =>
+        PlayFromAsync(score, TimeSpan.Zero, staff, click, cancellationToken);
 
     /// <summary>
     /// Plays a paused score on from where it paused, and returns the audio-clock time of its first beat, which lies
@@ -33,10 +39,14 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
     /// what is left of it.
     /// </summary>
     internal ValueTask<TimeSpan> ResumeAsync(Score score, CancellationToken cancellationToken = default) =>
-        ResumeAsync(score, null, cancellationToken);
+        ResumeAsync(score, null, null, cancellationToken);
 
-    internal ValueTask<TimeSpan> ResumeAsync(Score score, Staff? staff, CancellationToken cancellationToken = default) =>
-        PlayFromAsync(score, pausedPosition ?? TimeSpan.Zero, staff, cancellationToken);
+    internal ValueTask<TimeSpan> ResumeAsync(
+        Score score,
+        Staff? staff,
+        ScoreClick? click = null,
+        CancellationToken cancellationToken = default) =>
+        PlayFromAsync(score, pausedPosition ?? TimeSpan.Zero, staff, click, cancellationToken);
 
     /// <summary>Stops the sound and holds the score at <paramref name="currentAudioTime"/> until it is resumed.</summary>
     internal async ValueTask PauseAsync(TimeSpan currentAudioTime, CancellationToken cancellationToken = default)
@@ -56,6 +66,7 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
         Score score,
         TimeSpan position,
         Staff? staff,
+        ScoreClick? click,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(score);
@@ -75,7 +86,17 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
                     scheduledEvent.DueTime + scheduledEvent.Duration - start);
             })
             .ToArray();
-        TimeSpan firstEventTime = await audio.ScheduleScoreAheadAsync(audioEvents, SchedulingLead, cancellationToken);
+        TimeSpan scoreDuration = schedule.Count == 0
+            ? TimeSpan.Zero
+            : schedule.Max(scheduledEvent => scheduledEvent.DueTime +
+                MusicalTime.BeatsToDuration(scheduledEvent.Event.DurationBeats, score.Tempo));
+        bool hasMoreToPlay = position < scoreDuration;
+        ScoreClick? clickFromPosition = hasMoreToPlay && click is not null ? click with { ScorePosition = position } : null;
+        TimeSpan firstEventTime = await audio.ScheduleScoreAheadAsync(
+            audioEvents,
+            SchedulingLead,
+            clickFromPosition,
+            cancellationToken);
         TimeSpan scoreStart = firstEventTime - position;
         anchor = scoreStart;
         pausedPosition = null;
@@ -84,11 +105,8 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
             scheduledEvent.Event.Pitch,
             firstEventTime + audioEvents[index].StartTime,
             firstEventTime + audioEvents[index].StartTime + audioEvents[index].Duration)).ToArray();
-        completionTime = schedule.Count == 0
-            ? scoreStart
-            : scoreStart + schedule.Max(scheduledEvent => scheduledEvent.DueTime +
-                MusicalTime.BeatsToDuration(scheduledEvent.Event.DurationBeats, score.Tempo));
-        IsActive = schedule.Count > 0 && firstEventTime < completionTime;
+        completionTime = scoreStart + scoreDuration;
+        IsActive = hasMoreToPlay;
         return scoreStart;
     }
 

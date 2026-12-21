@@ -137,17 +137,41 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     public async ValueTask<TimeSpan> ScheduleScoreAheadAsync(
         IReadOnlyList<BrowserScoreAudioEvent> events,
         TimeSpan lead,
+        ScoreClick? click = null,
         CancellationToken cancellationToken = default)
     {
         double anchorSeconds = await GetInitializedModule().InvokeModuleAsync<double>(
             "scheduleScoreAhead",
             cancellationToken,
-            [PackScoreEvents(events), lead.TotalSeconds, DefaultNoteVelocity]);
+            [PackScoreEvents(events), lead.TotalSeconds, DefaultNoteVelocity, CreateScoreClickCommand(click)]);
         return TimeSpan.FromSeconds(anchorSeconds);
     }
 
     public ValueTask StopScoreAsync(CancellationToken cancellationToken = default) =>
         GetInitializedModule().InvokeModuleVoidAsync("stopScore", cancellationToken);
+
+    public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
+        TimeSpan lead,
+        TimeSpan beatDuration,
+        int beatsPerMeasure,
+        IReadOnlyList<int> groupStartBeatIndices,
+        double volume,
+        MetronomeTimbre timbre,
+        int? beatCount = null,
+        CancellationToken cancellationToken = default)
+    {
+        double anchorSeconds = await GetInitializedModule().InvokeModuleAsync<double>(
+            "startMetronomeAhead",
+            cancellationToken,
+            lead.TotalSeconds,
+            beatDuration.TotalSeconds,
+            beatsPerMeasure,
+            groupStartBeatIndices,
+            volume,
+            timbre.ToString().ToLowerInvariant(),
+            beatCount);
+        return TimeSpan.FromSeconds(anchorSeconds);
+    }
 
     public ValueTask StartMetronomeAsync(
         TimeSpan anchor,
@@ -203,6 +227,19 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             StartTimeSeconds = scoreEvent.StartTime.TotalSeconds,
             DurationSeconds = scoreEvent.Duration.TotalSeconds,
         }).ToArray();
+
+    private static object? CreateScoreClickCommand(ScoreClick? click) =>
+        click is null
+            ? null
+            : new
+            {
+                ScorePositionSeconds = click.ScorePosition.TotalSeconds,
+                SecondsPerBeat = click.BeatDuration.TotalSeconds,
+                click.BeatsPerMeasure,
+                click.GroupStartBeatIndices,
+                click.Volume,
+                Timbre = click.Timbre.ToString().ToLowerInvariant(),
+            };
 
     // Frequency, start and duration of every event as one byte array, which Blazor passes across in a few milliseconds
     // where a thousand event objects took a tenth of a second of WebAssembly time. The audio engine names the notes by

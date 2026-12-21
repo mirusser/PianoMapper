@@ -146,8 +146,21 @@ public sealed class BrowserMetronomeTests
 
         internal int SetSoundCount { get; private set; }
 
-        public ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(CurrentTime);
+        public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
+            TimeSpan lead,
+            TimeSpan beatDuration,
+            int beatsPerMeasure,
+            IReadOnlyList<int> groupStartBeatIndices,
+            double volume,
+            MetronomeTimbre timbre,
+            int? beatCount = null,
+            CancellationToken cancellationToken = default)
+        {
+            TimeSpan anchor = CurrentTime + lead;
+            await StartMetronomeAsync(
+                anchor, beatDuration, beatsPerMeasure, groupStartBeatIndices, volume, timbre, beatCount, cancellationToken);
+            return anchor;
+        }
 
         public ValueTask StartMetronomeAsync(
             TimeSpan anchor,

@@ -8,7 +8,6 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
 {
     private static readonly IReadOnlyDictionary<ScoreNote, Verdict> NoVerdicts =
         new Dictionary<ScoreNote, Verdict>();
-    private static readonly TimeSpan SchedulingLead = TimeSpan.FromMilliseconds(50);
 
     private readonly BrowserPracticeTimeProvider timeProvider = new();
     private readonly List<PerformedNote> capturedPerformedNotes = [];
@@ -54,22 +53,27 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
 
     internal TimeSpan CurrentTime { get; private set; }
 
-    internal ValueTask StartAsync(Score score, CancellationToken cancellationToken = default) =>
-        StartAsync(score, new GradingOptions(), cancellationToken);
-
+    /// <summary>
+    /// Starts a run of <paramref name="score"/> one measure after the audio-clock time <paramref name="startCountIn"/>
+    /// returns: the first count-in click, which it starts. It is asked for last, as preparing a long score takes longer
+    /// than the click is scheduled ahead.
+    /// </summary>
     internal async ValueTask StartAsync(
         Score score,
         GradingOptions gradingOptions,
+        Func<CancellationToken, ValueTask<TimeSpan>> startCountIn,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(gradingOptions);
+        ArgumentNullException.ThrowIfNull(startCountIn);
         await audio.StopScoreAsync(cancellationToken);
         capturedPerformedNotes.Clear();
         capturedPerformedNoteIdentities.Clear();
-        TimeSpan startTime = await audio.GetCurrentTimeAsync(cancellationToken) + SchedulingLead;
+        var newSession = new PracticeSession(score, timeProvider, gradingOptions);
+        TimeSpan startTime = await startCountIn(cancellationToken);
         CurrentTime = startTime;
         timeProvider.SetTime(startTime);
-        session = new PracticeSession(score, timeProvider, gradingOptions);
+        session = newSession;
         tempo = score.Tempo;
         session.Start(startTime);
         Result = null;

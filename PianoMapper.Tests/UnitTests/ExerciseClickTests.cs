@@ -25,6 +25,18 @@ public sealed class ExerciseClickTests
     }
 
     [Fact]
+    public async Task StartAsync_Score_ReturnsWhenTheFirstBeatSounds()
+    {
+        var metronome = new BrowserMetronome(new FakeMetronomeAudio());
+        var click = new ExerciseClick(metronome);
+
+        TimeSpan firstBeat = await click.StartAsync(CreateScore(new TimeSignature(4, new NoteValue(4)), new Tempo(90)));
+
+        Assert.Equal(TimeSpan.FromSeconds(10.05), firstBeat);
+        Assert.Equal(firstBeat, metronome.Grid?.Anchor);
+    }
+
+    [Fact]
     public async Task StartAsync_ExplicitAnchor_ClicksFromThatAnchor()
     {
         var audio = new FakeMetronomeAudio();
@@ -46,7 +58,6 @@ public sealed class ExerciseClickTests
 
         await click.StartAsync(
             CreateScore(new TimeSignature(3, new NoteValue(4)), new Tempo(90)),
-            TimeSpan.FromSeconds(42.5),
             beatCount: 3);
 
         Assert.True(click.IsRunning);
@@ -123,6 +134,35 @@ public sealed class ExerciseClickTests
         Assert.Equal(1, audio.StopCount);
     }
 
+    [Fact]
+    public void CreateScoreClick_CompoundMeter_ClicksAtTheScoresTempoWithItsBeatGroups()
+    {
+        ScoreClick click = ExerciseClick.CreateScoreClick(CreateScore(new TimeSignature(6, new NoteValue(8)), new Tempo(120)));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(500), click.BeatDuration);
+        Assert.Equal(6, click.BeatsPerMeasure);
+        Assert.Equal([0, 3], click.GroupStartBeatIndices);
+    }
+
+    [Fact]
+    public async Task FollowScore_ClickStartedWithTheScore_CountsFromItsAnchorAndStopsWithTheRun()
+    {
+        var audio = new FakeMetronomeAudio();
+        var metronome = new BrowserMetronome(audio);
+        var click = new ExerciseClick(metronome);
+        var anchor = TimeSpan.FromSeconds(42.5);
+
+        click.FollowScore(CreateScore(new TimeSignature(4, new NoteValue(4)), new Tempo(90)), anchor);
+
+        Assert.True(click.IsRunning);
+        Assert.Equal(anchor, metronome.Grid?.Anchor);
+        // The audio engine started it with the score; starting it again would restart it late.
+        Assert.Null(audio.BeatDuration);
+        await click.StopAsync();
+        Assert.False(click.IsRunning);
+        Assert.Equal(1, audio.StopCount);
+    }
+
     private static Score CreateScore(TimeSignature timeSignature, Tempo tempo) =>
         new("test", timeSignature, tempo, 0, []);
 
@@ -136,8 +176,21 @@ public sealed class ExerciseClickTests
 
         internal int StopCount { get; private set; }
 
-        public ValueTask<TimeSpan> GetCurrentTimeAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(TimeSpan.FromSeconds(10));
+        public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
+            TimeSpan lead,
+            TimeSpan beatDuration,
+            int beatsPerMeasure,
+            IReadOnlyList<int> groupStartBeatIndices,
+            double volume,
+            MetronomeTimbre timbre,
+            int? beatCount = null,
+            CancellationToken cancellationToken = default)
+        {
+            TimeSpan anchor = TimeSpan.FromSeconds(10) + lead;
+            await StartMetronomeAsync(
+                anchor, beatDuration, beatsPerMeasure, groupStartBeatIndices, volume, timbre, beatCount, cancellationToken);
+            return anchor;
+        }
 
         public ValueTask StartMetronomeAsync(
             TimeSpan anchor,

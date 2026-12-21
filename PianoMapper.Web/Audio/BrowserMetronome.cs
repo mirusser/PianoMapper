@@ -11,19 +11,32 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
 
     internal bool IsRunning => Grid is not null;
 
+    /// <summary>Starts the click a moment from now, on the anchor the audio engine picks for its first beat.</summary>
     internal async ValueTask StartAsync(
         TimeSignature timeSignature,
         Tempo tempo,
         CancellationToken cancellationToken = default,
         MetronomeOptions? options = null)
     {
-        TimeSpan anchor = await audio.GetCurrentTimeAsync(cancellationToken) + SchedulingLead;
-        await StartAsync(timeSignature, tempo, anchor, cancellationToken, options);
+        options ??= new MetronomeOptions();
+        options.Validate();
+        var grid = new MetronomeGrid(TimeSpan.Zero, tempo, timeSignature);
+        MetronomeAccentPattern accentPattern = MetronomeAccentPattern.Create(grid, options.GroupLengths);
+        TimeSpan anchor = await audio.StartMetronomeAheadAsync(
+            SchedulingLead,
+            grid.BeatDuration,
+            grid.TimeSignature.Numerator,
+            accentPattern.GroupStartBeatIndices,
+            options.Volume,
+            options.Timbre,
+            options.BeatCount,
+            cancellationToken);
+        Grid = grid with { Anchor = anchor };
     }
 
     /// <summary>
     /// Starts the click on a caller-chosen audio-clock anchor, used verbatim: for a click that has to line up with
-    /// something already scheduled (a play-along run's start) instead of starting "a moment from now".
+    /// something that has already happened (the learner's first key) instead of starting "a moment from now".
     /// </summary>
     internal async ValueTask StartAsync(
         TimeSignature timeSignature,
@@ -47,6 +60,25 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             cancellationToken);
         Grid = grid;
     }
+
+    /// <summary>
+    /// The click for the audio engine to start together with a score; once it has, <see cref="FollowScoreClick"/> makes it
+    /// this metronome's.
+    /// </summary>
+    internal static ScoreClick CreateScoreClick(TimeSignature timeSignature, Tempo tempo)
+    {
+        var options = new MetronomeOptions();
+        var grid = new MetronomeGrid(TimeSpan.Zero, tempo, timeSignature);
+        return new ScoreClick(
+            grid.BeatDuration,
+            grid.TimeSignature.Numerator,
+            MetronomeAccentPattern.Create(grid, options.GroupLengths).GroupStartBeatIndices,
+            options.Volume,
+            options.Timbre);
+    }
+
+    internal void FollowScoreClick(TimeSignature timeSignature, Tempo tempo, TimeSpan anchor) =>
+        Grid = new MetronomeGrid(anchor, tempo, timeSignature);
 
     internal async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {

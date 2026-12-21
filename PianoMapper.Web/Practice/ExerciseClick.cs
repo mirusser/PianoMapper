@@ -1,5 +1,6 @@
 using PianoMapper.Music;
 using PianoMapper.Web.Audio;
+using PianoMapper.Web.Playback;
 
 namespace PianoMapper.Web.Practice;
 
@@ -15,20 +16,12 @@ internal sealed class ExerciseClick(BrowserMetronome metronome)
 
     internal bool IsRunning => startedGrid is not null && ReferenceEquals(metronome.Grid, startedGrid);
 
-    internal async ValueTask StartAsync(Score score, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(score);
-        await metronome.StartAsync(score.TimeSignature, score.Tempo, cancellationToken);
-        startedGrid = metronome.Grid;
-    }
-
     /// <summary>
-    /// Starts the click on an explicit audio-clock anchor, so it lines up with a run scheduled elsewhere; with
+    /// Starts the click a moment from now and returns the audio-clock time of its first beat, for a run to follow; with
     /// <paramref name="beatCount"/> it clicks only that many beats, such as a count-in.
     /// </summary>
-    internal async ValueTask StartAsync(
+    internal async ValueTask<TimeSpan> StartAsync(
         Score score,
-        TimeSpan anchor,
         int? beatCount = null,
         CancellationToken cancellationToken = default)
     {
@@ -36,9 +29,38 @@ internal sealed class ExerciseClick(BrowserMetronome metronome)
         await metronome.StartAsync(
             score.TimeSignature,
             score.Tempo,
-            anchor,
             cancellationToken,
             new MetronomeOptions { BeatCount = beatCount });
+        startedGrid = metronome.Grid;
+        return startedGrid!.Anchor;
+    }
+
+    /// <summary>Starts the click on an explicit audio-clock anchor: the learner's first key.</summary>
+    internal async ValueTask StartAsync(
+        Score score,
+        TimeSpan anchor,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        await metronome.StartAsync(score.TimeSignature, score.Tempo, anchor, cancellationToken);
+        startedGrid = metronome.Grid;
+    }
+
+    /// <summary>The click for score playback to start together with <paramref name="score"/>.</summary>
+    internal static ScoreClick CreateScoreClick(Score score)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        return BrowserMetronome.CreateScoreClick(score.TimeSignature, score.Tempo);
+    }
+
+    /// <summary>
+    /// Takes over the click that started together with <paramref name="score"/>, whose first beat is at
+    /// <paramref name="anchor"/> on the audio clock.
+    /// </summary>
+    internal void FollowScore(Score score, TimeSpan anchor)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        metronome.FollowScoreClick(score.TimeSignature, score.Tempo, anchor);
         startedGrid = metronome.Grid;
     }
 

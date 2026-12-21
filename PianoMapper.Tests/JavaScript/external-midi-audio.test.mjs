@@ -13,9 +13,11 @@ import {
     noteOff,
     noteOn,
     scheduleScore,
+    scheduleScoreAhead,
     setMetronomeSound,
     setSoundSource,
     startMetronome,
+    startMetronomeAhead,
     stopMetronome,
     stopScore,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
@@ -513,6 +515,141 @@ test("metronome started a few milliseconds after its anchor still sounds the anc
     }
 });
 
+test("a metronome started ahead is anchored once the audio clock is fresh and its first click handed over in a task of its own", async () => {
+    await withExternalMidiMetronome(async ({ output, holdTasks, elapse }) => {
+        output.state = "disconnected";
+        const tasks = holdTasks();
+        createdClicks.length = 0;
+        let anchor;
+        const starting = startMetronomeAhead(0.05, 0.5, 4, [0], 1, "sine", 4).then(value => {
+            anchor = value;
+        });
+
+        // The work before the start took 120 ms. In the first task after it Firefox still reads the audio clock a block on
+        // from where it stood (measured), and only in the second where it really is, up to a block behind: a click anchored
+        // on the old clock was over before the audio thread got it.
+        elapse(120);
+        await settleMicrotasks();
+        assert.equal(createdClicks.length, 0);
+        assert.equal(tasks.length, 1);
+        lastCreatedAudioContext.currentTime = 2.01;
+        tasks.shift()();
+        await settleMicrotasks();
+        assert.equal(createdClicks.length, 0);
+        assert.equal(tasks.length, 1);
+        lastCreatedAudioContext.currentTime = 2.11;
+        tasks.shift()();
+        await settleMicrotasks();
+
+        // Firefox hands the audio thread the click only when the task that created it ends: the page's own work after the
+        // start has to wait for a later one.
+        assert.equal(createdClicks[0].frequency, 1760);
+        assert.ok(Math.abs(createdClicks[0].startTime - 2.17) < 1e-9, `first click at ${createdClicks[0].startTime}`);
+        assert.equal(anchor, undefined);
+        assert.equal(tasks.length, 1);
+        tasks.shift()();
+        await starting;
+
+        assert.equal(anchor, createdClicks[0].startTime);
+    });
+});
+
+test("a score's click starts with its first notes, on their anchor, once the audio clock is fresh", async () => {
+    await withExternalMidiMetronome(async ({ holdTasks, elapse }) => {
+        await setSoundSource("synth");
+        const tasks = holdTasks();
+        createdClicks.length = 0;
+        let anchor;
+        const scheduling = scheduleScoreAhead(packScoreEvents([[middleC, 0, 0.5]]), 0.05, 80, scoreClick).then(value => {
+            anchor = value;
+        });
+
+        // As for a metronome started ahead: in the first task after 120 ms of work Firefox still reads the old clock.
+        elapse(120);
+        await settleMicrotasks();
+        lastCreatedAudioContext.currentTime = 2.01;
+        tasks.shift()();
+        await settleMicrotasks();
+        assert.equal(createdClicks.length, 0);
+        lastCreatedAudioContext.currentTime = 2.11;
+        tasks.shift()();
+        await settleMicrotasks();
+
+        // Started by the page once it knew the notes' anchor, the click was over before the audio thread got it.
+        const note = createdClicks.find(oscillator => oscillator.frequency === middleC);
+        const click = createdClicks.find(oscillator => oscillator.frequency === 1760);
+        assert.ok(Math.abs(note.startTime - 2.17) < 1e-9, `first note at ${note.startTime}`);
+        assert.equal(click?.startTime, note.startTime);
+        assert.equal(anchor, undefined);
+        assert.equal(tasks.length, 1);
+        tasks.shift()();
+        await scheduling;
+
+        assert.equal(anchor, note.startTime);
+        stopScore();
+    });
+});
+
+test("a score's click goes to the FP-10 before its notes, which take longer than the lead to hand over, for the same moment", async () => {
+    await withExternalMidiMetronome(async ({ sent }) => {
+        const events = packScoreEvents([[middleC, 0, 0.5], [middleC, 1, 0.5]]);
+        await scheduleScoreAhead(events, 0.05, 80, scoreClick);
+        sent.length = 0;
+
+        // Played again: ending the old notes sends "all notes off", which must not reach the new click.
+        await scheduleScoreAhead(events, 0.05, 80, scoreClick);
+
+        assert.deepEqual(sent.map(message => message.data), [
+            [0x83, 60, 0],
+            [0xb3, 123, 0],
+            [0x93, 93, 100],
+            [0x83, 93, 0],
+            [0x93, 60, 80],
+        ]);
+        assert.deepEqual([sent[2].timestamp, sent[4].timestamp], [5050, 5050]);
+        stopScore();
+    });
+});
+
+test("a score resumed between two beats clicks from its next beat on, not the beat before the pause again", async () => {
+    await withExternalMidiMetronome(async ({ holdTasks }) => {
+        await setSoundSource("synth");
+        createdClicks.length = 0;
+        const tasks = holdTasks();
+        // Beats of 0.1 s, paused 20 ms after the third.
+        const scheduling = scheduleScoreAhead(
+            packScoreEvents([[middleC, 0, 0.5]]), 0.05, 80, { ...scoreClick, secondsPerBeat: 0.1, scorePositionSeconds: 0.22 });
+        for (let task = 0; task < 3; task++) {
+            await settleMicrotasks();
+            tasks.shift()();
+        }
+
+        const anchor = await scheduling;
+
+        // The fourth is due 80 ms after the score plays on.
+        const clicks = createdClicks.filter(oscillator => [1760, 1320].includes(oscillator.frequency));
+        assert.ok(Math.abs(clicks[0].startTime - anchor - 0.08) < 1e-9, `first click ${clicks[0].startTime - anchor} s after`);
+        assert.equal(clicks[0].frequency, 1320);
+        stopScore();
+    });
+});
+
+test("stopping a score on the FP-10 leaves none of its timers behind, which held up the first notes of the next start", async () => {
+    await withExternalMidiMetronome(async ({ timers }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: middleC, startTimeSeconds: 2.05, durationSeconds: 0.5 },
+            { noteId: "score-1", frequency: middleC, startTimeSeconds: 100, durationSeconds: 0.5 },
+        ]);
+        assert.notEqual(timers.getCount(), 0);
+
+        stopScore();
+
+        // With a long score's timers left behind by every pause, Firefox took longer each time to hand over the rest of it
+        // (0.07 s at first, 0.37 s after twelve), and a note soon after the first was sent too late.
+        assert.equal(timers.getCount(), 0);
+    });
+});
+
 test("metronome clicks play on the FP-10 as short notes, not through the PC speakers, while FP-10 sound is selected", async () => {
     await withExternalMidiMetronome(async ({ sent, timers }) => {
         createdClicks.length = 0;
@@ -548,6 +685,27 @@ test("a quieter score plays on the FP-10 with its velocity scaled by its volume,
             [0x93, 62, 1],
         ]);
         stopScore();
+    });
+});
+
+test("a metronome started ahead hands its first click to the FP-10 right away, before the page's work can hold a timer up", async () => {
+    await withExternalMidiMetronome(async ({ sent, holdTasks }) => {
+        const tasks = holdTasks();
+        const starting = startMetronomeAhead(0.05, 0.5, 4, [0], 1, "sine", 4);
+        for (let task = 0; task < 2; task++) {
+            await settleMicrotasks();
+            tasks.shift()();
+        }
+
+        await settleMicrotasks();
+
+        // Sent late, its note-on and note-off were both past and reached the FP-10 together: a note of no length.
+        assert.deepEqual(sent, [
+            { data: [0x93, 93, 100], timestamp: 5050 },
+            { data: [0x83, 93, 0], timestamp: 5090 },
+        ]);
+        tasks.shift()();
+        await starting;
     });
 });
 
@@ -601,9 +759,25 @@ test("a metronome given a beat count clicks only those beats, so a count-in send
     });
 });
 
+test("a metronome given a beat count has all its clicks from the start, so a busy page cannot drop one of a count-in", async () => {
+    await withExternalMidiMetronome(async ({ output }) => {
+        output.state = "disconnected";
+        createdClicks.length = 0;
+
+        startMetronome(2.05, 0.75, 4, [0], 1, "sine", 4);
+
+        assert.deepEqual(createdClicks.map(click => [click.frequency, click.startTime]), [
+            [1760, 2.05],
+            [1320, 2.8],
+            [1320, 3.55],
+            [1320, 4.3],
+        ]);
+    });
+});
+
 test("stopping the metronome cancels FP-10 clicks that have not been sent yet", async () => {
     await withExternalMidiMetronome(async ({ sent, timers }) => {
-        startMetronome(2, 0.5, 4);
+        startMetronome(2.15, 0.5, 4);
         stopMetronome();
         timers.runAll();
 
@@ -642,6 +816,9 @@ async function withExternalMidiMetronome(run) {
         onstatechange: null,
     };
     const timers = createFakeTimers();
+    let pageTime = 5000;
+    const originalSetTimeout = globalThis.setTimeout;
+    const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -656,6 +833,10 @@ async function withExternalMidiMetronome(run) {
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: { requestMIDIAccess: () => Promise.resolve(access) },
+    });
+    Object.defineProperty(globalThis, "performance", {
+        configurable: true,
+        value: { now: () => pageTime },
     });
     Object.defineProperty(globalThis, "window", {
         configurable: true,
@@ -673,15 +854,34 @@ async function withExternalMidiMetronome(run) {
     try {
         await connect({ invokeMethodAsync: () => Promise.resolve() });
         await initialize();
-        await run({ sent, output, timers });
+        await run({
+            sent,
+            output,
+            timers,
+            elapse(milliseconds) {
+                pageTime += milliseconds;
+            },
+            // Holds back the page's next tasks, for the test to run one at a time.
+            holdTasks() {
+                const tasks = [];
+                globalThis.setTimeout = callback => tasks.push(callback);
+                return tasks;
+            },
+        });
     } finally {
+        globalThis.setTimeout = originalSetTimeout;
         stopMetronome();
         await disposeAudio();
         disposeMidi();
         restoreProperty("document", originalDocument);
         restoreProperty("navigator", originalNavigator);
+        restoreProperty("performance", originalPerformance);
         restoreProperty("window", originalWindow);
     }
+}
+
+function settleMicrotasks() {
+    return new Promise(resolve => setImmediate(resolve));
 }
 
 function createFakeTimers() {
@@ -695,6 +895,7 @@ function createFakeTimers() {
         clear(id) {
             pending.delete(id);
         },
+        getCount: () => pending.size,
         runAll() {
             for (const [id, callback] of [...pending]) {
                 pending.delete(id);
@@ -719,6 +920,21 @@ function createFakeIndicator() {
             setProperty: (name, value) => styles.set(name, value),
         },
     };
+}
+
+// Four quarter notes a measure at 120 beats per minute.
+const scoreClick = {
+    scorePositionSeconds: 0,
+    secondsPerBeat: 0.5,
+    beatsPerMeasure: 4,
+    groupStartBeatIndices: [0],
+    volume: 1,
+    timbre: "sine",
+};
+const middleC = 261.625565;
+
+function packScoreEvents(events) {
+    return new Uint8Array(new Float64Array(events.flat()).buffer);
 }
 
 const createdClicks = [];
@@ -757,7 +973,7 @@ class FakeAudioContext {
     }
 
     createOscillator() {
-        const click = { frequency: undefined, type: undefined, peakGain: undefined };
+        const click = { frequency: undefined, type: undefined, peakGain: undefined, startTime: undefined };
         createdClicks.push(click);
         return {
             connect() {},
@@ -770,7 +986,9 @@ class FakeAudioContext {
             set type(value) {
                 click.type = value;
             },
-            start() {},
+            start(when) {
+                click.startTime = when;
+            },
             stop() {},
         };
     }
