@@ -6,6 +6,7 @@ import {
     dispose as disposeAudio,
     getActiveNoteCount,
     initialize,
+    isAudioActive,
     noteOff,
     noteOn,
     scheduleScore,
@@ -250,8 +251,8 @@ test("a score scheduled ahead is anchored on the audio clock of a fresh task and
 test("stopping a score cancels the cleanup timers its notes were given when they were scheduled", async () => {
     await withPianoAudio(async ({ pendingTimers }) => {
         await scheduleScore([
-            { noteId: "score-0", frequency: 440, startTimeSeconds: 100, durationSeconds: 1 },
-            { noteId: "score-1", frequency: 660, startTimeSeconds: 200, durationSeconds: 1 },
+            { noteId: "score-0", frequency: 440, startTimeSeconds: 3, durationSeconds: 100 },
+            { noteId: "score-1", frequency: 660, startTimeSeconds: 4, durationSeconds: 100 },
         ]);
         assert.equal(pendingTimers.size, 2);
 
@@ -261,6 +262,75 @@ test("stopping a score cancels the cleanup timers its notes were given when they
         assert.equal(pendingTimers.size, 2);
         assert.ok([...pendingTimers.values()].every(delayMilliseconds => delayMilliseconds < 1000));
         assert.equal(getActiveNoteCount(), 0);
+    });
+});
+
+test("a long score's notes enter the audio graph shortly before they are due, so a phone can render it in time", async () => {
+    await withPianoAudio(async ({ context, sources, runIntervals }) => {
+        const noteCount = 200;
+        const firstNoteSeconds = 2.05;
+        const noteSpacingSeconds = 0.5;
+        await scheduleScore(Array.from({ length: noteCount }, (_, index) => ({
+            noteId: `score-${index}`,
+            frequency: 440,
+            startTimeSeconds: firstNoteSeconds + (index * noteSpacingSeconds),
+            durationSeconds: 0.4,
+        })));
+
+        // Chromium renders every started node all the time, also one that is due minutes later.
+        assert.ok(sources.length > 0 && sources.length < 20, `${sources.length} of ${noteCount} notes in the graph`);
+
+        // A hidden tab's timers run once a second, and a busy page's no sooner than it is free.
+        while (sources.length < noteCount && context.currentTime < 200) {
+            const createdCount = sources.length;
+            context.currentTime += 1;
+            runIntervals();
+            for (const source of sources.slice(createdCount)) {
+                assert.ok(source.startTimes[0] > context.currentTime, "every note is created before it is due");
+            }
+        }
+
+        assert.equal(sources.length, noteCount);
+        sources.forEach((source, index) =>
+            assertCloseTo(source.startTimes[0], firstNoteSeconds + (index * noteSpacingSeconds)));
+    });
+});
+
+test("a score is still playing in a rest longer than its look-ahead, and stopping it there drops the rest of it", async () => {
+    await withPianoAudio(async ({ context, sources, runIntervals }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: 440, startTimeSeconds: 50, durationSeconds: 1 },
+            { noteId: "score-1", frequency: 660, startTimeSeconds: 51, durationSeconds: 1 },
+        ]);
+        assert.equal(sources.length, 0);
+        assert.equal(isAudioActive(), true);
+        assert.equal(getActiveNoteCount(), 2);
+
+        stopScore();
+        assert.equal(isAudioActive(), false);
+        assert.equal(getActiveNoteCount(), 0);
+
+        context.currentTime = 49;
+        runIntervals();
+        assert.equal(sources.length, 0);
+    });
+});
+
+test("score notes that ended while the page stood still are left out, not sounded late all at once", async () => {
+    await withPianoAudio(async ({ context, sources, runIntervals }) => {
+        await scheduleScore(Array.from({ length: 40 }, (_, index) => ({
+            noteId: `score-${index}`,
+            frequency: 440,
+            startTimeSeconds: 10 + index,
+            durationSeconds: 0.9,
+        })));
+
+        // The audio plays on while the page cannot run its timers.
+        context.currentTime = 30.5;
+        runIntervals();
+
+        assert.deepEqual(sources.map(source => source.startTimes[0]), [30.5, 31, 32, 33]);
+        assert.equal(getActiveNoteCount(), 4 + 16);
     });
 });
 
@@ -286,6 +356,41 @@ test("a quieter score note rises only to its volume and is released from there",
     });
 });
 
+test("a score note holds its gain until its end where the browser has cancelAndHoldAtTime, as Chromium does", async () => {
+    await withPianoAudio(async ({ gains }) => {
+        const gainCount = gains.length;
+        await scheduleScore([
+            { noteId: "score-0", frequency: 440, volume: 0.3, startTimeSeconds: 3, durationSeconds: 1 },
+        ]);
+        const envelope = gains[gainCount];
+
+        // Without a value at the note's end, the release ramp runs from the end of the attack: the note fades all along.
+        const [heldGain, heldUntil] = envelope.values.at(-1);
+        assertCloseTo(heldGain, 0.3);
+        assertCloseTo(heldUntil, 4);
+        assertCloseTo(envelope.ramps.at(-1)[1], 4 + releaseSeconds);
+    }, { hasCancelAndHold: true });
+});
+
+test("stopping a score leaves a note that is already fading out to its fade", async () => {
+    await withPianoAudio(async ({ context, gains, sources }) => {
+        const gainCount = gains.length;
+        await scheduleScore([
+            { noteId: "score-0", frequency: 440, startTimeSeconds: 3, durationSeconds: 1 },
+        ]);
+        const envelope = gains[gainCount];
+        const scheduledValues = [...envelope.values];
+
+        context.currentTime = 4.04;
+        stopScore();
+
+        // Releasing it again would start a second fade from its full gain.
+        assert.deepEqual(envelope.values, scheduledValues);
+        assert.equal(sources[0].stopTimes.length, 1);
+        assert.equal(getActiveNoteCount(), 0);
+    });
+});
+
 function packScoreEvents(events) {
     return new Uint8Array(new Float64Array(events.flat()).buffer);
 }
@@ -301,7 +406,7 @@ function assertCloseTo(actual, expected) {
 // Runs the test body against a Web Audio fake that records every buffer source's start and stop times and every gain's
 // scheduled values, with a piano sample fetch that a test can hold back per velocity layer to model a layer that is not
 // loaded yet.
-async function withPianoAudio(body) {
+async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -309,6 +414,7 @@ async function withPianoAudio(body) {
     const gains = [];
     const gates = new Map();
     const pendingTimers = new Map();
+    const intervals = new Map();
     let nextTimerId = 1;
     let context;
 
@@ -337,6 +443,11 @@ async function withPianoAudio(body) {
                     gain.values.push([value, time]);
                 },
             };
+            if (hasCancelAndHold) {
+                // It only shortens a ramp that is still running: after the attack it adds nothing to hold the gain.
+                gain.cancelAndHoldAtTime = () => {};
+            }
+
             gains.push(gain);
             return { connect() {}, disconnect() {}, gain };
         }
@@ -386,9 +497,13 @@ async function withPianoAudio(body) {
         configurable: true,
         value: {
             AudioContext: FakeAudioContext,
-            clearInterval() {},
+            clearInterval: id => intervals.delete(id),
             clearTimeout: id => pendingTimers.delete(id),
-            setInterval: () => 1,
+            setInterval: callback => {
+                const id = nextTimerId++;
+                intervals.set(id, callback);
+                return id;
+            },
             setTimeout: (callback, delayMilliseconds) => {
                 const id = nextTimerId++;
                 pendingTimers.set(id, delayMilliseconds);
@@ -406,6 +521,7 @@ async function withPianoAudio(body) {
             sources,
             gains,
             pendingTimers,
+            runIntervals: () => [...intervals.values()].forEach(callback => callback()),
             holdLayer(suffix) {
                 const gate = {};
                 gate.promise = new Promise((resolve, reject) => {

@@ -27,6 +27,10 @@ const activeNotes = new Map();
 // arriving in that window has no active note to release, so it is remembered here and applied once the note exists.
 const pendingNotes = new Map();
 const scheduledScoreNotes = new Map();
+// The events of the running score that are not in the audio graph yet, in the order they start.
+let waitingScoreEvents = [];
+let waitingScoreAnchorSeconds;
+let scoreInterval;
 const scheduledMetronomeClicks = new Set();
 const schedulingDelaysMilliseconds = [];
 const pianoBuffers = new Map();
@@ -58,6 +62,12 @@ const metronomeMidiLeadMilliseconds = 40;
 // cannot take back a message once it is on the port (MIDIOutput.clear() and close() drop nothing), so a score handed over
 // in full kept playing on the FP-10 after Stop.
 const externalMidiLeadSeconds = 0.1;
+// A score note for the PC sounds enters the audio graph only this long before it is due. Chromium renders every started
+// note all the time, also one that is due minutes later: with a long score's thousand notes in the graph at once, a phone
+// could not render the audio in time, so the sound broke up and the audio clock, and the cursor with it, fell behind.
+// Still long enough for a page that is busy, or hidden and down to one timer a second, to add the next notes in time.
+const scoreLookaheadSeconds = 3;
+const scoreSchedulerIntervalMilliseconds = 500;
 const metronomeMidiDownbeatVelocity = 100;
 const metronomeDownbeatPeakGain = 0.55;
 const harmonics = [
@@ -258,25 +268,53 @@ async function prepareScoreSound(events) {
 function createScoreNotes(events, anchorSeconds) {
     stopScore();
 
-    for (const event of events) {
-        const startTime = Math.max(anchorSeconds + event.startTimeSeconds, audioContext.currentTime);
-        const note = createNote(
-            event.noteId,
-            event.frequency,
-            event.velocity ?? defaultPianoVelocity,
-            startTime,
-            event.volume ?? fullVolume);
-        scheduledScoreNotes.set(event.noteId, note);
-        releaseNodes(note, startTime + event.durationSeconds, () => {
-            if (scheduledScoreNotes.get(event.noteId) === note) {
-                scheduledScoreNotes.delete(event.noteId);
-            }
-        });
+    waitingScoreEvents = [...events];
+    waitingScoreAnchorSeconds = anchorSeconds;
+    createDueScoreNotes();
+    if (waitingScoreEvents.length > 0) {
+        scoreInterval = window.setInterval(createDueScoreNotes, scoreSchedulerIntervalMilliseconds);
     }
+}
+
+function createDueScoreNotes() {
+    // FP-10 notes are not in the audio graph, and one reading of the clocks times them all, which keeps their spacing even.
+    const createUntil = soundSource === externalMidiSoundSource
+        ? Number.POSITIVE_INFINITY
+        : audioContext.currentTime + scoreLookaheadSeconds;
+    while (waitingScoreEvents.length > 0 &&
+        waitingScoreAnchorSeconds + waitingScoreEvents[0].startTimeSeconds <= createUntil) {
+        const event = waitingScoreEvents.shift();
+        // After the page stood still, a note that should have ended by now is left out: all of them would sound at once.
+        if (waitingScoreAnchorSeconds + event.startTimeSeconds + event.durationSeconds > audioContext.currentTime) {
+            createScoreNote(event, waitingScoreAnchorSeconds);
+        }
+    }
+
+    if (waitingScoreEvents.length === 0) {
+        window.clearInterval(scoreInterval);
+    }
+}
+
+function createScoreNote(event, anchorSeconds) {
+    const startTime = Math.max(anchorSeconds + event.startTimeSeconds, audioContext.currentTime);
+    const note = createNote(
+        event.noteId,
+        event.frequency,
+        event.velocity ?? defaultPianoVelocity,
+        startTime,
+        event.volume ?? fullVolume);
+    scheduledScoreNotes.set(event.noteId, note);
+    releaseNodes(note, startTime + event.durationSeconds, () => {
+        if (scheduledScoreNotes.get(event.noteId) === note) {
+            scheduledScoreNotes.delete(event.noteId);
+        }
+    });
 }
 
 export function stopScore() {
     ensureInitialized();
+    window.clearInterval(scoreInterval);
+    waitingScoreEvents = [];
     if (soundSource === externalMidiSoundSource) {
         if (scheduledScoreNotes.size === 0) {
             return;
@@ -695,7 +733,7 @@ export function getSchedulingLatency() {
 }
 
 export function getActiveNoteCount() {
-    return activeNotes.size + scheduledScoreNotes.size;
+    return activeNotes.size + scheduledScoreNotes.size + waitingScoreEvents.length;
 }
 
 export function getAnalyserNode() {
@@ -703,7 +741,7 @@ export function getAnalyserNode() {
 }
 
 export function isAudioActive() {
-    return activeNotes.size > 0 || scheduledScoreNotes.size > 0;
+    return getActiveNoteCount() > 0;
 }
 
 export async function dispose() {
@@ -776,6 +814,11 @@ function releaseNodes(note, releaseTimeSeconds, onDisconnected) {
         return;
     }
 
+    if (note.releaseTime <= audioContext.currentTime) {
+        // It is already fading out; releasing it again would start a second fade from its full gain.
+        return;
+    }
+
     const isRunning = audioContext.state === "running";
     const releaseTime = isRunning
         ? Math.max(releaseTimeSeconds, audioContext.currentTime)
@@ -786,8 +829,11 @@ function releaseNodes(note, releaseTimeSeconds, onDisconnected) {
         note.envelope.gain.cancelAndHoldAtTime(releaseTime);
     } else {
         note.envelope.gain.cancelScheduledValues(releaseTime);
-        note.envelope.gain.setValueAtTime(releaseGain, releaseTime);
     }
+
+    // The fade starts from the value set before it. After the attack cancelAndHoldAtTime sets none, so in Chromium the
+    // fade ran from the end of the attack: a score note died away over its whole length instead of sounding until its end.
+    note.envelope.gain.setValueAtTime(releaseGain, releaseTime);
     if (isRunning) {
         note.envelope.gain.exponentialRampToValueAtTime(minimumEnvelopeGain, stopTime);
     } else {
@@ -795,6 +841,7 @@ function releaseNodes(note, releaseTimeSeconds, onDisconnected) {
     }
 
     note.stop(stopTime);
+    note.releaseTime = releaseTime;
 
     // A note released again (a scheduled score note is, when the score stops) replaces its earlier cleanup timer
     // rather than leaving it to hold the note's nodes until the time it was first due to end.
