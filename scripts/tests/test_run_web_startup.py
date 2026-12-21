@@ -117,7 +117,10 @@ class RunWebStartupTests(unittest.TestCase):
         result = self.run_script("--no-build", "--", "--example")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
-            ["dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build -- --example"],
+            [
+                "dotnet dev-certs https --quiet",
+                "dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build -- --example",
+            ],
             [call for call in self.calls() if not call.startswith("curl")],
         )
 
@@ -130,6 +133,17 @@ class RunWebStartupTests(unittest.TestCase):
             self.calls(),
         )
         self.assertFalse(any(call.startswith("dotnet build") for call in self.calls()))
+
+    def test_https_certificate_is_ensured_before_run(self):
+        result = self.run_script()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(
+            [
+                "dotnet dev-certs https --quiet",
+                "dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build",
+            ],
+            self.calls()[-2:],
+        )
 
     def test_text_data_is_downloaded_once_and_passed_to_the_app(self):
         checksum = self.state / "sha256sum"

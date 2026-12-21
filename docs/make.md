@@ -30,7 +30,8 @@
 5. Installs the text recognition data into `.tools/tessdata-4.1.0/` on first use and exports `TESSDATA_PREFIX`, unless you set it.
 6. When AI review is enabled, installs PDFBox 3.0.8 into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` (Audiveris's bundled Java, else `java` on `PATH`), unless you set them. Without Java it prints that AI review of PDFs is unavailable and starts anyway.
 7. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
-8. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `http://localhost:5080` in Development and opens a browser.
+8. Creates the .NET HTTPS development certificate when it is missing or expired (`dotnet dev-certs https`). See [HTTPS](#https).
+9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`.
 
 Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
@@ -40,9 +41,23 @@ Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
 1. On first use, downloads a pinned .NET SDK 11.0.101 (about 200 MiB, checksum-verified) and the `wasm-tools` workload (about 360 MiB) into `.tools/`. Together they use about 2 GiB on disk. The script installs the workload into the local SDK so AOT publishing can run with regular user permissions.
 2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net11.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes, and an unchanged relaunch takes seconds.
-3. Starts the published server in Production from that directory, on `http://localhost:5080`.
+3. Creates the HTTPS development certificate when it is missing or expired, and starts the published server in Production from that directory, on `https://localhost:5443` and `http://localhost:5080`.
 
 Trade-offs: the browser downloads more (about 5.8 MiB compressed instead of 2.8 MiB for a plain Release publish, 26 MiB instead of 8.9 MiB unpacked) and every code change recompiles. After rebuilding, **close every PianoMapper tab and reopen it**; the offline service worker keeps serving the previous build to a plain reload.
+
+## HTTPS
+
+The app uses the .NET development certificate, which is valid for one year. Browsers reject it until you trust it, once per certificate:
+
+```bash
+dotnet dev-certs https --trust
+```
+
+Then restart the browser. On Linux the command needs `certutil` (package `nss` or `libnss3-tools`) to reach Firefox and Chrome. It may end with "trusted by some clients but not by others" and mention `SSL_CERT_DIR`, and the server then logs "only trusted by some clients" at startup. That concerns command-line tools such as `curl`, not the browser.
+
+The certificate covers `localhost`, not this machine's network address, so another device that opens the app through that address still gets a warning.
+
+`https://localhost:5443` and `http://localhost:5080` are separate sites to the browser: MIDI permission, panel choices and the hand profile are kept for each one. Saved scores and practice history come from PostgreSQL and appear in both.
 
 ## Environment variables
 
@@ -57,7 +72,7 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and the PDFBox class path that render PDF pages for AI review. Without both, AI review of a PDF reports unavailable and keeps the original. | Set by `make` when AI review is enabled (step 6 above), otherwise unset |
 | `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognizer](#alternate-image-recognizer-oemer). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
-| `ASPNETCORE_URLS` | Address of the published server. Only `make run-release` reads it. | `http://localhost:5080` |
+| `ASPNETCORE_URLS` | Addresses of the published server, separated by `;`. Only `make run-release` reads it. | `https://localhost:5443;http://localhost:5080` |
 | `AiScoreReview__Enabled` | Turns the optional AI image review on. | `false` |
 | `AiScoreReview__ApiKey` | OpenRouter API key. Keep it in the settings file below, never in the repository. Without it AI review is reported unavailable. | unset |
 | `AiScoreReview__Model` | OpenRouter model id, for example `openai/gpt-6.1-sol`. Without it AI review is reported unavailable. | unset |

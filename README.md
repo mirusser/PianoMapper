@@ -15,7 +15,7 @@
 
 ## 📝 TL;DR
 
-**Run `make`, open `http://localhost:5080`, select Enable audio, and load a score.**
+**Run `make`, open `https://localhost:5443`, select Enable audio, and load a score.**
 
 PianoMapper is a browser app built on `PianoMapper.Core`. The ASP.NET Core host adds sheet-music recognition and a saved-score library; the app can also run as a standalone PWA.
 
@@ -58,11 +58,11 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 | Use the full browser app, AOT-compiled | `make run-release` |
 | Try MusicXML in a standalone PWA (no server) | `dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj` |
 
-`make` starts PostgreSQL in Docker, uses Audiveris from `PATH` or installs it into `.tools/` on first use, and serves the app at `http://localhost:5080`. Targets, environment variables, and publishing: [docs/make.md](docs/make.md).
+`make` starts PostgreSQL in Docker, uses Audiveris from `PATH` or installs it into `.tools/` on first use, and serves the app at `https://localhost:5443`. The first time, run `dotnet dev-certs https --trust` so the browser accepts the local certificate. Targets, HTTPS, environment variables, and publishing: [docs/make.md](docs/make.md).
 
 ### Your first session
 
-1. Run `make` and open the printed URL.
+1. Run `make` and open `https://localhost:5443`.
 2. Select **Enable audio**. Browsers block sound until you click something.
 3. Select **Connect MIDI piano** (optional). On a Roland FP-10, use the square **USB COMPUTER** port and a data-capable cable.
 4. Load a score and press **Play**, or start an exercise from **Practice**. The grand staff and **Start recommended** offer the guided path's next level.

@@ -241,6 +241,9 @@ if [[ "${run_aot_release}" == true ]]; then
     exec "${repo_root}/scripts/publish-aot.sh" --run "$@"
 fi
 
+# The server needs the .NET development certificate for HTTPS. Creates one when it is missing or expired (yearly).
+dotnet dev-certs https --quiet
+
 if [[ "${prebuilt}" == true ]]; then
     exec dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build
 fi

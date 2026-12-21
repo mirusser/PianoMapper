@@ -109,8 +109,11 @@ publish_with_aot() {
 }
 
 run_published_server() {
-    export ASPNETCORE_URLS="${ASPNETCORE_URLS:-http://localhost:5080}"
+    export ASPNETCORE_URLS="${ASPNETCORE_URLS:-https://localhost:5443;http://localhost:5080}"
     export ConnectionStrings__PianoMapper="${ConnectionStrings__PianoMapper:-${development_connection_string}}"
+
+    # The server needs the .NET development certificate for HTTPS. Creates one when it is missing or expired (yearly).
+    "${local_dotnet}" dev-certs https --quiet
 
     echo "Starting the published app on ${ASPNETCORE_URLS}."
     echo "If the browser still shows an older build, close every PianoMapper tab and reopen it:"
