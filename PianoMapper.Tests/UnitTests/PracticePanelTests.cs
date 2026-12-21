@@ -122,6 +122,69 @@ public sealed class PracticePanelTests
         Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The tally keeps the same entries before, during and after a run, so the box does not grow when the first grade
+    /// comes in and push the grand staff below it down.
+    /// </summary>
+    [Fact]
+    public async Task PracticePanel_RunSummaryComesIn_KeepsTheSameTallyEntries()
+    {
+        string[] expectedLabels =
+            ["Accuracy", "Correct", "Wrong pitch", "Early", "Late", "Too short", "Too long", "Missed", "Extra"];
+
+        string beforeRun = await RenderAsync(new Dictionary<string, object?>());
+        string duringRun = await RenderAsync(new Dictionary<string, object?>
+        {
+            [nameof(PracticePanel.State)] = PracticeSessionState.Running,
+            [nameof(PracticePanel.Summary)] = CreateSummary(0, (Verdict.Missed, 6)),
+        });
+
+        Assert.Equal(expectedLabels, GetTally(beforeRun).Select(entry => entry.Label));
+        Assert.Equal(expectedLabels, GetTally(duringRun).Select(entry => entry.Label));
+    }
+
+    [Fact]
+    public async Task PracticePanel_NoRunSummary_ShowsADashForEveryTallyValue()
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>());
+
+        Assert.All(GetTally(html), entry => Assert.Equal("–", entry.Value));
+    }
+
+    [Fact]
+    public async Task PracticePanel_RunSummary_ShowsTheAccuracyAndEveryCountIncludingZeros()
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>
+        {
+            [nameof(PracticePanel.State)] = PracticeSessionState.Running,
+            [nameof(PracticePanel.Summary)] = CreateSummary(62.5, (Verdict.Correct, 5), (Verdict.Late, 2), (Verdict.Missed, 1)),
+        });
+
+        Assert.Equal(["62.5%", "5", "0", "0", "2", "0", "0", "1", "0"], GetTally(html).Select(entry => entry.Value));
+    }
+
+    private static GradingSummary CreateSummary(double accuracyPercent, params (Verdict Verdict, int Count)[] counts)
+    {
+        var allCounts = Enum.GetValues<Verdict>().ToDictionary(verdict => verdict, _ => 0);
+        foreach (var (verdict, count) in counts)
+        {
+            allCounts[verdict] = count;
+        }
+
+        return new GradingSummary(accuracyPercent, allCounts);
+    }
+
+    private static IReadOnlyList<(string Label, string Value)> GetTally(string html)
+    {
+        Match tally = Regex.Match(html, "<dl class=\"practice-tally\"[^>]*>(.*?)</dl>", RegexOptions.Singleline);
+        Assert.True(tally.Success, "The practice panel has no tally.");
+        return Regex.Matches(tally.Groups[1].Value, "<dt>(.*?)</dt>\\s*<dd>(.*?)</dd>", RegexOptions.Singleline)
+            .Select(entry => (
+                System.Net.WebUtility.HtmlDecode(entry.Groups[1].Value.Trim()),
+                System.Net.WebUtility.HtmlDecode(entry.Groups[2].Value.Trim())))
+            .ToArray();
+    }
+
     private static async Task<string> RenderAsync(Dictionary<string, object?> parameters)
     {
         await using var services = new ServiceCollection()
