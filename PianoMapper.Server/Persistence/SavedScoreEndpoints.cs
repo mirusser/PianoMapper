@@ -51,7 +51,7 @@ internal static class SavedScoreEndpoints
         SavedScoreArtifact? artifact = await repository.FindAsync(id, cancellationToken).ConfigureAwait(false);
         return artifact is null
             ? Results.NotFound()
-            : Results.File(artifact.Content, ScoreImageApi.CompressedMusicXmlMediaType, DownloadName(artifact.Title));
+            : Results.File(artifact.Content, ScoreImageApi.CompressedMusicXmlMediaType, ScoreDownloadName.ForTitle(artifact.Title));
     }
 
     private static async Task<IResult> ExportAsync(
@@ -65,34 +65,7 @@ internal static class SavedScoreEndpoints
             : Results.File(
                 new MusicXmlScoreWriter().Write(savedScore.Score),
                 ScoreImageApi.CompressedMusicXmlMediaType,
-                DownloadName(savedScore.Score.Title));
-    }
-
-    private static string DownloadName(string title)
-    {
-        const int maximumLength = 200;
-        const string suffix = ScoreImageApi.ImprovedTitleSuffix;
-        string name = new(title.Select(character => char.IsControl(character) || "<>:\"/\\|?*".Contains(character)
-            ? '_'
-            : character).ToArray());
-        name = name.Trim(' ', '.');
-        if (name.Length == 0)
-        {
-            name = "score";
-        }
-
-        if (name.Length > maximumLength)
-        {
-            bool hasSuffix = name.EndsWith(suffix, StringComparison.Ordinal);
-            int prefixLength = hasSuffix ? maximumLength - suffix.Length : maximumLength;
-            if (char.IsHighSurrogate(name[prefixLength - 1]))
-            {
-                prefixLength--;
-            }
-            name = name[..prefixLength] + (hasSuffix ? suffix : string.Empty);
-        }
-
-        return name + ".mxl";
+                ScoreDownloadName.ForTitle(savedScore.Score.Title));
     }
 
     private static async Task<IResult> CreateAsync(

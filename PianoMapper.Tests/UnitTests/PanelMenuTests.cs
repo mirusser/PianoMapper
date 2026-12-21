@@ -11,6 +11,7 @@ public sealed class PanelMenuTests
 {
     private static readonly string[] PanelsInPageOrder =
     [
+        "Device storage",
         "Saved scores",
         "Loaded score",
         "Free play",
@@ -41,6 +42,7 @@ public sealed class PanelMenuTests
         string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: false);
 
         Assert.False(FindItem(html, "Loaded score").Success);
+        Assert.True(IsChecked(html, "Device storage"));
         Assert.True(FindItem(html, "Saved scores").Success);
         Assert.Equal(PanelsInPageOrder.Length - 1, CountCheckboxes(html));
     }

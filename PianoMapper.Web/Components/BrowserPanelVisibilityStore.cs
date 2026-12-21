@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.JSInterop;
+using PianoMapper.Web.Storage;
 
 namespace PianoMapper.Web.Components;
 
@@ -16,10 +17,11 @@ internal sealed class BrowserPanelVisibilityStore(IJSRuntime jsRuntime)
     private const string GetItemFunction = "localStorage.getItem";
     private const string SetItemFunction = "localStorage.setItem";
 
-    internal PagePanelVisibility Load()
+    internal PagePanelVisibility Load() => Parse(Read());
+
+    private static PagePanelVisibility Parse(string? json)
     {
         var visibility = new PagePanelVisibility();
-        string? json = Read();
         if (string.IsNullOrWhiteSpace(json))
         {
             return visibility;
@@ -48,6 +50,32 @@ internal sealed class BrowserPanelVisibilityStore(IJSRuntime jsRuntime)
         }
 
         return visibility;
+    }
+
+    internal async Task SaveLocalAsync(PagePanelVisibility visibility, LocalLibrary library)
+    {
+        try
+        {
+            await library.InvokeAsync<object?>("writePreference", default, "panels", Serialize(visibility));
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException)
+        {
+            // The learner can still change the panels for this session.
+        }
+    }
+
+    internal async Task<PagePanelVisibility> LoadLocalAsync(LocalLibrary library)
+    {
+        try
+        {
+            return Parse(await library.InvokeAsync<string?>("readPreference", default, "panels"));
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException)
+        {
+            // Keep the first-render choice when IndexedDB is unavailable.
+        }
+
+        return Load();
     }
 
     internal void Save(PagePanelVisibility visibility)

@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from "./local-library.js";
 import {
     defaultPianoVelocity,
     getPianoSamplesForVelocity,
@@ -93,12 +94,6 @@ export function canStartWithoutUserGesture() {
 }
 
 export async function initialize() {
-    soundSource = readSoundSourcePreference(document.cookie);
-    if (soundSource === externalMidiSoundSource && !hasMidiOutput()) {
-        soundSource = defaultSoundSource;
-        document.cookie = createSoundSourceCookie(soundSource);
-    }
-
     const AudioContextType = window.AudioContext ?? window.webkitAudioContext;
     if (!AudioContextType) {
         throw new Error("Web Audio is not supported by this browser.");
@@ -111,6 +106,16 @@ export async function initialize() {
 
     if (audioContext.state !== "running") {
         throw new Error(`Web Audio is ${audioContext.state}.`);
+    }
+
+    try {
+        soundSource = await readPreference("sound") ?? defaultSoundSource;
+    } catch {
+        soundSource = readSoundSourcePreference(document.cookie);
+    }
+    if (soundSource === externalMidiSoundSource && !hasMidiOutput()) {
+        soundSource = defaultSoundSource;
+        await storeSoundPreference(soundSource);
     }
 
     if (!masterGain) {
@@ -127,7 +132,12 @@ export async function initialize() {
     }
 
     if (soundSource === "piano") {
-        await ensurePianoSamplesLoaded(defaultPianoVelocity);
+        try {
+            await ensurePianoSamplesLoaded(defaultPianoVelocity);
+        } catch {
+            // A first visit may not have downloaded all the sampled instruments yet.
+            soundSource = "synth";
+        }
     } else if (soundSource === externalMidiSoundSource) {
         ensureMidiOutputAvailable();
     }
@@ -200,7 +210,16 @@ export async function setSoundSource(source) {
     clear(audioContext.currentTime);
     stopScore();
     soundSource = source;
-    document.cookie = createSoundSourceCookie(source);
+    await storeSoundPreference(source);
+}
+
+async function storeSoundPreference(source) {
+    try {
+        await writePreference("sound", source);
+    } catch {
+        // Sound remains usable for this visit; retain the existing cookie fallback.
+        document.cookie = createSoundSourceCookie(source);
+    }
 }
 
 export function getSoundSource() {

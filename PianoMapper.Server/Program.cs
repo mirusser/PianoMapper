@@ -52,6 +52,7 @@ builder.Services.AddSingleton(services => new PostgresDatabase(
 builder.Services.AddSingleton<SavedScoreRepository>();
 builder.Services.AddSingleton<ScoreArtifactRepository>();
 builder.Services.AddSingleton<ProgressSessionRepository>();
+builder.Services.AddSingleton<RecoveryRepository>();
 builder.Services.Configure<StaticFileOptions>(options =>
     options.OnPrepareResponse = context => StaticAssetCachePolicy.Apply(context.Context));
 
@@ -170,6 +171,7 @@ app.MapPost(ScoreImageApi.AlternateConversionRoute, async (
 var persistence = app.MapGroup(string.Empty).AddEndpointFilter<PersistenceErrorFilter>();
 persistence.MapSavedScoreEndpoints();
 persistence.MapProgressEndpoints();
+app.MapRecoveryEndpoints(builder.Configuration);
 
 app.MapFallbackToFile("index.html");
 

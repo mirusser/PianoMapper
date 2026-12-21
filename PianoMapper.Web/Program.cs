@@ -6,6 +6,7 @@ using PianoMapper.Web.Importing;
 using PianoMapper.Web.Playback;
 using PianoMapper.Web.Practice;
 using PianoMapper.Web.Scores;
+using PianoMapper.Web.Storage;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -25,9 +26,9 @@ builder.Services.AddScoped<IBrowserMetronomeAudio>(services => services.GetRequi
 builder.Services.AddScoped<BrowserScorePlayback>();
 builder.Services.AddScoped<BrowserMetronome>();
 builder.Services.AddScoped<ExerciseClick>();
-builder.Services.AddScoped<SavedScoreClient>();
-builder.Services.AddScoped<IProgressCache, BrowserProgressCache>();
-builder.Services.AddScoped<IProgressServer, ProgressServerClient>();
+builder.Services.AddScoped<LocalLibrary>();
+builder.Services.AddScoped<ISavedScoreStore, LocalScoreStore>();
+builder.Services.AddScoped<ILocalProgressStorage, LocalProgressStorage>();
 builder.Services.AddScoped<ProgressStore>();
 
 await builder.Build().RunAsync();

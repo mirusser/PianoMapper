@@ -6,7 +6,7 @@ Direct MusicXML imports, the standalone PWA, and the [alternate recognizer](user
 
 ## Using it
 
-When the server has AI review configured, select **Improve image and PDF imports with AI (experimental)** before choosing a file. The choice resets after that file. The option is hidden when the server has no AI review and in the standalone PWA.
+Select **Check online AI review availability**. If the server offers review, select **Improve image and PDF imports with AI (experimental)** before choosing a file. The choice resets after that file. The check runs only on learner action. MusicXML remains available without the server.
 
 For a PDF, the server renders every page as a PNG with PDFBox and sends all of them in one request.
 
@@ -18,7 +18,10 @@ What lands in the library:
 | Some changes it can make, some it can't | The improved score keeps what it could change. The picker says the score is still incomplete and lists the rest for you to fix by hand. These are the model's own descriptions, not checked edits. |
 | No changes, or only changes it can't make | The original alone, with a note saying so (and the list, if any). |
 | The review fails | The original alone, when storage works. |
-| Storage is down | The original stays usable in this session, and the app says it couldn't confirm the save. **Retry AI import** repeats the request under the same import id, so it never saves a second pair. |
+| The server can't confirm the save | The original stays usable in this session. Use **Save score** to keep it locally. **Retry AI import** repeats the server request with the same import ID. |
+| The browser can't save the returned versions | Practise with the result in this tab. **Retry local save** stores the returned versions together without sending the file again or paying for another review. |
+
+The browser keeps each returned score and its MusicXML source in the local library. Server import records protect retries. Retrying preserves local edits and leaves deleted versions deleted.
 
 Structural checks don't prove musical accuracy. Compare the result with the image before you practice.
 

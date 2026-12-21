@@ -66,7 +66,10 @@ public static class SightReadingSessionSerializer
                     and <= SightReadingSessionSummary.CurrentSchemaVersion,
                 PresetId: not null,
                 PitchAttempts: not null,
-            })
+            } ||
+            summary.PitchAttempts.Any(attempt => attempt is null || !Enum.IsDefined(attempt.Pitch.Letter)) ||
+            summary.NoteAttempts?.Any(attempt => attempt is null || !Enum.IsDefined(attempt.Pitch.Letter)) == true ||
+            summary.Confusions?.Any(pair => pair is null || !Enum.IsDefined(pair.Expected.Letter) || !Enum.IsDefined(pair.Played.Letter)) == true)
         {
             return null;
         }

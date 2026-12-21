@@ -11,4 +11,8 @@ internal sealed record AiScoreImportResult(
     Guid? OriginalId,
     Guid? ImprovedId,
     string Summary,
-    IReadOnlyList<string> ManualFixes);
+    IReadOnlyList<string> ManualFixes)
+{
+    internal byte[]? OriginalSource { get; init; }
+    internal byte[]? ImprovedSource { get; init; }
+}

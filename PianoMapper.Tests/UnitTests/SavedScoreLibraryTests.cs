@@ -132,8 +132,8 @@ public sealed class SavedScoreLibraryTests
     {
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton(new SavedScoreClient(
-                new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }))
+            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(
+                new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") })))
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -164,7 +164,7 @@ public sealed class SavedScoreLibraryTests
         var js = new PromptJsRuntime(answer, promptFailure);
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }))
+            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") })))
             .AddSingleton<IJSRuntime>(js)
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -221,7 +221,7 @@ public sealed class SavedScoreLibraryTests
         var handler = new SavingHandler();
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }))
+            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") })))
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());

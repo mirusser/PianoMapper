@@ -1,5 +1,5 @@
 using PianoMapper.Music;
-using PianoMapper.Server.Persistence;
+using PianoMapper.Scores;
 
 namespace PianoMapper.Tests.UnitTests;
 

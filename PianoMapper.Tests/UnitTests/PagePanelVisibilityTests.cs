@@ -5,6 +5,7 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class PagePanelVisibilityTests
 {
     [Theory]
+    [InlineData(PagePanel.DeviceStorage, true)]
     [InlineData(PagePanel.ImportedScore, true)]
     [InlineData(PagePanel.LoadedScore, true)]
     [InlineData(PagePanel.FreePlay, true)]
@@ -47,6 +48,7 @@ public sealed class PagePanelVisibilityTests
     }
 
     [Theory]
+    [InlineData(PagePanel.DeviceStorage)]
     [InlineData(PagePanel.ImportedScore)]
     [InlineData(PagePanel.Progress)]
     public void Hide_ShownOrHiddenPanel_LeavesItHidden(PagePanel panel)

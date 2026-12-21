@@ -134,6 +134,21 @@ public sealed class SightReadingSessionSerializerTests
     }
 
     [Theory]
+    [InlineData("sight-reading-history-v1.json", "pitchAttempts")]
+    [InlineData("sight-reading-history-v3.json", "pitchAttempts")]
+    [InlineData("sight-reading-history-v3.json", "noteAttempts")]
+    [InlineData("sight-reading-history-v3.json", "confusions")]
+    public void TryParse_MissingAttemptInStoredSession_ReturnsNull(string fixture, string collection)
+    {
+        string original = ReadFixtureEntry(fixture, 0);
+        string start = $"\"{collection}\":[";
+        string malformed = original.Replace(start, start + "null,", StringComparison.Ordinal);
+
+        Assert.NotEqual(original, malformed);
+        Assert.Null(SightReadingSessionSerializer.TryParse(malformed));
+    }
+
+    [Theory]
     [InlineData("sight-reading-history-v1.json")]
     [InlineData("sight-reading-history-v2.json")]
     public void TryParse_EntriesWrittenBeforeSessionIds_GetTheSameDerivedIdOnEveryParse(string fixture)

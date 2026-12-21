@@ -852,7 +852,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
 
     private sealed class MozartConverter : IImageScoreConverter
     {
-        internal const string Warning = "measures 2, 5, 6, 9, 10, 12, 13, 16, 17, 18, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31 may be misread";
+        internal const string Warning = "measures 2, 3, 5, 6, 9, 10, 12, 13, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31 may be misread";
 
         public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
             Task.FromResult(RecognizedScore.ReadStored("Mozart_K331_1st-mov"));

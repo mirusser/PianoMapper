@@ -2,18 +2,18 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using PianoMapper.Music;
 
-namespace PianoMapper.Server.Persistence;
+namespace PianoMapper.Scores;
 
-internal static class ScoreDocumentSerializer
+public static class ScoreDocumentSerializer
 {
-    internal const int CurrentVersion = 1;
+    public const int CurrentVersion = 1;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    internal static string Serialize(Score score)
+    public static string Serialize(Score score)
     {
         ArgumentNullException.ThrowIfNull(score);
 
@@ -26,7 +26,7 @@ internal static class ScoreDocumentSerializer
         return JsonSerializer.Serialize(document, JsonOptions);
     }
 
-    internal static Score Deserialize(string title, string json, int documentVersion)
+    public static Score Deserialize(string title, string json, int documentVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(json);

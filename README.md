@@ -17,7 +17,7 @@
 
 **Run `make`, open `https://localhost:5443`, select Enable audio, and load a score.**
 
-PianoMapper is a browser app built on `PianoMapper.Core`. The ASP.NET Core host adds sheet-music recognition and a saved-score library; the app can also run as a standalone PWA.
+PianoMapper is a browser app built on `PianoMapper.Core`. The browser keeps your saved scores, progress and settings in IndexedDB. The ASP.NET Core host adds sheet-music recognition and optional private backup and recovery.
 
 ### Why?
 
@@ -41,14 +41,14 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 - Play back with repeats, endings, a tempo cursor, measure ranges, and per-staff practice.
 - Read a grand staff with ties, beams, tuplets, octave shifts, fingering, beat lines, and note-length bars.
 - Edit fingering, lock corrections, and regenerate the rest from your hand's reach profile.
-- Save scores to a PostgreSQL library and download any of them as `.mxl`.
+- Save scores in your browser and download MusicXML files offline.
 
 ### 🎹 Plug in
 
 - USB MIDI in the browser with velocity, plus Roland FP-10 output for sound and metronome clicks.
 - An 88-key on-screen piano for mouse and touch, and an optional computer-key layout.
 - A metronome with tap tempo and irregular-meter groupings.
-- An installable PWA that starts offline. The hosted app also saves progress to PostgreSQL.
+- An installable PWA with offline scores, history, piano sounds and portable backups.
 
 ## ⚡ Quick Start
 
@@ -62,8 +62,8 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 
 ### Your first session
 
-1. Run `make` and open `https://localhost:5443`.
-2. Select **Enable audio**. Browsers block sound until you click something.
+1. Run `make` for development or `make run-release` for offline use. Open `https://localhost:5443`.
+2. Select **Enable audio**. On a published build, open **Device storage** and wait for **Ready offline** before disconnecting. The development build skips the offline download.
 3. Select **Connect MIDI piano** (optional). On a Roland FP-10, use the square **USB COMPUTER** port and a data-capable cable.
 4. Load a score and press **Play**, or start an exercise from **Practice**. The grand staff and **Start recommended** offer the guided path's next level.
 
@@ -137,14 +137,14 @@ The live AI evaluation is skipped unless explicitly enabled; running it incurs p
 | Project | Purpose |
 | --- | --- |
 | `PianoMapper.Core` | Music model, MusicXML import, layout, timing, playback scheduling, grading |
-| `PianoMapper.Web` | Blazor WebAssembly PWA: Web MIDI, Web Audio, canvas UI |
-| `PianoMapper.Server` | ASP.NET Core host: Audiveris recognition, saved scores, progress |
+| `PianoMapper.Web` | Blazor WebAssembly PWA with Web MIDI, Web Audio, canvas UI, local scores and progress |
+| `PianoMapper.Server` | ASP.NET Core host for recognition, optional recovery and legacy score and progress routes |
 | `PianoMapper.Tests` | .NET unit and integration tests, plus JavaScript tests |
 
 - Running, configuration, and publishing: [docs/make.md](docs/make.md)
 - Practice, notation, and fingering in depth: [docs/user-guide.md](docs/user-guide.md)
 - AI image review: [docs/ai-image-review.md](docs/ai-image-review.md) and its [correction contract](docs/ai-score-import-contract.md)
-- Server routes and progress sync: [docs/http-api.md](docs/http-api.md)
+- Server routes and recovery: [docs/http-api.md](docs/http-api.md)
 - Domain glossary: [CONTEXT.md](CONTEXT.md)
 - New to reading music: [docs/music-basics.md](docs/music-basics.md)
 - Running on another machine: [docs/remote-access.md](docs/remote-access.md)
@@ -158,7 +158,7 @@ The live AI evaluation is skipped unless explicitly enabled; running it incurs p
 > - AI review is experimental, sends your image and score to OpenRouter, and each review costs OpenRouter credit.
 > - Playback ignores segno, coda, D.C., D.S., and Fine.
 > - Timed exercises don't compensate for audio output latency yet, and the sustain pedal is ignored.
-> - The hosted server keeps one shared progress history. There are no accounts and no mobile layout.
+> - Each browser profile and site has its own library and progress. Export backups in **Device storage**, or use a configured private server for manual snapshots. There are no accounts.
 
 ---
 

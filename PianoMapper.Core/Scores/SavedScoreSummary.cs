@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 namespace PianoMapper.Scores;
 
 public sealed record SavedScoreSummary(
@@ -8,4 +9,6 @@ public sealed record SavedScoreSummary(
     DateTimeOffset UpdatedAt)
 {
     public bool HasSource { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Revision { get; init; }
 }

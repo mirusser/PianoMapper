@@ -17,4 +17,5 @@ public enum PagePanel
     Waveform,
     FrequencySpectrum,
     NotationHelp,
+    DeviceStorage,
 }

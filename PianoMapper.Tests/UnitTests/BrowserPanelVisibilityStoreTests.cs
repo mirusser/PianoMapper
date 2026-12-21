@@ -21,6 +21,7 @@ public sealed class BrowserPanelVisibilityStoreTests
     {
         var runtime = new FakeStorageRuntime();
         var saved = new PagePanelVisibility();
+        saved.Hide(PagePanel.DeviceStorage);
         saved.Hide(PagePanel.Notation);
         saved.Hide(PagePanel.NotationHelp);
         saved.SetVisible(PagePanel.Waveform, isVisible: true);
@@ -68,6 +69,7 @@ public sealed class BrowserPanelVisibilityStoreTests
 
         Assert.True(loaded.IsVisible(PagePanel.Waveform));
         Assert.False(loaded.IsVisible(PagePanel.Notation));
+        Assert.True(loaded.IsVisible(PagePanel.DeviceStorage));
         Assert.True(loaded.IsVisible(PagePanel.ImportedScore));
         Assert.False(loaded.IsVisible(PagePanel.Progress));
     }

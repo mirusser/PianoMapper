@@ -1,4 +1,4 @@
-@inject SavedScoreClient Client
+@inject ISavedScoreStore Client
 @inject IJSRuntime JS
 
 <details class="score-card control-card-wide settings-card"
@@ -60,22 +60,13 @@
                                 </span>
                             </button>
                             <div class="saved-score-actions">
-                                @if (savedScore.HasSource)
-                                {
-                                    <a class="button-quiet saved-score-download"
-                                       href="@SavedScoreApiRoutes.Source(savedScore.Id)"
-                                       download
-                                       aria-label="Download source MusicXML for @savedScore.Title"
-                                       title="Download the MusicXML saved at import">Download .mxl</a>
-                                }
-                                else
-                                {
-                                    <a class="button-quiet saved-score-download"
-                                       href="@SavedScoreApiRoutes.Export(savedScore.Id)"
-                                       download
-                                       aria-label="Download MusicXML for @savedScore.Title"
-                                       title="Download this score as MusicXML">Download .mxl</a>
-                                }
+                                <button class="button-quiet saved-score-download"
+                                        type="button"
+                                        @onclick="() => DownloadAsync(savedScore)"
+                                        disabled="@isBusy"
+                                        aria-label="@(savedScore.HasSource ? $"Download source MusicXML for {savedScore.Title}" : $"Download MusicXML for {savedScore.Title}")">
+                                    Download .mxl
+                                </button>
                                 <button class="saved-score-rename"
                                         type="button"
                                         @onclick="() => RenameAsync(savedScore)"
@@ -175,6 +166,15 @@
     public Guid? CurrentSavedScoreId { get; set; }
 
     [Parameter]
+    public int CurrentRevision { get; set; }
+
+    [Parameter]
+    public byte[]? CurrentSource { get; set; }
+
+    [Parameter]
+    public ReceivedScoreIdentity? ReceivedIdentity { get; set; }
+
+    [Parameter]
     public EventCallback<SavedScoreDetails> ScoreLoaded { get; set; }
 
     /// <summary>Asked before a saved score is fetched: false keeps what is on the staff (an exercise in progress, say).</summary>
@@ -214,13 +214,8 @@
             savedScores = await Client.ListAsync(currentPage, searchText);
             status = null;
         }
-        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            savedScores = new SavedScorePage([], 0);
-            status = "Saved scores require the hosted PianoMapper server.";
-        }
         catch (Exception exception) when (
-            exception is HttpRequestException or JsonException or NotSupportedException)
+            exception is JSException or InvalidDataException or HttpRequestException or JsonException or NotSupportedException)
         {
             savedScores = new SavedScorePage([], 0);
             status = $"Could not load saved scores: {exception.Message}";
@@ -249,8 +244,10 @@
                 : ScoreTiming.GetScoreToSave(ImportedScore, CurrentScore);
             TimeSignature shownMeter = CurrentScore.TimeSignature;
             SavedScoreDetails savedScore = CurrentSavedScoreId is Guid id
-                ? await Client.UpdateAsync(id, score)
-                : await Client.CreateAsync(score);
+                ? await Client.UpdateAsync(id, score, CurrentRevision)
+                : ReceivedIdentity is { } received
+                    ? await Client.SaveReceivedAsync(score, received, CurrentSource)
+                    : await Client.CreateAsync(score, CurrentSource);
             await ScoreSaved.InvokeAsync(savedScore);
             await LoadPageAsync();
             if (status is null)
@@ -262,7 +259,7 @@
             }
         }
         catch (Exception exception) when (
-            exception is HttpRequestException or InvalidDataException or JsonException or NotSupportedException)
+            exception is JSException or InvalidDataException or HttpRequestException or JsonException or NotSupportedException)
         {
             status = $"Could not save score: {exception.Message}";
         }
@@ -288,7 +285,7 @@
             await ScoreLoaded.InvokeAsync(savedScore);
         }
         catch (Exception exception) when (
-            exception is HttpRequestException or InvalidDataException or JsonException or NotSupportedException)
+            exception is JSException or InvalidDataException or HttpRequestException or JsonException or NotSupportedException)
         {
             status = $"Could not load saved score: {exception.Message}";
         }
@@ -327,19 +324,31 @@
         status = null;
         try
         {
-            await Client.RenameAsync(savedScore.Id, title);
-            await ScoreRenamed.InvokeAsync(savedScore with { Title = title });
+            SavedScoreSummary renamed = await Client.RenameAsync(savedScore, title);
+            await ScoreRenamed.InvokeAsync(renamed);
             await LoadPageAsync();
             status ??= $"Renamed {savedScore.Title} to {title}.";
         }
         catch (Exception exception) when (
-            exception is HttpRequestException or NotSupportedException)
+            exception is JSException or InvalidDataException or HttpRequestException or NotSupportedException)
         {
             status = $"Could not rename saved score: {exception.Message}";
         }
         finally
         {
             isBusy = false;
+        }
+    }
+
+    private async Task DownloadAsync(SavedScoreSummary savedScore)
+    {
+        try
+        {
+            await Client.DownloadAsync(savedScore);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException or NotSupportedException)
+        {
+            status = $"Could not download score: {exception.Message}";
         }
     }
 
@@ -350,7 +359,7 @@
         {
             confirmed = await JS.InvokeAsync<bool>(
                 "confirm",
-                $"Delete {savedScore.Title} from saved scores? This cannot be undone.");
+                $"Delete {savedScore.Title} from this device? Existing backup files, server snapshots, and legacy server records remain.");
         }
         catch (JSException exception)
         {
@@ -368,7 +377,7 @@
         bool wasCurrentScore = CurrentSavedScoreId == savedScore.Id;
         try
         {
-            await Client.DeleteAsync(savedScore.Id);
+            await Client.DeleteAsync(savedScore);
             await ScoreDeleted.InvokeAsync(savedScore.Id);
             if (savedScores is { Scores.Count: 1 } && currentPage > 1)
             {
@@ -384,7 +393,7 @@
             }
         }
         catch (Exception exception) when (
-            exception is HttpRequestException or NotSupportedException)
+            exception is JSException or InvalidDataException or HttpRequestException or NotSupportedException)
         {
             status = $"Could not delete saved score: {exception.Message}";
         }

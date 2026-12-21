@@ -1,0 +1,332 @@
+@using PianoMapper.Web.Storage
+@using PianoMapper.Recovery
+@inject LocalLibrary Library
+@inject NavigationManager Navigation
+@implements IAsyncDisposable
+
+<details class="control-card control-card-wide settings-card"
+         aria-labelledby="device-storage-heading"
+         hidden="@(!IsVisible)"
+         @ref="storageElement">
+    <summary class="control-card-heading" @onclick="RefreshBackupStatusAsync">
+        <h2 id="device-storage-heading">Device storage</h2>
+        <span role="status">@StatusText</span>
+        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault @onclick:stopPropagation>
+            Hide
+        </button>
+    </summary>
+    <p class="control-note" id="offline-status" role="status" hidden></p>
+    <button type="button" class="button-quiet" id="offline-retry" hidden>Retry offline setup</button>
+    <p class="control-note">Saved scores and practice history belong to this browser profile.</p>
+    @if (storage?.HasLegacyData == true && !legacyImported)
+    {
+        <p class="control-note">Upgrading? Use Import existing server data on your private HTTPS host to copy the earlier shared collection.</p>
+        <button type="button" class="button-quiet" @onclick="DismissReminderAsync" disabled="@isBusy">Dismiss import reminder</button>
+    }
+    @if (storage is null)
+    {
+        <p class="control-note" role="status">Checking storage…</p>
+    }
+    else if (storage.IsAvailable)
+    {
+        @if (storage.Usage is long usage && storage.Quota is long quota)
+        {
+            <p class="control-note">@FormatSize(usage) used · @FormatSize(quota) estimated capacity</p>
+        }
+        <p class="control-note">@(storage.IsPersistent ? "Persistent storage granted." : "Browser storage may be cleared or evicted.")</p>
+        <button type="button" class="button-quiet" @onclick="PersistAsync">Request persistent storage</button>
+    }
+    else
+    {
+        <p role="alert">Device storage is unavailable. You can practise, but work may be lost when you close the page. @storage.Error</p>
+        <button type="button" @onclick="RetryStorageAsync">Retry storage</button>
+    }
+    <div class="controls">
+        <button type="button" class="button-quiet" @onclick="ExportAsync" disabled="@isBusy">Export backup</button>
+        <label>
+            Restore backup
+            <InputFile @key="fileGeneration" OnChange="PreviewFileAsync" accept=".pmb" disabled="@isBusy" />
+        </label>
+    </div>
+    <p class="control-note">Backups contain committed scores, their sources, progress and settings. Unsaved work is excluded.</p>
+
+    @if (new Uri(Navigation.BaseUri).Scheme == Uri.UriSchemeHttps)
+    {
+        <details>
+            <summary>Server backup and recovery</summary>
+            <p class="control-note">On a private configured host, import the previously shared server collection or create a dated snapshot of this device. These operations are manual.</p>
+            <label>Recovery access token <input type="password" autocomplete="off" @bind="accessToken" /></label>
+            <div class="controls">
+                <button type="button" @onclick="ImportLegacyAsync" disabled="@isBusy">Import existing server data</button>
+                <button type="button" @onclick="UploadAsync" disabled="@isBusy">@(lastServerBackup?.HasPending == true ? "Retry server backup" : "Back up to server")</button>
+                <button type="button" @onclick="ListAsync" disabled="@isBusy">List server snapshots</button>
+            </div>
+            @if (lastServerBackup?.Snapshot is { } last)
+            {
+                <p class="control-note">Last confirmed backup @last.CreatedAt.ToLocalTime().ToString("g").
+                    @(lastServerBackup.HasChanges ? "Local changes since that snapshot." : "Current stored records match that snapshot.")</p>
+            }
+            @if (legacyImported)
+            {
+                <p class="control-note">Existing server data was imported previously. You can import again explicitly.</p>
+            }
+            @foreach (BackupSnapshot snapshot in snapshots)
+            {
+                <button type="button" @onclick="() => FetchSnapshotAsync(snapshot.Id)" disabled="@isBusy">
+                    Restore @snapshot.CreatedAt.ToLocalTime().ToString("g") (@FormatSize(snapshot.Size))
+                </button>
+            }
+        </details>
+    }
+    else
+    {
+        <p class="control-note">Server backup and recovery require a private HTTPS host.</p>
+    }
+    @if (preview is not null)
+    {
+        <div role="status">
+            <p>@preview.Additions additions · @preview.Identical identical · @preview.Conflicts conflicts</p>
+            <p class="control-note">Your existing records win conflicts. Missing records will be added together.</p>
+            @if (preview.ScoreConflicts.Count > 0)
+            {
+                <ul>
+                    @foreach (string title in preview.ScoreConflicts)
+                    {
+                        <li>@title</li>
+                    }
+                </ul>
+                <label><input type="checkbox" @bind="copyConflicts" /> Recover conflicting scores as separate copies</label>
+            }
+            @if (preview.Preferences > 0)
+            {
+                <label><input type="checkbox" @bind="applyPreferences" /> Apply backed-up preferences</label>
+            }
+            <div class="controls">
+                <button type="button" class="button-primary" @onclick="RestoreAsync" disabled="@isBusy">Confirm restore</button>
+                <button type="button" @onclick="CancelAsync" disabled="@isBusy">Cancel</button>
+            </div>
+        </div>
+    }
+    @if (backupMessage is not null)
+    {
+        <p role="status">@backupMessage</p>
+    }
+</details>
+
+@code {
+    [Parameter]
+    public bool IsVisible { get; set; } = true;
+
+    [Parameter]
+    public EventCallback Hide { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> Restored { get; set; }
+
+    private BackupPreview? preview;
+    private ServerBackupStatus? lastServerBackup;
+    private IReadOnlyList<BackupSnapshot> snapshots = [];
+    private string accessToken = string.Empty;
+    private string? backupMessage;
+    private bool isBusy;
+    private bool applyPreferences;
+    private bool copyConflicts;
+    private bool legacyImport;
+    private bool legacyImported;
+    private int fileGeneration;
+
+    private async Task RunBackupOperationAsync(Func<Task> operation)
+    {
+        isBusy = true;
+        backupMessage = null;
+        try
+        {
+            await operation();
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException or IOException or NotSupportedException)
+        {
+            backupMessage = exception.Message;
+        }
+        finally
+        {
+            accessToken = string.Empty;
+            isBusy = false;
+        }
+    }
+
+    private Task ExportAsync() => RunBackupOperationAsync(async () =>
+    {
+        long size = await Library.InvokeAsync<long>("exportBackup");
+        backupMessage = $"Exported {FormatSize(size)}.";
+    });
+
+    private Task DismissReminderAsync() => RunBackupOperationAsync(async () =>
+    {
+        await Library.InvokeAsync<object?>("dismissImportReminder");
+        await RefreshAsync();
+    });
+
+    private Task PreviewFileAsync(InputFileChangeEventArgs args) => RunBackupOperationAsync(async () =>
+    {
+        await CancelAsync();
+        fileGeneration++;
+        await using var stream = args.File.OpenReadStream(BackupArchive.MaximumBytes);
+        using var buffer = new MemoryStream((int)args.File.Size);
+        await stream.CopyToAsync(buffer);
+        await PreviewAsync(buffer.ToArray(), false);
+    });
+
+    private async Task PreviewAsync(byte[] bytes, bool isLegacy)
+    {
+        BackupManifest manifest = BackupArchive.Validate(bytes);
+        preview = await Library.InvokeAsync<BackupPreview>("previewBackup", default, bytes, manifest);
+        applyPreferences = false;
+        copyConflicts = false;
+        legacyImport = isLegacy;
+    }
+
+    private Task RestoreAsync() => RunBackupOperationAsync(async () =>
+    {
+        await Library.InvokeAsync<object?>("restoreBackup", default, applyPreferences, copyConflicts, legacyImport);
+        preview = null;
+        legacyImported |= legacyImport;
+        await Restored.InvokeAsync(applyPreferences);
+        backupMessage = "Recovery completed on this device.";
+    });
+
+    private async Task CancelAsync()
+    {
+        preview = null;
+        await Library.InvokeAsync<object?>("cancelRestore");
+    }
+
+    private Task ImportLegacyAsync() => RunBackupOperationAsync(async () =>
+    {
+        await CancelAsync();
+        byte[] bytes = await Library.InvokeAsync<byte[]>("fetchBackup", default, accessToken, null);
+        await PreviewAsync(bytes, true);
+    });
+
+    private Task FetchSnapshotAsync(Guid id) => RunBackupOperationAsync(async () =>
+    {
+        await CancelAsync();
+        byte[] bytes = await Library.InvokeAsync<byte[]>("fetchBackup", default, accessToken, id);
+        await PreviewAsync(bytes, false);
+    });
+
+    private Task ListAsync() => RunBackupOperationAsync(async () =>
+    {
+        snapshots = await Library.InvokeAsync<BackupSnapshot[]>("listServerBackups", default, accessToken);
+        backupMessage = $"{snapshots.Count} server snapshots.";
+    });
+
+    private Task UploadAsync() => RunBackupOperationAsync(async () =>
+    {
+        try
+        {
+            BackupSnapshot snapshot = await Library.InvokeAsync<BackupSnapshot>("uploadBackup", default, accessToken);
+            backupMessage = $"Server confirmed snapshot {snapshot.CreatedAt.ToLocalTime():g}.";
+        }
+        finally
+        {
+            await RefreshBackupStatusAsync();
+        }
+    });
+
+    private async Task RefreshBackupStatusAsync()
+    {
+        try
+        {
+            legacyImported = await Library.InvokeAsync<bool>("legacyImportCompleted");
+            lastServerBackup = await Library.InvokeAsync<ServerBackupStatus>("serverBackupStatus");
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException)
+        {
+            // Local storage status remains visible independently.
+        }
+    }
+
+    private ElementReference storageElement;
+    private DotNetObjectReference<StorageSettings>? changeReceiver;
+    private IJSObjectReference? changeSubscription;
+    private LocalStorageStatus? storage;
+    private string StatusText => storage switch
+    {
+        { IsAvailable: true, HasLegacyData: true } when !legacyImported => "Import existing data",
+        { IsAvailable: false } => "Unavailable",
+        _ => string.Empty,
+    };
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        try
+        {
+            changeReceiver = DotNetObjectReference.Create(this);
+            changeSubscription = await Library.InvokeAsync<IJSObjectReference>("subscribeChanges", default, storageElement, changeReceiver);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException)
+        {
+            // The learner can refresh storage status from its summary.
+        }
+    }
+
+    [JSInvokable]
+    public Task LocalDataChanged() => InvokeAsync(async () =>
+    {
+        if (lastServerBackup?.Snapshot is not null)
+        {
+            await RefreshBackupStatusAsync();
+            StateHasChanged();
+        }
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        if (changeSubscription is not null)
+        {
+            try
+            {
+                await changeSubscription.InvokeVoidAsync("dispose");
+                await changeSubscription.DisposeAsync();
+            }
+            catch (JSException)
+            {
+                // The page may be closing.
+            }
+        }
+        changeReceiver?.Dispose();
+    }
+
+    private async Task RefreshAsync() => await CheckAsync("storageStatus");
+
+    private async Task RetryStorageAsync()
+    {
+        await RefreshAsync();
+        if (storage?.IsAvailable == true)
+        {
+            await Restored.InvokeAsync(false);
+        }
+    }
+
+    private async Task PersistAsync() => await CheckAsync("requestPersistence");
+
+    private async Task CheckAsync(string function)
+    {
+        try
+        {
+            storage = await Library.InvokeAsync<LocalStorageStatus>(function);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException)
+        {
+            storage = new(false, false, null, null, exception.Message);
+        }
+    }
+
+    private static string FormatSize(long bytes) => $"{bytes / (1024d * 1024):N1} MiB";
+}

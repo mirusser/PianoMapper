@@ -1,0 +1,119 @@
+import { storageStatus, readPreference } from "./local-library.js";
+
+let registration;
+let database;
+let active;
+let downloading;
+let failure;
+let lastCheck = 0;
+
+function render() {
+    // Offline setup starts before Blazor renders the Device storage panel.
+    const output = document.getElementById("offline-status");
+    const retry = document.getElementById("offline-retry");
+    if (!output || !retry) {
+        return;
+    }
+
+    const ready = database?.isAvailable && active?.state === "complete" && navigator.serviceWorker?.controller;
+    const state = downloading ?? active;
+    const error = failure ?? active?.error;
+    const messages = [];
+    if (ready) {
+        messages.push("Ready offline");
+    }
+    if (state && state.state !== "complete") {
+        messages.push(`App ${state.app}/${state.appTotal} · Sounds ${state.sounds}/${state.soundTotal}`);
+    }
+    if (registration?.waiting) {
+        messages.push("Update ready after closing all tabs");
+    }
+    if (error) {
+        messages.push("Offline download failed: " + error);
+    }
+    const status = messages.join(" · ");
+    if (output.textContent !== status) {
+        output.textContent = status;
+        output.hidden = !status;
+    }
+    retry.hidden = !error && active?.state !== "incomplete";
+    retry.onclick = retrySetup;
+}
+
+async function inspect() {
+    if (Date.now() - lastCheck > 5000) {
+        lastCheck = Date.now();
+        database = await storageStatus();
+    }
+    if (registration?.active) {
+        const channel = new MessageChannel();
+        const timeout = setTimeout(() => channel.port1.close(), 2000);
+        channel.port1.onmessage = event => {
+            clearTimeout(timeout);
+            channel.port1.close();
+            active = event.data;
+            if (active.version === downloading?.version) {
+                downloading = undefined;
+            }
+            render();
+        };
+        registration.active.postMessage({ type: "offline-status" }, [channel.port2]);
+    }
+    render();
+}
+
+async function start() {
+    failure = undefined;
+    try {
+        if (navigator.serviceWorker) {
+            registration = await navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" });
+            if (registration.active) {
+                await registration.update();
+            }
+        } else {
+            failure = "Service workers are unavailable in this browser.";
+        }
+    } catch (error) {
+        if (!navigator.serviceWorker?.controller) {
+            failure = error.message;
+        }
+    }
+    await inspect();
+}
+
+function retrySetup() {
+    lastCheck = 0;
+    if (active?.state === "incomplete") {
+        registration?.active?.postMessage({ type: "repair-offline" });
+    }
+    void start();
+}
+
+navigator.serviceWorker?.addEventListener("message", event => {
+    const message = event.data;
+    if (message?.type !== "offline-progress") {
+        return;
+    }
+    if (message.state === "failed") {
+        failure = message.error;
+        downloading = undefined;
+    } else {
+        downloading = message;
+        failure = undefined;
+    }
+    render();
+});
+navigator.serviceWorker?.addEventListener("controllerchange", inspect);
+void start();
+setInterval(inspect, 3000);
+
+// Audio initialization may be deferred until a user gesture, even past the first backup.
+void readPreference("sound").catch(() => {});
+
+// Refresh a previously committed panel choice before the first Blazor render. A slow or blocked database must not
+// prevent the application from starting with its synchronous mirror.
+await Promise.race([
+    readPreference("panels").catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, 200)),
+]);
+void window.startPianoMapper();

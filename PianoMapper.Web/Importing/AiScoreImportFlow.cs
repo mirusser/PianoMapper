@@ -1,3 +1,4 @@
+using Microsoft.JSInterop;
 using PianoMapper.Scores;
 using PianoMapper.Web.Scores;
 
@@ -8,7 +9,7 @@ namespace PianoMapper.Web.Importing;
 /// server offers AI review, the learner's opt-in (good for one image), which version opens, the saved original that can
 /// be reopened, and a retry that reuses the import id so a repeated request never saves a second pair.
 /// </summary>
-internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreClient savedScores)
+internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreStore savedScores)
 {
     private const string ImportFailedStatus =
         "Could not complete the AI image import. You can retry it or try the alternate recognizer.";
@@ -16,6 +17,9 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
     private const string RetryFailedStatus = "Could not retry the AI image import. The original image can be tried again.";
 
     private PendingImport? retry;
+    private AiScoreImportResult? received;
+
+    internal bool HasReceivedResult => received is not null;
 
     /// <summary>Whether the server reviews images with AI. False until <see cref="LoadAvailabilityAsync"/> says so.</summary>
     internal bool IsAvailable { get; private set; }
@@ -60,7 +64,7 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
     {
         Guid id = OriginalScoreId ?? throw new InvalidOperationException("No AI import has a saved original to open.");
         var original = await savedScores.FindAsync(id);
-        return new ScoreImportSelection(original.Score, original.Id);
+        return new ScoreImportSelection(original.Score, original.Id, original.Revision);
     }
 
     /// <summary>Forgets the last import, as when its score is unloaded.</summary>
@@ -68,6 +72,7 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
     {
         OriginalScoreId = null;
         retry = null;
+        received = null;
     }
 
     private async Task<AiScoreImportOutcome> RunAsync(PendingImport pending, string failureStatus)
@@ -75,8 +80,15 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
         AiScoreImportResult result;
         try
         {
-            using var source = new MemoryStream(pending.Image, writable: false);
-            result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId);
+            if (received is { } cached)
+            {
+                result = cached;
+            }
+            else
+            {
+                using var source = new MemoryStream(pending.Image, writable: false);
+                result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId);
+            }
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -84,20 +96,53 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, SavedScoreCl
             return new AiScoreImportOutcome(null, failureStatus, HasFailed: true, ManualFixes: []);
         }
 
-        // Saving could not be confirmed: retrying with the same id saves it, or returns what was saved meanwhile.
         retry = result.Status == ScoreImageAiStatus.PersistenceFailed ? pending : null;
+        received = null;
         var selected = result.Improved ?? result.Original;
-        Guid? selectedId = result.Improved is not null ? result.ImprovedId : result.OriginalId;
-        OriginalScoreId = result.Improved is not null ? result.OriginalId : null;
-        string status = AiScoreImportStatus.Describe(result);
-        if (selected is { Warnings.Count: > 0 })
+        string warnings = selected is { Warnings.Count: > 0 } ? " " + ScoreImportStatus.Describe(selected) : string.Empty;
+        ScoreImportSelection? selection = null;
+        OriginalScoreId = null;
+        if (result.Status == ScoreImageAiStatus.PersistenceFailed)
         {
-            status += " " + ScoreImportStatus.Describe(selected);
+            if (result.Original is { } original)
+            {
+                selection = new(original.Score, null, Source: result.OriginalSource,
+                    ReceivedIdentity: new(pending.ImportId, pending.ImportId, false));
+            }
+        }
+        else
+        {
+            try
+            {
+                SavedImportVersions saved = await savedScores.SaveImportAsync(pending.ImportId, result);
+                var preferred = saved.Improved ?? saved.Original;
+                OriginalScoreId = saved.Improved is not null ? saved.Original?.Id : null;
+                if (preferred is not null)
+                {
+                    selection = new(preferred.Score, preferred.Id, preferred.Revision);
+                }
+                else
+                {
+                    return new(null, "Previously saved versions were deleted from this device.", false, result.ManualFixes);
+                }
+            }
+            catch (Exception exception) when (exception is JSException or InvalidDataException)
+            {
+                received = result;
+                retry = pending with { Image = [] };
+                return new(
+                    selected is null ? null : new ScoreImportSelection(selected.Score, null,
+                        Source: result.Improved is not null ? result.ImprovedSource : result.OriginalSource,
+                        ReceivedIdentity: new(pending.ImportId,
+                            result.ImprovedId ?? result.OriginalId ?? pending.ImportId, result.Improved is not null)),
+                    "The recognized score is available for this visit. Local saving failed. Retry local save to keep the returned versions." + warnings,
+                    false, result.ManualFixes);
+            }
         }
 
         return new AiScoreImportOutcome(
-            selected is null ? null : new ScoreImportSelection(selected.Score, selectedId),
-            status,
+            selection,
+            AiScoreImportStatus.Describe(result) + warnings,
             HasFailed: false,
             result.ManualFixes);
     }

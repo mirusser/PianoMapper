@@ -173,7 +173,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         }
 
         return new AiScoreImportResult(result.Status, original, improved, result.OriginalId, result.ImprovedId, result.Summary,
-            result.ManualFixes!);
+            result.ManualFixes!) { OriginalSource = result.Original, ImprovedSource = result.Improved };
     }
 
     private static MusicXmlReadResult Parse(byte[] bytes, string sourceName)
@@ -212,7 +212,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         using var musicXml = new MemoryStream(musicXmlBytes, writable: false);
         string convertedName = Path.ChangeExtension(sourceName, ".mxl");
         MusicXmlReadResult result = new MusicXmlScoreReader().ReadWithWarnings(musicXml, convertedName);
-        return AddServerWarnings(result, ReadServerWarnings(response));
+        return AddServerWarnings(result, ReadServerWarnings(response)) with { SourceBytes = musicXmlBytes };
     }
 
     private static MusicXmlReadResult AddServerWarnings(MusicXmlReadResult result, IEnumerable<string> warnings) =>

@@ -9,6 +9,7 @@ public sealed class PagePanelVisibility
 {
     private readonly HashSet<PagePanel> visiblePanels =
     [
+        PagePanel.DeviceStorage,
         PagePanel.ImportedScore,
         PagePanel.LoadedScore,
         PagePanel.FreePlay,

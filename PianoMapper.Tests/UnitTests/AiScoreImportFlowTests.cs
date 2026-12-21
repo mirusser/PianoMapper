@@ -109,15 +109,13 @@ public sealed class AiScoreImportFlowTests
         Guid originalId = Guid.NewGuid();
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, originalId, Guid.NewGuid()));
-        server.Saved[originalId] = new SavedScoreDetails(originalId, SavedScoreSamples.Create("photo", 4),
-            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
         var flow = await CreateFlowAsync(server);
         await flow.ImportAsync(Image, "photo.png");
 
         var selection = await flow.OpenOriginalAsync();
 
         Assert.Equal(originalId, selection.SavedScoreId);
-        Assert.Equal("photo", selection.Score.Title);
+        Assert.Equal(4, selection.Score.Measures.Count);
     }
 
     [Theory]
@@ -228,10 +226,42 @@ public sealed class AiScoreImportFlowTests
         Assert.False(flow.CanRetry);
     }
 
+    [Fact]
+    public async Task RetryAsync_LocalPairSaveFailed_ReusesReceivedVersionsWithoutAnotherServerRequest()
+    {
+        Guid originalId = Guid.NewGuid();
+        Guid improvedId = Guid.NewGuid();
+        var server = new ServerFake();
+        const string warning = "measure 7 may be misread";
+        server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new ScoreImageAiResult(ScoreImageAiStatus.Improved, Original, Improved,
+                originalId, improvedId, "One fingering corrected.", []) { ImportWarnings = [warning] }),
+        });
+        using var client = new HttpClient(server) { BaseAddress = new Uri("https://localhost/") };
+        var storage = new ScoreStoreStub(new SavedScoreClient(client)) { FailImportSave = true };
+        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), storage);
+        var first = await flow.ImportAsync(Image, "photo.png");
+        Assert.True(flow.HasReceivedResult);
+        Assert.True(flow.CanRetry);
+        Assert.Null(first.Selection?.SavedScoreId);
+        Assert.Equal(improvedId, first.Selection?.ReceivedIdentity?.ScoreId);
+        Assert.Equal(Improved, first.Selection?.Source);
+        Assert.Contains(warning, first.Status, StringComparison.Ordinal);
+
+        storage.FailImportSave = false;
+        var retry = await flow.RetryAsync();
+        Assert.Equal(improvedId, retry.Selection?.SavedScoreId);
+        Assert.Contains(warning, retry.Status, StringComparison.Ordinal);
+        Assert.Equal(originalId, flow.OriginalScoreId);
+        Assert.Single(server.ImportIds);
+        Assert.False(flow.CanRetry);
+    }
+
     private static async Task<AiScoreImportFlow> CreateFlowAsync(ServerFake server)
     {
         var client = new HttpClient(server) { BaseAddress = new Uri("https://localhost/") };
-        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), new SavedScoreClient(client));
+        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub(new SavedScoreClient(client)));
         await flow.LoadAvailabilityAsync();
         return flow;
     }

@@ -14,7 +14,7 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class AiScoreComponentsTests
 {
     [Fact]
-    public async Task ScoreFilePicker_ServerOffersAiReview_RequiresOptInWithoutANote()
+    public async Task ScoreFilePicker_ServerOffersAiReview_RequiresExplicitAvailabilityCheck()
     {
         await using var services = CreateServices(new SavedScorePage([], 0), HttpStatusCode.OK, isAiReviewAvailable: true);
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -22,7 +22,8 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
-        Assert.Contains("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
+        Assert.Contains("Check online AI review availability", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
         Assert.DoesNotContain("ai-score-note", html, StringComparison.Ordinal);
         Assert.DoesNotContain("external provider", html, StringComparison.Ordinal);
         Assert.DoesNotContain("checked", html, StringComparison.OrdinalIgnoreCase);
@@ -73,9 +74,9 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<SavedScoreLibrary>()).ToHtmlString());
 
-        Assert.Contains(SavedScoreApiRoutes.Source(withSource), html, StringComparison.Ordinal);
+        Assert.DoesNotContain(SavedScoreApiRoutes.Source(withSource), html, StringComparison.Ordinal);
         Assert.DoesNotContain(SavedScoreApiRoutes.Export(withSource), html, StringComparison.Ordinal);
-        Assert.Contains(SavedScoreApiRoutes.Export(withoutSource), html, StringComparison.Ordinal);
+        Assert.DoesNotContain(SavedScoreApiRoutes.Export(withoutSource), html, StringComparison.Ordinal);
         Assert.DoesNotContain(SavedScoreApiRoutes.Source(withoutSource), html, StringComparison.Ordinal);
         Assert.Contains("Download source MusicXML for Original", html, StringComparison.Ordinal);
         Assert.Contains("Download MusicXML for Older score", html, StringComparison.Ordinal);
@@ -91,7 +92,7 @@ public sealed class AiScoreComponentsTests
         services.AddLogging();
         var client = new HttpClient(new PageHandler(page, capabilityStatus, isAiReviewAvailable)) { BaseAddress = new Uri("https://localhost/") };
         services.AddSingleton(new ScoreFileImporter(client));
-        services.AddSingleton(new SavedScoreClient(client));
+        services.AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(client)));
         services.AddSingleton<IJSRuntime, NoopJsRuntime>();
         return services.BuildServiceProvider();
     }

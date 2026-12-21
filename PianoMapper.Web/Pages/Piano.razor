@@ -6,6 +6,7 @@
 @inject BrowserScorePlayback ScorePlaybackSession
 @inject IJSRuntime JS
 @inject ProgressStore ProgressStore
+@inject PianoMapper.Web.Storage.LocalLibrary LocalLibrary
 @inject ILogger<Piano> Logger
 
 <PageTitle>PianoMapper</PageTitle>
@@ -35,12 +36,19 @@
                            SoundSourceSelected="SelectSoundSourceAsync"
                            ConnectMidi="ConnectMidiAsync" />
 
+            <StorageSettings IsVisible="@panelVisibility.IsVisible(PagePanel.DeviceStorage)"
+                             Hide="() => HidePanel(PagePanel.DeviceStorage)"
+                             Restored="RefreshAfterRestoreAsync" />
+
             <SavedScoreLibrary @ref="savedScoreLibrary"
                                IsVisible="@panelVisibility.IsVisible(PagePanel.ImportedScore)"
                                Hide="() => HidePanel(PagePanel.ImportedScore)"
                                CurrentScore="@loadedScore"
                                ImportedScore="@importedScore"
                                CurrentSavedScoreId="@loadedSavedScoreId"
+                               CurrentRevision="@loadedScoreRevision"
+                               CurrentSource="@loadedSource"
+                               ReceivedIdentity="@receivedScoreIdentity"
                                ScoreLoaded="HandleSavedScoreLoadedAsync"
                                ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync"
                                ScoreSaved="HandleSavedScoreSaved"
@@ -873,6 +881,9 @@
     private ScorePageVisits? scorePageVisits;
     private bool hasSelectedRepeats;
     private Guid? loadedSavedScoreId;
+    private int loadedScoreRevision;
+    private byte[]? loadedSource;
+    private ReceivedScoreIdentity? receivedScoreIdentity;
     private int selectedFirstMeasure;
     private int selectedLastMeasure;
     private Staff? practiceStaff;
@@ -935,6 +946,7 @@
     private readonly ScoreFingeringSession fingeringSession = new();
     private BrowserFingeringProfileStore fingeringProfileStore = null!;
     private FingeringProfileSettings fingeringProfileSettings = FingeringProfileSettings.Default;
+    private Task? initialFingeringProfile;
     private NoteReadingMode idleNoteReadingMode = NoteReadingMode.PitchAndOrder;
     private TimeSignature displayTimeSignature = new(4, new NoteValue(4));
     private Tempo displayTempo = new(120);
@@ -1431,6 +1443,7 @@
             ExerciseClick);
         ProgressStore.Changed += OnProgressChanged;
         fingeringProfileStore = new BrowserFingeringProfileStore(JS);
+        initialFingeringProfile = LoadInitialFingeringProfileAsync();
         // Before the first render, so a panel the learner hid never flashes up.
         panelVisibilityStore = new BrowserPanelVisibilityStore(JS);
         panelVisibility = panelVisibilityStore.Load();
@@ -1452,8 +1465,9 @@
             await pianoCanvas.WaitForScoreCursorFrameAsync(CancellationToken.None);
         }
 
+        panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
+        await (initialFingeringProfile ?? Task.CompletedTask);
         await ProgressStore.LoadAsync();
-        ApplyFingeringProfile(await fingeringProfileStore.LoadAsync());
         RefreshProgressViews();
         StateHasChanged();
         await TryAutoConnectMidiAsync();
@@ -1463,9 +1477,7 @@
     }
 
     /// <summary>
-    /// Rebuilds what the history says when a background step changed it (a merge with the server). The first load, a
-    /// local record and a clear rebuild it themselves. It is never done on a render or a key press: the page only
-    /// reads <see cref="progressViews"/>.
+    /// Rebuild the practice views when the local history changes, outside the render and key press paths.
     /// </summary>
     private void OnProgressChanged() =>
         _ = InvokeAsync(() =>
@@ -1473,6 +1485,33 @@
             RefreshProgressViews();
             StateHasChanged();
         });
+
+    private async Task RefreshAfterRestoreAsync(bool applyPreferences)
+    {
+        await ProgressStore.LoadAsync();
+        RefreshProgressViews();
+        if (savedScoreLibrary is not null)
+        {
+            await savedScoreLibrary.RefreshAsync();
+        }
+
+        if (applyPreferences)
+        {
+            panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
+            ApplyFingeringProfile(await fingeringProfileStore.LoadAsync());
+            if (AudioSession.IsInitialized)
+            {
+                string? preference = await LocalLibrary.InvokeAsync<string?>("readPreference", default, "sound");
+                BrowserSoundSource requested = preference switch
+                {
+                    "synth" => BrowserSoundSource.Synth,
+                    "external-midi" when HasMidiConnection => BrowserSoundSource.ExternalMidi,
+                    _ => BrowserSoundSource.Piano,
+                };
+                await SelectSoundSourceAsync(requested);
+            }
+        }
+    }
 
     private void RefreshProgressViews()
     {
@@ -1842,16 +1881,22 @@
         RunLossQuestions.LoadScore,
         sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active);
 
-    private async Task HandleImportedScoreLoadedAsync(Score score)
+    private async Task HandleImportedScoreLoadedAsync(ScoreImportSelection selection)
     {
         loadedSavedScoreId = null;
-        await HandleScoreLoadedAsync(score);
+        loadedScoreRevision = 0;
+        loadedSource = selection.Source;
+        receivedScoreIdentity = selection.ReceivedIdentity;
+        await HandleScoreLoadedAsync(selection.Score);
     }
 
     private async Task HandleAiScoreLoadedAsync(ScoreImportSelection selection)
     {
         await HandleScoreLoadedAsync(selection.Score);
         loadedSavedScoreId = selection.SavedScoreId;
+        loadedScoreRevision = selection.Revision;
+        loadedSource = selection.Source;
+        receivedScoreIdentity = selection.ReceivedIdentity;
         if (savedScoreLibrary is not null)
         {
             await savedScoreLibrary.RefreshAsync();
@@ -1862,11 +1907,17 @@
     {
         await HandleScoreLoadedAsync(savedScore.Score);
         loadedSavedScoreId = savedScore.Id;
+        loadedScoreRevision = savedScore.Revision;
+        loadedSource = null;
+        receivedScoreIdentity = null;
     }
 
     private void HandleSavedScoreSaved(SavedScoreDetails savedScore)
     {
         loadedSavedScoreId = savedScore.Id;
+        loadedScoreRevision = savedScore.Revision;
+        loadedSource = null;
+        receivedScoreIdentity = null;
         fingeringGenerationStatus = null;
     }
 
@@ -1875,6 +1926,9 @@
         if (loadedSavedScoreId == id)
         {
             loadedSavedScoreId = null;
+            loadedScoreRevision = 0;
+            loadedSource = null;
+            receivedScoreIdentity = null;
         }
     }
 
@@ -1885,6 +1939,11 @@
         if (loadedSavedScoreId != savedScore.Id)
         {
             return;
+        }
+
+        if (savedScore.Revision == loadedScoreRevision + 1)
+        {
+            loadedScoreRevision = savedScore.Revision;
         }
 
         importedScore = importedScore is null ? null : importedScore with { Title = savedScore.Title };
@@ -1903,6 +1962,9 @@
         loadedScore = null;
         await SetSelectedScoreAsync(null);
         loadedSavedScoreId = null;
+        loadedScoreRevision = 0;
+        loadedSource = null;
+        receivedScoreIdentity = null;
         ResetNoteReadingSession();
         AudioStatus = AudioSession.IsInitialized
             ? "Score unloaded."
@@ -3306,16 +3368,16 @@
         return Math.Clamp(parsed ? value : fallback, minimum, maximum);
     }
 
-    private void TogglePanel(PagePanel panel)
+    private async Task TogglePanel(PagePanel panel)
     {
         panelVisibility.Toggle(panel);
-        panelVisibilityStore.Save(panelVisibility);
+        await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
     }
 
-    private void HidePanel(PagePanel panel)
+    private async Task HidePanel(PagePanel panel)
     {
         panelVisibility.Hide(panel);
-        panelVisibilityStore.Save(panelVisibility);
+        await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
     }
 
     private Task SetShowNoteLabelsAsync(ChangeEventArgs eventArgs)
@@ -3425,6 +3487,7 @@
     // value back instead of leaving the rejected text on screen.
     private async Task SetFingeringReachAsync(Staff hand, bool isMaximum, string? text)
     {
+        await (initialFingeringProfile ?? Task.CompletedTask);
         if (!fingeringProfileSettings.TryEditReach(hand, isMaximum, text, out FingeringProfileSettings settings, out string? rejection))
         {
             AudioStatus = fingeringReachStatus = rejection;
@@ -3438,6 +3501,9 @@
             ? "Updated the fingering reach profile."
             : "Updated the fingering reach profile for this session. Browser storage is unavailable, so it will not be remembered.";
     }
+
+    private async Task LoadInitialFingeringProfileAsync() =>
+        ApplyFingeringProfile(await fingeringProfileStore.LoadAsync());
 
     private void ApplyFingeringProfile(FingeringProfileSettings settings)
     {
@@ -3540,6 +3606,7 @@
 
     private async Task RegenerateFingeringsAsync(bool preserveLocks)
     {
+        await (initialFingeringProfile ?? Task.CompletedTask);
         if (importedScore is not { } sourceScore || isFingeringGenerating)
         {
             return;

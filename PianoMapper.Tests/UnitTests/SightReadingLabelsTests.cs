@@ -499,46 +499,15 @@ public sealed class SightReadingLabelsTests
         Assert.Equal("3 timing mistake(s)", SightReadingLabels.DescribeTimingBreakdown(summary));
     }
 
-    [Fact]
-    public void DescribeProgressStatus_NothingWorthSaying_ReturnsNull()
+    [Theory]
+    [InlineData(true, 0, false, "saved on this device")]
+    [InlineData(false, 0, false, "unavailable")]
+    [InlineData(true, 2, false, "2 legacy history entries")]
+    [InlineData(false, 0, true, "Could not clear")]
+    public void DescribeProgressStatus_LocalStorage_DescribesOutcome(bool available, int unreadable, bool clearFailed, string expected)
     {
-        ProgressStatus[] quiet =
-        [
-            new(ProgressSyncState.Connecting, IsCacheAvailable: true),
-            new(ProgressSyncState.Connecting, IsCacheAvailable: false),
-            new(ProgressSyncState.NoServer, IsCacheAvailable: true),
-        ];
-
-        Assert.All(quiet, status => Assert.Null(SightReadingLabels.DescribeProgressStatus(status)));
-    }
-
-    [Fact]
-    public void DescribeProgressStatus_EveryStatusWorthSaying_HasItsOwnMessage()
-    {
-        ProgressStatus[] spoken =
-        [
-            new(ProgressSyncState.Synced, IsCacheAvailable: true),
-            new(ProgressSyncState.Synced, IsCacheAvailable: false),
-            new(ProgressSyncState.NotSynced, IsCacheAvailable: true),
-            new(ProgressSyncState.NotSynced, IsCacheAvailable: false),
-            new(ProgressSyncState.NoServer, IsCacheAvailable: false),
-            new(ProgressSyncState.DeleteFailed, IsCacheAvailable: true),
-        ];
-
-        string?[] messages = [.. spoken.Select(SightReadingLabels.DescribeProgressStatus)];
-
-        Assert.All(messages, message => Assert.False(string.IsNullOrWhiteSpace(message)));
-        Assert.Equal(messages.Length, messages.Distinct().Count());
-    }
-
-    [Fact]
-    public void DescribeProgressStatus_EveryState_IsHandled()
-    {
-        foreach (ProgressSyncState state in Enum.GetValues<ProgressSyncState>())
-        {
-            Assert.Null(Record.Exception(() => SightReadingLabels.DescribeProgressStatus(new ProgressStatus(state, true))));
-            Assert.Null(Record.Exception(() => SightReadingLabels.DescribeProgressStatus(new ProgressStatus(state, false))));
-        }
+        Assert.Contains(expected, SightReadingLabels.DescribeProgressStatus(new ProgressStatus(available, unreadable, clearFailed)),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static SightReadingSessionSummary CreateSummary() =>

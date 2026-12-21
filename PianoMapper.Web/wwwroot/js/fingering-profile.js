@@ -1,16 +1,16 @@
-const storageKey = "pianomapper-fingering-profile-v1";
+import { readPreference, writePreference } from "./local-library.js";
 
-export function readFingeringProfileJson() {
+export async function readFingeringProfileJson() {
     try {
-        return { json: localStorage.getItem(storageKey), isAvailable: true };
+        return { json: await readPreference("fingering"), isAvailable: true };
     } catch {
         return { json: null, isAvailable: false };
     }
 }
 
-export function writeFingeringProfileJson(json) {
+export async function writeFingeringProfileJson(json) {
     try {
-        localStorage.setItem(storageKey, json);
+        await writePreference("fingering", json);
         return { isAvailable: true };
     } catch {
         return { isAvailable: false };

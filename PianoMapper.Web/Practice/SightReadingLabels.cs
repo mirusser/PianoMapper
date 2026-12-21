@@ -392,31 +392,22 @@ internal static class SightReadingLabels
             : timing;
     }
 
-    /// <summary>
-    /// The line the Progress panel shows about where the history is kept, or <see langword="null"/> when there is
-    /// nothing to add: still asking the server, or a standalone app whose browser storage works, which behaves as it
-    /// always did.
-    /// </summary>
     internal static string? DescribeProgressStatus(ProgressStatus status)
     {
         ArgumentNullException.ThrowIfNull(status);
-        return (status.Sync, status.IsCacheAvailable) switch
+        if (status.HasClearFailed)
         {
-            (ProgressSyncState.Connecting, _) => null,
-            (ProgressSyncState.NoServer, true) => null,
-            (ProgressSyncState.NoServer, false) =>
-                "This browser can't store progress, so it will be lost when you leave this page.",
-            (ProgressSyncState.Synced, true) => "Saved on the server as well as in this browser.",
-            (ProgressSyncState.Synced, false) =>
-                "This browser can't store progress, so it is kept on the server only.",
-            (ProgressSyncState.NotSynced, true) =>
-                "Not synced: the server can't be reached. Progress is kept in this browser and uploads when the server is back.",
-            (ProgressSyncState.NotSynced, false) =>
-                "Not saved: this browser can't store progress and the server can't be reached, so it will be lost when you leave this page.",
-            (ProgressSyncState.DeleteFailed, _) =>
-                "The saved copy on the server could not be deleted, so cleared history may come back. Clear it again when the server is reachable.",
-            _ => throw new ArgumentOutOfRangeException(nameof(status)),
-        };
+            return "Could not clear the stored history. Retry when device storage is available.";
+        }
+
+        if (!status.IsCacheAvailable)
+        {
+            return "Device storage is unavailable. Some progress may be lost when you leave this page.";
+        }
+
+        return status.UnreadableEntries > 0
+            ? $"Saved on this device. {status.UnreadableEntries} legacy history entries could not be read; their source is retained."
+            : "Progress is saved on this device.";
     }
 
     private static string WithHint(string label, string? hint) =>

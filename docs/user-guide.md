@@ -127,9 +127,9 @@ Open **Staff view** next to **Color key** above the Grand staff. It holds the ap
 
 ### Saved scores
 
-The hosted app keeps a PostgreSQL library: save, update, load, rename, and delete. Renaming changes the title and keeps the saved time.
+The browser keeps a local library in IndexedDB. Save, update, load, rename and delete work offline. Renaming keeps the saved time. If another tab changed a score, reopen it before saving.
 
-Every saved score downloads as `.mxl`. A score saved by [AI image review](ai-image-review.md) downloads the normalized file as imported; every other score is written out as MusicXML from its current state.
+Download the original MusicXML source when it is stored, including normalized recognition results. Editing a score preserves that source. Scores without a source are exported as compressed MusicXML from the saved notation. Deleting a score affects this device. Existing backup files, server snapshots and legacy server records remain.
 
 ## Image and PDF import
 
@@ -198,23 +198,31 @@ The metronome has tap tempo, several sounds, and groupings for common irregular 
 
 ### Offline and remote use
 
-Install the standalone browser client as a PWA. After its first online load, the app shell starts offline. The service worker never caches the music files you open.
+Install the published browser client as a PWA, or bookmark its address. On the first online visit, open **Device storage** to follow the app and piano sound downloads. Wait for **Ready offline** before disconnecting. If you hid the panel, select **Device storage** in the ☰ menu to show it again. Close and reopen the same site offline. MusicXML import, editing, saving, playback, exercises and downloads run locally. Image and PDF recognition and AI review require the server. The development worker does not download the application.
 
 MIDI, rendering, and audio run in the browser connected to the piano, even when the server runs on another machine. See [remote access](remote-access.md).
 
 ## Progress
 
-The browser stores finished note-reading sessions first, so the Progress panel and guided path load at once and work offline. The hosted app also saves them to PostgreSQL, so your history survives clearing the browser. The standalone PWA keeps them in browser storage alone, and the exercise generator keeps working when storage is unavailable.
+The browser stores every finished session in IndexedDB. The Progress panel and guided path use the newest 100. Automatic progress sync has ended. On upgrade, the app copies the old browser history once and reports unreadable entries. Practice can continue in memory when device storage is unavailable.
 
-- With the server unreachable, the panel says progress is **not synced** and keeps saving to the browser. The next sync uploads what was missed.
-- If the browser blocks local storage, history lives in memory and on the server.
-- **Clear history** deletes the server copy too, but a browser that still holds older sessions uploads them again on its next sync. Clear it on every device you've used.
+**Clear history** clears sessions on this device. Existing backup files, snapshots and shared legacy server records remain. Reconnecting does not restore history automatically.
 
-Sync details and routes: [docs/http-api.md](http-api.md).
+## Backup and recovery
+
+Open **Device storage** to check browser storage and request persistence. Export a `.pmb` backup of all committed scores, their sources, import identities, exercise summaries and preferences. Keep the backup somewhere you can access if browser data is cleared. Unsaved score edits are excluded.
+
+**Restore backup** previews additions, identical records and conflicts. Confirm to add missing records, keep local conflicts or recover conflicting scores as separate copies. Choose whether to apply the backup's preferences. If another tab changes a record or setting you want to restore, preview the backup again.
+
+On a private HTTPS host configured for recovery, open **Server backup and recovery** and enter the owner's access token for each operation. **Import existing server data** previews the old shared PostgreSQL collection. Dismissing the upgrade reminder leaves this option available.
+
+**Back up to server** creates a dated snapshot. If the connection drops before confirmation, **Retry server backup** resends the same snapshot. Check for changes since that snapshot and back up again to include later work. Use **List server snapshots** to choose a previous backup. Each browser profile has its own library. Backups and restores are manual.
+
+Recovery routes and configuration are described in [docs/http-api.md](http-api.md).
 
 ## Known limits
 
 - Clef changes and trill lines (the wavy line after **tr**) aren't drawn; import lists them under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
 - Timed exercises use the audio clock and don't compensate for output latency yet. A high-latency device can make an on-beat player look a little late.
 - Web MIDI depends on browser support, permission, and a secure context (HTTPS or localhost). The sustain pedal is ignored; duration checking ends at note-off.
-- There are no accounts and no mobile layout. The server keeps one shared progress history, not one per learner.
+- There are no accounts. The previous server collection is shared and can be copied through protected legacy recovery.
