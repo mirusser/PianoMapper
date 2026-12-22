@@ -19,22 +19,62 @@ using PianoMapper.Scores;
 using PianoMapper.Server.Omr;
 using PianoMapper.Server.Persistence;
 using PianoMapper.Tests.UnitTests;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace PianoMapper.Tests.IntegrationTests;
 
 [Collection(PostgresCollection.Name)]
 [Trait("Category", "Integration")]
-public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
+public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
 {
     /// <summary>The learner's OpenRouter key. The log checks look for its "secret" part.</summary>
     private const string Key = "sk-or-v1-secret-test-key-not-for-logs";
 
-    private static readonly byte[] Upload = [137, 80, 78, 71];
+    private static readonly byte[] Upload = FixtureConverter.Read("clean.png");
 
     // One key ring for every host here, so a key sealed once opens in whichever host a test starts.
     private static readonly EphemeralDataProtectionProvider Protection = new();
 
-    private static readonly string SealedKey = new OpenRouterKeySealer(Protection).Seal(Key);
+    private static readonly string Binding = new('B', 64);
+    private static readonly string SealedKey = new OpenRouterKeySealer(Protection).Seal(Key, Binding);
+
+    [Theory]
+    [InlineData("forbidden")]
+    [InlineData("filtered")]
+    [InlineData("filteredWithoutMessage")]
+    [InlineData("embeddedBlock")]
+    public async Task ConvertWithAi_ProviderBlocksReview_SavesNothing(string mode)
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), new FakeModel(mode));
+        using var client = CreateClient(host);
+        using var response = await client.SendAsync(CreateRequest(Guid.NewGuid(), Upload));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.True(response.Headers.Contains("X-PianoMapper-Upload-Rejected"));
+        Assert.Empty(await SavedTitlesAsync(host));
+    }
+
+    [Theory]
+    [InlineData("non-music")]
+    [InlineData("empty")]
+    public async Task ConvertWithAi_UnscreenablePdf_RejectsBeforeRecognitionReviewOrSaving(string mode)
+    {
+        var converter = new FixtureConverter();
+        var model = new FakeModel("changed");
+        var renderer = new FakePdfRenderer(mode);
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, converter, model,
+            configure: services => services.AddSingleton<IPdfPageRenderer>(renderer));
+        using var client = CreateClient(host);
+        using var response = await client.SendAsync(CreatePdfRequest(Guid.NewGuid(), FixtureConverter.Read("multipage.pdf")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.True(response.Headers.Contains(ScoreImageApi.UploadRejectedHeader));
+        Assert.Equal(0, converter.Count);
+        Assert.Empty(model.Bodies);
+        Assert.Empty(await SavedTitlesAsync(host));
+    }
 
     [PdfRendererFact]
     public async Task ConvertWithAi_RealPdfRenderer_SendsEveryPageToModel()
@@ -70,10 +110,10 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
             configure: services => { services.RemoveAll<IPdfPageRenderer>(); services.AddSingleton<IPdfPageRenderer>(renderer); });
         using var client = CreateClient(host);
         Guid id = Guid.NewGuid();
-        using var firstResponse = await client.SendAsync(CreatePdfRequest(id, [1, 2]));
+        using var firstResponse = await client.SendAsync(CreatePdfRequest(id, FixtureConverter.Read("multipage.pdf")));
         Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
         var first = await firstResponse.Content.ReadFromJsonAsync<ScoreImageAiResult>();
-        using var retryResponse = await client.SendAsync(CreatePdfRequest(id, [1, 2]));
+        using var retryResponse = await client.SendAsync(CreatePdfRequest(id, FixtureConverter.Read("multipage.pdf")));
         var retry = await retryResponse.Content.ReadFromJsonAsync<ScoreImageAiResult>();
         Assert.Equal(ScoreImageAiStatus.Improved, first!.Status);
         Assert.Equal(first.OriginalId, retry!.OriginalId);
@@ -85,31 +125,28 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         for (int index = 0; index < 3; index++)
         {
             Assert.Equal($"Page {index + 1} of 3", content[1 + index * 2].GetProperty("text").GetString());
-            Assert.Equal("data:image/png;base64," + Convert.ToBase64String([(byte)(index + 1)]),
-                content[2 + index * 2].GetProperty("image_url").GetProperty("url").GetString());
+            string url = content[2 + index * 2].GetProperty("image_url").GetProperty("url").GetString()!;
+            var info = SixLabors.ImageSharp.Image.Identify(Convert.FromBase64String(url.Split(',')[1]));
+            Assert.Equal(index == 1 ? 1720 : 542, info.Height);
         }
-        using var conflict = await client.SendAsync(CreatePdfRequest(id, [2, 3]));
+        using var conflict = await client.SendAsync(CreatePdfRequest(id, FixtureConverter.Read("clean.pdf")));
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
     }
 
     [Theory]
-    [InlineData("unavailable", ScoreImageAiStatus.Unavailable)]
-    [InlineData("failure", ScoreImageAiStatus.ImprovementFailed)]
-    [InlineData("timeout", ScoreImageAiStatus.ImprovementFailed)]
-    public async Task ConvertWithAi_PdfRendererFails_SavesOriginal(string mode, ScoreImageAiStatus expected)
+    [InlineData("unavailable", HttpStatusCode.ServiceUnavailable)]
+    [InlineData("failure", HttpStatusCode.UnprocessableEntity)]
+    [InlineData("timeout", HttpStatusCode.GatewayTimeout)]
+    public async Task ConvertWithAi_PdfRendererFails_RefusesBeforeSaving(string mode, HttpStatusCode expected)
     {
         var renderer = new FakePdfRenderer(mode);
         await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
         using var host = CreateHost(factory, new FixtureConverter(), new FakeModel("changed"),
             configure: services => { services.RemoveAll<IPdfPageRenderer>(); services.AddSingleton<IPdfPageRenderer>(renderer); });
         using var client = CreateClient(host);
-        using var response = await client.SendAsync(CreatePdfRequest(Guid.NewGuid(), [1]));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<ScoreImageAiResult>();
-        Assert.Equal(expected, result!.Status);
-        Assert.NotNull(result.OriginalId);
-        Assert.NotNull(result.Original);
-        Assert.Null(result.Improved);
+        using var response = await client.SendAsync(CreatePdfRequest(Guid.NewGuid(), FixtureConverter.Read("clean.pdf")));
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Empty(await SavedTitlesAsync(host));
     }
 
     [Theory]
@@ -120,7 +157,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
         using var host = CreateHost(factory, new FixtureConverter(), new FakeModel("changed"));
         using var client = CreateClient(host);
-        using var request = CreatePdfRequest(Guid.NewGuid(), [1]);
+        using var request = CreatePdfRequest(Guid.NewGuid(), FixtureConverter.Read("clean.pdf"));
         request.Headers.Remove(ScoreImageApi.SourceNameHeader);
         request.Headers.Add(ScoreImageApi.SourceNameHeader, name);
         request.Content!.Headers.ContentType = new MediaTypeHeaderValue(type);
@@ -168,7 +205,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ConvertWithAi_Improved_AppliesTheChangeToACopyAndSendsTheUploadAndNormalizedBaseline()
+    public async Task ConvertWithAi_Improved_AppliesTheChangeToACopyAndSendsSanitizedPageAndNormalizedBaseline()
     {
         var model = new FakeModel("changed");
         await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
@@ -188,8 +225,9 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         var content = sent.RootElement.GetProperty("messages")[1].GetProperty("content");
         Assert.Equal("Complete normalized MusicXML:\n" + normalized.BuildReviewXml(), content[0].GetProperty("text").GetString());
         Assert.DoesNotContain("review-index", MusicXmlArchive.Open(result.Original!).XmlText, StringComparison.Ordinal);
-        Assert.Equal("data:image/png;base64," + Convert.ToBase64String(Upload),
-            content[1].GetProperty("image_url").GetProperty("url").GetString());
+        string dataUrl = content[1].GetProperty("image_url").GetProperty("url").GetString()!;
+        Assert.StartsWith("data:image/png;base64,", dataUrl);
+        Assert.NotEqual(Convert.ToBase64String(Upload), dataUrl.Split(',')[1]);
         Assert.Equal(new[] { "example", "example - AI-improved" }, (await SavedTitlesAsync(host)).Order(StringComparer.Ordinal));
     }
 
@@ -395,7 +433,6 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
                 services.RemoveAll<IImageScoreConverter>();
                 services.AddSingleton<IImageScoreConverter>(new FixtureConverter());
                 services.AddHttpClient<OpenRouterScoreReviewClient>().ConfigurePrimaryHttpMessageHandler(() => model);
-                services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
             });
         });
         using var client = CreateClient(host);
@@ -405,6 +442,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         var sealedKey = JsonSerializer.Deserialize<ScoreImageAiKey>(sealBody, JsonSerializerOptions.Web)!;
         using var request = CreateRequest(Guid.NewGuid(), Upload);
         request.Headers.Remove(ScoreImageApi.AiKeyHeader);
+        request.Headers.Remove("Cookie");
         request.Headers.Add(ScoreImageApi.AiKeyHeader, sealedKey.SealedKey);
         using var importResponse = await client.SendAsync(request);
         string importBody = await importResponse.Content.ReadAsStringAsync();
@@ -424,6 +462,35 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ConvertWithAi_SealedHeaderWithoutItsBrowserCookie_RefusesBeforeCallingOpenRouter()
+    {
+        var model = new FakeModel("changed");
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), model);
+        using var client = CreateClient(host);
+        using var response = await client.PostAsJsonAsync(ScoreImageApi.AiKeyRoute, new ScoreImageAiKeyRequest(Key));
+        var key = await response.Content.ReadFromJsonAsync<ScoreImageAiKey>();
+
+        using var other = CreateClient(host);
+        using var request = CreateRequest(Guid.NewGuid(), Upload);
+        request.Headers.Remove("Cookie");
+        request.Headers.Remove(ScoreImageApi.AiKeyHeader);
+        request.Headers.Add(ScoreImageApi.AiKeyHeader, key!.SealedKey);
+        using var import = await other.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, import.StatusCode);
+        AssertRefusal(import, ScoreImageAiRefusal.KeyNeeded);
+        Assert.Equal([Key], model.KeyChecks);
+        Assert.Empty(model.ReviewKeys);
+        string cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.StartsWith("__Host-", cookie, StringComparison.Ordinal);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Key, cookie);
+    }
+
+    [Fact]
     public async Task AiKey_AcceptedKey_ReturnsASealedKeyThatAnImportCanUse()
     {
         var model = new FakeModel("changed");
@@ -435,6 +502,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         var sealedKey = await response.Content.ReadFromJsonAsync<ScoreImageAiKey>();
         using var request = CreateRequest(Guid.NewGuid(), Upload);
         request.Headers.Remove(ScoreImageApi.AiKeyHeader);
+        request.Headers.Remove("Cookie");
         request.Headers.Add(ScoreImageApi.AiKeyHeader, sealedKey!.SealedKey);
         using var import = await client.SendAsync(request);
         var result = await import.Content.ReadFromJsonAsync<ScoreImageAiResult>();
@@ -556,7 +624,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         string? header = sent switch
         {
             "tampered" => SealedKey[..^2] + (SealedKey[^2] == 'A' ? 'B' : 'A') + SealedKey[^1],
-            "other server" => new OpenRouterKeySealer(new EphemeralDataProtectionProvider()).Seal(Key),
+            "other server" => new OpenRouterKeySealer(new EphemeralDataProtectionProvider()).Seal(Key, Binding),
             "the key itself" => Key,
             _ => null,
         };
@@ -654,7 +722,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         using var client = CreateClient(host);
         Guid importId = Guid.NewGuid();
         await ImportAsync(client, importId);
-        using var request = CreateRequest(importId, [1, 2, 3]);
+        using var request = CreateRequest(importId, FixtureConverter.Read("dense.png"));
 
         using var response = await client.SendAsync(request);
 
@@ -708,6 +776,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
             Content = new ByteArrayContent(new byte[length]),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Headers.Add("Cookie", "__Host-PianoMapper-Ai=" + Binding);
         request.Headers.Add(ScoreImageApi.AiKeyHeader, SealedKey);
         if (name is not null)
         {
@@ -866,7 +935,8 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         using var host = CreateHost(factory, converter, new FakeModel("none"));
         using var client = CreateClient(host);
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/score-images/convert") { Content = new ByteArrayContent(Upload) };
-        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.pdf");
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.png");
 
         using var response = await client.SendAsync(request);
 
@@ -884,7 +954,8 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         using var host = CreateHost(factory, new MozartConverter(), new FakeModel("none"));
         using var client = CreateClient(host);
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/score-images/convert") { Content = new ByteArrayContent(Upload) };
-        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.pdf");
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.png");
 
         using var response = await client.SendAsync(request);
 
@@ -971,7 +1042,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
             services.RemoveAll<OpenRouterScoreReviewClient>();
             services.AddSingleton(provider => new OpenRouterScoreReviewClient(new HttpClient(model), reviewOptions,
                 TimeProvider.System, provider.GetRequiredService<ILogger<OpenRouterScoreReviewClient>>()));
-            services.AddSingleton<IDataProtectionProvider>(Protection);
+            services.AddSingleton(new OpenRouterKeySealer(Protection));
             configure?.Invoke(services);
         }));
 
@@ -992,6 +1063,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         request.Headers.Add(ScoreImageApi.SourceNameHeader, "example.png");
         request.Headers.Add(ScoreImageApi.ImportIdHeader, importId.ToString());
+        request.Headers.Add("Cookie", "__Host-PianoMapper-Ai=" + Binding);
         request.Headers.Add(ScoreImageApi.AiKeyHeader, SealedKey);
         return request;
     }
@@ -1016,9 +1088,19 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
                 "unavailable" => throw new PdfRendererUnavailableException("not configured"),
                 "failure" => throw new PdfRendererException("failed"),
                 "timeout" => throw new TimeoutException(),
-                _ => Task.FromResult<IReadOnlyList<byte[]>>([[1], [2], [3]]),
+                "non-music" => Task.FromResult<IReadOnlyList<byte[]>>([Upload, BlankPage(), Upload]),
+                "empty" => Task.FromResult<IReadOnlyList<byte[]>>([]),
+                _ => Task.FromResult<IReadOnlyList<byte[]>>([Upload, FixtureConverter.Read("dense.png"), Upload]),
             };
         }
+    }
+
+    private static byte[] BlankPage()
+    {
+        using var page = new Image<L8>(640, 520, new L8(255));
+        using var buffer = new MemoryStream();
+        page.SaveAsPng(buffer);
+        return buffer.ToArray();
     }
 
     private static string? Fingering(byte[] archive, int noteIndex) => MusicXmlArchive.Open(archive).Score
@@ -1144,6 +1226,19 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
 
             reviewKeys.Enqueue(request.Headers.Authorization?.Parameter);
             bodies.Enqueue(await request.Content!.ReadAsStringAsync(cancellationToken));
+            if (mode == "forbidden")
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+
+            if (mode is "filteredWithoutMessage" or "embeddedBlock")
+            {
+                string block = mode == "embeddedBlock"
+                    ? """{"error":{"code":403,"message":"blocked"}}"""
+                    : """{"choices":[{"finish_reason":"content_filter"}]}""";
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(block) };
+            }
+
             if (mode == "credit")
             {
                 return new HttpResponseMessage(HttpStatusCode.PaymentRequired);
@@ -1228,7 +1323,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
             string json = JsonSerializer.Serialize(new
             {
                 model = "example/vision-1", usage = new { prompt_tokens = 10, completion_tokens = 5, cost = 0.0001m },
-                choices = new[] { new { finish_reason = "stop", message = new { content = result } } },
+                choices = new[] { new { finish_reason = mode == "filtered" ? "content_filter" : "stop", message = new { content = result } } },
             });
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }

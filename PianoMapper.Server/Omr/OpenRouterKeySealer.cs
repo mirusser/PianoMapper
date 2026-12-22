@@ -5,51 +5,55 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace PianoMapper.Server.Omr;
 
-/// <summary>
-/// Seals a learner's OpenRouter key with ASP.NET Core Data Protection, so the browser keeps only an opaque string that
-/// this server, and nothing else, can open again. The key ring is the host's (by default
-/// <c>~/.aspnet/DataProtection-Keys</c> when run on a machine); losing it makes every sealed key unreadable, and the
-/// learner then enters the key again.
-/// </summary>
+/// <summary>Protects the learner's key and a random browser binding together for one hour.</summary>
 internal sealed class OpenRouterKeySealer(IDataProtectionProvider provider)
 {
     /// <summary>Versioned, so a future change of what is sealed cannot open an older sealed key by mistake.</summary>
-    internal const string Purpose = "PianoMapper.AiScoreReview.OpenRouterKey.v1";
+    internal const string Purpose = "PianoMapper.AiScoreReview.OpenRouterKey.v2";
+    internal const int BindingBytes = 32;
+    internal static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
     /// <summary>Far above an OpenRouter key's 73 characters, and short enough for a request header once sealed.</summary>
     internal const int MaximumKeyLength = 256;
 
-    private const string KeyPrefix = "sk-or-";
+    private const string KeyPrefix = "sk-or-v1-";
     private const int MinimumKeyLength = 20;
 
     private static readonly SearchValues<char> KeyCharacters =
         SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_");
 
-    private readonly IDataProtector protector = provider.CreateProtector(Purpose);
+    private readonly ITimeLimitedDataProtector protector = provider.CreateProtector(Purpose).ToTimeLimitedDataProtector();
 
-    /// <summary>Whether the text has an OpenRouter key's shape: <c>sk-or-</c>, then letters, digits, '-' and '_'.</summary>
+    /// <summary>Whether the text has an OpenRouter key's shape: <c>sk-or-v1-</c>, then letters, digits, '-' and '_'.</summary>
     internal static bool IsWellFormed([NotNullWhen(true)] string? key) =>
         key is { Length: >= MinimumKeyLength and <= MaximumKeyLength } &&
         key.StartsWith(KeyPrefix, StringComparison.Ordinal) &&
         !key.AsSpan().ContainsAnyExcept(KeyCharacters);
 
-    internal string Seal(string key)
+    internal string Seal(string key, string binding)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return protector.Protect(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(binding);
+        return protector.Protect(binding + key, Lifetime);
     }
 
-    /// <summary>The key inside, or null when the sealed key is missing, altered, or sealed by another server.</summary>
-    internal string? Unseal(string? sealedKey)
+    internal string? Unseal(string? sealedKey, string? binding)
     {
-        if (string.IsNullOrEmpty(sealedKey))
+        if (sealedKey is not { Length: > 0 and <= 1024 } || binding?.Length != BindingBytes * 2)
         {
             return null;
         }
 
         try
         {
-            return protector.Unprotect(sealedKey);
+            string payload = protector.Unprotect(sealedKey);
+            if (!payload.StartsWith(binding, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            string key = payload[binding.Length..];
+            return IsWellFormed(key) ? key : null;
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         {

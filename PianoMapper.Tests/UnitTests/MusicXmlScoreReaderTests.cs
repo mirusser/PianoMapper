@@ -502,6 +502,48 @@ public sealed partial class MusicXmlScoreReaderTests
     }
 
     [Fact]
+    public void Read_EntityDefinedInDocument_RefusesExpansion()
+    {
+        string xml = File.ReadAllText(Fixture("single-staff.musicxml"))
+            .Replace("<score-partwise", "<!DOCTYPE score-partwise [<!ENTITY note 'C'>]><score-partwise", StringComparison.Ordinal)
+            .Replace("<step>C</step>", "<step>&note;</step>", StringComparison.Ordinal);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+
+        Assert.Throws<InvalidDataException>(() => new MusicXmlScoreReader().Read(stream, "file.musicxml"));
+    }
+
+    [Fact]
+    public void Read_CreditPicture_RejectsImageReference()
+    {
+        string xml = File.ReadAllText(Fixture("single-staff.musicxml"))
+            .Replace("<part-list>", """<credit><credit-image source="picture.jpg"/></credit><part-list>""", StringComparison.Ordinal);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+
+        Assert.Throws<InvalidDataException>(() => new MusicXmlScoreReader().Read(stream, "file.musicxml"));
+    }
+
+    [Theory]
+    [InlineData("attachment")]
+    [InlineData("oversized")]
+    [InlineData("path")]
+    public void Read_UnsafeArchive_RefusesBeforeImportingScore(string problem)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            string path = problem == "path" ? "../score.xml" : "score.xml";
+            WriteEntry(archive, "META-INF/container.xml", $"""<container><rootfile full-path="{path}"/></container>""");
+            string xml = File.ReadAllText(Fixture("single-staff.musicxml"));
+            if (problem == "oversized") xml += new string(' ', 10 * 1024 * 1024);
+            WriteEntry(archive, path, xml);
+            if (problem == "attachment") WriteEntry(archive, "Pictures/photo.png", "attachment");
+        }
+
+        stream.Position = 0;
+        Assert.Throws<InvalidDataException>(() => new MusicXmlScoreReader().Read(stream, "file.mxl"));
+    }
+
+    [Fact]
     public void Read_CompressedMusicXml_PreservesStemAndPrimaryBeams()
     {
         const string containerXml = """

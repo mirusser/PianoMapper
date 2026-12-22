@@ -15,6 +15,8 @@ public sealed partial class MusicXmlScoreReader
     private const string BeamElementName = "beam";
     private const string ChordElementName = "chord";
     private const string CompressedMusicXmlExtension = ".mxl";
+    private const int MaximumScoreCharacters = 10 * 1024 * 1024;
+    private const int MaximumContainerCharacters = 64 * 1024;
     private const string ContainerEntryName = "META-INF/container.xml";
     private const string DefaultYAttributeName = "default-y";
     private const string DotElementName = "dot";
@@ -228,11 +230,24 @@ public sealed partial class MusicXmlScoreReader
         return new PartResult(measures, state);
     }
 
-    private static XDocument LoadDocument(Stream stream)
+    private static XDocument LoadDocument(Stream stream, int characterLimit = MaximumScoreCharacters)
     {
         try
         {
-            return XDocument.Load(stream, LoadOptions.SetLineInfo);
+            // Published scores commonly declare an external MusicXML DTD. Ignore the declaration and never resolve it.
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Ignore,
+                XmlResolver = null,
+                MaxCharactersInDocument = characterLimit,
+            });
+            var document = XDocument.Load(reader, LoadOptions.SetLineInfo);
+            if (document.Descendants().Any(element => element.Name.LocalName is "credit-image" or "image"))
+            {
+                throw new InvalidDataException("Use MusicXML without embedded pictures or image links.");
+            }
+
+            return document;
         }
         catch (XmlException exception)
         {
@@ -248,7 +263,7 @@ public sealed partial class MusicXmlScoreReader
         XDocument container;
         using (var containerStream = containerEntry.Open())
         {
-            container = LoadDocument(containerStream);
+            container = LoadDocument(containerStream, MaximumContainerCharacters);
         }
         string? scorePath = container
             .Descendants()
@@ -261,8 +276,24 @@ public sealed partial class MusicXmlScoreReader
             throw new InvalidDataException("Compressed MusicXML container does not declare a root score file.");
         }
 
+        // The source is kept for later download. Accept one score, its container and optional mimetype only.
+        if (scorePath.Contains('\\') || scorePath.Contains(':') ||
+            scorePath.Split('/').Any(part => part is "" or "." or "..") ||
+            archive.Entries.Count > 32 ||
+            archive.Entries.Select(entry => entry.FullName).Distinct(StringComparer.Ordinal).Count() != archive.Entries.Count ||
+            archive.Entries.Any(entry => entry.FullName != scorePath && entry.FullName != ContainerEntryName &&
+                !(entry.FullName == "mimetype" && entry.Length <= 128) && !(entry.Name.Length == 0 && entry.Length == 0)))
+        {
+            throw new InvalidDataException("Use a single MusicXML score without attachments.");
+        }
+
         var scoreEntry = archive.GetEntry(scorePath) ??
             throw new InvalidDataException($"Compressed MusicXML does not contain the declared score file '{scorePath}'.");
+        if (scoreEntry.Length > MaximumScoreCharacters)
+        {
+            throw new InvalidDataException("The expanded score exceeds the 10 MiB limit.");
+        }
+
         using var scoreStream = scoreEntry.Open();
         return LoadDocument(scoreStream);
     }

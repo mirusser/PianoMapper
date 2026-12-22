@@ -100,7 +100,7 @@ internal sealed class AudiverisMusicXmlNormalizer
         XDocument container;
         using (var containerStream = containerEntry.Open())
         {
-            container = XDocument.Load(containerStream);
+            container = MusicXmlArchive.LoadRecognizedXml(containerStream, "Audiveris");
         }
 
         string? scorePath = container
@@ -116,7 +116,7 @@ internal sealed class AudiverisMusicXmlNormalizer
         var scoreEntry = archive.GetEntry(scorePath) ??
             throw new InvalidDataException($"Audiveris output does not contain '{scorePath}'.");
         using var scoreStream = scoreEntry.Open();
-        return XDocument.Load(scoreStream);
+        return MusicXmlArchive.LoadRecognizedXml(scoreStream, "Audiveris");
     }
 
     private static void RemovePresentationOnlyElements(XElement measure)

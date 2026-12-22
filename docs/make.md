@@ -19,7 +19,7 @@
 - **Audiveris**: an `audiveris` command on `PATH` is used if present. Otherwise, on Linux x86_64, the first run downloads Audiveris 5.10.2 (about 68 MiB, checksum-verified) into `.tools/` and reuses it afterwards; that needs `curl`, `ar`, `sha256sum`, `tar` and `unzstd`. On other platforms install Audiveris yourself and set `Omr__AudiverisExecutable`.
 - **Text recognition data** (optional): the first run downloads the English data that Audiveris needs to read printed words such as "Grave" (about 23 MB, checksum-verified) into `.tools/`, using `curl` and `sha256sum`. If that fails, `make` says so and starts anyway; scores are then imported without their words, and the next start tries again.
 - **For `make run-release` and `make publish-release` only**: Linux x86_64 plus `curl`, `gzip`, `sha512sum` and `tar`.
-- **With AI review enabled**: `curl` and `sha512sum` for the one-time PDFBox download, and Java (Audiveris's bundled runtime or `java` on `PATH`) to render PDF pages.
+- **PDF screening** uses `curl` and `sha512sum` for the one-time PDFBox download, plus Audiveris's bundled Java or `java` on `PATH` to render pages.
 
 ## What `make` does
 
@@ -28,7 +28,7 @@
 3. Starts the `postgres` service from `compose.yaml` (`docker compose up --detach --wait postgres`) and waits until it is healthy. For the default development run, the .NET build runs at the same time; both must succeed before the server starts. The database listens on `127.0.0.1:5434`, and its data lives in the `pianomapper-postgres-data` Docker volume, so it survives restarts.
 4. Finds Audiveris, or installs the repo-local copy, and exports `Omr__AudiverisExecutable`.
 5. Installs the text recognition data into `.tools/tessdata-4.1.0/` on first use and exports `TESSDATA_PREFIX`, unless you set it.
-6. When AI review is enabled, installs PDFBox 3.0.8 into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` (Audiveris's bundled Java, else `java` on `PATH`), unless you set them. Without Java it prints that AI review of PDFs is unavailable and starts anyway.
+6. Installs the checksum-verified PDFBox 3.0.8 and JBIG2 libraries into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` unless already set. All PDFs need local screening. Without Java, the app starts with PDF import unavailable.
 7. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
 8. Creates the .NET HTTPS development certificate when it is missing or expired (`dotnet dev-certs https`). See [HTTPS](#https).
 9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`.
@@ -55,7 +55,7 @@ dotnet dev-certs https --trust
 
 Then restart the browser. On Linux the command needs `certutil` (package `nss` or `libnss3-tools`) to reach Firefox and Chrome. It may end with "trusted by some clients but not by others" and mention `SSL_CERT_DIR`, and the server then logs "only trusted by some clients" at startup. That concerns command-line tools such as `curl`, not the browser.
 
-The certificate covers `localhost`, not this machine's network address, so another device that opens the app through that address still gets a warning.
+Both launchers bind to localhost by default. Keep the host private. There is no account login. A remote deployment needs access control, HTTPS with a trusted certificate and resource isolation for the recognizers. Avoid recording request bodies, cookies or custom headers in proxy logs.
 
 `https://localhost:5443` and `http://localhost:5080` are separate sites to the browser: MIDI permission, panel choices and the hand profile are kept for each one. Each origin has a separate local score library, practice history and settings. Explicit backup and restore can transfer data between origins.
 
@@ -68,19 +68,20 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | `ConnectionStrings__PianoMapper` | Use this PostgreSQL connection instead of the compose one. Skips the Docker check and `docker compose up`. | `make`: from `appsettings.Development.json`. `make run-release`: the compose database on port 5434. |
 | `Omr__AudiverisExecutable` | Path to the Audiveris launcher. | `audiveris` on `PATH`, else `.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris` |
 | `TESSDATA_PREFIX` | Folder with the Tesseract language data (`eng.traineddata`) that Audiveris reads words with. Setting it skips the download. | `.tools/tessdata-4.1.0` |
-| `Omr__TimeoutSeconds` | How long one Audiveris reading, or rendering a PDF's pages for AI review, may take. A PDF of up to five pages is read two or three times, each with this limit. | `180` |
-| `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and the PDFBox class path that render PDF pages for AI review. Without both, AI review of a PDF reports unavailable and keeps the original. | Set by `make` when AI review is enabled (step 6 above), otherwise unset |
+| `Omr__TimeoutSeconds` | Time limit on PDF rendering and on each Audiveris reading. Short PDFs may get up to three readings. | `180` |
+| `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and PDFBox for local PDF screening. PDF import requires both. | Set by `make` in step 6 |
 | `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognizer](#alternate-image-recognizer-oemer). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
 | `ASPNETCORE_URLS` | Addresses of the published server, separated by `;`. Only `make run-release` reads it. | `https://localhost:5443;http://localhost:5080` |
 | `AiScoreReview__Enabled` | Turns the optional AI image review on. | `false` |
 | `AiScoreReview__Model` | OpenRouter model id, for example `openai/gpt-6.1-sol`. Without it AI imports are refused as not set up. There is no key variable: each learner enters their own OpenRouter key in the app. | unset |
-| `AiScoreReview__Endpoint` | Chat-completions URL; HTTPS without credentials, query or fragment. | `https://openrouter.ai/api/v1/chat/completions` |
+| `AiScoreReview__KeyDirectory` | Absolute private directory for the remembered key ring. Keep its contents separate from PostgreSQL. | `PianoMapper/openrouter-keys` under the server user's local application data directory |
+| `AiScoreReview__Endpoint` | The client accepts only the exact default URL. | `https://openrouter.ai/api/v1/chat/completions` |
 | `AiScoreReview__TimeoutSeconds` | Time for one review, retry included, 1–3600. | `120` |
 | `AiScoreReview__MaximumImageBytes`, `AiScoreReview__MaximumXmlBytes`, `AiScoreReview__MaximumResponseBytes` | Review input and answer limits; may only be lowered. | 10 MiB, 1 MiB, 128 KiB |
 | `XDG_CONFIG_HOME` | Where the AI review settings file is looked up. | `~/.config` |
 
-The `AiScoreReview__*` values are checked only when AI review is enabled; an invalid one then stops startup with a message that names it.
+The server opens the key directory on demand. It checks the other AI settings only when AI review is enabled.
 
 ## AI review settings
 
@@ -95,7 +96,7 @@ If your file still has an `AiScoreReview__ApiKey` line from an earlier version, 
 
 A variable that is already set when `make` starts wins over the file, so `AiScoreReview__Enabled=false make` runs one session without AI review. Remove or rename the file to stop loading it. Running `./scripts/publish-aot.sh --run` directly does not load it.
 
-AI import works only over HTTPS (`https://localhost:5443`), because the learner's key travels with it; the `http://localhost:5080` address refuses it. The server seals learners' keys with a key ring in `~/.aspnet/DataProtection-Keys`, shared by `make` and `make run-release`. Deleting that folder makes every saved key unreadable, and learners enter their key again. See [AI image review](ai-image-review.md) for what the feature sends, costs and stores.
+AI import requires HTTPS (`https://localhost:5443`). Temporary keys last up to one hour. **Remember on this device** requires PostgreSQL and a persistent server key directory. See [AI image review](ai-image-review.md) for directory permissions, expiration and data handling.
 
 Arguments are not forwarded by `make`. To pass extra arguments to the app, call the script directly: `./scripts/run-web.sh <args>` forwards them to `dotnet run`, and `./scripts/publish-aot.sh --run <args>` forwards them to the published server.
 

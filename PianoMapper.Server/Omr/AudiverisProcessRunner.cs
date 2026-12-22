@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
 namespace PianoMapper.Server.Omr;
 
@@ -40,8 +41,8 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
                 exception);
         }
 
-        Task<string> standardOutput = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> standardError = process.StandardError.ReadToEndAsync(cancellationToken);
+        Task<string> standardOutput = ReadLogAsync(process.StandardOutput, cancellationToken);
+        Task<string> standardError = ReadLogAsync(process.StandardError, cancellationToken);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
         try
@@ -62,7 +63,23 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
         return new AudiverisProcessResult(process.ExitCode, await standardError, await standardOutput);
     }
 
+    // Keep draining both pipes after the limit so a noisy recognizer cannot block on a full pipe.
+    private static async Task<string> ReadLogAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        const int maximumCharacters = 1024 * 1024;
+        var log = new StringBuilder();
+        char[] buffer = new char[8192];
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
+        {
+            log.Append(buffer, 0, Math.Min(read, maximumCharacters - log.Length));
+        }
+
+        return log.ToString();
+    }
+
     private static bool IsPrivateSetting(string name) =>
+        name.StartsWith("OPENROUTER_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("AiScoreReview__", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("AiScoreReview:", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase) ||

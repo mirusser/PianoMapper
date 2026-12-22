@@ -48,6 +48,20 @@ public sealed class PdfPageCountTests
         Assert.Equal(3, PdfPageCount.Find(pdf));
     }
 
+    [Fact]
+    public void Find_ExcessiveObjectExpansion_StopsCounting()
+    {
+        using var compressed = new MemoryStream();
+        using (var deflate = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            deflate.Write(new byte[11 * 1024 * 1024]);
+        }
+
+        byte[] pdf = [.. "%PDF-1.5\n<</Type/ObjStm>>stream\n"u8, .. compressed.ToArray()];
+
+        Assert.Throws<InvalidDataException>(() => PdfPageCount.Find(pdf));
+    }
+
     [Theory]
     [InlineData("%PDF-1.7\nnothing readable")]
     [InlineData("%PDF-1.5\n<</Type/ObjStm/N 3/Filter/FlateDecode>>\nstream\nencrypted")]

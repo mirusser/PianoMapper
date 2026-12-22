@@ -342,9 +342,8 @@ internal sealed class OpenRouterScoreReviewClient(
             throw new ScoreReviewException(ScoreReviewFailure.Unavailable, "AI score review is unavailable.");
         }
 
-        if (!options.Endpoint.IsAbsoluteUri || options.Endpoint.Scheme != Uri.UriSchemeHttps ||
-            !string.IsNullOrEmpty(options.Endpoint.UserInfo) || !string.IsNullOrEmpty(options.Endpoint.Query) ||
-            !string.IsNullOrEmpty(options.Endpoint.Fragment) || options.Timeout <= TimeSpan.Zero ||
+        if (options.Endpoint.OriginalString != OpenRouterScoreReviewOptions.DefaultEndpoint ||
+            options.Timeout <= TimeSpan.Zero ||
             options.Timeout > TimeSpan.FromSeconds(OpenRouterScoreReviewOptions.MaximumTimeoutSeconds) ||
             options.MaximumImageBytes <= 0 || options.MaximumXmlBytes <= 0 || options.MaximumResponseBytes <= 0)
         {
@@ -379,6 +378,12 @@ internal sealed class OpenRouterScoreReviewClient(
                     byte[] responseBytes = await ReadBoundedAsync(response.Content, options.MaximumResponseBytes, linked.Token)
                         .ConfigureAwait(false);
                     return ReadCompletedResponse(responseBytes, progress);
+                }
+
+                // OpenRouter uses 403 for moderation and guardrail blocks as well as insufficient permissions.
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    throw new ScoreReviewException(ScoreReviewFailure.Refused, "The AI review was refused.");
                 }
 
                 if (response.StatusCode == HttpStatusCode.PaymentRequired)
@@ -426,7 +431,7 @@ internal sealed class OpenRouterScoreReviewClient(
         {
             model = options.Model,
             max_completion_tokens = MaximumCompletionTokens,
-            provider = new { require_parameters = true },
+            provider = new { require_parameters = true, data_collection = "deny", zdr = true },
             usage = new { include = true },
             response_format = new { type = "json_schema", json_schema = new { name = "score_corrections_v2", strict = true, schema = Schema } },
             messages = new object[]
@@ -518,20 +523,27 @@ internal sealed class OpenRouterScoreReviewClient(
             var outerRoot = outer.RootElement;
             ScoreReviewUsage usage = ReadUsage(outerRoot);
             progress.Usage = usage;
+            if (outerRoot.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("code", out var code) && code.ToString() == "403")
+            {
+                throw new ScoreReviewException(ScoreReviewFailure.Refused, "The AI review was refused.");
+            }
+
             var choices = outerRoot.GetProperty("choices");
             if (choices.GetArrayLength() != 1)
             {
                 throw new ScoreReviewException(ScoreReviewFailure.Malformed, "The AI provider returned a malformed response.");
             }
 
-            var message = choices[0].GetProperty("message");
-            if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind is not JsonValueKind.Null)
+            // A filtered completion can omit the message, and a refusal can omit the finish reason.
+            string? finishReason = ReadOptionalString(choices[0], "finish_reason");
+            if (finishReason == "content_filter")
             {
                 throw new ScoreReviewException(ScoreReviewFailure.Refused, "The AI review was refused.");
             }
 
-            string? finishReason = choices[0].GetProperty("finish_reason").GetString();
-            if (finishReason == "content_filter")
+            var message = choices[0].GetProperty("message");
+            if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind is not JsonValueKind.Null)
             {
                 throw new ScoreReviewException(ScoreReviewFailure.Refused, "The AI review was refused.");
             }

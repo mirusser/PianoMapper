@@ -25,9 +25,10 @@ internal sealed class AiScoreImageImportService(
 {
     /// <param name="apiKey">The learner's OpenRouter key, already confirmed with OpenRouter; it pays for the review.</param>
     internal async Task<ScoreImageAiResult> ImportAsync(
-        byte[] image, string sourceName, string contentType, Guid importId, string apiKey, CancellationToken cancellationToken)
+        ScoreUpload upload, Guid importId, string apiKey, CancellationToken cancellationToken)
     {
-        byte[] hash = HashRequest(image, sourceName, contentType);
+        string sourceName = upload.Name;
+        byte[] hash = HashRequest(upload.Bytes, sourceName, upload.MediaType);
         bool isStorageUnavailable = false;
         try
         {
@@ -44,7 +45,8 @@ internal sealed class AiScoreImageImportService(
             isStorageUnavailable = true;
         }
 
-        using var imageStream = new MemoryStream(image, writable: false);
+        var prepared = await upload.PrepareAsync(pdfPageRenderer, cancellationToken).ConfigureAwait(false);
+        using var imageStream = new MemoryStream(prepared.Source, writable: false);
         AudiverisReading reading = await converter.ConvertAsync(imageStream, sourceName, cancellationToken).ConfigureAwait(false);
         byte[] baseline = rhythmRepair.NormalizeAndRepair(reading, cancellationToken);
         if (isStorageUnavailable)
@@ -55,7 +57,7 @@ internal sealed class AiScoreImageImportService(
         string title = Path.GetFileNameWithoutExtension(sourceName);
         using var baselineStream = new MemoryStream(baseline, writable: false);
         Score originalScore = new MusicXmlScoreReader().Read(baselineStream, title + ".mxl");
-        ReviewOutcome review = await ReviewAsync(image, contentType, baseline, title, apiKey, cancellationToken).ConfigureAwait(false);
+        ReviewOutcome review = await ReviewAsync(prepared.Pages, baseline, title, apiKey, cancellationToken).ConfigureAwait(false);
         try
         {
             ScoreImportRecord saved = review.Improved is { } improved
@@ -73,34 +75,11 @@ internal sealed class AiScoreImageImportService(
     }
 
     private async Task<ReviewOutcome> ReviewAsync(
-        byte[] image, string contentType, byte[] baseline, string title, string apiKey, CancellationToken cancellationToken)
+        IReadOnlyList<ScoreReviewImage> images, byte[] baseline, string title, string apiKey, CancellationToken cancellationToken)
     {
         try
         {
             var archive = MusicXmlArchive.Open(baseline);
-            IReadOnlyList<ScoreReviewImage> images;
-            if (contentType == ScoreImageApi.PdfMediaType)
-            {
-                try
-                {
-                    var pages = await pdfPageRenderer.RenderAsync(image, cancellationToken).ConfigureAwait(false);
-                    images = pages.Select(page => new ScoreReviewImage(page, "image/png")).ToArray();
-                }
-                catch (PdfRendererUnavailableException exception)
-                {
-                    logger.LogWarning("PDF rendering is unavailable ({ExceptionType}); the original was kept", exception.GetType().Name);
-                    return new ReviewOutcome(ScoreImageAiStatus.Unavailable, "AI improvement is unavailable. The original was saved.", null, []);
-                }
-                catch (Exception exception) when (exception is PdfRendererException or TimeoutException or IOException)
-                {
-                    logger.LogWarning("PDF rendering failed ({ExceptionType}); the original was kept", exception.GetType().Name);
-                    return new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed, "AI improvement failed. The original was saved.", null, []);
-                }
-            }
-            else
-            {
-                images = [new ScoreReviewImage(image, contentType)];
-            }
             ScoreReviewResult review = await reviewClient.ReviewAsync(images, archive.BuildReviewXml(), apiKey, cancellationToken)
                 .ConfigureAwait(false);
             using var json = JsonDocument.Parse(review.Content);
@@ -127,6 +106,10 @@ internal sealed class AiScoreImageImportService(
             Score improvedScore = new MusicXmlScoreReader().Read(improvedStream, title + ScoreImageApi.ImprovedTitleSuffix + ".mxl");
             var status = manualFixes.Count == 0 ? ScoreImageAiStatus.Improved : ScoreImageAiStatus.PartiallyImproved;
             return new ReviewOutcome(status, summary, new ImprovedVersion(improvedScore, improved), manualFixes);
+        }
+        catch (ScoreReviewException exception) when (exception.Failure == ScoreReviewFailure.Refused)
+        {
+            throw new ScoreUploadRejectedException();
         }
         catch (ScoreReviewException exception)
         {

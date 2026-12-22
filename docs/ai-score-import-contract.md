@@ -1,7 +1,7 @@
 # AI score correction contract, version 2
 
 This is the model response contract used by the hosted image-import path. The
-server sends the complete normalized MusicXML and the original image. A model
+server sends the complete normalized MusicXML and screened grayscale PNG pages. A model
 may only return data; it must not return executable code or a replacement XML
 document. The review copy of the XML has compact formatting and `review-index`
 attributes on each measure and direct note to make these zero-based addresses

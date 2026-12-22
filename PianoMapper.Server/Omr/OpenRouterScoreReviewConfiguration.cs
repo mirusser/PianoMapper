@@ -25,12 +25,9 @@ internal static class OpenRouterScoreReviewConfiguration
         }
 
         string endpoint = section["Endpoint"] ?? OpenRouterScoreReviewOptions.DefaultEndpoint;
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? endpointUri) || endpointUri.Scheme != Uri.UriSchemeHttps ||
-            !string.IsNullOrEmpty(endpointUri.UserInfo) || !string.IsNullOrEmpty(endpointUri.Query) ||
-            !string.IsNullOrEmpty(endpointUri.Fragment))
+        if (endpoint != OpenRouterScoreReviewOptions.DefaultEndpoint)
         {
-            throw new InvalidOperationException(
-                $"{SectionName}:Endpoint must be an absolute HTTPS URL without credentials, a query or a fragment.");
+            throw new InvalidOperationException($"{SectionName}:Endpoint must be the official OpenRouter chat completions URL.");
         }
 
         int timeoutSeconds = ReadBounded(section, "TimeoutSeconds",
@@ -39,7 +36,6 @@ internal static class OpenRouterScoreReviewConfiguration
         {
             IsEnabled = true,
             Model = section["Model"],
-            Endpoint = endpointUri,
             Timeout = TimeSpan.FromSeconds(timeoutSeconds),
             MaximumImageBytes = ReadBounded(section, "MaximumImageBytes", ScoreImageApi.MaximumImageBytes, ScoreImageApi.MaximumImageBytes),
             MaximumXmlBytes = ReadBounded(section, "MaximumXmlBytes", MusicXmlArchive.MaximumXmlBytes, MusicXmlArchive.MaximumXmlBytes),

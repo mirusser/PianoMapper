@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using PianoMapper.Scores;
 using PianoMapper.Server.Assets;
@@ -35,11 +36,9 @@ builder.Services.AddSingleton(OpenRouterScoreReviewConfiguration.Read(builder.Co
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpClient<OpenRouterScoreReviewClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .RemoveAllLoggers()
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-// Seals each learner's OpenRouter key for their browser. The fixed application name keeps sealed keys readable when the
-// app runs from another folder (a published build, say); the key ring stays in the default place on this machine.
-builder.Services.AddDataProtection().SetApplicationName("PianoMapper");
-builder.Services.AddSingleton<OpenRouterKeySealer>();
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+// A restart ends the short-lived review sessions. No persistent key ring is needed.
+builder.Services.AddSingleton(new OpenRouterKeySealer(new EphemeralDataProtectionProvider()));
 builder.Services.AddSingleton<IAudiverisProcessRunner, AudiverisProcessRunner>();
 builder.Services.AddSingleton(new PdfRendererOptions(builder.Configuration["Omr:JavaExecutable"],
     builder.Configuration["Omr:PdfRendererClassPath"], TimeSpan.FromSeconds(timeoutSeconds)));
@@ -55,119 +54,32 @@ builder.Services.AddSingleton(services => new PostgresDatabase(
     databaseConnectionString,
     services.GetRequiredService<ILogger<PostgresDatabase>>()));
 builder.Services.AddSingleton<ScoreArtifactRepository>();
+builder.Services.AddSingleton<RememberedOpenRouterKeys>();
 builder.Services.Configure<StaticFileOptions>(options =>
     options.OnPrepareResponse = context => StaticAssetCachePolicy.Apply(context.Context));
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddConcurrencyLimiter(ScoreImageEndpoints.ConcurrencyPolicy, limiter => limiter.PermitLimit = 2);
+});
+
 var app = builder.Build();
 
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+    headers.XContentTypeOptions = "nosniff";
+    headers["Referrer-Policy"] = "no-referrer";
+    await next(context);
+});
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
-app.MapAiScoreImageEndpoints();
-
-app.MapPost("/api/score-images/convert", async (
-    HttpRequest request,
-    HttpResponse response,
-    IImageScoreConverter converter,
-    AudiverisRhythmRepair rhythmRepair,
-    CancellationToken cancellationToken) =>
-{
-    if (request.ContentLength is > ScoreImageApi.MaximumImageBytes)
-    {
-        return Results.Text("The score image exceeds the 10 MiB limit.", statusCode: StatusCodes.Status413PayloadTooLarge);
-    }
-
-    string? sourceName = request.Headers[ScoreImageApi.SourceNameHeader].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(sourceName))
-    {
-        return Results.Text("The score image file name is missing.", statusCode: StatusCodes.Status400BadRequest);
-    }
-
-    try
-    {
-        AudiverisReading reading = await converter.ConvertAsync(request.Body, sourceName, cancellationToken);
-        byte[] musicXml = rhythmRepair.NormalizeAndRepair(reading, cancellationToken);
-        var warnings = ImportWarnings.Describe(AudiverisReadingCheck.Find(musicXml, reading.Log));
-        if (warnings.Count > 0)
-        {
-            response.Headers[ScoreImageApi.ImportWarningsHeader] = string.Join(ScoreImageApi.ImportWarningSeparator, warnings);
-        }
-
-        string downloadName = $"{Path.GetFileNameWithoutExtension(sourceName)}.mxl";
-        return Results.File(
-            musicXml,
-            ScoreImageApi.CompressedMusicXmlMediaType,
-            downloadName);
-    }
-    catch (AudiverisUnavailableException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-    catch (TimeoutException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status504GatewayTimeout);
-    }
-    catch (InvalidDataException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
-    }
-    catch (NotSupportedException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
-    }
-});
-
-// Opt-in second attempt after the standard conversion failed: slower and less precise, so it is a route of its own
-// that the learner asks for, never a fallback behind the route above.
-app.MapPost(ScoreImageApi.AlternateConversionRoute, async (
-    HttpRequest request,
-    HttpResponse response,
-    OemerImageScoreConverter converter,
-    OemerMusicXmlPostProcessor postProcessor,
-    CancellationToken cancellationToken) =>
-{
-    if (request.ContentLength is > ScoreImageApi.MaximumImageBytes)
-    {
-        return Results.Text("The score image exceeds the 10 MiB limit.", statusCode: StatusCodes.Status413PayloadTooLarge);
-    }
-
-    string? sourceName = request.Headers[ScoreImageApi.SourceNameHeader].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(sourceName))
-    {
-        return Results.Text("The score image file name is missing.", statusCode: StatusCodes.Status400BadRequest);
-    }
-
-    try
-    {
-        byte[] oemerMusicXml = await converter.ConvertAsync(request.Body, sourceName, cancellationToken);
-        OemerPostProcessResult recognized = postProcessor.Process(oemerMusicXml);
-        if (recognized.SuspectMeasures.Count > 0)
-        {
-            response.Headers[ScoreImageApi.ImportWarningsHeader] = ImportWarnings.DescribeSuspectMeasures(recognized.SuspectMeasures);
-        }
-
-        string downloadName = $"{Path.GetFileNameWithoutExtension(sourceName)}.mxl";
-        return Results.File(
-            recognized.CompressedMusicXml,
-            ScoreImageApi.CompressedMusicXmlMediaType,
-            downloadName);
-    }
-    catch (OemerUnavailableException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-    catch (TimeoutException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status504GatewayTimeout);
-    }
-    catch (InvalidDataException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
-    }
-    catch (NotSupportedException exception)
-    {
-        return Results.Text(exception.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
-    }
-});
+app.UseRouting();
+app.UseRateLimiter();
+app.MapScoreImageEndpoints();
 
 app.MapFallbackToFile("index.html");
 

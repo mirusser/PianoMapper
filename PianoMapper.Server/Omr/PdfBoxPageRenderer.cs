@@ -4,8 +4,6 @@ namespace PianoMapper.Server.Omr;
 
 internal sealed class PdfBoxPageRenderer(PdfRendererOptions options, IAudiverisProcessRunner processRunner) : IPdfPageRenderer
 {
-    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
     public async Task<IReadOnlyList<byte[]>> RenderAsync(byte[] pdf, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pdf);
@@ -14,8 +12,7 @@ internal sealed class PdfBoxPageRenderer(PdfRendererOptions options, IAudiverisP
             throw new PdfRendererUnavailableException("PDF rendering is not configured.");
         }
 
-        string directory = Path.Combine(Path.GetTempPath(), $"pianomapper-pdf-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        string directory = Directory.CreateTempSubdirectory("pianomapper-pdf-").FullName;
         try
         {
             string input = Path.Combine(directory, "score.pdf");
@@ -27,7 +24,7 @@ internal sealed class PdfBoxPageRenderer(PdfRendererOptions options, IAudiverisP
                 result = await processRunner.RunAsync(new AudiverisCommand(options.JavaExecutable,
                     ["-Djava.awt.headless=true", "-Xmx1g", "-cp", options.ClassPath,
                         "org.apache.pdfbox.tools.PDFBox", "render", "-i", input, "-format", "png",
-                        "-dpi", "200", "-color", "GRAY", "-prefix", prefix]),
+                        "-dpi", "200", "-endPage", (ScoreUpload.MaximumPages + 1).ToString(CultureInfo.InvariantCulture), "-color", "GRAY", "-prefix", prefix]),
                     options.Timeout, cancellationToken).ConfigureAwait(false);
             }
             catch (AudiverisUnavailableException exception)
@@ -48,9 +45,9 @@ internal sealed class PdfBoxPageRenderer(PdfRendererOptions options, IAudiverisP
                 .Select(path => (Path: path, Number: ParsePageNumber(path)))
                 .OrderBy(file => file.Number)
                 .ToArray();
-            if (files.Length == 0)
+            if (files.Length is 0 or > ScoreUpload.MaximumPages || files.Sum(file => new FileInfo(file.Path).Length) > ScoreUpload.MaximumPageBytes)
             {
-                throw new PdfRendererException("PDF rendering produced no pages.");
+                throw new PdfRendererException("PDF page count or size is unsupported.");
             }
 
             var pages = new List<byte[]>(files.Length);
@@ -61,7 +58,7 @@ internal sealed class PdfBoxPageRenderer(PdfRendererOptions options, IAudiverisP
                     throw new PdfRendererException("PDF rendering produced missing or invalid page numbers.");
                 }
                 byte[] bytes = await File.ReadAllBytesAsync(files[index].Path, cancellationToken).ConfigureAwait(false);
-                if (!bytes.AsSpan().StartsWith(PngSignature))
+                if (!bytes.AsSpan().StartsWith(ScoreUpload.PngSignature))
                 {
                     throw new PdfRendererException("PDF rendering produced an invalid page image.");
                 }

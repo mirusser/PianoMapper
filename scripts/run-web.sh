@@ -101,7 +101,7 @@ install_pdfbox() {
     mkdir -p "${tools_directory}"
     installer_temporary_directory="$(mktemp -d "${tools_directory}/.pdfbox-install.XXXXXX")"
     trap cleanup_installer EXIT
-    echo "Installing PDFBox ${pdfbox_version} for AI PDF review..."
+    echo "Installing PDFBox ${pdfbox_version} for local PDF screening..."
     curl --fail --location --show-error --output "${installer_temporary_directory}/${pdfbox_jar}" \
         "https://archive.apache.org/dist/pdfbox/${pdfbox_version}/${pdfbox_jar}"
     curl --fail --location --show-error --output "${installer_temporary_directory}/${jbig2_jar}" \
@@ -213,21 +213,20 @@ if [[ -z "${TESSDATA_PREFIX:-}" ]]; then
     fi
 fi
 
-if [[ "${AiScoreReview__Enabled:-false}" == true ]]; then
-    if [[ -z "${Omr__PdfRendererClassPath:-}" ]]; then
-        install_pdfbox
-        export Omr__PdfRendererClassPath="${pdfbox_directory}/pdfbox-app-${pdfbox_version}.jar:${pdfbox_directory}/jbig2-imageio-${jbig2_version}.jar"
-    fi
-    if [[ -z "${Omr__JavaExecutable:-}" ]]; then
-        resolved_audiveris="$(command -v "${audiveris_executable}")"
-        bundled_java="$(dirname "$(readlink -f "${resolved_audiveris}")")/../lib/runtime/bin/java"
-        if [[ -x "${bundled_java}" ]]; then
-            export Omr__JavaExecutable="${bundled_java}"
-        elif command -v java >/dev/null 2>&1; then
-            export Omr__JavaExecutable="$(command -v java)"
-        else
-            echo "AI review of PDFs is unavailable: Java was not found."
-        fi
+# Every PDF page must pass local screening before recognition, including imports without AI.
+if [[ -z "${Omr__PdfRendererClassPath:-}" ]]; then
+    install_pdfbox
+    export Omr__PdfRendererClassPath="${pdfbox_directory}/pdfbox-app-${pdfbox_version}.jar:${pdfbox_directory}/jbig2-imageio-${jbig2_version}.jar"
+fi
+if [[ -z "${Omr__JavaExecutable:-}" ]]; then
+    resolved_audiveris="$(command -v "${audiveris_executable}")"
+    bundled_java="$(dirname "$(readlink -f "${resolved_audiveris}")")/../lib/runtime/bin/java"
+    if [[ -x "${bundled_java}" ]]; then
+        export Omr__JavaExecutable="${bundled_java}"
+    elif command -v java >/dev/null 2>&1; then
+        export Omr__JavaExecutable="$(command -v java)"
+    else
+        echo "PDF import is unavailable: Java was not found."
     fi
 fi
 

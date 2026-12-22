@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using PianoMapper.Scores;
 using PianoMapper.Server.Omr;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace PianoMapper.Tests.IntegrationTests;
 
@@ -164,12 +162,10 @@ public sealed class AlternateScoreImageEndpointTests : IAsyncLifetime
 
     private static async Task<HttpRequestMessage> CreateImageRequestAsync(string sourceName)
     {
-        using var image = new Image<Rgba32>(10, 10, new Rgba32(255, 255, 255));
-        using var stream = new MemoryStream();
-        await image.SaveAsPngAsync(stream);
+        byte[] image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", "clean.png"));
         var request = new HttpRequestMessage(HttpMethod.Post, "/" + ScoreImageApi.AlternateConversionRoute)
         {
-            Content = new ByteArrayContent(stream.ToArray()),
+            Content = new ByteArrayContent(image),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         request.Headers.Add(SourceNameHeader, sourceName);

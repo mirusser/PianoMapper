@@ -8,6 +8,15 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class AudiverisMusicXmlNormalizerTests
 {
     [Fact]
+    public void Normalize_ExcessiveExpandedXml_RejectsBeforeNormalization()
+    {
+        string score = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "single-staff.musicxml"));
+        byte[] source = CreateCompressedMusicXml(score + new string(' ', 10 * 1024 * 1024));
+
+        Assert.Throws<InvalidDataException>(() => new AudiverisMusicXmlNormalizer().Normalize(source));
+    }
+
+    [Fact]
     public void Normalize_RecognizedDirectionsAndOrnaments_PreservesTheirLocations()
     {
         byte[] source = CreateCompressedMusicXml("""

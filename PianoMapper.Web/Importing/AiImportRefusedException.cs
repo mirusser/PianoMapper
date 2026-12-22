@@ -18,10 +18,11 @@ internal sealed class AiImportRefusedException(ScoreImageAiRefusal refusal) : Ex
     {
         ScoreImageAiRefusal.NotSetUp => "AI review is not set up on this server.",
         ScoreImageAiRefusal.InsecureConnection => "AI review needs a secure (HTTPS) connection to the server.",
-        ScoreImageAiRefusal.KeyMalformed => "That isn't an OpenRouter key. OpenRouter keys start with sk-or-.",
+        ScoreImageAiRefusal.KeyMalformed => "That isn't an OpenRouter key. OpenRouter keys start with sk-or-v1-.",
         ScoreImageAiRefusal.KeyNeeded => "Enter your OpenRouter key to import with AI.",
         ScoreImageAiRefusal.KeyRejected => "OpenRouter did not accept your key. Enter it again.",
         ScoreImageAiRefusal.CreditUsedUp => "Your OpenRouter key has no credit left. Add credit or raise its limit at openrouter.ai.",
+        ScoreImageAiRefusal.StorageUnavailable => "Remembered key storage is unavailable. Try again later.",
         _ => "OpenRouter could not be reached to check your key. Try again in a moment.",
     };
 }

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using PianoMapper.Web;
 using PianoMapper.Web.Audio;
@@ -31,4 +32,6 @@ builder.Services.AddScoped<ISavedScoreStore, LocalScoreStore>();
 builder.Services.AddScoped<ILocalProgressStorage, LocalProgressStorage>();
 builder.Services.AddScoped<ProgressStore>();
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+BrowserAiKeyStore.RemoveLegacyKey(host.Services.GetRequiredService<IJSRuntime>());
+await host.RunAsync();

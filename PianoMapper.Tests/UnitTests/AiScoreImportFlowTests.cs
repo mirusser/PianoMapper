@@ -150,6 +150,23 @@ public sealed class AiScoreImportFlowTests
     }
 
     [Fact]
+    public async Task ImportAsync_UploadRejected_KeepsNoFileForRetry()
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
+        {
+            Headers = { { "X-PianoMapper-Upload-Rejected", "true" } },
+        });
+        var flow = CreateFlow(server);
+
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
+
+        Assert.True(outcome.HasFailed);
+        Assert.False(flow.CanRetry);
+        Assert.Null(outcome.Selection);
+    }
+
+    [Fact]
     public async Task ImportAsync_PdfFailure_OffersRetryWithoutAlternateRecognizer()
     {
         var server = new ServerFake();

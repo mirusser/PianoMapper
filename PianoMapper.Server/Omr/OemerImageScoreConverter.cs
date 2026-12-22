@@ -24,15 +24,12 @@ internal sealed class OemerImageScoreConverter(
                 "The alternate recognizer is not set up. Install oemer with scripts/install-oemer.sh and configure Omr:OemerExecutable.");
         }
 
-        string temporaryDirectory = Path.Combine(
-            Path.GetTempPath(),
-            $"pianomapper-oemer-{Guid.NewGuid():N}");
+        string temporaryDirectory = Directory.CreateTempSubdirectory("pianomapper-oemer-").FullName;
         string outputDirectory = Path.Combine(temporaryDirectory, "output");
         string inputPath = Path.Combine(temporaryDirectory, "score.png");
-        Directory.CreateDirectory(outputDirectory);
-
         try
         {
+            Directory.CreateDirectory(outputDirectory);
             await ScoreImagePreprocessor.PrepareAsync(image, inputPath, cancellationToken).ConfigureAwait(false);
 
             AudiverisProcessResult result = await RunOemerAsync(
@@ -52,7 +49,7 @@ internal sealed class OemerImageScoreConverter(
                 throw new InvalidDataException("The alternate recognizer did not produce a MusicXML score.");
             }
 
-            return await File.ReadAllBytesAsync(outputFile, cancellationToken).ConfigureAwait(false);
+            return await MusicXmlArchive.ReadRecognizedFileAsync(outputFile, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

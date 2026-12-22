@@ -1,3 +1,4 @@
+using PianoMapper.Scores;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
@@ -9,6 +10,8 @@ namespace PianoMapper.Server.Omr;
 internal static class ScoreImagePreprocessor
 {
     private const int ClearedEdgeWidthPixels = 2;
+    private const int MaximumDimension = 12_000;
+    private const long MaximumPixels = 24_000_000;
 
     // Score uploads are PNG or JPEG only. Registering just those decoders keeps ImageSharp's other
     // decoders (TIFF in particular, see the NuGetAuditSuppress entries in the csproj) unreachable
@@ -16,6 +19,67 @@ internal static class ScoreImagePreprocessor
     private static readonly Configuration DecoderConfiguration = new(
         new PngConfigurationModule(),
         new JpegConfigurationModule());
+
+    static ScoreImagePreprocessor()
+    {
+        DecoderConfiguration.ImageFormatsManager.SetDecoder(PngFormat.Instance, new PngDecoder { IgnoreMetadata = true });
+    }
+
+    /// <summary>Only a fresh, opaque grayscale page can leave the server for review.</summary>
+    internal static async Task<byte[]> ScreenPageAsync(byte[] bytes, CancellationToken cancellationToken)
+    {
+        using var source = new MemoryStream(bytes, writable: false);
+        using var page = await DecodeAsync(source, cancellationToken).ConfigureAwait(false);
+        if (page.Width < 96 || page.Height < 80 || HasPictureRegion(page, cancellationToken) || !HasMusic(page, cancellationToken))
+        {
+            throw new ScoreUploadRejectedException();
+        }
+
+        using var buffer = new MemoryStream();
+        await page.SaveAsPngAsync(buffer, cancellationToken).ConfigureAwait(false);
+        if (buffer.Length > ScoreImageApi.MaximumImageBytes)
+        {
+            throw new ScoreUploadRejectedException();
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static bool HasMusic(Image<L8> page, CancellationToken cancellationToken)
+    {
+        if (ScorePhotoGeometry.Analyze(page, cancellationToken) is { MinimumBars: > 0 }) return true;
+
+        // A second pass at higher contrast recovers faint lines in scans and bars between widely spaced staves.
+        using var highContrast = page.Clone(context => context
+            .Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(1200, 1800) })
+            .BinaryThreshold(0.8f));
+        return ScorePhotoGeometry.Analyze(highContrast, cancellationToken) is { MinimumBars: > 0 };
+    }
+
+    // Staff lines alone are insufficient on a page that also contains a photograph. Look for large
+    // continuous areas of dark or mid-tone pixels, unlike the sparse ink on a printed page.
+    private static bool HasPictureRegion(Image<L8> page, CancellationToken cancellationToken)
+    {
+        int tile = Math.Clamp(Math.Min(page.Width, page.Height) / 8, 64, 256);
+        for (int top = 0; top + tile <= page.Height; top += tile / 2)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (int left = 0; left + tile <= page.Width; left += tile / 2)
+            {
+                int ink = 0;
+                for (int y = top; y < top + tile; y += 3)
+                for (int x = left; x < left + tile; x += 3)
+                {
+                    if (page[x, y].PackedValue < 190) ink++;
+                }
+
+                int side = (tile + 2) / 3;
+                if (ink > side * side * 0.55) return true;
+            }
+        }
+
+        return false;
+    }
 
     internal static async Task PrepareAsync(
         Stream source,
@@ -25,25 +89,50 @@ internal static class ScoreImagePreprocessor
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrEmpty(outputPath);
 
-        Image<Rgba32> image;
+        using var page = await DecodeAsync(source, cancellationToken).ConfigureAwait(false);
+        await page.SaveAsPngAsync(outputPath, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<Image<L8>> DecodeAsync(Stream source, CancellationToken cancellationToken)
+    {
         try
         {
-            image = await Image.LoadAsync<Rgba32>(DecoderConfiguration, source, cancellationToken).ConfigureAwait(false);
+            var info = await Image.IdentifyAsync(DecoderConfiguration, source, cancellationToken).ConfigureAwait(false);
+            if (info is null)
+            {
+                throw new InvalidDataException("The score image format could not be decoded.");
+            }
+
+            if (info.Width is <= 0 or > MaximumDimension || info.Height is <= 0 or > MaximumDimension ||
+                (long)info.Width * info.Height > MaximumPixels)
+            {
+                throw new InvalidDataException("The score image dimensions are unsupported.");
+            }
+
+            source.Position = 0;
+            using var image = await Image.LoadAsync<Rgba32>(DecoderConfiguration, source, cancellationToken).ConfigureAwait(false);
+            image.Mutate(context => context.AutoOrient().BackgroundColor(Color.White));
+            ClearOuterEdge(image);
+            // Copy pixels only. Encoder metadata flags alone do not cover every profile and text chunk.
+            var page = new Image<L8>(image.Width, image.Height);
+            image.ProcessPixelRows(page, (from, to) =>
+            {
+                for (int y = 0; y < from.Height; y++)
+                {
+                    var input = from.GetRowSpan(y);
+                    var output = to.GetRowSpan(y);
+                    for (int x = 0; x < input.Length; x++) output[x].FromRgba32(input[x]);
+                }
+            });
+            return page;
         }
         catch (UnknownImageFormatException exception)
         {
             throw new InvalidDataException("The score image format could not be decoded.", exception);
         }
-        catch (InvalidImageContentException exception)
+        catch (Exception exception) when (exception is InvalidImageContentException or ArgumentException or OverflowException or EndOfStreamException)
         {
             throw new InvalidDataException("The score image contains invalid data.", exception);
-        }
-
-        using (image)
-        {
-            image.Mutate(context => context.AutoOrient());
-            ClearOuterEdge(image);
-            await image.SaveAsPngAsync(outputPath, cancellationToken).ConfigureAwait(false);
         }
     }
 

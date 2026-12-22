@@ -84,7 +84,7 @@ With the **FP-10** sound source selected, the metronome click goes to the keyboa
 
 ### Formats
 
-- **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works in both the hosted app and standalone PWA.
+- **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works offline. Export one score without image links or attachments. The expanded score in a compressed file must fit within 10 MiB.
 - **JPEG, PNG, and PDF** need the hosted app, which converts them with Audiveris. See [Image and PDF import](#image-and-pdf-import).
 
 Drop a file on the box at the bottom of the **Saved scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
@@ -137,7 +137,9 @@ Download the original MusicXML source when it is stored, including normalized re
 
 ## Image and PDF import
 
-The hosted app converts JPEG, PNG, and PDF files with Audiveris into the same score format as MusicXML. A PDF becomes one score covering every page. Import fails when Audiveris can't read the PDF (a password-protected one, for example) or splits it into several scores because a page between them has no readable music.
+Choose a clear, upright photo or scan of a piano score. Crop out illustrations, shadows and surroundings. Each page needs visible paired staves and barlines. Remove cover sheets and blank pages, and split PDFs longer than 20 pages. The server screens every page before either recognizer runs. If one fails, try a clearer scan or export MusicXML.
+
+The hosted app converts JPEG, PNG and PDF files with Audiveris. The local check looks for printed music and large picture regions. It can miss inappropriate drawings or reject valid music. Only import files from sources you trust.
 
 Recognition is approximate. Check pitches, rhythm, and fingering before you rely on playback or grading.
 
@@ -158,7 +160,9 @@ When Audiveris can't read an image, for example because it misses a staff, the a
 
 ### AI review
 
-The hosted app can send an image or PDF import to an OpenRouter vision model for corrections. Enter your own OpenRouter key under **OpenRouter key** in **Saved scores**, then tick **Improve image and PDF imports with AI (experimental)** before choosing the file. AI import needs the HTTPS address. If the server refuses, the file stays ready for **Retry AI import** or **Import without AI**. See [AI image review](ai-image-review.md).
+For optional corrections, open the trusted HTTPS app and enter a dedicated, spending-limited OpenRouter key under **Saved scores**. Select **Use for one hour** for this visit. To keep it across restarts, tick **Remember on this device** and select **Save key**. Anyone using this browser profile can spend your credit. Access ends after 90 days of inactivity or one year in total. **Replace** changes the key. **Forget** removes the remembered key from the server.
+
+Tick **Improve image and PDF imports with AI (experimental)** before choosing a file. Each review sends screened page images and recognized MusicXML to OpenRouter and can cost credit. See [AI image review](ai-image-review.md).
 
 ## Fingering
 

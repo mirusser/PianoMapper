@@ -61,11 +61,8 @@ internal sealed class AudiverisImageScoreConverter(
             throw new NotSupportedException($"Unsupported score image extension '{extension}'.");
         }
 
-        string temporaryDirectory = Path.Combine(
-            Path.GetTempPath(),
-            $"pianomapper-omr-{Guid.NewGuid():N}");
+        string temporaryDirectory = Directory.CreateTempSubdirectory("pianomapper-omr-").FullName;
         string inputPath = Path.Combine(temporaryDirectory, isPdf ? "score.pdf" : "score.png");
-        Directory.CreateDirectory(temporaryDirectory);
 
         try
         {
@@ -143,7 +140,7 @@ internal sealed class AudiverisImageScoreConverter(
         }
         catch (InvalidDataException exception)
         {
-            logger.LogWarning("The photo could not be flattened: {Reason}", exception.Message);
+            logger.LogWarning("The photo could not be flattened: {ExceptionType}", exception.GetType().Name);
         }
 
         if (readings.Count == 0)
@@ -190,7 +187,7 @@ internal sealed class AudiverisImageScoreConverter(
             catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or TimeoutException)
             {
                 firstFailure ??= ExceptionDispatchInfo.Capture(exception);
-                logger.LogWarning("An image reading failed: {Reason}", exception.Message);
+                logger.LogWarning("An image reading failed: {ExceptionType}", exception.GetType().Name);
                 return null;
             }
         }
@@ -274,7 +271,7 @@ internal sealed class AudiverisImageScoreConverter(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogWarning("The PDF reading with {Settings} failed: {Reason}", settings, exception.Message);
+            logger.LogWarning("The PDF reading with {Settings} failed: {ExceptionType}", settings, exception.GetType().Name);
             throw;
         }
     }
@@ -354,7 +351,7 @@ internal sealed class AudiverisImageScoreConverter(
         }
 
         return new AudiverisReading(
-            await File.ReadAllBytesAsync(outputFiles[0], cancellationToken).ConfigureAwait(false), result.StandardOutput)
+            await MusicXmlArchive.ReadRecognizedFileAsync(outputFiles[0], cancellationToken).ConfigureAwait(false), result.StandardOutput)
         {
             Project = await ReadProjectAsync(outputDirectory, cancellationToken).ConfigureAwait(false),
         };

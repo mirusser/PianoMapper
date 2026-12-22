@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Components.WebAssembly.Http;
 using PianoMapper.Music;
 using PianoMapper.Scores;
 
@@ -85,17 +86,19 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         ScoreImageApi.RecognizedMediaTypes.ContainsKey(Path.GetExtension(sourceName));
 
     /// <summary>
-    /// Sends the learner's OpenRouter key to the server once, which checks it with OpenRouter and answers it sealed; only
-    /// the sealed key is kept. Never sent over plain HTTP.
+    /// Sends a key once over HTTPS. Only explicit opt-in permits the server to retain it.
     /// </summary>
     /// <exception cref="AiImportRefusedException">The key was not sent, or the server or OpenRouter refused it.</exception>
-    internal async Task<ScoreImageAiKey> SealAiKeyAsync(string key, CancellationToken cancellationToken = default)
+    internal async Task<ScoreImageAiKey> SealAiKeyAsync(string key, bool remember = false, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         EnsureHttps();
-        using var content = new StringContent(
-            JsonSerializer.Serialize(new ScoreImageAiKeyRequest(key.Trim()), JsonSerializerOptions.Web), Encoding.UTF8, "application/json");
-        using var response = await httpClient.PostAsync(ScoreImageApi.AiKeyRoute, content, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Post, ScoreImageApi.AiKeyRoute)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new ScoreImageAiKeyRequest(key.Trim()) { Remember = remember }, JsonSerializerOptions.Web),
+                Encoding.UTF8, "application/json"),
+        };
+        using var response = await SendAsync(request, cancellationToken);
         ThrowIfRefused(response);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
         {
@@ -108,9 +111,38 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         }
 
         var sealedKey = await response.Content.ReadFromJsonAsync<ScoreImageAiKey>(cancellationToken);
-        return sealedKey is { SealedKey.Length: > 0 }
+        return sealedKey is { SealedKey.Length: > 0 } && sealedKey.Remembered == remember
             ? sealedKey
-            : throw new InvalidDataException("The server did not return a sealed key.");
+            : throw new InvalidDataException("The server could not confirm the requested key lifetime.");
+    }
+
+    internal async Task<ScoreImageAiKey?> RestoreAiKeyAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureHttps();
+        using var request = new HttpRequestMessage(HttpMethod.Post, ScoreImageApi.RestoreAiKeyRoute);
+        request.Headers.Add(ScoreImageApi.AiKeyHeader, ScoreImageApi.RestoreAiKeyHeaderValue);
+        using var response = await SendAsync(request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+        {
+            return null;
+        }
+
+        ThrowIfRefused(response);
+        response.EnsureSuccessStatusCode();
+        var key = await response.Content.ReadFromJsonAsync<ScoreImageAiKey>(cancellationToken);
+        return key is { Remembered: true, SealedKey.Length: > 0 } ? key : null;
+    }
+
+    internal async Task ForgetAiKeyAsync(string handle, CancellationToken cancellationToken = default)
+    {
+        EnsureHttps();
+        using var request = new HttpRequestMessage(HttpMethod.Post, ScoreImageApi.ForgetAiKeyRoute);
+        request.Headers.Add(ScoreImageApi.AiKeyHeader, handle);
+        using var response = await SendAsync(request, cancellationToken);
+        if (response.StatusCode != HttpStatusCode.NoContent)
+        {
+            throw new InvalidDataException("Could not confirm removal of the remembered key.");
+        }
     }
 
     /// <param name="sealedKey">The learner's key as <see cref="SealAiKeyAsync"/> returned it. Never sent over plain HTTP.</param>
@@ -139,7 +171,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         request.Headers.TryAddWithoutValidation(ScoreImageApi.ImportIdHeader, importId.ToString());
         EnsureHttps();
         request.Headers.TryAddWithoutValidation(ScoreImageApi.AiKeyHeader, sealedKey);
-        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await SendAsync(request, cancellationToken);
         ThrowIfRefused(response);
         if (!response.IsSuccessStatusCode)
         {
@@ -200,10 +232,35 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         };
     }
 
+    internal bool HasSecureServer => httpClient.BaseAddress?.Scheme == Uri.UriSchemeHttps;
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (!HasSecureServer && httpClient.BaseAddress?.IsLoopback != true)
+        {
+            throw new InvalidDataException("Open PianoMapper over HTTPS to import images and PDFs.");
+        }
+
+        request.SetBrowserRequestMode(BrowserRequestMode.SameOrigin);
+        // Firefox sends Origin: null on these POSTs under the page's no-referrer policy.
+        // Send only the origin, without the page path or query, so the server can verify it.
+        request.SetBrowserRequestOption("referrerPolicy", "strict-origin");
+        request.SetBrowserRequestOption("redirect", "error");
+        request.SetBrowserRequestCache(BrowserRequestCache.NoStore);
+        var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode && response.Headers.Contains(ScoreImageApi.UploadRejectedHeader))
+        {
+            response.Dispose();
+            throw new ScoreUploadRejectedException();
+        }
+
+        return response;
+    }
+
     /// <summary>A key may only travel over HTTPS, so the app refuses to send one to a plain HTTP server.</summary>
     private void EnsureHttps()
     {
-        if (httpClient.BaseAddress?.Scheme != Uri.UriSchemeHttps)
+        if (!HasSecureServer)
         {
             throw new AiImportRefusedException(ScoreImageAiRefusal.InsecureConnection);
         }
@@ -240,10 +297,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
         request.Headers.TryAddWithoutValidation(ScoreImageApi.SourceNameHeader, Path.GetFileName(sourceName));
 
-        using var response = await httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+        using var response = await SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             string message = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();

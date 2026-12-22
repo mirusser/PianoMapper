@@ -65,6 +65,15 @@ internal static class SchemaSteps
             );
             """),
         // Version 4 created backup_snapshots for server backups, since removed. Databases that ran it keep the
-        // table and the version, so the next step must be 5.
+        // table and the version.
+        new SchemaStep(5, "remembered_openrouter_keys", """
+            CREATE TABLE remembered_openrouter_keys (
+                device_hash text PRIMARY KEY CHECK (char_length(device_hash) = 64),
+                protected_key text NOT NULL CHECK (char_length(protected_key) BETWEEN 1 AND 2048),
+                expires_at timestamptz NOT NULL,
+                absolute_expiry timestamptz NOT NULL CHECK (expires_at <= absolute_expiry)
+            );
+            CREATE INDEX remembered_openrouter_keys_expiry_idx ON remembered_openrouter_keys (expires_at);
+            """),
     ];
 }

@@ -126,6 +126,17 @@ public sealed class ScoreFileImporterTests
     }
 
     [Fact]
+    public async Task ReadAsync_RemotePlainHttp_RefusesBeforeSendingImage()
+    {
+        var handler = new RecordingHttpMessageHandler(_ => throw new InvalidOperationException());
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("http://192.168.1.20/") });
+        using var file = new MemoryStream([1, 2, 3]);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadAsync(file, "photo.jpg"));
+        Assert.Null(handler.Request);
+    }
+
+    [Fact]
     public async Task ReadAsync_OmrFailure_ThrowsServerMessage()
     {
         var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
@@ -343,23 +354,30 @@ public sealed class ScoreFileImporterTests
         Assert.Null(handler.Request);
     }
 
-    [Fact]
-    public async Task SealAiKeyAsync_AcceptedKey_PostsTheTrimmedKeyOnceAndReturnsTheSealedKey()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SealAiKeyAsync_AcceptedKey_PostsTheTrimmedKeyWithItsOriginAndLifetime(bool remember)
     {
         var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = JsonContent.Create(new ScoreImageAiKey(SealedKey, 4.25m)),
+            Content = JsonContent.Create(new ScoreImageAiKey(SealedKey, 4.25m) { Remembered = remember }),
         });
         var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
 
-        ScoreImageAiKey sealedKey = await importer.SealAiKeyAsync("  sk-or-v1-abcdef0123456789  ");
+        ScoreImageAiKey sealedKey = await importer.SealAiKeyAsync("  sk-or-v1-abcdef0123456789  ", remember);
 
-        Assert.Equal(new ScoreImageAiKey(SealedKey, 4.25m), sealedKey);
+        Assert.Equal(new ScoreImageAiKey(SealedKey, 4.25m) { Remembered = remember }, sealedKey);
         Assert.Equal(HttpMethod.Post, handler.Request?.Method);
         Assert.Equal("https://localhost/" + ScoreImageApi.AiKeyRoute, handler.Request?.RequestUri?.ToString());
         Assert.Equal("application/json", handler.ContentType);
-        Assert.Equal("sk-or-v1-abcdef0123456789",
-            JsonSerializer.Deserialize<ScoreImageAiKeyRequest>(handler.RequestContent, JsonSerializerOptions.Web)?.Key);
+        Assert.True(handler.Request!.Options.TryGetValue(
+            new HttpRequestOptionsKey<Dictionary<string, object>>("WebAssemblyFetchOptions"), out var fetch));
+        Assert.Equal("error", fetch["redirect"]);
+        Assert.Equal("same-origin", fetch["mode"]);
+        Assert.Equal("strict-origin", fetch["referrerPolicy"]);
+        Assert.Equal(new ScoreImageAiKeyRequest("sk-or-v1-abcdef0123456789") { Remember = remember },
+            JsonSerializer.Deserialize<ScoreImageAiKeyRequest>(handler.RequestContent, JsonSerializerOptions.Web));
     }
 
     [Theory]

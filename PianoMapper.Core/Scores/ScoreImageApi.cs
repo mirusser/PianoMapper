@@ -18,9 +18,13 @@ public static class ScoreImageApi
 
     /// <summary>
     /// Takes the learner's OpenRouter key (<see cref="ScoreImageAiKeyRequest"/>), confirms it with OpenRouter and answers
-    /// it sealed (<see cref="ScoreImageAiKey"/>). HTTPS only.
+    /// with a browser-bound reference (<see cref="ScoreImageAiKey"/>). HTTPS only.
     /// </summary>
     public const string AiKeyRoute = "api/score-images/ai-key";
+
+    public const string RestoreAiKeyRoute = AiKeyRoute + "/restore";
+    public const string ForgetAiKeyRoute = AiKeyRoute + "/forget";
+    public const string RestoreAiKeyHeaderValue = "restore";
 
     /// <summary>
     /// Answers <see cref="ScoreImageCapabilities"/>; holds no secrets. Only copies of the app cached before the learner
@@ -36,6 +40,9 @@ public static class ScoreImageApi
     /// name.
     /// </summary>
     public const string AiRefusalHeader = "X-PianoMapper-Ai-Refusal";
+
+    /// <summary>The file failed screening and must not be offered for retry.</summary>
+    public const string UploadRejectedHeader = "X-PianoMapper-Upload-Rejected";
 
     public const string ImportIdHeader = "X-PianoMapper-Import-Id";
 

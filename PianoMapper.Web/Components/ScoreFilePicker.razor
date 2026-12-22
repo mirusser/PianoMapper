@@ -1,6 +1,5 @@
 @inject ScoreFileImporter Importer
 @inject ISavedScoreStore SavedScores
-@inject IJSRuntime JS
 @inject ILogger<ScoreFilePicker> Logger
 
 <div class="score-file-picker">
@@ -33,17 +32,23 @@
         <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
     }
     <label class="control-checkbox ai-import-choice">
-        <input type="checkbox" @bind="aiImport.IsRequested" disabled="@isLoadingScore" />
-        Improve image and PDF imports with AI (experimental)
+        <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
+        <span>Improve image and PDF imports with AI (experimental)
+            <span class="control-note">Sends pages and recognized music to OpenRouter and uses your credit.</span>
+        </span>
     </label>
-    @if (sealedKey is null)
+    @if (!Importer.HasSecureServer)
     {
-        <form class="ai-key" @onsubmit="SaveKeyAsync">
+        <p class="control-note">OpenRouter keys require HTTPS.</p>
+    }
+    else if (activeKey is null || isReplacingKey)
+    {
+        <form class="ai-key" @onsubmit="SaveKeyAsync" @onsubmit:preventDefault>
             <label class="ai-key-field">
                 <span>OpenRouter key</span>
                 <input @ref="keyField"
                        type="password"
-                       autocomplete="off"
+                       autocomplete="off" maxlength="256" autocapitalize="off"
                        spellcheck="false"
                        @bind="keyInput"
                        @bind:event="oninput"
@@ -51,10 +56,16 @@
                        aria-describedby="@(keyError is null ? null : KeyErrorId)" />
             </label>
             <label class="control-checkbox">
-                <input type="checkbox" @bind="isKeyForThisVisitOnly" disabled="@isSavingKey" />
-                Don't remember
+                <input id="remember-openrouter" type="checkbox" @bind="rememberKey" disabled="@isSavingKey" />
+                Remember on this device
             </label>
-            <button type="submit" disabled="@(isSavingKey || string.IsNullOrWhiteSpace(keyInput))">Save key</button>
+            <button type="submit" disabled="@(isSavingKey || isLoadingScore || string.IsNullOrWhiteSpace(keyInput))">
+                @(rememberKey ? "Save key" : "Use for one hour")
+            </button>
+            @if (isReplacingKey)
+            {
+                <button type="button" class="button-quiet" @onclick="CancelReplacement" disabled="@isSavingKey">Cancel</button>
+            }
         </form>
     }
     else
@@ -64,7 +75,8 @@
                 <span>OpenRouter key</span>
                 <span>@KeyStatus</span>
             </p>
-            <button type="button" class="button-quiet" @onclick="ConfirmForgetKeyAsync" disabled="@isLoadingScore">Forget</button>
+            <button type="button" class="button-quiet" @onclick="ReplaceKey" disabled="@(isLoadingScore || isSavingKey)">Replace</button>
+            <button type="button" class="button-quiet" @onclick="ConfirmForgetKeyAsync" disabled="@(isLoadingScore || isSavingKey)">Forget</button>
         </div>
     }
     @if (keyError is not null)
@@ -149,8 +161,6 @@
     // The type a drag's data carries when it holds files.
     private const string FileDragType = "Files";
 
-    // Forget clears only this browser's sealed copy, which the server never stored, so the question points to deleting
-    // the key at OpenRouter: the server checks the key there before each import, so that stops every copy.
     private static readonly ConfirmQuestion ForgetKeyQuestion = new(
         "Forget your OpenRouter key?",
         "This browser stops using it. To stop it working anywhere, delete it at openrouter.ai.",
@@ -166,16 +176,12 @@
     private ElementReference keyField;
     // Set when Forget key removed the button that had focus: the key field that replaces it takes the focus.
     private bool shouldFocusKeyField;
-    private BrowserAiKeyStore keyStore = null!;
-    // The learner's OpenRouter key as the server sealed it; the key itself is only ever in the field until it is saved.
-    private string? sealedKey;
-    private bool isKeyRemembered;
+    private ScoreImageAiKey? activeKey;
+    private bool rememberKey;
+    private bool isReplacingKey;
     private string keyInput = string.Empty;
-    private bool isKeyForThisVisitOnly;
     private bool isSavingKey;
     private string? keyError;
-    private bool isKeyCreditKnown;
-    private decimal? keyLimitRemaining;
     // The file of the last AI import, kept while the server's refusal leaves it ready to import without AI.
     private byte[]? aiFile;
     private string? aiFileName;
@@ -210,26 +216,25 @@
     {
         get
         {
-            string saved = isKeyRemembered ? "Saved" : "Saved for this visit";
-            return !isKeyCreditKnown ? saved
-                : keyLimitRemaining is decimal remaining ? $"{saved} · Credit left: {FormatUsd(remaining)}"
-                : $"{saved} · No credit limit set";
+            if (activeKey!.Remembered)
+            {
+                return "Saved";
+            }
+
+            string credit = activeKey.CreditUnavailable ? "Credit unavailable"
+                : activeKey.LimitRemaining is decimal remaining ? $"Credit left: {FormatUsd(remaining)}"
+                : "No credit limit set";
+            return $"Active for this visit · {credit}";
         }
     }
 
-    protected override void OnInitialized()
-    {
-        aiImport = new AiScoreImportFlow(Importer, SavedScores);
-        keyStore = new BrowserAiKeyStore(JS);
-        sealedKey = keyStore.Load();
-        isKeyRemembered = sealedKey is not null;
-    }
+    protected override void OnInitialized() => aiImport = new AiScoreImportFlow(Importer, SavedScores);
 
     private static string FormatUsd(decimal amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:0.00}");
 
     private async Task SaveKeyAsync()
     {
-        if (string.IsNullOrWhiteSpace(keyInput))
+        if (isSavingKey || isLoadingScore || string.IsNullOrWhiteSpace(keyInput))
         {
             return;
         }
@@ -238,21 +243,10 @@
         keyError = null;
         try
         {
-            ScoreImageAiKey saved = await Importer.SealAiKeyAsync(keyInput);
-            sealedKey = saved.SealedKey;
-            isKeyRemembered = !isKeyForThisVisitOnly;
-            if (isKeyRemembered)
-            {
-                keyStore.Remember(saved.SealedKey);
-            }
-            else
-            {
-                keyStore.Forget();
-            }
-
-            isKeyCreditKnown = true;
-            keyLimitRemaining = saved.LimitRemaining;
+            Task<ScoreImageAiKey> pending = Importer.SealAiKeyAsync(keyInput, rememberKey);
             keyInput = string.Empty;
+            activeKey = await pending;
+            isReplacingKey = false;
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -268,34 +262,86 @@
         }
     }
 
+    private void ReplaceKey()
+    {
+        rememberKey = activeKey!.Remembered;
+        isReplacingKey = true;
+        keyError = null;
+        shouldFocusKeyField = true;
+    }
+
+    private void CancelReplacement()
+    {
+        isReplacingKey = false;
+        keyInput = string.Empty;
+        keyError = null;
+    }
+
     private async Task ConfirmForgetKeyAsync()
     {
-        if (forgetKeyDialog is not null && await forgetKeyDialog.AskAsync(ForgetKeyQuestion))
+        if (forgetKeyDialog is null || !await forgetKeyDialog.AskAsync(ForgetKeyQuestion))
         {
-            ForgetKey();
+            return;
+        }
+
+        isSavingKey = true;
+        try
+        {
+            if (activeKey is { Remembered: true })
+            {
+                await Importer.ForgetAiKeyAsync(activeKey.SealedKey);
+            }
+
+            ClearKey();
             shouldFocusKeyField = true;
+        }
+        catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
+        {
+            keyError = "Could not confirm removal of the remembered key. Try again or reload this page.";
+        }
+        finally
+        {
+            isSavingKey = false;
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!shouldFocusKeyField || sealedKey is not null)
+        if (firstRender && Importer.HasSecureServer)
         {
-            return;
+            isSavingKey = true;
+            StateHasChanged();
+            try
+            {
+                activeKey = await Importer.RestoreAiKeyAsync();
+            }
+            catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
+            {
+                // A standalone or offline app has no key service. Local score loading must still work.
+                if (exception is AiImportRefusedException)
+                {
+                    keyError = exception.Message;
+                }
+            }
+            finally
+            {
+                isSavingKey = false;
+                StateHasChanged();
+            }
         }
 
-        shouldFocusKeyField = false;
-        await keyField.FocusAsync();
+        if (shouldFocusKeyField)
+        {
+            shouldFocusKeyField = false;
+            await keyField.FocusAsync();
+        }
     }
 
-    private void ForgetKey()
+    private void ClearKey()
     {
-        sealedKey = null;
-        isKeyRemembered = false;
-        isKeyCreditKnown = false;
-        keyLimitRemaining = null;
-        keyError = null;
-        keyStore.Forget();
+        activeKey = null;
+        rememberKey = false;
+        CancelReplacement();
     }
 
     protected override void OnParametersSet()
@@ -359,9 +405,9 @@
                 status = $"Converting the {(ScoreFileImporter.IsImageFile(file.Name) ? "image" : "PDF")}, then reviewing the recognized score with AI. This may take a while.";
                 aiFile = imageBytes;
                 aiFileName = file.Name;
-                var outcome = await aiImport.ImportAsync(imageBytes, file.Name, sealedKey);
+                var outcome = await aiImport.ImportAsync(imageBytes, file.Name, activeKey?.SealedKey);
                 await ShowAsync(outcome);
-                if (outcome.HasFailed && !outcome.IsRefused && ScoreFileImporter.IsImageFile(file.Name))
+                if (outcome.HasFailed && aiImport.CanRetry && !outcome.IsRefused && ScoreFileImporter.IsImageFile(file.Name))
                 {
                     failedImage = imageBytes;
                     failedImageName = file.Name;
@@ -376,10 +422,10 @@
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
-            Logger.LogWarning(exception, "Could not load the score file {FileName}", file.Name);
+            Logger.LogWarning("Could not load a score ({ExceptionType})", exception.GetType().Name);
             status = null;
             error = ScoreImportFailure.Describe(exception);
-            if (imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
+            if (exception is not ScoreUploadRejectedException && imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
             {
                 failedImage = imageBytes;
                 failedImageName = file.Name;
@@ -417,12 +463,7 @@
         status = $"Converting the {aiImport.RetryFileKind}, then reviewing the recognized score with AI. This may take a while.";
         try
         {
-            await ShowAsync(await aiImport.RetryAsync(sealedKey));
-            if (!aiImport.CanRetry)
-            {
-                failedImage = null;
-                aiFile = null;
-            }
+            await ShowAsync(await aiImport.RetryAsync(activeKey?.SealedKey));
         }
         finally
         {
@@ -435,6 +476,12 @@
         if (outcome.Selection is not null)
         {
             await AiScoreLoaded.InvokeAsync(outcome.Selection);
+        }
+
+        if (!aiImport.CanRetry)
+        {
+            aiFile = null;
+            failedImage = null;
         }
 
         isAiRefused = outcome.IsRefused;
@@ -452,12 +499,18 @@
 
         if (outcome.NeedsKey)
         {
-            ForgetKey();
+            if (activeKey is { Remembered: true })
+            {
+                ReplaceKey();
+            }
+            else
+            {
+                ClearKey();
+            }
         }
-        else if (!outcome.HasFailed && sealedKey is not null)
+        else if (!outcome.HasFailed && activeKey is not null)
         {
-            isKeyCreditKnown = true;
-            keyLimitRemaining = outcome.LimitRemaining;
+            activeKey = activeKey with { LimitRemaining = outcome.LimitRemaining, CreditUnavailable = false };
         }
 
         manualFixes = outcome.ManualFixes;
@@ -489,9 +542,14 @@
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
-            Logger.LogWarning(exception, "Could not load the score file {FileName}", name);
+            Logger.LogWarning("Could not load a score ({ExceptionType})", exception.GetType().Name);
             error = ScoreImportFailure.Describe(exception);
-            if (ScoreFileImporter.IsImageFile(name))
+            if (exception is ScoreUploadRejectedException)
+            {
+                aiFile = null;
+                aiImport.Reset();
+            }
+            else if (ScoreFileImporter.IsImageFile(name))
             {
                 failedImage = file;
                 failedImageName = name;
@@ -550,7 +608,7 @@
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
-            Logger.LogWarning(exception, "The alternate recognizer could not load {FileName}", imageName);
+            Logger.LogWarning("Alternate recognition failed ({ExceptionType})", exception.GetType().Name);
             status = null;
             error = ScoreImportFailure.Describe(exception);
         }

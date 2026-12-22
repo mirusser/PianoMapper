@@ -16,6 +16,14 @@ public sealed class OemerMusicXmlPostProcessorTests
     private readonly OemerMusicXmlPostProcessor processor = new();
 
     [Fact]
+    public void Process_ExcessiveXml_RejectsBeforeRepair()
+    {
+        string text = File.ReadAllText(Fixture(ExcerptFixture)) + new string(' ', 10 * 1024 * 1024);
+
+        Assert.Throws<InvalidDataException>(() => processor.Process(Encoding.UTF8.GetBytes(text)));
+    }
+
+    [Fact]
     public void Read_OemerOutputWithStraySound_FailsBeforeRepair()
     {
         byte[] oemerOutput = File.ReadAllBytes(Fixture(ExcerptFixture));

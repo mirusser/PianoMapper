@@ -51,6 +51,23 @@ public sealed class ScoreImagePreprocessorTests
     }
 
     [Fact]
+    public async Task ScreenPageAsync_JpegWithExif_RemovesMetadataBeforeReview()
+    {
+        using var image = ScorePhotoGeometryTests.CreatePage(false);
+        image.Metadata.ExifProfile = new ExifProfile();
+        image.Metadata.ExifProfile.SetValue(ExifTag.ImageDescription, "private description");
+        using var input = new MemoryStream();
+        await image.SaveAsJpegAsync(input);
+
+        byte[] page = await ScoreImagePreprocessor.ScreenPageAsync(input.ToArray(), CancellationToken.None);
+
+        using var decoded = Image.Load<L8>(page, out var format);
+        Assert.Equal("image/png", format.DefaultMimeType);
+        Assert.Null(decoded.Metadata.ExifProfile);
+        Assert.Equal(-1, page.AsSpan().IndexOf("private description"u8));
+    }
+
+    [Fact]
     public async Task PrepareAsync_TiffContent_ThrowsUndecodableFormat()
     {
         await using var source = new MemoryStream();

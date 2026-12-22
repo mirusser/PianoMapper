@@ -7,12 +7,15 @@ public sealed class AudiverisProcessRunnerTests
     [Fact]
     public async Task RunAsync_ChildEnvironment_RemovesReviewAndDatabaseSettings()
     {
+        const string apiKey = "OPENROUTER_API_KEY";
+        string? previousApiKey = Environment.GetEnvironmentVariable(apiKey);
         const string reviewKey = "AiScoreReview__TestSecret";
         const string databaseKey = "ConnectionStrings__TestSecret";
         const string colonKey = "aIsCoReReViEw:TestSecret";
         string? previousReview = Environment.GetEnvironmentVariable(reviewKey);
         string? previousDatabase = Environment.GetEnvironmentVariable(databaseKey);
         string? previousColon = Environment.GetEnvironmentVariable(colonKey);
+        Environment.SetEnvironmentVariable(apiKey, "test-secret");
         Environment.SetEnvironmentVariable(reviewKey, "review-secret");
         Environment.SetEnvironmentVariable(databaseKey, "database-secret");
         Environment.SetEnvironmentVariable(colonKey, "colon-secret");
@@ -23,6 +26,7 @@ public sealed class AudiverisProcessRunnerTests
                 new AudiverisCommand("/bin/sh", ["-c", "env >&2"]), TimeSpan.FromSeconds(10), CancellationToken.None);
 
             Assert.Equal(0, result.ExitCode);
+            Assert.False(result.StandardError.Contains(apiKey + "=", StringComparison.OrdinalIgnoreCase));
             Assert.False(result.StandardError.Contains(reviewKey + "=", StringComparison.OrdinalIgnoreCase));
             Assert.False(result.StandardError.Contains(databaseKey + "=", StringComparison.OrdinalIgnoreCase));
             Assert.False(result.StandardError.Contains(colonKey + "=", StringComparison.OrdinalIgnoreCase));
@@ -31,10 +35,23 @@ public sealed class AudiverisProcessRunnerTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable(apiKey, previousApiKey);
             Environment.SetEnvironmentVariable(reviewKey, previousReview);
             Environment.SetEnvironmentVariable(databaseKey, previousDatabase);
             Environment.SetEnvironmentVariable(colonKey, previousColon);
         }
+    }
+
+    [Fact]
+    public async Task RunAsync_VerboseChild_DrainsBothPipesWithBoundedMemory()
+    {
+        var result = await new AudiverisProcessRunner().RunAsync(
+            new AudiverisCommand("/bin/sh", ["-c", "head -c 1200000 /dev/zero; head -c 1200000 /dev/zero >&2"]),
+            TimeSpan.FromSeconds(10), CancellationToken.None);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(1024 * 1024, result.StandardOutput.Length);
+        Assert.Equal(1024 * 1024, result.StandardError.Length);
     }
 
     // Audiveris writes its log, with the bars and clefs it could not read, to standard output.

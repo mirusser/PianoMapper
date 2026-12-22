@@ -33,14 +33,17 @@ public sealed class OpenRouterScoreReviewClientTests
         ScoreReviewResult result = await client.ReviewAsync(image, "image/png", "<score-partwise />", Key, CancellationToken.None);
 
         Assert.Equal(NoChanges, result.Content);
-        Assert.Equal("7FD894015AC0C3EEE5BBD3634EEFD463735379165B3610D65D9EA2704EF9440A",
+        Assert.Equal("CFB77F40ED152F5FFA3215049681ED757B94887B2522B22A08DF56DF5159BC1A",
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handler.Body!))));
         Assert.Equal("Bearer", handler.Authorization?.Scheme);
         Assert.Equal(Key, handler.Authorization?.Parameter);
         using var body = JsonDocument.Parse(handler.Body!);
         Assert.Equal("example/vision", body.RootElement.GetProperty("model").GetString());
         Assert.Equal("json_schema", body.RootElement.GetProperty("response_format").GetProperty("type").GetString());
-        Assert.True(body.RootElement.GetProperty("provider").GetProperty("require_parameters").GetBoolean());
+        var provider = body.RootElement.GetProperty("provider");
+        Assert.True(provider.GetProperty("require_parameters").GetBoolean());
+        Assert.Equal("deny", provider.GetProperty("data_collection").GetString());
+        Assert.True(provider.GetProperty("zdr").GetBoolean());
         Assert.True(body.RootElement.GetProperty("usage").GetProperty("include").GetBoolean());
         var content = body.RootElement.GetProperty("messages")[1].GetProperty("content");
         Assert.Contains("<score-partwise />", content[0].GetProperty("text").GetString(), StringComparison.Ordinal);
@@ -718,6 +721,21 @@ public sealed class OpenRouterScoreReviewClientTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             CreateClient(new CancellationHandler()).CheckKeyAsync(Key, cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_NonOpenRouterEndpoint_RefusesBeforeSendingCredentials()
+    {
+        var handler = new ReviewHandler(_ => Success());
+        var client = new OpenRouterScoreReviewClient(new HttpClient(handler),
+            Options(TestTimeout) with { Endpoint = new Uri("https://example.test/chat") },
+            TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
+
+        var error = await Assert.ThrowsAsync<ScoreReviewException>(() =>
+            client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
+
+        Assert.Equal(ScoreReviewFailure.InvalidConfiguration, error.Failure);
+        Assert.Null(handler.Body);
     }
 
     private static OpenRouterScoreReviewOptions Options(TimeSpan timeout) =>

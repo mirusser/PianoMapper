@@ -1515,7 +1515,7 @@ kbd {
     flex: 1 1 27rem;
 }
 
-/* Wide enough for the field, Don't remember and Save key on one line, so it only sits beside the choice whole. */
+/* Wide enough for the field, the remember option and submit button on one line, so it only sits beside the choice whole. */
 .ai-key {
     display: flex;
     flex: 1 1 34rem;
@@ -3777,7 +3777,7 @@ kbd {
         flex-basis: 100%;
     }
 
-    /* Under the full-width key field, Don't remember and Save key share the row. */
+    /* Under the full-width key field, the remember option and submit button share the row. */
     .score-file-picker .ai-key .control-checkbox,
     .ai-key > button[type="submit"] {
         flex: 1 1 0;

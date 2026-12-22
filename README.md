@@ -58,7 +58,7 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 | Use the full browser app, AOT-compiled | `make run-release` |
 | Try MusicXML in a standalone PWA (no server) | `dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj` |
 
-`make` starts PostgreSQL in Docker, uses Audiveris from `PATH` or installs it into `.tools/` on first use, and serves the app at `https://localhost:5443`. The first time, run `dotnet dev-certs https --trust` so the browser accepts the local certificate. Targets, HTTPS, environment variables, and publishing: [docs/make.md](docs/make.md).
+`make` starts PostgreSQL in Docker, uses Audiveris from `PATH` or installs it into `.tools/` on first use, sets up PDFBox for local screening, and serves the app at `https://localhost:5443`. The first time, run `dotnet dev-certs https --trust` so the browser accepts the local certificate. Targets, HTTPS, environment variables, and publishing: [docs/make.md](docs/make.md).
 
 ### Your first session
 
@@ -103,7 +103,7 @@ Turn on computer-key playing under **Free play**. While it's on, `C` and `M` pla
 | --- | --- |
 | Development | .NET SDK 11.0 |
 | Browser | A current desktop browser with WebAssembly, Web Audio, and Canvas 2D; Web MIDI for a USB piano |
-| `make` | Bash, Make, Docker with the Compose plugin |
+| `make` | Bash, Make, Docker with the Compose plugin, `curl` and `sha512sum` for PDFBox. PDF import uses Audiveris’s bundled Java or `java` on `PATH`. |
 | Automatic Audiveris install | Linux x86_64 with `curl`, `ar`, `sha256sum`, `tar`, `unzstd` |
 | `make run-release` | Linux x86_64 with `curl`, `gzip`, `sha512sum`, `tar` |
 
@@ -154,7 +154,7 @@ The live AI evaluation is skipped unless explicitly enabled; running it incurs p
 > [!IMPORTANT]
 > - MusicXML import takes one two-staff part or two single-staff parts. Meter changes at bar boundaries and numeric tempo changes are retained. Practice uses the opening tempo and metronome meter. Grace notes, mid-measure meter changes, and more than two staves fail with a readable error.
 > - Clef changes and trill lines aren't drawn; import lists them under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
-> - Image and PDF recognition is approximate. Check pitches, rhythm, and fingering against the source before you practice.
+> - [Image and PDF import](docs/user-guide.md#image-and-pdf-import) screens for printed piano music on every page. The filter can miss inappropriate content or reject valid scores. Recognition is approximate. Check pitches, rhythm, and fingering against the source before you practice.
 > - AI review is experimental, sends your image and score to OpenRouter, and each review costs OpenRouter credit.
 > - Playback ignores segno, coda, D.C., D.S., and Fine.
 > - Timed exercises don't compensate for audio output latency yet, and the sustain pedal is ignored.

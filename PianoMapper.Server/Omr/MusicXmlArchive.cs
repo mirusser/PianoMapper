@@ -158,6 +158,34 @@ internal sealed class MusicXmlArchive
         return output.ToArray();
     }
 
+    internal static XDocument LoadRecognizedXml(Stream stream, string recognizer)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Ignore,
+                XmlResolver = null,
+                MaxCharactersInDocument = MaximumArchiveBytes,
+            });
+            return XDocument.Load(reader);
+        }
+        catch (XmlException exception)
+        {
+            throw new InvalidDataException($"{recognizer} produced unreadable or oversized MusicXML.", exception);
+        }
+    }
+
+    internal static async Task<byte[]> ReadRecognizedFileAsync(string path, CancellationToken cancellationToken)
+    {
+        if (new FileInfo(path).Length > MaximumArchiveBytes)
+        {
+            throw new InvalidDataException("The recognized MusicXML file exceeds its size limit.");
+        }
+
+        return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+    }
+
     private static XDocument ParseXml(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes, writable: false);

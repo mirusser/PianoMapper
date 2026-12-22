@@ -26,4 +26,7 @@ public enum ScoreImageAiRefusal
 
     /// <summary>OpenRouter could not be asked about the key. HTTP 502.</summary>
     ProviderUnreachable,
+
+    /// <summary>Remembered key storage could not be accessed. HTTP 503.</summary>
+    StorageUnavailable,
 }

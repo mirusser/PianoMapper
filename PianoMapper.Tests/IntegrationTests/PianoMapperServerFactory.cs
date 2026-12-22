@@ -10,13 +10,18 @@ namespace PianoMapper.Tests.IntegrationTests;
 /// and the Web project both define a top-level <c>Program</c>, so the server is named by another of its types: the
 /// factory only uses the assembly the type lives in.
 /// </summary>
-internal sealed class PianoMapperServerFactory(string connectionString) : WebApplicationFactory<PostgresDatabase>
+internal sealed class PianoMapperServerFactory(string connectionString, string? keyDirectory = null) : WebApplicationFactory<PostgresDatabase>
 {
     internal CapturingLoggerProvider Logs { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting($"ConnectionStrings:{PostgresDatabase.ConnectionStringName}", connectionString);
+        if (keyDirectory is not null)
+        {
+            builder.UseSetting("AiScoreReview:KeyDirectory", keyDirectory);
+        }
+
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();

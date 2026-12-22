@@ -31,9 +31,10 @@ public sealed class AiScoreComponentsTests
 
         Assert.Contains("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
         Assert.Contains("OpenRouter key", html, StringComparison.Ordinal);
+        Assert.Contains("Sends pages and recognized music to OpenRouter and uses your credit.", html);
         Assert.Contains("type=\"password\"", html, StringComparison.Ordinal);
-        Assert.Contains("Don't remember", html, StringComparison.Ordinal);
-        Assert.Contains("Save key", html, StringComparison.Ordinal);
+        Assert.Contains("Remember on this device", html, StringComparison.Ordinal);
+        Assert.Contains("Use for one hour", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Check online AI review availability", html, StringComparison.Ordinal);
         Assert.DoesNotContain("ai-key-field-saved", html, StringComparison.Ordinal);
         Assert.DoesNotContain("checked", html, StringComparison.OrdinalIgnoreCase);
@@ -41,31 +42,110 @@ public sealed class AiScoreComponentsTests
     }
 
     [Fact]
-    public async Task ScoreFilePicker_KeyRemembered_SaysSoWithAForgetButtonInsteadOfTheField()
+    public async Task ScoreFilePicker_InsecureConnection_DisablesReviewAndHidesKeyEntry()
     {
-        const string sealedKey = "CfDJ8-sealed-key";
-        var storage = new StorageRuntime();
-        storage.Items[BrowserAiKeyStore.StorageKey] = sealedKey;
-        await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), storage);
+        await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), scheme: "http");
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
-        Assert.Contains("<span>Saved</span>", html, StringComparison.Ordinal);
-        Assert.Contains(">Forget</button>", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("type=\"password\"", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(sealedKey, html, StringComparison.Ordinal);
+        Assert.Matches("type=\"checkbox\"[^>]*disabled", html);
+        Assert.DoesNotContain("type=\"password\"", html);
+        Assert.Contains("OpenRouter keys require HTTPS.", html);
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_KeyEntered_UsesOnlyThisPageAndClearsTheFieldWhenRejected()
+    {
+        var browser = new BrowserRuntime();
+        var handler = new PageHandler(new SavedScorePage([], 0)) { RejectKey = true };
+        await using var services = CreateServices(handler, browser);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await EnterKeyAsync(renderer);
+
+        Assert.Equal(["/" + ScoreImageApi.RestoreAiKeyRoute, "/" + ScoreImageApi.AiKeyRoute], handler.Paths);
+        Assert.False(handler.Submission!.Remember);
+        Assert.Empty(browser.Items);
+        RenderedElement field = Assert.Single(renderer.Elements(), e => e.Attribute("type") == "password");
+        Assert.True(string.IsNullOrEmpty(field.Attribute("value")));
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_ExplicitOptIn_RemembersWithoutWritingBrowserStorage()
+    {
+        var browser = new BrowserRuntime();
+        var handler = new PageHandler(new SavedScorePage([], 0));
+        await using var services = CreateServices(handler, browser);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RememberAsync();
+        await renderer.RaiseAsync("oninput", new ChangeEventArgs { Value = "sk-or-v1-test-0123456789abcdef" });
+        await renderer.RaiseAsync("onsubmit", EventArgs.Empty);
+
+        Assert.True(handler.Submission!.Remember);
+        Assert.Empty(browser.Items);
+        Assert.Contains(renderer.Elements(), e => e.Name == "span" && e.Text == "Saved");
+        Assert.DoesNotContain(renderer.Elements(), e => e.Attribute("type") == "password");
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_ReturningBrowser_RestoresAndConfirmsServerDeletion()
+    {
+        var browser = new BrowserRuntime();
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true };
+        await using var services = CreateServices(handler, browser);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.RenderAsync<ScoreFilePicker>();
+        Assert.Contains(renderer.Elements(), e => e.Name == "span" && e.Text == "Saved");
+        Assert.DoesNotContain(renderer.Elements(), e => e.Attribute("type") == "password" || e.Text.Contains(SealedKey));
+        await renderer.ClickAsync("Replace");
+        await renderer.RaiseAsync("oninput", new ChangeEventArgs { Value = "unsaved-input" });
+        await renderer.ClickAsync("Cancel");
+        Assert.Null(handler.Submission);
+
+        Task forgetting = renderer.ClickAsync("Forget");
+        await renderer.AnswerAsync(browser.ConfirmDialog, isConfirmed: true);
+        await forgetting;
+        Assert.Equal(["/" + ScoreImageApi.RestoreAiKeyRoute, "/" + ScoreImageApi.ForgetAiKeyRoute], handler.Paths);
+        Assert.Equal(SealedKey, handler.Forgotten);
+        Assert.Empty(browser.Items);
+        Assert.Contains(renderer.Elements(), e => e.Attribute("type") == "password" && string.IsNullOrEmpty(e.Attribute("value")));
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_DeleteUnavailable_KeepsForgetAvailableForRetry()
+    {
+        var browser = new BrowserRuntime();
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, FailForget = true };
+        await using var services = CreateServices(handler, browser);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.RenderAsync<ScoreFilePicker>();
+        Task forgetting = renderer.ClickAsync("Forget");
+        await renderer.AnswerAsync(browser.ConfirmDialog, isConfirmed: true);
+        await forgetting;
+        Assert.Contains(renderer.Elements(), e => e.Text == "Forget");
+        Assert.Contains(renderer.Elements(), e => e.Attribute("role") == "alert" && e.Text.Contains("could not confirm", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task EnterKeyAsync(InteractiveRenderer renderer)
+    {
+        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RaiseAsync("oninput", new ChangeEventArgs { Value = "sk-or-v1-test-0123456789abcdef" });
+        await renderer.RaiseAsync("onsubmit", EventArgs.Empty);
     }
 
     [Fact]
     public async Task ScoreFilePicker_ForgetSelected_AsksBeforeClearingTheKey()
     {
         var browser = new BrowserRuntime();
-        browser.Items[BrowserAiKeyStore.StorageKey] = SealedKey;
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), browser);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await EnterKeyAsync(renderer);
 
         _ = renderer.ClickAsync("Forget");
 
@@ -83,25 +163,24 @@ public sealed class AiScoreComponentsTests
         Assert.True(keep.Attributes.ContainsKey("autofocus"));
         Assert.Equal(("cancel", "confirm"), (keep.Attribute("value"), forget.Attribute("value")));
         Assert.Equal("button-danger", forget.Attribute("class"));
-        Assert.Equal(SealedKey, browser.Items[BrowserAiKeyStore.StorageKey]);
-        Assert.Contains(page, element => element.Text.StartsWith("Saved", StringComparison.Ordinal));
+        Assert.Empty(browser.Items);
+        Assert.Contains(page, element => element.Text.StartsWith("Active", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task ScoreFilePicker_KeepKeyChosen_LeavesTheKeySaved()
     {
         var browser = new BrowserRuntime();
-        browser.Items[BrowserAiKeyStore.StorageKey] = SealedKey;
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), browser);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await EnterKeyAsync(renderer);
         Task forgetting = renderer.ClickAsync("Forget");
 
         await renderer.AnswerAsync(browser.ConfirmDialog, isConfirmed: false);
         await forgetting;
 
         IReadOnlyList<RenderedElement> page = renderer.Elements();
-        Assert.Equal(SealedKey, browser.Items[BrowserAiKeyStore.StorageKey]);
+        Assert.Empty(browser.Items);
         Assert.Contains(page, element => element.Name == "button" && element.Text == "Forget");
         Assert.DoesNotContain(page, element => element.Name == "input" && element.Attribute("type") == "password");
         Assert.Empty(browser.Focused);
@@ -111,10 +190,9 @@ public sealed class AiScoreComponentsTests
     public async Task ScoreFilePicker_ForgetKeyChosen_ClearsTheKeyAndFocusesTheKeyField()
     {
         var browser = new BrowserRuntime();
-        browser.Items[BrowserAiKeyStore.StorageKey] = SealedKey;
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), browser);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await EnterKeyAsync(renderer);
         Task forgetting = renderer.ClickAsync("Forget");
 
         await renderer.AnswerAsync(browser.ConfirmDialog, isConfirmed: true);
@@ -248,11 +326,11 @@ public sealed class AiScoreComponentsTests
             rename < html.IndexOf("Delete Older score", StringComparison.Ordinal));
     }
 
-    private static ServiceProvider CreateServices(PageHandler handler, IJSRuntime? jsRuntime = null)
+    private static ServiceProvider CreateServices(PageHandler handler, IJSRuntime? jsRuntime = null, string scheme = "https")
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") };
+        var client = new HttpClient(handler) { BaseAddress = new Uri($"{scheme}://localhost/") };
         services.AddSingleton(new ScoreFileImporter(client));
         services.AddSingleton<ISavedScoreStore>(new ScoreStoreStub(handler.Page));
         services.AddSingleton(jsRuntime ?? new NoopJsRuntime());
@@ -264,29 +342,40 @@ public sealed class AiScoreComponentsTests
     {
         internal SavedScorePage Page { get; } = page;
 
+        internal bool RejectKey { get; init; }
+        internal bool Remembered { get; init; }
+        internal bool FailForget { get; init; }
+        internal ScoreImageAiKeyRequest? Submission { get; private set; }
+        internal string? Forgotten { get; private set; }
+
         internal List<string> Paths { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Page) });
+            switch (request.RequestUri.AbsolutePath)
+            {
+                case "/" + ScoreImageApi.RestoreAiKeyRoute:
+                    Assert.Equal("restore", request.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single());
+                    return Remembered
+                        ? new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            Content = JsonContent.Create(new ScoreImageAiKey(SealedKey, null) { Remembered = true }),
+                        }
+                        : new HttpResponseMessage(HttpStatusCode.NoContent);
+                case "/" + ScoreImageApi.ForgetAiKeyRoute:
+                    Forgotten = request.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single();
+                    return new HttpResponseMessage(FailForget ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NoContent);
+                case "/" + ScoreImageApi.AiKeyRoute:
+                    Submission = await request.Content!.ReadFromJsonAsync<ScoreImageAiKeyRequest>(cancellationToken);
+                    return new HttpResponseMessage(RejectKey ? HttpStatusCode.BadRequest : HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(new ScoreImageAiKey(SealedKey, 4.25m) { Remembered = Submission!.Remember }),
+                    };
+                default:
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Page) };
+            }
         }
-    }
-
-    /// <summary>Browser local storage, answered synchronously as in the running app.</summary>
-    private sealed class StorageRuntime : IJSInProcessRuntime
-    {
-        internal Dictionary<string, string> Items { get; } = [];
-
-        public TResult Invoke<TResult>(string identifier, params object?[]? args) => identifier == "localStorage.getItem"
-            ? (TResult)(object?)Items.GetValueOrDefault((string)args![0]!)!
-            : throw new InvalidOperationException($"Rendering should only read storage, not call {identifier}.");
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            throw new InvalidOperationException("JavaScript should not run asynchronously during static rendering.");
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            throw new InvalidOperationException("JavaScript should not run asynchronously during static rendering.");
     }
 
     private sealed class NoopJsRuntime : IJSRuntime
@@ -362,6 +451,12 @@ public sealed class AiScoreComponentsTests
         {
             ulong onClick = Elements().Single(element => element.Name == "button" && element.Text == text).Handlers["onclick"];
             return Dispatcher.InvokeAsync(() => DispatchEventAsync(onClick, null, new MouseEventArgs()));
+        }
+
+        internal Task RememberAsync()
+        {
+            ulong handler = Elements().Single(e => e.Attribute("id") == "remember-openrouter").Handlers["onchange"];
+            return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs { Value = true }));
         }
 
         /// <summary>Raises <paramref name="eventName"/> on the one element that handles it, as the browser would.</summary>

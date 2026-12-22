@@ -91,6 +91,11 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
                 result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId, sealedKey);
             }
         }
+        catch (ScoreUploadRejectedException exception)
+        {
+            Reset();
+            return new AiScoreImportOutcome(null, exception.Message, HasFailed: true, ManualFixes: []);
+        }
         catch (AiImportRefusedException exception)
         {
             retry = pending;

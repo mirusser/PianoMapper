@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
-using System.Xml;
 using System.Xml.Linq;
 using PianoMapper.Music;
 
@@ -50,17 +49,8 @@ internal sealed class OemerMusicXmlPostProcessor
 
     private static XDocument LoadScore(byte[] musicXml)
     {
-        try
-        {
-            using var stream = new MemoryStream(musicXml);
-            return XDocument.Load(stream);
-        }
-        catch (XmlException exception)
-        {
-            throw new InvalidDataException(
-                $"The alternate recognizer produced MusicXML that could not be parsed: {exception.Message}",
-                exception);
-        }
+        using var stream = new MemoryStream(musicXml, writable: false);
+        return MusicXmlArchive.LoadRecognizedXml(stream, "The alternate recognizer");
     }
 
     // oemer writes <sound tempo="..."/> as a child of <part>, which MusicXML only allows inside a measure. Its tempo is

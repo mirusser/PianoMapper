@@ -17,7 +17,7 @@ public sealed class PdfBoxPageRendererTests
             Assert.Equal("java", command.ExecutablePath);
             Assert.Equal(["-Djava.awt.headless=true", "-Xmx1g", "-cp", "app.jar:plugin.jar",
                 "org.apache.pdfbox.tools.PDFBox", "render", "-i", Path.Combine(directory!, "score.pdf"),
-                "-format", "png", "-dpi", "200", "-color", "GRAY", "-prefix", prefix], command.Arguments);
+                "-format", "png", "-dpi", "200", "-endPage", "21", "-color", "GRAY", "-prefix", prefix], command.Arguments);
             for (int page = 1; page <= 10; page++)
             {
                 File.WriteAllBytes($"{prefix}-{page}.png", [.. Png, (byte)page]);
@@ -33,6 +33,7 @@ public sealed class PdfBoxPageRendererTests
     }
 
     [Theory]
+    [InlineData("too many")]
     [InlineData("empty")]
     [InlineData("gap")]
     [InlineData("invalid")]
@@ -44,6 +45,10 @@ public sealed class PdfBoxPageRendererTests
         {
             string prefix = ArgumentAfter(command, "-prefix");
             directory = Path.GetDirectoryName(prefix);
+            if (failure == "too many")
+            {
+                for (int page = 1; page <= 21; page++) File.WriteAllBytes($"{prefix}-{page}.png", Png);
+            }
             if (failure == "gap")
             {
                 File.WriteAllBytes(prefix + "-1.png", Png);
