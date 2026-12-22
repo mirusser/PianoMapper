@@ -31,7 +31,7 @@
 6. Installs the checksum-verified PDFBox 3.0.8 and JBIG2 libraries into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` unless already set. All PDFs need local screening. Without Java, the app starts with PDF import unavailable.
 7. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
 8. Creates the .NET HTTPS development certificate when it is missing or expired (`dotnet dev-certs https`). See [HTTPS](#https).
-9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`.
+9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`. It listens on all network interfaces, so a phone on the same network can open it too. See [HTTPS](#https).
 
 Then open the app, select **Enable audio**, and connect your MIDI keyboard.
 
@@ -55,7 +55,11 @@ dotnet dev-certs https --trust
 
 Then restart the browser. On Linux the command needs `certutil` (package `nss` or `libnss3-tools`) to reach Firefox and Chrome. It may end with "trusted by some clients but not by others" and mention `SSL_CERT_DIR`, and the server then logs "only trusted by some clients" at startup. That concerns command-line tools such as `curl`, not the browser.
 
-Both launchers bind to localhost by default. Keep the host private. There is no account login. A remote deployment needs access control, HTTPS with a trusted certificate and resource isolation for the recognizers. Avoid recording request bodies, cookies or custom headers in proxy logs.
+`make` listens on all network interfaces. To use the app on a phone on the same network, open `https://<this machine's address>:5443`. The certificate covers `localhost`, not that address, so the phone shows a warning first. Over `http://<this machine's address>:5080` there is no warning, but Web MIDI and image and PDF imports don't work.
+
+`make run-release` binds to localhost unless you set `ASPNETCORE_URLS`.
+
+There is no account login, so anyone on the network can use the app while `make` runs. Use it only on a network you trust. A remote deployment needs access control, HTTPS with a trusted certificate and resource isolation for the recognizers. Avoid recording request bodies, cookies or custom headers in proxy logs.
 
 `https://localhost:5443` and `http://localhost:5080` are separate sites to the browser: MIDI permission, panel choices and the hand profile are kept for each one. Each origin has a separate local score library, practice history and settings. Explicit backup and restore can transfer data between origins.
 

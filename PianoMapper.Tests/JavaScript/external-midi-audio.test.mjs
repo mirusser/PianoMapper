@@ -22,7 +22,7 @@ import {
     stopScore,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
 
-test("audio initialization falls back to PC piano when the saved FP-10 output is unavailable", async () => {
+test("audio initialization falls back to this device when the saved MIDI piano output is unavailable", async () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -60,7 +60,7 @@ test("audio initialization falls back to PC piano when the saved FP-10 output is
         assert.match(document.cookie, /^pianomapper-sound-source=piano;/);
         await assert.rejects(
             setSoundSource("external-midi"),
-            /Connect the FP-10 MIDI output/);
+            /Connect a Roland piano before selecting MIDI piano/);
     } finally {
         await disposeAudio();
         restoreProperty("document", originalDocument);
@@ -69,7 +69,7 @@ test("audio initialization falls back to PC piano when the saved FP-10 output is
     }
 });
 
-test("audio initialization replaces a saved synth choice, which is no longer offered, with PC piano", async () => {
+test("audio initialization replaces a saved synth choice, which is no longer offered, with this device", async () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");

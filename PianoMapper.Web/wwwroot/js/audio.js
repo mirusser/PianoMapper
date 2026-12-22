@@ -950,7 +950,7 @@ function frequencyToMidiNumber(frequency) {
 
 function ensureMidiOutputAvailable() {
     if (!hasMidiOutput()) {
-        throw new Error("Connect the FP-10 MIDI output before selecting FP-10 sound.");
+        throw new Error("Connect a Roland piano before selecting MIDI piano.");
     }
 }
 

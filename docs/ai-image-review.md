@@ -63,7 +63,7 @@ There is no key setting. An `AiScoreReview__ApiKey` left over from earlier versi
 
 Enabled without a model, the server still starts and refuses AI imports with "AI review is not set up on this server." `GET api/score-images/capabilities` still answers `{"isAiReviewAvailable": true|false}` for copies of the app cached before learners brought their own keys. It never includes the model. Those copies can't send a key, so their AI imports are refused until the browser loads the new app.
 
-The key route and AI import require HTTPS. The default launcher binds to localhost. Use `https://localhost:5443`.
+The key route and AI import require HTTPS. Use `https://localhost:5443`, or `https://<this machine's address>:5443` from another device while `make` runs.
 
 The server uses [time-limited ASP.NET Core Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/consumer-apis/limited-lifetime-payloads). Temporary keys use an ephemeral provider. Remembered keys use a separate persistent key ring. Earlier non-expiring tokens are refused. On startup the app attempts to delete the old `pianomapper-openrouter-key-v1` local storage entry for the current origin. If you suspect exposure, rotate the key at OpenRouter.
 

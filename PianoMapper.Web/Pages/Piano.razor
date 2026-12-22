@@ -1054,8 +1054,8 @@
 
     private string AudioReadyStatus => soundSource switch
     {
-        BrowserSoundSource.Piano => "PC piano samples are ready.",
-        BrowserSoundSource.ExternalMidi => $"FP-10 sound is ready through {midiOutputName}.",
+        BrowserSoundSource.Piano => "Sound plays on this device.",
+        BrowserSoundSource.ExternalMidi => $"Sound plays on the MIDI piano ({midiOutputName}).",
         _ => "Synth audio is ready.",
     };
 
@@ -1684,8 +1684,8 @@
         isSoundSourceChanging = true;
         AudioStatus = selectedSource switch
         {
-            BrowserSoundSource.ExternalMidi => "Switching sound to the FP-10...",
-            _ => "Loading PC piano samples...",
+            BrowserSoundSource.ExternalMidi => "Switching sound to the MIDI piano...",
+            _ => "Loading piano sounds...",
         };
         try
         {
@@ -4061,7 +4061,7 @@
         }
 
         AudioStatus = midiOutputName is null
-            ? "FP-10 MIDI output disconnected. Reconnect it or select a PC sound."
+            ? "MIDI piano disconnected. Reconnect it or select This device."
             : AudioReadyStatus;
     }
 

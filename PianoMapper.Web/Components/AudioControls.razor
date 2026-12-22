@@ -20,16 +20,17 @@
                             type="button"
                             aria-pressed="@(SoundSource == BrowserSoundSource.Piano)"
                             disabled="@(!IsInitialized || IsSoundSourceChanging)"
+                            title="Play the app's piano sounds on this device"
                             @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.Piano)">
-                        PC piano
+                        This device
                     </button>
                     <button class="@GetSoundSourceClass(BrowserSoundSource.ExternalMidi)"
                             type="button"
                             aria-pressed="@(SoundSource == BrowserSoundSource.ExternalMidi)"
                             disabled="@(!IsInitialized || IsSoundSourceChanging || MidiOutputName is null)"
-                            title="Use the FP-10's selected tone and speakers"
+                            title="Play on a connected Roland piano, with the tone selected on it"
                             @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.ExternalMidi)">
-                        FP-10
+                        MIDI piano
                     </button>
                 </div>
             </div>

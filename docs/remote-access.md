@@ -2,7 +2,7 @@
 
 ## Browser app: local input and audio on the laptop
 
-The browser build downloads WebAssembly and static assets from `archie`, then handles MIDI input/output, command shortcuts, rendering, and Web Audio on the laptop. The USB piano must therefore be connected to the laptop running the browser, not to `archie`. You do not need VNC or an audio stream for this path; selecting **FP-10** sends generated notes directly to the piano attached to the laptop.
+The browser build downloads WebAssembly and static assets from `archie`, then handles MIDI input/output, command shortcuts, rendering, and Web Audio on the laptop. The USB piano must therefore be connected to the laptop running the browser, not to `archie`. You do not need VNC or an audio stream for this path; selecting **MIDI piano** sends generated notes directly to the piano attached to the laptop.
 
 Start the development host on `archie` from the repository root:
 

@@ -87,3 +87,4 @@
 [copy] Don't show credit and expiry details under “Remember on this device” — keep them in the user guide. (cause: the extra notice was unnecessary in the score picker)
 [security] Don't rely on the page's no-referrer policy for same-origin score POSTs — set strict-origin on those requests and check Firefox as well as Chromium. (cause: Firefox sent a null Origin and the server rejected key saves with HTTP 403)
 [copy] Don't append device or credit details to the remembered OpenRouter key status — show only “Saved”. (cause: the user wanted a one-word confirmation)
+[copy] Don't name a sound choice after one device or model ("PC piano", "FP-10") — say where the sound comes out ("This device", "MIDI piano"), so it holds on a phone and with another piano. (cause: the user found both Audio labels misleading)

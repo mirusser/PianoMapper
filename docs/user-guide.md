@@ -78,7 +78,7 @@ How PianoMapper judges a key:
 
 Score playback can share the same click anchor.
 
-With the **FP-10** sound source selected, the metronome click goes to the keyboard as short high notes (with the same accents as the computer click) instead of the computer speakers.
+With **MIDI piano** selected in **Audio**, the metronome click goes to the piano as short high notes (with the same accents as the usual click) instead of this device's speakers.
 
 ## Scores
 
@@ -114,7 +114,7 @@ Choose a measure range and pick both staves, treble, or bass for playback and pr
 - **Pitch only** note checking starts at once and waits for the right notes without judging timing.
 - **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
 - **Repeat selected measures when complete** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
-- **Play the other staff in timed practice** works when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, and endings, with the selected sound (browser piano or FP-10). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the FP-10 a quieter setting sends softer notes.
+- **Play the other staff in timed practice** works when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, and endings, with the selected sound (**This device** or **MIDI piano**). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the MIDI piano a quieter setting sends softer notes.
 - When a timed run has finished, pressing any key on your MIDI piano starts it again, as **T** does. That key is neither played nor graded.
 - During timed practice each key you press draws a see-through bar at its pitch, from when you pressed it to when you let go, on the same time axis as the beat lines. A held key's bar grows with the cursor. Timed practice always shows the note length bars, whatever **Note lengths** is set to. Compare the solid edges with the written note's length bar, not its head: heads are not on the time axis, so a key pressed right on beat 1 starts at the barline, left of its head. A key played for a written note is blue and sits at that note's height. Any other key is red and sits at its own pitch, with red ledger lines when it is off the staff. When its line or space alone would read as another pitch, a sharp, flat, or natural sign stands before the press. The bars stay after the run until you start again or abort.
 
@@ -197,6 +197,7 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 ### Browser
 
 - **Audio** holds **Connect MIDI piano** and device status. MIDI input reads velocity and note-on/note-off.
+- Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only.
 - **Free play** turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
 - In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 

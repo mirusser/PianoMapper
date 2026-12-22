@@ -125,7 +125,7 @@ try {
         }
     }
     await page.waitForFunction(() => [...document.querySelectorAll(".sound-source-picker button")].some(
-        button => button.textContent.trim() === "PC piano" && !button.disabled));
+        button => button.textContent.trim() === "This device" && !button.disabled));
     await page.getByRole("button", { name: /Play \/ restart/ }).click();
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     await page.getByRole("button", { name: "Stop", exact: true }).click();
