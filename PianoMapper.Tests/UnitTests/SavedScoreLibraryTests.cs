@@ -140,6 +140,22 @@ public sealed class SavedScoreLibraryTests
     }
 
     [Fact]
+    public async Task SavedScoreLibrary_WithAScore_NamesItsIconButtonsForTheTooltipAndForScreenReaders()
+    {
+        string html = await RenderCardAsync(new SavedScorePage([original], 1));
+
+        string actions = Regex.Match(html, "<div class=\"saved-score-actions\">.*?</div>", RegexOptions.Singleline).Value;
+        Match[] buttons = Regex.Matches(actions, "<button(?<attributes>[^>]*)>(?<content>.*?)</button>", RegexOptions.Singleline).ToArray();
+        Assert.Equal(
+            [("Download .mxl", "Download MusicXML for Original"), ("Rename", "Rename Original"), ("Delete", "Delete Original")],
+            buttons.Select(button => (
+                Regex.Match(button.Groups["attributes"].Value, "data-tooltip=\"([^\"]*)\"").Groups[1].Value,
+                Regex.Match(button.Groups["attributes"].Value, "aria-label=\"([^\"]*)\"").Groups[1].Value)));
+        Assert.All(buttons, button => Assert.Matches("^\\s*<svg.*</svg>\\s*$", button.Groups["content"].Value.ReplaceLineEndings(" ")));
+        Assert.Equal(3, buttons.Select(button => button.Groups["content"].Value.Trim()).Distinct().Count());
+    }
+
+    [Fact]
     public async Task LoadAsync_ScoreStillLoading_ShowsProgressInItsRowAndKeepsTheListDisabled()
     {
         string html = await LoadAsync(new TaskCompletionSource<SavedScoreDetails>().Task);

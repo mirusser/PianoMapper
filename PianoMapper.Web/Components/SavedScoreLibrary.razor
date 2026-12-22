@@ -59,26 +59,29 @@
                                 <ScoreLoadingIndicator />
                             }
                             <div class="saved-score-actions">
-                                <button class="button-quiet saved-score-download"
+                                <button class="button-quiet"
                                         type="button"
+                                        data-tooltip="Download .mxl"
                                         @onclick="() => DownloadAsync(savedScore)"
                                         disabled="@isBusy"
                                         aria-label="@(savedScore.HasSource ? $"Download source MusicXML for {savedScore.Title}" : $"Download MusicXML for {savedScore.Title}")">
-                                    Download .mxl
+                                    <ActionIcon Kind="ActionIconKind.Download" />
                                 </button>
-                                <button class="saved-score-rename"
+                                <button class="button-quiet"
                                         type="button"
+                                        data-tooltip="Rename"
                                         @onclick="() => RenameAsync(savedScore)"
                                         disabled="@isBusy"
                                         aria-label="Rename @savedScore.Title">
-                                    Rename
+                                    <ActionIcon Kind="ActionIconKind.Rename" />
                                 </button>
-                                <button class="button-danger"
+                                <button class="button-quiet saved-score-delete"
                                         type="button"
+                                        data-tooltip="Delete"
                                         @onclick="() => DeleteAsync(savedScore)"
                                         disabled="@isBusy"
                                         aria-label="Delete @savedScore.Title">
-                                    Delete
+                                    <ActionIcon Kind="ActionIconKind.Delete" />
                                 </button>
                             </div>
                         </li>

@@ -23,4 +23,7 @@ public enum ActionIconKind
     Wave,
     Bars,
     Help,
+    Download,
+    Rename,
+    Delete,
 }

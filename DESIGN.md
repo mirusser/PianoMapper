@@ -329,10 +329,11 @@ Solid and flat; you press them, they don't lift.
 - **Default** (Plum #43326b, House White, 0.6rem corners, 0.62rem × 0.85rem padding, 2.55rem minimum height, 700 at 0.875rem): a transparent 1px border keeps every button the same size. Hover mixes the fill 80% with white; a press moves the button down 1px; transitions run 140ms ease.
 - **Primary** (Spotlight Magenta): only for the action that starts something.
 - **Quiet** (transparent, Lilac Text, Hairline Violet border): secondary actions such as Hide, End exercise and the staff header's toggles. Hover brightens the border to #8d79ad and adds a 9% white tint.
-- **Danger** (Alarm Red): delete only.
+- **Danger** (Alarm Red): delete only. In the saved-score list, Delete is a quiet icon button that turns Alarm Red under the mouse.
 - **File button** (`.file-button`): a label drawn as a default button over its file input, for a file that is read as soon as it is chosen (Restore backup). The input stays focusable under the label, so the button takes its focus ring and disabled look.
 - **Focus**: a 3px Footlight Amber outline at a 0.2rem offset. **Disabled**: 45% opacity and a not-allowed cursor.
 - **Action icons** (`ActionIcon`): small 1.05rem line icons in the button's text color, with round caps, a 0.4rem gap and visible text labels. Use them for playback and practice transport, audio, MIDI connection and saving. The icon is decorative and the text names the action for assistive technology.
+- **Icon-only buttons**: the saved-score list's Download, Rename and Delete are quiet 4rem × 2.2rem rectangles (4.5rem × 2.75rem on touch screens; up to 32rem they share a row under the title) with an `ActionIcon` and no text, because they repeat on every row. `data-tooltip` holds the name, which `js/button-tooltip.js` shows in a small Riser Violet label above the button on hover, keyboard focus or a long press, and `aria-label` names the button and its score. Everywhere else, keep the text label.
 
 ### Checkbox tiles
 The whole label is the target, and the checkbox sits on the left. A Curtain Violet tile with a Hairline Violet border, 0.65rem corners, at least 2.55rem tall, holds a 1.25rem square (2px #7a679b border, 0.35rem corners). Ticked: the tile's border turns Spotlight Magenta Glow and its fill becomes `ticked-tint`, while the square fills Spotlight Magenta with a white SVG tick. Every checkbox in the app uses this tile (`.control-checkbox`).

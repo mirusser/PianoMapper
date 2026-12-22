@@ -210,10 +210,10 @@
     {
         get
         {
-            string saved = isKeyRemembered ? "Key saved." : "Key saved for this visit.";
+            string saved = isKeyRemembered ? "Saved" : "Saved for this visit";
             return !isKeyCreditKnown ? saved
-                : keyLimitRemaining is decimal remaining ? $"{saved} Credit left: {FormatUsd(remaining)}."
-                : $"{saved} No credit limit set.";
+                : keyLimitRemaining is decimal remaining ? $"{saved} · Credit left: {FormatUsd(remaining)}"
+                : $"{saved} · No credit limit set";
         }
     }
 

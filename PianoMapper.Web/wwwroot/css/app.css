@@ -1849,29 +1849,47 @@ kbd {
     background: rgb(13 9 28 / 28%);
 }
 
-.saved-score-actions .saved-score-rename,
-.saved-score-actions .button-danger {
+.saved-score-actions button {
+    width: 4rem;
     min-height: 2.2rem;
-    padding: 0.45rem 0.6rem;
+    padding: 0;
     border-radius: 0.45rem;
 }
 
-.saved-score-download {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.2rem;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid #51436c;
+/* Not on touch screens, where a button keeps its hover look after the finger lifts. */
+@media (hover: hover) {
+    .saved-score-actions .saved-score-delete:hover:not(:disabled) {
+        border-color: #c92a2a;
+        background: #c92a2a;
+        color: #fff8ff;
+    }
+}
+
+@media (pointer: coarse) {
+    .saved-score-actions button {
+        width: 4.5rem;
+        min-height: 2.75rem;
+    }
+}
+
+/* The name of an icon button (js/button-tooltip.js). */
+[data-tooltip] {
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.button-tooltip {
+    position: fixed;
+    z-index: 5;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid #65547e;
     border-radius: 0.45rem;
-    font-size: 0.875rem;
-    font-weight: 700;
-    text-decoration: none;
+    background: #251c42;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+    color: #fff8ff;
+    font-size: 0.78rem;
     white-space: nowrap;
-}
-
-.saved-score-download:focus-visible {
-    outline: 2px solid #ded1eb;
-    outline-offset: 2px;
+    pointer-events: none;
 }
 
 /* Saving on the left, the list's pages on the right. */
@@ -3056,17 +3074,19 @@ kbd {
         min-width: 40rem;
     }
 
+    /* No room for wide buttons beside the title, so they share a row under it. */
     .saved-score-list li {
         grid-template-columns: minmax(0, 1fr);
+        gap: 0;
     }
 
     .saved-score-actions {
-        flex-wrap: wrap;
-        width: 100%;
-        justify-content: end;
-        padding: 0.35rem 0.45rem;
         border-top: 1px solid rgb(255 255 255 / 10%);
         border-left: 0;
+    }
+
+    .saved-score-actions button {
+        flex: 1;
     }
 
     .saved-score-pagination {

@@ -35,7 +35,7 @@ public sealed class AiScoreComponentsTests
         Assert.Contains("Don't remember", html, StringComparison.Ordinal);
         Assert.Contains("Save key", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Check online AI review availability", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Key saved", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ai-key-field-saved", html, StringComparison.Ordinal);
         Assert.DoesNotContain("checked", html, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(handler.Paths);
     }
@@ -52,7 +52,7 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
-        Assert.Contains("Key saved", html, StringComparison.Ordinal);
+        Assert.Contains("<span>Saved</span>", html, StringComparison.Ordinal);
         Assert.Contains(">Forget</button>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("type=\"password\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain(sealedKey, html, StringComparison.Ordinal);
@@ -84,7 +84,7 @@ public sealed class AiScoreComponentsTests
         Assert.Equal(("cancel", "confirm"), (keep.Attribute("value"), forget.Attribute("value")));
         Assert.Equal("button-danger", forget.Attribute("class"));
         Assert.Equal(SealedKey, browser.Items[BrowserAiKeyStore.StorageKey]);
-        Assert.Contains(page, element => element.Text.Contains("Key saved", StringComparison.Ordinal));
+        Assert.Contains(page, element => element.Text.StartsWith("Saved", StringComparison.Ordinal));
     }
 
     [Fact]
