@@ -1625,6 +1625,7 @@
     {
         try
         {
+            await AudioSession.StartPianoSampleDownloadAsync();
             if (!await AudioSession.CanStartWithoutUserGestureAsync())
             {
                 AudioStatus = "Select Enable audio to start audio.";

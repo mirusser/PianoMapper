@@ -50,6 +50,21 @@ public sealed class WebAudioSessionTests
     }
 
     [Fact]
+    public async Task StartPianoSampleDownloadAsync_BeforeAudioIsEnabled_StartsTheDownloadWithoutInitializingAudio()
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+
+        await session.StartPianoSampleDownloadAsync();
+
+        Assert.False(session.IsInitialized);
+        Assert.Equal(
+            ["runtime:import:./js/audio.js", "module:startPianoSampleDownload"],
+            calls);
+    }
+
+    [Fact]
     public async Task InitializeAsync_JavaScriptFails_ReportsOperationAndLeavesAudioUninitialized()
     {
         var failure = new JSException("The audio context could not start.");

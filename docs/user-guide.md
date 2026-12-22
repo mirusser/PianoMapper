@@ -209,6 +209,8 @@ The metronome has tap tempo, several sounds, and groupings for common irregular 
 
 Install the published browser client as a PWA, or bookmark its address. On the first online visit, open **Device storage** to follow the app and piano sound downloads. Wait for **Ready offline** before disconnecting. If you hid the panel, select **Device storage** in the ☰ menu to show it again. Close and reopen the same site offline. MusicXML import, editing, saving, playback, exercises and downloads run locally. Image and PDF recognition and AI review require the server. The development worker does not download the application.
 
+A page that is already open keeps its scripts and piano sounds, so you can enable audio and play after the connection drops, also with `make`. The sounds (about 21 MB) download in the background once the page is up. Opening or reloading the page offline still needs the published client.
+
 MIDI, rendering, and audio run in the browser connected to the piano, even when the server runs on another machine. See [remote access](remote-access.md).
 
 ## Progress

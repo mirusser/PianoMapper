@@ -9,12 +9,12 @@ const sampledMidiNotes = [
 const noteNames = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"];
 
 export function getPianoSamplesForVelocity(velocity) {
-    const velocityLayer = getVelocityLayer(velocity);
-    return sampledMidiNotes.map(sampleMidi => ({
-        fileName: `${getSampleNoteName(sampleMidi)}v${velocityLayer}.mp3`,
-        sampleMidi,
-        velocityLayer,
-    }));
+    return getPianoSamplesForLayer(getVelocityLayer(velocity));
+}
+
+// Every sample, one group per velocity layer, starting with the layer that notes without a velocity of their own use.
+export function getAllPianoSampleLayers() {
+    return [...new Set([getVelocityLayer(defaultPianoVelocity), ...velocityLayers])].map(getPianoSamplesForLayer);
 }
 
 export function selectPianoSample(frequency, velocity = defaultPianoVelocity) {
@@ -34,6 +34,14 @@ export function selectPianoSample(frequency, velocity = defaultPianoVelocity) {
         sampleMidi,
         velocityLayer,
     };
+}
+
+function getPianoSamplesForLayer(velocityLayer) {
+    return sampledMidiNotes.map(sampleMidi => ({
+        fileName: `${getSampleNoteName(sampleMidi)}v${velocityLayer}.mp3`,
+        sampleMidi,
+        velocityLayer,
+    }));
 }
 
 function getVelocityLayer(velocity) {

@@ -39,6 +39,16 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         return await audioModule.InvokeModuleAsync<bool>("canStartWithoutUserGesture", cancellationToken);
     }
 
+    /// <summary>
+    /// Starts downloading every piano sample in the background, so that audio can be enabled later without a connection.
+    /// Creates no audio context, so it is safe to call before the first click or key press.
+    /// </summary>
+    internal async ValueTask StartPianoSampleDownloadAsync(CancellationToken cancellationToken = default)
+    {
+        IJSObjectReference audioModule = await ImportModuleAsync(cancellationToken);
+        await audioModule.InvokeModuleVoidAsync("startPianoSampleDownload", cancellationToken);
+    }
+
     internal ValueTask StartNoteAsync(
         string noteId,
         Pitch pitch,

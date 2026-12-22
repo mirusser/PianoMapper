@@ -55,7 +55,7 @@ dotnet dev-certs https --trust
 
 Then restart the browser. On Linux the command needs `certutil` (package `nss` or `libnss3-tools`) to reach Firefox and Chrome. It may end with "trusted by some clients but not by others" and mention `SSL_CERT_DIR`, and the server then logs "only trusted by some clients" at startup. That concerns command-line tools such as `curl`, not the browser.
 
-`make` listens on all network interfaces. To use the app on a phone on the same network, open `https://<this machine's address>:5443`. The certificate covers `localhost`, not that address, so the phone shows a warning first. Over `http://<this machine's address>:5080` there is no warning, but Web MIDI and image and PDF imports don't work.
+`make` listens on all network interfaces. To use the app on a phone on the same network, open `https://<this machine's address>:5443`. The certificate covers `localhost`, not that address, so the phone shows a warning first. Behind that warning the browser refuses the offline service worker, so the phone can keep using an open page without a connection but cannot reload it. Over `http://<this machine's address>:5080` there is no warning, but Web MIDI and image and PDF imports don't work.
 
 `make run-release` binds to localhost unless you set `ASPNETCORE_URLS`.
 

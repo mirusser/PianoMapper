@@ -1,6 +1,7 @@
 import { readPreference, writePreference } from "./local-library.js";
 import {
     defaultPianoVelocity,
+    getAllPianoSampleLayers,
     getPianoSamplesForVelocity,
     selectPianoSample,
 } from "./piano-samples.js";
@@ -36,6 +37,8 @@ const scheduledMetronomeClicks = new Set();
 const schedulingDelaysMilliseconds = [];
 const pianoBuffers = new Map();
 const pianoLayerLoads = new Map();
+// The MP3 bytes of samples that are downloaded, or on their way, but not decoded yet, by file name.
+const pianoSampleDownloads = new Map();
 let metronomeInterval;
 let metronomeAnchorSeconds;
 let metronomeSecondsPerBeat;
@@ -89,6 +92,14 @@ export function canStartWithoutUserGesture() {
     // Chromium has no such API, but allows an audio context to start once the page has had a user gesture (also after
     // a reload). With no signal at all, keep trying as before.
     return navigator.userActivation?.hasBeenActive ?? true;
+}
+
+// Downloads every piano sample as the page opens, so that audio can be enabled, and played at any velocity, once the
+// connection or the server is gone. The page keeps the bytes itself instead of leaving them to a browser cache: the
+// development service worker caches nothing, and on an address with a certificate warning, such as the development server
+// opened from a phone, Chromium neither registers a service worker nor keeps responses in its HTTP cache.
+export function startPianoSampleDownload() {
+    void downloadPianoSamples();
 }
 
 export async function initialize() {
@@ -840,6 +851,7 @@ export async function dispose() {
     soundSource = readSoundSourcePreference(document.cookie);
     pianoBuffers.clear();
     pianoLayerLoads.clear();
+    pianoSampleDownloads.clear();
     pendingNotes.clear();
 }
 
@@ -971,6 +983,36 @@ async function ensurePianoSamplesLoaded(velocity) {
     }
 }
 
+async function downloadPianoSamples() {
+    for (const samples of getAllPianoSampleLayers()) {
+        // A sample that fails here is downloaded again when it is needed.
+        await Promise.allSettled(samples
+            .filter(sample => !pianoBuffers.has(getPianoBufferKey(sample)))
+            .map(downloadPianoSample));
+    }
+}
+
+function downloadPianoSample(sample) {
+    const { fileName } = sample;
+    let download = pianoSampleDownloads.get(fileName);
+    if (!download) {
+        download = fetchPianoSample(fileName);
+        pianoSampleDownloads.set(fileName, download);
+        download.catch(() => pianoSampleDownloads.delete(fileName));
+    }
+
+    return download;
+}
+
+async function fetchPianoSample(fileName) {
+    const response = await fetch(new URL(fileName, pianoSampleBaseUrl));
+    if (!response.ok) {
+        throw new Error(`Could not load piano sample ${fileName}: HTTP ${response.status}.`);
+    }
+
+    return response.arrayBuffer();
+}
+
 async function loadPianoSamples(samples) {
     await Promise.all(samples.map(async sample => {
         const key = getPianoBufferKey(sample);
@@ -978,14 +1020,11 @@ async function loadPianoSamples(samples) {
             return;
         }
 
-        const response = await fetch(new URL(sample.fileName, pianoSampleBaseUrl));
-        if (!response.ok) {
-            throw new Error(`Could not load piano sample ${sample.fileName}: HTTP ${response.status}.`);
-        }
-
-        const encodedAudio = await response.arrayBuffer();
-        const buffer = await audioContext.decodeAudioData(encodedAudio);
+        const encodedAudio = await downloadPianoSample(sample);
+        // Decoding takes the bytes away, and another load of this layer may be waiting for them too.
+        const buffer = await audioContext.decodeAudioData(encodedAudio.slice(0));
         pianoBuffers.set(key, buffer);
+        pianoSampleDownloads.delete(sample.fileName);
     }));
 }
 

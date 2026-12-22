@@ -199,6 +199,7 @@ was actually run; everything that needs the physical MIDI keyboard or listening 
 | Linux, Chromium, 390 × 844 touch emulation | Offline MusicXML save, synth audio, two-finger chord input, metronome and score playback passed. A recommended exercise graded all eight prompts correctly and survived a reload. Scales and chords started. No API requests occurred during practice. |
 | Linux, Chromium, disposable PostgreSQL and hosted Release | Legacy schema 3 migration, complete legacy export, local import/reimport, dated snapshots, fresh-profile recovery, later-local-change status, PostgreSQL outage and recovery passed. |
 | Linux, Chromium, two full published asset versions | Staged update failed midway, old cache remained usable offline, complete update activated after both tabs closed, score/history/preference data survived. |
+| Linux, Chrome for Testing 153.0.8010.12 (headless), `make` build at the LAN address behind its certificate warning | 23 December 2026. No service worker could register. After the server stopped, **Enable audio** loaded the piano and all four velocity layers sounded. |
 | Linux, Firefox 162.0.1 | Headless standalone HTTPS passed. After stopping the server, restarted Firefox twice using the same profile. Imported MusicXML, regenerated fingerings, saved, reopened, started and stopped playback, verified the source bytes and exported a backup. |
 | Windows desktop, macOS desktop, Android and iOS devices | Real-device/browser verification pending. |
 | Physical MIDI | Prior smoke results above; offline-first release smoke pending. |
@@ -212,6 +213,6 @@ Both published worker manifests cached 87 required application entries and 120 M
 
 Sizes are sums of the required manifest files and their available compressed representations; actual transfer size depends on host compression and protocol overhead. Browser tests used disposable profiles with a test HTTPS certificate.
 
-The browser automation scripts are under `PianoMapper.Tests/Browser/`. Set `PLAYWRIGHT_MODULE` to an installed Playwright module if needed, `CHROMIUM_EXECUTABLE` to a matching browser, and `PIANOMAPPER_PUBLISHED_URL` to the disposable published deployment for `published-offline.mjs`. Set `PIANOMAPPER_TEST_CERTIFICATE=1` only for an isolated test host using its own self-signed certificate. Run the scripts using Node.
+The browser automation scripts are under `PianoMapper.Tests/Browser/`. Set `PLAYWRIGHT_MODULE` to an installed Playwright module if needed, `CHROMIUM_EXECUTABLE` to a matching browser, and `PIANOMAPPER_PUBLISHED_URL` to the disposable published deployment for `published-offline.mjs`. For `offline-audio.mjs`, set `PIANOMAPPER_URL` to any running PianoMapper, also the one that `make` starts. Set `PIANOMAPPER_TEST_CERTIFICATE=1` only for an isolated test host using its own self-signed certificate. Run the scripts using Node.
 
 Release verification remains pending for the real platforms listed above. All 171 integration tests passed with the local PDF renderer enabled. Paid live AI evaluation was disabled.
