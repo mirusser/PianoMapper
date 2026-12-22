@@ -1,181 +1,368 @@
+@inject IJSRuntime JS
+
 <details class="control-card settings-card progress-card" aria-labelledby="sight-reading-history-heading" open>
     <summary class="control-card-heading">
         <h2 id="sight-reading-history-heading">Progress</h2>
-        <span>History and pitch mastery</span>
+        <span>@(IsHistoryUnreadable ? "History unavailable" : IsLoaded ? Card.Summary : null)</span>
         <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
             Hide
         </button>
     </summary>
-    @if ((clearHistoryError ?? StatusMessage) is { } historyStatus)
+    @if (!IsLoaded)
     {
-        <p class="control-note" role="status">@historyStatus</p>
+        <div class="section-pair progress-pair progress-loading">
+            <section class="section-box" aria-labelledby="progress-next-heading">
+                <span class="section-box-kicker" id="progress-next-heading">Next step</span>
+                <ScoreLoadingIndicator Text="Loading your progress…" />
+            </section>
+            <div class="section-box"></div>
+        </div>
     }
-    <section aria-labelledby="recent-sessions-heading">
-        <h3 id="recent-sessions-heading">Recent sessions</h3>
-        @if (RecentSessions.Count == 0)
+    else
+    {
+        @if (!Status.IsCacheAvailable && !Status.HasClearFailed)
         {
-            <p class="control-note">No completed exercises yet. Finish one to start building history.</p>
+            <div class="progress-alert">
+                <p class="inline-alert" role="alert">@(IsHistoryUnreadable
+                    ? "Your practice history could not be read from this browser. Close other PianoMapper tabs or allow this site to store data, then select Retry."
+                    : "Your latest runs are not being saved. Close other PianoMapper tabs or allow this site to store data, then select Retry before you leave this page.")</p>
+                <div class="controls">
+                    <button type="button" @onclick="Retry">Retry</button>
+                </div>
+            </div>
         }
-        else
+        else if (Status.UnreadableEntries > 0)
         {
-            <ul class="history-session-list">
-                @foreach (SightReadingSessionSummary session in RecentSessions)
-                {
-                    <li>
-                        @session.CompletedAt.ToLocalTime().ToString("g", CultureInfo.InvariantCulture) ·
-                        @SightReadingLabels.DescribeSession(session) ·
-                        @session.FirstTryCorrectCount of @session.PromptCount first-try correct ·
-                        @if (SightReadingLabels.DescribeTimingBreakdown(session) is { } timingBreakdown)
+            <p class="control-note" role="status">@(Status.UnreadableEntries == 1
+                ? "1 older run could not be read, so it is not counted here."
+                : $"{Status.UnreadableEntries} older runs could not be read, so they are not counted here.")</p>
+        }
+        @if (!IsHistoryUnreadable)
+        {
+            <div class="section-pair progress-pair">
+                <section class="section-box" aria-labelledby="progress-next-heading">
+                    <span class="section-box-kicker" id="progress-next-heading">Next step</span>
+                    <h3 class="progress-title">@Card.NextStep.Level.Name<small>@Card.NextStep.Detail</small></h3>
+                    <p class="progress-label">Last 3 runs <span>· @Card.NextStep.Rule</span></p>
+                    <ol class="progress-passes" aria-label="Last three runs">
+                        @foreach (NextStepRun run in Card.NextStep.Runs)
                         {
-                            <text>@timingBreakdown · </text>
+                            <li>
+                                <span>
+                                    @if (run.IsPassed)
+                                    {
+                                        @PassedMark
+                                    }
+                                    @run.Score
+                                </span>
+                                <small>@run.Detail</small>
+                            </li>
                         }
-                        @session.WrongAttemptCount mistake(s) ·
-                        @session.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed
-                    </li>
-                }
-            </ul>
-        }
-    </section>
-    <section aria-labelledby="ladder-heading">
-        <h3 id="ladder-heading">Guided path</h3>
-        <p class="control-note">This order is a suggestion. You can start any exercise.</p>
-        <ol class="history-ladder-list">
-            @foreach (LevelProgress progress in Ladder.Levels)
-            {
-                <li aria-current="@(progress.Status == LevelStatus.Recommended ? "step" : null)"
-                    data-status="@progress.Status"
-                    title="@SightReadingLabels.LevelStatus(progress.Status)">
-                    @SightReadingLabels.DescribeLevelProgress(progress)
-                </li>
-            }
-        </ol>
-    </section>
-    <section aria-labelledby="insights-heading">
-        <h3 id="insights-heading">Weak spots and habits</h3>
-        @if (!Insights.HasEnoughData)
-        {
-            <p class="control-note">Not enough attempts yet to rank individual pitches.</p>
-        }
-        else
-        {
-            @if (Insights.WeakSpots.Count > 0)
-            {
-                <ul class="history-mastery-list">
-                    @foreach (NoteMastery spot in Insights.WeakSpots)
-                    {
-                        <li>
-                            @spot.Pitch.ToString()@(spot.Staff is { } staff ? $" on {(staff == Staff.Bass ? "bass" : "treble")}" : string.Empty):
-                            @spot.AccuracyPercent.ToString("F0", CultureInfo.InvariantCulture)% first-try
-                            (@spot.CorrectFirstTryCount of @spot.AttemptCount)
-                        </li>
-                    }
-                </ul>
-            }
-            @foreach (ConfusionHabit habit in Insights.Habits)
-            {
-                <p class="control-note">Habit: @SightReadingInsightText.DescribeHabit(habit) (@habit.Count times).</p>
-            }
-            @if (Insights.Speed is { } speed)
-            {
-                <p class="control-note">
-                    Self-paced speed: about @speed.MedianResponseTime.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) s per
-                    note, @speed.NotesPerMinute.ToString("F0", CultureInfo.InvariantCulture) notes a minute.
-                </p>
-            }
-            @if (Insights.Trend.Count > 0)
-            {
-                <p class="control-note">
-                    Pitch accuracy, oldest to newest: @string.Join(" → ", Insights.Trend.Select(point => $"{point.PitchAccuracyPercent:F0}%"))
-                    (@SightReadingInsightText.DescribeTrend(Insights.PitchTrend)).
-                    @if (Insights.Trend.Any(point => point.TimingCleanPercent is not null))
-                    {
-                        <text>Timing clean: @string.Join(" → ", Insights.Trend.Where(point => point.TimingCleanPercent is not null).Select(point => $"{point.TimingCleanPercent:F0}%")).</text>
-                    }
-                </p>
-            }
-        }
-    </section>
-    <section aria-labelledby="pitch-mastery-heading">
-        <h3 id="pitch-mastery-heading">Pitch mastery</h3>
-        @if (WeakestPitches.Count == 0)
-        {
-            <p class="control-note">Not enough attempts yet to rank individual pitches.</p>
-        }
-        else
-        {
-            <ul class="history-mastery-list">
-                @foreach (PitchMastery mastery in WeakestPitches)
+                        @for (int number = Card.NextStep.Runs.Count + 1; number <= LevelProgressionRules.Default.RequiredSessions; number++)
+                        {
+                            <li class="is-open"><span>–</span><small>Run @number</small></li>
+                        }
+                    </ol>
+                    <div class="button-row">
+                        <button class="button-primary" type="button" @ref="startButton" @onclick="StartRecommendedAsync">
+                            <ActionIcon Kind="ActionIconKind.Play" />
+                            <span>Start recommended</span>
+                        </button>
+                    </div>
+                </section>
+                @if (Card.HasRuns)
                 {
-                    <li>
-                        @mastery.Pitch.ToString():
-                        @mastery.AccuracyPercent.ToString("F0", CultureInfo.InvariantCulture)% first-try
-                        (@mastery.CorrectFirstTryCount of @mastery.AttemptCount)
-                    </li>
+                    <section class="section-box" aria-labelledby="progress-weak-heading">
+                        <span class="section-box-kicker" id="progress-weak-heading">Weak notes</span>
+                        @if (Card.WeakNotes.Count == 0)
+                        {
+                            <p class="progress-empty">@(Card.HasRankedNotes ? "No weak notes right now" : "Not enough tries yet to find your weak notes")</p>
+                        }
+                        else
+                        {
+                            <ul class="progress-note-cards">
+                                @foreach (WeakNoteView note in Card.WeakNotes)
+                                {
+                                    <li>
+                                        <div class="progress-paper"><StaffPicture Staff="note.Staff" Notes="[note.Pitch]" /></div>
+                                        <strong>@note.Name <small>@(note.IsStaffRecorded ? SightReadingLabels.StaffName(note.Staff).ToLowerInvariant() : null)</small></strong>
+                                        <span>@note.Figure</span>
+                                        @if (note.Comparison is not null)
+                                        {
+                                            <span class="is-muted">@note.Comparison</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                            @if (DrillUnavailableReason is not null)
+                            {
+                                <p class="control-note" id="progress-drill-reason">@DrillUnavailableReason</p>
+                            }
+                        }
+                        <div class="button-row">
+                            <button type="button"
+                                    @onclick="DrillWeakNotesAsync"
+                                    disabled="@(DrillUnavailableReason is not null)"
+                                    title="@DrillUnavailableReason">
+                                Drill my weak notes
+                            </button>
+                        </div>
+                    </section>
                 }
-            </ul>
+                else
+                {
+                    <section class="section-box" aria-labelledby="progress-notes-heading">
+                        <span class="section-box-kicker" id="progress-notes-heading">Notes in this level</span>
+                        <div class="progress-paper">
+                            <StaffPicture Staff="Card.NextStep.Level.Staff"
+                                          Notes="SightReadingExerciseComposer.GetRangePitches(Card.NextStep.Level.Staff, Card.NextStep.Level.PresetId)"
+                                          ShowNames />
+                        </div>
+                    </section>
+                }
+            </div>
+            @if (Card.HasRuns)
+            {
+                <div class="section-pair progress-pair @(runsWindow.CanShowLess(Card.Runs.Count) ? "is-expanded" : null)">
+                    <section class="section-box" aria-labelledby="progress-shift-heading">
+                        <span class="section-box-kicker" id="progress-shift-heading">Then and now</span>
+                        @if (Card.ThenAndNow.All(row => row.RunsEach == 0))
+                        {
+                            <p class="progress-empty">Not enough runs to compare yet</p>
+                        }
+                        else
+                        {
+                            <ul class="progress-key">
+                                <li><i></i>First runs</li>
+                                <li><i class="is-solid"></i>Latest runs</li>
+                            </ul>
+                            <dl class="progress-shift">
+                                @foreach (ThenAndNowRow row in Card.ThenAndNow)
+                                {
+                                    <dt>
+                                        @row.Name
+                                        @if (row.RunsEach > 0)
+                                        {
+                                            <span>@(row.RunsEach == 1 ? "1 run each" : $"{row.RunsEach} runs each")</span>
+                                        }
+                                    </dt>
+                                    @if (row.RunsEach == 0)
+                                    {
+                                        <dd class="progress-shift-wide"><span>Not enough runs</span></dd>
+                                    }
+                                    else
+                                    {
+                                        @if (row is { FirstPercent: { } first, LatestPercent: { } latest })
+                                        {
+                                            <dd class="progress-shift-track" aria-hidden="true">
+                                                <i style="left:@Percent(Math.Min(first, latest));width:@Percent(Math.Abs(latest - first))"></i>
+                                                <b style="left:@Percent(first)"></b>
+                                                <b style="left:@Percent(latest)"></b>
+                                            </dd>
+                                        }
+                                        <dd class="@(row.FirstPercent is null ? "progress-shift-wide" : null)"><span>@row.First →</span> <strong>@row.Latest</strong></dd>
+                                    }
+                                }
+                            </dl>
+                        }
+                        @if (Card.OffTheBeat is not null || Card.WrongKeys is not null)
+                        {
+                            <dl class="progress-facts">
+                                @if (Card.OffTheBeat is { } misses)
+                                {
+                                    <div><dt>Off the beat</dt><dd>@misses.EarlyCount early <span>·</span> @misses.LateCount late</dd></div>
+                                }
+                                @if (Card.WrongKeys is { } habit)
+                                {
+                                    <div>
+                                        <dt>Wrong keys, @SightReadingLabels.StaffName(habit.Staff).ToLowerInvariant()</dt>
+                                        <dd>@PitchDistance.Describe(habit.Difference) <span>@habit.Count×</span></dd>
+                                    </div>
+                                }
+                            </dl>
+                        }
+                    </section>
+                    <section class="section-box" aria-labelledby="progress-runs-heading" @ref="recentRuns">
+                        <div class="progress-box-heading">
+                            <span class="section-box-kicker" id="progress-runs-heading">Recent runs</span>
+                            <button class="button-quiet" type="button" @onclick="ClearHistoryAsync">Clear history</button>
+                        </div>
+                        @if (Status.HasClearFailed)
+                        {
+                            <p class="inline-alert" role="alert">Your history could not be cleared, so every run is still here. Select Clear history to try again.</p>
+                        }
+                        <table class="progress-runs">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Day</th>
+                                    <th scope="col">Exercise</th>
+                                    <th scope="col" class="is-number">Pitch</th>
+                                    <th scope="col" class="is-number">On time</th>
+                                    <th scope="col" class="is-number">Held</th>
+                                    <th scope="col" class="is-number">Time</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (RunView run in Card.Runs.Take(runsWindow.CountShown(Card.Runs.Count)))
+                                {
+                                    <tr>
+                                        <td class="is-day">@run.Day @run.Time</td>
+                                        <td class="is-name"><strong>@run.Name</strong> <small>@run.Details</small></td>
+                                        @ScoreCell(("Pitch", run.Pitch))
+                                        @ScoreCell(("On time", run.OnTime))
+                                        @ScoreCell(("Held", run.Held))
+                                        <td class="is-number" data-label="Time">@run.Elapsed</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (runsWindow.CanShowMore(Card.Runs.Count) || runsWindow.CanShowLess(Card.Runs.Count))
+                        {
+                            <div class="controls">
+                                @if (runsWindow.CanShowMore(Card.Runs.Count))
+                                {
+                                    <button class="button-quiet" type="button" @ref="showMoreButton" @onclick="ShowMore">Show more</button>
+                                }
+                                @if (runsWindow.CanShowLess(Card.Runs.Count))
+                                {
+                                    <button class="button-quiet" type="button" @ref="showLessButton" @onclick="ShowLess">Show less</button>
+                                }
+                            </div>
+                        }
+                    </section>
+                </div>
+                <ProgressCharts Card="Card" />
+            }
+            <details class="learning-disclosure progress-fold" @ontoggle="DrawPath">
+                <summary>Guided path</summary>
+                @if (isPathDrawn)
+                {
+                    <GuidedPath Levels="Ladder.Levels" />
+                }
+            </details>
         }
-        @if (InsufficientDataPitchCount > 0)
-        {
-            <p class="control-note">
-                @InsufficientDataPitchCount more pitch(es) need more attempts before they can be ranked.
-            </p>
-        }
-    </section>
-    <button class="button-quiet" type="button" @onclick="ClearHistoryAsync" disabled="@(RecentSessions.Count == 0)">
-        Clear history
-    </button>
+    }
 </details>
 
 @code {
-    private string? clearHistoryError;
+    internal static readonly RenderFragment PassedMark =
+        @<svg class="progress-tick" viewBox="0 0 16 16" role="img" aria-label="Passed" focusable="false">
+            <path d="M3 8.5l3.4 3.4L13 4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>;
 
+    private static readonly RenderFragment<(string Label, SessionScore? Score)> ScoreCell = cell =>
+        @<td class="is-number @(cell.Score is null ? "is-none" : null)" data-label="@cell.Label">@(cell.Score is { } score ? $"{score.Correct} of {score.Total}" : "–")</td>;
+
+    private RecentRunsWindow runsWindow = RecentRunsWindow.Fewest;
+    private ElementReference startButton;
+    private ElementReference showMoreButton;
+    private ElementReference showLessButton;
+    private ElementReference recentRuns;
+    private bool shouldFocusRunButtons;
+    private bool shouldShowRecentRuns;
+    private bool isUnchangedByPage;
+    private bool isPathDrawn;
+
+    [Parameter, EditorRequired]
+    public ProgressCardView Card { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public LevelProgressionReport Ladder { get; set; } = null!;
+
+    /// <summary>False until the stored history has been read once, which happens after the staff is drawn.</summary>
+    [Parameter, EditorRequired]
+    public bool IsLoaded { get; set; }
+
+    [Parameter, EditorRequired]
+    public ProgressStatus Status { get; set; } = null!;
+
+    /// <summary>Why the weak-note drill cannot start now; null when it can.</summary>
     [Parameter]
-    public IReadOnlyList<SightReadingSessionSummary> RecentSessions { get; set; } = [];
+    public string? DrillUnavailableReason { get; set; }
 
+    /// <summary>Starts an exercise the way the Practice card does, so a run in progress asks first.</summary>
     [Parameter]
-    public IReadOnlyList<PitchMastery> WeakestPitches { get; set; } = [];
+    public EventCallback<SightReadingExerciseAction> OnAction { get; set; }
 
-    [Parameter]
-    public int InsufficientDataPitchCount { get; set; }
-
-    [Parameter]
-    public LevelProgressionReport Ladder { get; set; } = LevelProgression.Evaluate(SightReadingHistory.Empty);
-
-    [Parameter]
-    public SightReadingInsightReport Insights { get; set; } = SightReadingInsights.Build(SightReadingHistory.Empty);
-
-    /// <summary>Where the history is kept, when that is worth saying (not synced, saved on the server, ...).</summary>
-    [Parameter]
-    public string? StatusMessage { get; set; }
-
+    /// <summary>Asks first, then clears; completes when that is done or refused.</summary>
     [Parameter]
     public EventCallback ClearHistory { get; set; }
+
+    /// <summary>Tries to save what is unsaved and to read the history again.</summary>
+    [Parameter]
+    public EventCallback Retry { get; set; }
 
     [Parameter, EditorRequired]
     public EventCallback Hide { get; set; }
 
-    [Inject]
-    private IJSRuntime JS { get; set; } = null!;
+    /// <summary>With nothing to go on, every figure on the card would be a guess about the learner.</summary>
+    private bool IsHistoryUnreadable => IsLoaded && !Status.IsCacheAvailable && !Card.HasRuns;
 
-    private async Task ClearHistoryAsync()
+    /// <summary>
+    /// The page renders on every key press, and the card only changes with the history, its status and the drill, so a
+    /// page render that brings none of those leaves the card as it is.
+    /// </summary>
+    public override Task SetParametersAsync(ParameterView parameters)
     {
-        clearHistoryError = null;
-        bool confirmed;
-        try
+        (ProgressCardView, bool, ProgressStatus, string?) shown = (Card, IsLoaded, Status, DrillUnavailableReason);
+        parameters.SetParameterProperties(this);
+        isUnchangedByPage = shown == (Card, IsLoaded, Status, DrillUnavailableReason);
+        Task rendered = base.SetParametersAsync(ParameterView.Empty);
+        isUnchangedByPage = false;
+        return rendered;
+    }
+
+    protected override bool ShouldRender() => !isUnchangedByPage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shouldFocusRunButtons)
         {
-            confirmed = await JS.InvokeAsync<bool>(
-                "confirm",
-                "Clear your note-reading history from this device? Existing backup files and legacy server records remain.");
-        }
-        catch (JSException exception)
-        {
-            clearHistoryError = $"Could not clear practice history: {exception.Message}";
-            return;
+            shouldFocusRunButtons = false;
+            await (runsWindow.CanShowMore(Card.Runs.Count) ? showMoreButton : showLessButton).FocusAsync(preventScroll: true);
         }
 
-        if (confirmed)
+        if (shouldShowRecentRuns)
         {
-            await ClearHistory.InvokeAsync();
+            shouldShowRecentRuns = false;
+            await using IJSObjectReference module = await JS.ImportModuleAsync("./js/scroll-into-view.js");
+            await module.InvokeModuleVoidAsync("scrollIntoView", recentRuns);
         }
     }
+
+    private Task StartRecommendedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartRecommended());
+
+    private Task DrillWeakNotesAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.DrillWeakNotes());
+
+    /// <summary>The path's pictures are only drawn once they are asked for, and then stay, like the charts.</summary>
+    private void DrawPath() => isPathDrawn = true;
+
+    private void ShowMore()
+    {
+        runsWindow = runsWindow.ShowMore();
+        shouldFocusRunButtons = true;
+    }
+
+    private void ShowLess()
+    {
+        runsWindow = RecentRunsWindow.Fewest;
+        shouldFocusRunButtons = true;
+        shouldShowRecentRuns = true;
+    }
+
+    /// <summary>
+    /// Clearing takes the Clear history button away with the runs, so the focus moves on to the one thing left to do. Left
+    /// on nothing it would leave the play surface, which stops a timed run.
+    /// </summary>
+    private async Task ClearHistoryAsync()
+    {
+        await ClearHistory.InvokeAsync();
+        if (!Card.HasRuns)
+        {
+            runsWindow = RecentRunsWindow.Fewest;
+            await startButton.FocusAsync(preventScroll: true);
+        }
+    }
+
+    private static string Percent(double percent) => percent.ToString("0.###", CultureInfo.InvariantCulture) + "%";
 }

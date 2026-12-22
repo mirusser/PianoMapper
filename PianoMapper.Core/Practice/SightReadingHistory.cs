@@ -12,8 +12,8 @@ namespace PianoMapper.Practice;
 public sealed class SightReadingHistory
 {
     /// <summary>
-    /// The fewest attempts a pitch needs across history before its accuracy is considered meaningful enough to
-    /// rank in <see cref="ComputeMasteryWeakestFirst"/>. Pitches below this show as "not enough data yet" instead.
+    /// The fewest attempts a note needs across history before its accuracy is considered meaningful enough to
+    /// rank in <see cref="ComputeNoteMasteryWeakestFirst"/>.
     /// </summary>
     public const int MinimumMasteryAttempts = 5;
 
@@ -87,30 +87,11 @@ public sealed class SightReadingHistory
         return new SightReadingHistory(entries.Concat(sessions.Where(session => knownIds.Add(session.SessionId))));
     }
 
-    public IReadOnlyList<PitchMastery> ComputeMastery()
-    {
-        var totals = new Dictionary<Pitch, (int Correct, int Attempts)>();
-        foreach (SightReadingSessionSummary entry in entries.Where(entry => entry.HasReliablePitchCounts()))
-        {
-            foreach (PitchAttemptSummary pitchAttempt in entry.PitchAttempts)
-            {
-                (int correct, int attempts) = totals.GetValueOrDefault(pitchAttempt.Pitch);
-                totals[pitchAttempt.Pitch] = (
-                    correct + pitchAttempt.CorrectFirstTryCount,
-                    attempts + pitchAttempt.AttemptCount);
-            }
-        }
-
-        return totals
-            .Select(pair => new PitchMastery(pair.Key, pair.Value.Correct, pair.Value.Attempts))
-            .ToArray();
-    }
-
     /// <summary>
     /// Mastery per note and staff. Data recorded without a staff (older entries) forms a staff-agnostic bucket: it is
     /// merged into every staff of the same pitch, and stands alone (a row with a null staff) when that pitch has no
-    /// staff-specific data. Legacy entries whose first-try flag mixed pitch with timing stay excluded, as in
-    /// <see cref="ComputeMastery"/>. <see cref="PitchMastery"/> and its two members remain the staff-merged view.
+    /// staff-specific data. Entries that say nothing reliable about pitch stay excluded (see
+    /// <see cref="SightReadingSessionSummaryExtensions.HasReliablePitchCounts"/>).
     /// </summary>
     public IReadOnlyList<NoteMastery> ComputeNoteMastery()
     {
@@ -173,6 +154,9 @@ public sealed class SightReadingHistory
 
         return buckets;
     }
+
+    /// <summary>How long the learner typically takes to find a note, which slow notes are measured against; null when never timed.</summary>
+    public TimeSpan? GetTypicalResponseTime() => GetLearnerMedianResponse(BuildNoteBuckets());
 
     private static TimeSpan? GetLearnerMedianResponse(Dictionary<(Pitch Pitch, Staff? Staff), NoteBucket> buckets) =>
         Median(buckets.Values
@@ -285,15 +269,4 @@ public sealed class SightReadingHistory
             return merged;
         }
     }
-
-    /// <summary>
-    /// Pitches with at least <see cref="MinimumMasteryAttempts"/> attempts, weakest accuracy first, then by pitch
-    /// for deterministic ordering when accuracy ties.
-    /// </summary>
-    public IReadOnlyList<PitchMastery> ComputeMasteryWeakestFirst() =>
-        ComputeMastery()
-            .Where(mastery => mastery.AttemptCount >= MinimumMasteryAttempts)
-            .OrderBy(mastery => mastery.AccuracyPercent)
-            .ThenBy(mastery => mastery.Pitch.MidiNumber)
-            .ToArray();
 }

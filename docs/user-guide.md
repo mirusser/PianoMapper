@@ -208,9 +208,20 @@ MIDI, rendering, and audio run in the browser connected to the piano, even when 
 
 ## Progress
 
-The browser stores every finished session in IndexedDB. The Progress panel and guided path use the newest 100. Automatic progress sync has ended. On upgrade, the app copies the old browser history once and reports unreadable entries. Practice can continue in memory when device storage is unavailable.
+The **Progress** card says how many levels you have passed and on how many of the last seven days you practised. From top to bottom it shows:
 
-**Clear history** clears sessions on this device. Existing backup files and shared legacy server records remain. Reconnecting does not restore history automatically.
+- **Next step:** the level the guided path recommends, the score it takes to pass it, and your last three runs of that level. A tick marks a run that passed. **Start recommended** starts it.
+- **Weak notes:** up to five notes, each on its staff, with how often you got it right first try. **lately** is the same count over the last five runs that asked for the note, and appears once more runs than that have asked for it. A note can also be weak because you need much longer to find it than your usual time. Rhythm-only runs do not count, because they accept any key. **Drill my weak notes** needs the **Random** pattern and a range in **Practice** that contains one of the notes, and says so when it cannot start.
+- **Then and now:** your first runs against your latest ones, up to ten each, for pitch, on time, held and finding a note. No run is in both groups, so a skill needs two graded runs before it is compared. **Off the beat** counts your early and late notes, and **Wrong keys** names the mistake you make most often.
+- **Recent runs:** the latest five. **Show more** adds ten at a time and **Show less** goes back to five. A dash means the run did not grade that skill.
+- **Charts:** one point for each day you practised, for note reading, guided scales or guided chords. Point at a day, tap it, or select a chart and use the left and right arrow keys to read its figures. The dashed line is the score that passes a level.
+- **Guided path:** every level in the recommended order. Its picture is an example of what the level asks for: clef, key and range, and, when you play on the beat, meter and rhythm. White paper means you have played the level or it is your next step, which also has a cyan ring. Dark paper means the level is still ahead. A tick marks a passed level. The three dots on a level under way stand for its last three runs, and a dot turns green for each run that passed. The order is a suggestion. You can start any exercise from **Practice**.
+
+Before your first run, the card shows the first level, the notes in it, and the guided path.
+
+The browser stores every finished session in IndexedDB. The Progress card and guided path use the newest 100. Automatic progress sync has ended. On upgrade, the app copies the old browser history once and reports unreadable entries. Practice can continue in memory when device storage is unavailable.
+
+**Clear history**, above the recent runs, asks first and then clears the sessions on this device. Existing backup files and shared legacy server records remain. Reconnecting does not restore history automatically.
 
 ## Backup and recovery
 

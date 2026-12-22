@@ -1,0 +1,70 @@
+@* A level of the guided path as the opening of a printed piece. The notes share the width after the signatures, so a wider
+   picture spreads them out instead of enlarging them. Where a picture would get too narrow for its notes the stylesheet
+   shrinks all of it. *@
+<div class="progress-paper level-picture" aria-hidden="true">
+    <div>
+        <svg height="@LevelPictureLayout.Height" focusable="false">
+            @if (Level.IsGrandStaff)
+            {
+                <rect x="@Number(layout.StaffLeft)" y="@Number(layout.StaffLines[0])" width="1" height="@Number(layout.StaffLines[^1] - layout.StaffLines[0])" />
+            }
+            @foreach (double y in layout.StaffLines)
+            {
+                <line x1="@Number(layout.StaffLeft)" x2="100%" y1="@Number(y)" y2="@Number(y)" />
+            }
+            @foreach (LevelPictureLayout.Glyph glyph in layout.Signatures)
+            {
+                <path d="@glyph.Outline" transform="@glyph.Transform" />
+            }
+        </svg>
+        <svg height="@LevelPictureLayout.Height" style="left:@(Number(layout.FirstNoteInset))px;width:calc(100% - @(Number(layout.FirstNoteInset + layout.LastNoteInset))px)" focusable="false">
+            @foreach (LevelPictureLayout.Note note in layout.Notes)
+            {
+                <svg x="@Percent(note.Position)" overflow="visible">
+                    @foreach (double y in note.LedgerLines)
+                    {
+                        <line x1="@Number(-layout.LedgerLineReach)" x2="@Number(layout.LedgerLineReach)" y1="@Number(y)" y2="@Number(y)" />
+                    }
+                    @foreach (double y in note.Heads)
+                    {
+                        <ellipse cy="@Number(y)" rx="@Number(0.62 * layout.Space)" ry="@Number(0.42 * layout.Space)" transform="@($"rotate(-22.5 0 {Number(y)})")" />
+                    }
+                    @foreach (LevelPictureLayout.Glyph glyph in note.Glyphs)
+                    {
+                        <path d="@glyph.Outline" transform="@glyph.Transform" />
+                    }
+                    @foreach (LevelPictureLayout.Dot dot in note.Dots)
+                    {
+                        <circle cx="@Number(dot.X)" cy="@Number(dot.Y)" r="@Number(dot.Radius)" />
+                    }
+                    @if (note.Stem is { } stem)
+                    {
+                        <rect x="@Number(stem.Left)" y="@Number(stem.Top)" width="@Number(stem.Width)" height="@Number(stem.Height)" />
+                    }
+                </svg>
+            }
+            @foreach (LevelPictureLayout.Beam beam in layout.Beams)
+            {
+                <g transform="translate(@Number(beam.Shift) 0)">
+                    <line x1="@Percent(beam.From)" x2="@Percent(beam.To)" y1="@Number(beam.FromY)" y2="@Number(beam.ToY)" stroke-width="@Number(beam.Thickness)" />
+                </g>
+            }
+        </svg>
+    </div>
+</div>
+
+@code {
+    private LevelPictureLayout layout = null!;
+
+    [Parameter, EditorRequired]
+    public ExerciseLevel Level { get; set; } = null!;
+
+    protected override void OnInitialized() => layout = new LevelPictureLayout(Level);
+
+    /// <summary>A level's picture never changes, while the card around it draws again whenever the history does.</summary>
+    protected override bool ShouldRender() => false;
+
+    private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string Percent(double share) => $"{Number(100 * share)}%";
+}

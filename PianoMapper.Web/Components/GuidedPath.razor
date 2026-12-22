@@ -1,0 +1,41 @@
+<ol class="progress-path">
+    @foreach (LevelProgress progress in Levels)
+    {
+        SessionDescription label = SightReadingLabels.DescribeLevel(progress.Level);
+        <li @key="progress.Level.Number" data-status="@progress.Status" aria-current="@(progress.Status == LevelStatus.Recommended ? "step" : null)">
+            <span class="progress-path-spoken">@progress.Level.Number. @progress.Level.Name. @SightReadingLabels.DescribeLevelStatus(progress).</span>
+            <LevelPicture Level="progress.Level" />
+            <div class="progress-path-label" aria-hidden="true">
+                <span class="progress-path-number">@progress.Level.Number</span>
+                <div>
+                    <div class="progress-path-name">
+                        <strong>@label.Name</strong>
+                        @if (progress.Status == LevelStatus.Passed)
+                        {
+                            @SightReadingHistoryPanel.PassedMark
+                        }
+                        else if (progress.LastRuns.Count > 0)
+                        {
+                            <span class="progress-path-runs">
+                                @for (int run = 0; run < LevelProgressionRules.Default.RequiredSessions; run++)
+                                {
+                                    <i class="@(run < progress.LastRuns.Count(last => last.IsPassed) ? "is-passed" : null)"></i>
+                                }
+                            </span>
+                        }
+                    </div>
+                    <small>@label.Details</small>
+                    @if (progress.Status == LevelStatus.Recommended)
+                    {
+                        <b>@SightReadingLabels.LevelStatus(progress.Status)</b>
+                    }
+                </div>
+            </div>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<LevelProgress> Levels { get; set; } = [];
+}

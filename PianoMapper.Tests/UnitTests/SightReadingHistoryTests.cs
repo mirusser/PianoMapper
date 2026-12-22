@@ -129,7 +129,7 @@ public sealed class SightReadingHistoryTests
     }
 
     [Fact]
-    public void ComputeMastery_AggregatesAcrossEntries_ComputesAccuracyWithoutDividingByZero()
+    public void ComputeNoteMastery_AggregatesAcrossEntriesAndLeavesOutNotesNeverAsked()
     {
         var cSharp4 = new Pitch(NoteLetter.C, 1, 4);
         SightReadingHistory history = SightReadingHistory.Empty
@@ -138,38 +138,16 @@ public sealed class SightReadingHistoryTests
                 DateTimeOffset.UtcNow.AddMinutes(1),
                 [new PitchAttemptSummary(cSharp4, 0, 1), new PitchAttemptSummary(new Pitch(NoteLetter.D, 0, 4), 0, 0)]));
 
-        IReadOnlyList<PitchMastery> mastery = history.ComputeMastery();
+        NoteMastery mastery = Assert.Single(history.ComputeNoteMastery());
 
-        PitchMastery cSharpMastery = Assert.Single(mastery, entry => entry.Pitch == cSharp4);
-        Assert.Equal(1, cSharpMastery.CorrectFirstTryCount);
-        Assert.Equal(3, cSharpMastery.AttemptCount);
-        Assert.Equal(100.0 / 3.0, cSharpMastery.AccuracyPercent, precision: 6);
-
-        PitchMastery dMastery = Assert.Single(mastery, entry => entry.Pitch == new Pitch(NoteLetter.D, 0, 4));
-        Assert.Equal(0, dMastery.AttemptCount);
-        Assert.Equal(0, dMastery.AccuracyPercent);
+        Assert.Equal(cSharp4, mastery.Pitch);
+        Assert.Equal(1, mastery.CorrectFirstTryCount);
+        Assert.Equal(3, mastery.AttemptCount);
+        Assert.Equal(100.0 / 3.0, mastery.AccuracyPercent, precision: 6);
     }
 
     [Fact]
-    public void ComputeMasteryWeakestFirst_ExcludesPitchesBelowMinimumAttempts()
-    {
-        var wellAttempted = new Pitch(NoteLetter.C, 0, 4);
-        var barelyAttempted = new Pitch(NoteLetter.D, 0, 4);
-        SightReadingHistory history = SightReadingHistory.Empty.WithCompletedSession(CreateSummary(
-            DateTimeOffset.UtcNow,
-            [
-                new PitchAttemptSummary(wellAttempted, 2, SightReadingHistory.MinimumMasteryAttempts),
-                new PitchAttemptSummary(barelyAttempted, 0, SightReadingHistory.MinimumMasteryAttempts - 1),
-            ]));
-
-        IReadOnlyList<PitchMastery> weakestFirst = history.ComputeMasteryWeakestFirst();
-
-        PitchMastery onlyEntry = Assert.Single(weakestFirst);
-        Assert.Equal(wellAttempted, onlyEntry.Pitch);
-    }
-
-    [Fact]
-    public void ComputeMasteryWeakestFirst_OrdersWeakestAccuracyFirst()
+    public void ComputeNoteMasteryWeakestFirst_OrdersWeakestAccuracyFirst()
     {
         var strongPitch = new Pitch(NoteLetter.C, 0, 4);
         var weakPitch = new Pitch(NoteLetter.D, 0, 4);
@@ -180,13 +158,13 @@ public sealed class SightReadingHistoryTests
                 new PitchAttemptSummary(weakPitch, 1, 5),
             ]));
 
-        IReadOnlyList<PitchMastery> weakestFirst = history.ComputeMasteryWeakestFirst();
+        IReadOnlyList<NoteMastery> weakestFirst = history.ComputeNoteMasteryWeakestFirst();
 
         Assert.Equal([weakPitch, strongPitch], weakestFirst.Select(mastery => mastery.Pitch));
     }
 
     [Fact]
-    public void ComputeMasteryWeakestFirst_TiedAccuracy_OrdersByPitchForDeterministicOutput()
+    public void ComputeNoteMasteryWeakestFirst_TiedAccuracy_OrdersByPitchForDeterministicOutput()
     {
         var higherPitch = new Pitch(NoteLetter.G, 0, 4);
         var lowerPitch = new Pitch(NoteLetter.C, 0, 4);
@@ -197,7 +175,7 @@ public sealed class SightReadingHistoryTests
                 new PitchAttemptSummary(lowerPitch, 2, 5),
             ]));
 
-        IReadOnlyList<PitchMastery> weakestFirst = history.ComputeMasteryWeakestFirst();
+        IReadOnlyList<NoteMastery> weakestFirst = history.ComputeNoteMasteryWeakestFirst();
 
         Assert.Equal([lowerPitch, higherPitch], weakestFirst.Select(mastery => mastery.Pitch));
     }
@@ -222,57 +200,37 @@ public sealed class SightReadingHistoryTests
     }
 
     [Fact]
-    public void ComputeMastery_V1PitchAndOrderEntry_ContributesExactlyAsBefore()
+    public void ComputeNoteMastery_V1PitchAndOrderEntry_CountsInFull()
     {
         var c4 = new Pitch(NoteLetter.C, 0, 4);
         SightReadingHistory history = SightReadingHistory.Empty.WithCompletedSession(
             CreateSummary(DateTimeOffset.UtcNow, [new PitchAttemptSummary(c4, 2, 3)]) with { SchemaVersion = 1 });
 
-        PitchMastery mastery = Assert.Single(history.ComputeMastery());
+        NoteMastery mastery = Assert.Single(history.ComputeNoteMastery());
 
         Assert.Equal(c4, mastery.Pitch);
         Assert.Equal(2, mastery.CorrectFirstTryCount);
         Assert.Equal(3, mastery.AttemptCount);
     }
 
-    [Theory]
-    [InlineData(NoteReadingMode.PitchAndHold)]
-    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
-    public void ComputeMastery_V1HoldOrRhythmEntry_StaysInEntriesButIsExcludedFromMastery(NoteReadingMode mode)
-    {
-        var c4 = new Pitch(NoteLetter.C, 0, 4);
-        SightReadingSessionSummary legacyEntry = CreateSummary(
-            DateTimeOffset.UtcNow,
-            [new PitchAttemptSummary(c4, 0, 5)]) with
-        {
-            SchemaVersion = 1,
-            Mode = mode,
-        };
-        SightReadingHistory history = SightReadingHistory.Empty.WithCompletedSession(legacyEntry);
-
-        Assert.Single(history.Entries);
-        Assert.Empty(history.ComputeMastery());
-        Assert.Empty(history.ComputeMasteryWeakestFirst());
-    }
-
     [Fact]
-    public void ComputeMastery_V1FixtureHoldAndRhythmEntries_DoNotAffectPitchCounts()
+    public void ComputeNoteMastery_V1FixtureHoldAndRhythmEntries_DoNotAffectPitchCounts()
     {
         string json = File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "sight-reading-history-v1.json"));
         SightReadingHistory history = SightReadingHistory.FromJson(json);
 
-        IReadOnlyList<PitchMastery> mastery = history.ComputeMastery();
+        IReadOnlyList<NoteMastery> mastery = history.ComputeNoteMastery();
 
         // G4 appears in the v1 pitch-only session (1 of 1) and the v1 rhythm session (1 of 2, excluded).
-        PitchMastery g4 = Assert.Single(mastery, entry => entry.Pitch == new Pitch(NoteLetter.G, 0, 4));
+        NoteMastery g4 = Assert.Single(mastery, entry => entry.Pitch == new Pitch(NoteLetter.G, 0, 4));
         Assert.Equal(1, g4.CorrectFirstTryCount);
         Assert.Equal(1, g4.AttemptCount);
         Assert.DoesNotContain(mastery, entry => entry.Pitch == new Pitch(NoteLetter.D, 0, 3));
     }
 
     [Fact]
-    public void ComputeMastery_V2LateButRightPitchPrompt_CountsAsPitchCorrect()
+    public void ComputeNoteMastery_V2LateButRightPitchPrompt_CountsAsPitchCorrect()
     {
         var c4 = new Pitch(NoteLetter.C, 0, 4);
         SightReadingSessionSummary summary = SightReadingSessionSummary.Create(
@@ -300,7 +258,7 @@ public sealed class SightReadingHistoryTests
             ]);
         SightReadingHistory history = SightReadingHistory.Empty.WithCompletedSession(summary);
 
-        PitchMastery mastery = Assert.Single(history.ComputeMastery());
+        NoteMastery mastery = Assert.Single(history.ComputeNoteMastery());
 
         Assert.Equal(1, mastery.CorrectFirstTryCount);
         Assert.Equal(1, mastery.AttemptCount);
@@ -515,7 +473,7 @@ public sealed class SightReadingHistoryTests
     }
 
     [Fact]
-    public void ComputeNoteMasteryWeakestFirst_V1OnlyHistory_OrdersPitchesLikeTheOldPitchMastery()
+    public void ComputeNoteMasteryWeakestFirst_V1OnlyHistory_OrdersPitchesByAccuracyAlone()
     {
         string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sight-reading-history-v1.json"));
         SightReadingHistory history = SightReadingHistory.FromJson(json);
@@ -529,12 +487,13 @@ public sealed class SightReadingHistoryTests
             }
         }
 
-        Pitch[] oldOrder = padded.ComputeMasteryWeakestFirst().Select(mastery => mastery.Pitch).ToArray();
-        Pitch[] newOrder = padded.ComputeNoteMasteryWeakestFirst().Select(mastery => mastery.Pitch).ToArray();
+        IReadOnlyList<NoteMastery> weakestFirst = padded.ComputeNoteMasteryWeakestFirst();
 
-        Assert.NotEmpty(oldOrder);
-        Assert.Equal(oldOrder, newOrder);
-        Assert.All(padded.ComputeNoteMastery(), mastery => Assert.Null(mastery.Staff));
+        Assert.NotEmpty(weakestFirst);
+        Assert.Equal(
+            weakestFirst.OrderBy(mastery => mastery.AccuracyPercent).ThenBy(mastery => mastery.Pitch.MidiNumber),
+            weakestFirst);
+        Assert.All(weakestFirst, mastery => Assert.Null(mastery.Staff));
     }
 
     [Fact]
@@ -583,6 +542,34 @@ public sealed class SightReadingHistoryTests
             });
 
         Assert.Empty(history.ComputeNoteMastery());
+    }
+
+    [Fact]
+    public void ComputeNoteMastery_RhythmOnlyRuns_AreNoEvidenceOfReadingANoteBecauseAnyKeyCounts()
+    {
+        var b4 = new Pitch(NoteLetter.B, 0, 4);
+        SightReadingSessionSummary readingRun = CreateSummary(
+            DateTimeOffset.UtcNow,
+            [new PitchAttemptSummary(b4, 3, 6)]) with
+        {
+            NoteAttempts = [new NoteAttemptSummary(b4, Staff.Treble, 6, 3, 0, null)],
+        };
+        // Rhythm only writes every note on the middle line and accepts any key, so B4 is always "right" there.
+        SightReadingSessionSummary rhythmRun = CreateSummary(
+            DateTimeOffset.UtcNow.AddMinutes(1),
+            [new PitchAttemptSummary(b4, 20, 20)]) with
+        {
+            Mode = NoteReadingMode.RhythmOnly,
+            NoteAttempts = [new NoteAttemptSummary(b4, Staff.Treble, 20, 20, 0, null)],
+        };
+        SightReadingHistory history = SightReadingHistory.Empty
+            .WithCompletedSession(readingRun)
+            .WithCompletedSession(rhythmRun);
+
+        NoteMastery mastery = Assert.Single(history.ComputeNoteMastery());
+
+        Assert.Equal(6, mastery.AttemptCount);
+        Assert.Equal(3, mastery.CorrectFirstTryCount);
     }
 
     [Fact]

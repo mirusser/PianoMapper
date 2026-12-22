@@ -2,8 +2,8 @@ namespace PianoMapper.Practice;
 
 /// <summary>
 /// What a stored <see cref="SightReadingSessionSummary"/> can honestly say. Entries written by older versions lack
-/// members or fused outcomes that later versions keep apart, so every reader (mastery, the guided ladder, the trend,
-/// the history list) asks here instead of re-deriving what it may trust from the schema version, the mode and the
+/// members or fused outcomes that later versions keep apart, so every reader (mastery, the guided ladder, the Progress
+/// card) asks here instead of re-deriving what it may trust from the schema version, the mode and the
 /// nullable members. Each answer is null or false when the entry cannot say.
 /// </summary>
 public static class SightReadingSessionSummaryExtensions
@@ -18,12 +18,14 @@ public static class SightReadingSessionSummaryExtensions
     /// <summary>
     /// Whether the per-pitch counts can be read as pitch accuracy. A legacy entry recorded in a timed mode fused
     /// wrong-key and early/late/short/long outcomes into one first-try flag, so its counts cannot be trusted. A
-    /// pitch-only legacy entry and every current-schema entry are fine.
+    /// rhythm-only entry accepts any key for every note, so it says nothing about reading one. A pitch-only legacy entry
+    /// and every other current-schema entry are fine.
     /// </summary>
     public static bool HasReliablePitchCounts(this SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return !summary.IsLegacy() || summary.Mode == NoteReadingMode.PitchAndOrder;
+        return summary.Mode != NoteReadingMode.RhythmOnly &&
+            (!summary.IsLegacy() || summary.Mode == NoteReadingMode.PitchAndOrder);
     }
 
     /// <summary>
@@ -50,36 +52,64 @@ public static class SightReadingSessionSummaryExtensions
         return summary.PromptCount > 0 && correct is { } count ? 100.0 * count / summary.PromptCount : null;
     }
 
+    /// <summary>The share of prompts whose timing was fine, or null as in <see cref="GetTimingCleanScore"/>.</summary>
+    public static double? TimingCleanPercent(this SightReadingSessionSummary summary) => summary.GetTimingCleanScore()?.Percent;
+
     /// <summary>
-    /// The share of prompts whose timing was fine, or null when the mode does not grade timing, the entry has no
-    /// prompts, or it never recorded the timing mistakes. Rhythm only has no pitch to get wrong, so there every
-    /// prompt that was not clean counts, including notes never played (which are not "timing mistakes" in the stored
-    /// counts).
+    /// The prompts whose timing was fine, or null when the mode does not grade timing, the entry has no prompts, or it
+    /// never recorded the timing mistakes. Rhythm only has no pitch to get wrong, so there every prompt that was not
+    /// clean counts, including notes never played (which are not "timing mistakes" in the stored counts).
     /// </summary>
-    public static double? TimingCleanPercent(this SightReadingSessionSummary summary)
+    public static SessionScore? GetTimingCleanScore(this SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        if (summary.PromptCount == 0 || !summary.Mode.IsTimingGraded())
+        if (!summary.Mode.IsTimingGraded())
         {
             return null;
         }
 
-        int? clean = summary.Mode == NoteReadingMode.RhythmOnly
-            ? summary.FirstTryCorrectCount
-            : summary.TimingMistakeCount is { } timingMistakes ? summary.PromptCount - timingMistakes : null;
-        return clean is { } count ? 100.0 * count / summary.PromptCount : null;
+        return CreateScore(
+            summary,
+            summary.Mode == NoteReadingMode.RhythmOnly
+                ? summary.FirstTryCorrectCount
+                : summary.PromptCount - summary.TimingMistakeCount);
     }
 
     /// <summary>
-    /// The pitch-versus-timing split for a timed session, or null when the mode does not grade timing or the entry
-    /// predates the split (schema version 1 fused the two).
+    /// The prompts whose pitches were found without a wrong key, or null when the entry cannot say (see
+    /// <see cref="PitchFirstTryPercent"/>) or the mode takes any key.
     /// </summary>
-    public static SessionTimingBreakdown? GetTimingBreakdown(this SightReadingSessionSummary summary)
+    public static SessionScore? GetPitchScore(this SightReadingSessionSummary summary) =>
+        Grades(summary, GradedAxes.Pitch)
+            ? CreateScore(
+                summary,
+                summary.PitchFirstTryCorrectCount ??
+                    (summary.Mode == NoteReadingMode.PitchAndOrder ? summary.FirstTryCorrectCount : null))
+            : null;
+
+    /// <summary>The prompts played on the beat, or null when the mode does not grade that or the entry never recorded it.</summary>
+    public static SessionScore? GetOnTimeScore(this SightReadingSessionSummary summary) =>
+        Grades(summary, GradedAxes.Onset)
+            ? CreateScore(
+                summary,
+                summary.Mode == NoteReadingMode.RhythmOnly
+                    ? summary.FirstTryCorrectCount
+                    : summary.PromptCount - summary.EarlyCount - summary.LateCount)
+            : null;
+
+    /// <summary>The prompts held for their written length, or null when the mode does not grade that or the entry never recorded it.</summary>
+    public static SessionScore? GetHeldScore(this SightReadingSessionSummary summary) =>
+        Grades(summary, GradedAxes.Duration)
+            ? CreateScore(summary, summary.PromptCount - summary.TooShortCount - summary.TooLongCount)
+            : null;
+
+    /// <summary>False for a mode this version does not know, which stored history can hold.</summary>
+    private static bool Grades(SightReadingSessionSummary summary, GradedAxes axis)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return summary.Mode.IsTimingGraded() &&
-            summary is { PitchFirstTryCorrectCount: { } pitchFirstTryCorrectCount, TimingMistakeCount: { } timingMistakeCount }
-                ? new SessionTimingBreakdown(pitchFirstTryCorrectCount, timingMistakeCount)
-                : null;
+        return Enum.IsDefined(summary.Mode) && summary.Mode.GetGradedAxes().HasFlag(axis);
     }
+
+    private static SessionScore? CreateScore(SightReadingSessionSummary summary, int? correct) =>
+        summary.PromptCount > 0 && correct is { } count ? new SessionScore(count, summary.PromptCount) : null;
 }

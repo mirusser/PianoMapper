@@ -14,57 +14,20 @@ public sealed class ProgressViewsTests
     [Fact]
     public void Build_EmptyHistory_HasNothingToShowAndRecommendsTheFirstLevel()
     {
-        ProgressViews views = ProgressViews.Build(SightReadingHistory.Empty);
+        ProgressViews views = Build(SightReadingHistory.Empty);
 
-        Assert.Empty(views.RecentSessions);
-        Assert.Empty(views.WeakestPitches);
-        Assert.Equal(0, views.InsufficientDataPitchCount);
+        Assert.False(views.Card.HasRuns);
         Assert.Empty(views.NoteMasteryWeakestFirst);
         Assert.Empty(views.WeakNotes);
-        Assert.False(views.Insights.HasEnoughData);
         Assert.Equal(1, views.Ladder.Recommended.Level.Number);
     }
 
     [Fact]
     public void Empty_IsTheViewsOfAnEmptyHistory()
     {
-        Assert.Empty(ProgressViews.Empty.RecentSessions);
+        Assert.False(ProgressViews.Empty.Card.HasRuns);
         Assert.Equal(1, ProgressViews.Empty.Ladder.Recommended.Level.Number);
         Assert.Contains(ProgressViews.Empty.Ladder.Recommended.Level.Name, ProgressViews.Empty.RecommendedExerciseDescription);
-    }
-
-    [Fact]
-    public void Build_MoreSessionsThanTheRecentCount_KeepsTheNewestInOrder()
-    {
-        SightReadingSessionSummary[] sessions = Enumerable.Range(0, ProgressViews.RecentSessionCount + 5)
-            .Select(index => Session(index))
-            .ToArray();
-        SightReadingHistory history = History(sessions);
-
-        ProgressViews views = ProgressViews.Build(history);
-
-        Assert.Equal(ProgressViews.RecentSessionCount, views.RecentSessions.Count);
-        Assert.Equal(
-            sessions.OrderByDescending(session => session.CompletedAt).Take(ProgressViews.RecentSessionCount),
-            views.RecentSessions);
-    }
-
-    [Fact]
-    public void Build_PitchesWithAndWithoutEnoughAttempts_RanksTheFormerAndCountsTheLatter()
-    {
-        SightReadingHistory history = History(Session(
-            0,
-            pitchAttempts:
-            [
-                new PitchAttemptSummary(C4, 2, SightReadingHistory.MinimumMasteryAttempts),
-                new PitchAttemptSummary(D4, 1, SightReadingHistory.MinimumMasteryAttempts - 1),
-                new PitchAttemptSummary(E4, 0, 1),
-            ]));
-
-        ProgressViews views = ProgressViews.Build(history);
-
-        Assert.Equal([C4], views.WeakestPitches.Select(mastery => mastery.Pitch));
-        Assert.Equal(2, views.InsufficientDataPitchCount);
     }
 
     [Fact]
@@ -79,18 +42,10 @@ public sealed class ProgressViewsTests
                 new NoteAttemptSummary(E4, Staff.Treble, 10, 10, 0, null),
             ]));
 
-        ProgressViews views = ProgressViews.Build(history);
+        ProgressViews views = Build(history);
 
         Assert.Equal([C4, D4, E4], views.NoteMasteryWeakestFirst.Select(mastery => mastery.Pitch));
         Assert.Equal([C4, D4], views.WeakNotes.Select(mastery => mastery.Pitch));
-    }
-
-    [Fact]
-    public void Build_Insights_CoverTheSessionsOfTheHistory()
-    {
-        SightReadingHistory history = History(Session(0), Session(1), Session(2));
-
-        Assert.Equal(3, ProgressViews.Build(history).Insights.Trend.Count);
     }
 
     [Theory]
@@ -104,7 +59,7 @@ public sealed class ProgressViewsTests
         // Passing the first levels moves the recommendation along; passing all of them leaves it on the last level.
         SightReadingHistory history = History(PassingSessions(ExerciseLevelCatalog.Levels.Take(passedLevelCount)));
 
-        ProgressViews views = ProgressViews.Build(history);
+        ProgressViews views = Build(history);
 
         LevelRecommendation expected = LevelProgression.Evaluate(history).Recommended;
         Assert.Equal(expected, views.Ladder.Recommended);
@@ -114,15 +69,15 @@ public sealed class ProgressViewsTests
     [Fact]
     public void Views_ReadMoreThanOnce_ReturnTheSameValuesInsteadOfComputingThemAgain()
     {
-        ProgressViews views = ProgressViews.Build(History(Session(0), Session(1)));
+        ProgressViews views = Build(History(Session(0), Session(1)));
 
-        Assert.Same(views.RecentSessions, views.RecentSessions);
-        Assert.Same(views.WeakestPitches, views.WeakestPitches);
+        Assert.Same(views.Card, views.Card);
         Assert.Same(views.NoteMasteryWeakestFirst, views.NoteMasteryWeakestFirst);
         Assert.Same(views.WeakNotes, views.WeakNotes);
-        Assert.Same(views.Insights, views.Insights);
         Assert.Same(views.Ladder, views.Ladder);
     }
+
+    private static ProgressViews Build(SightReadingHistory history) => ProgressViews.Build(history, TimeProvider.System);
 
     private static SightReadingHistory History(params SightReadingSessionSummary[] sessions)
     {
@@ -150,7 +105,6 @@ public sealed class ProgressViewsTests
 
     private static SightReadingSessionSummary Session(
         int index,
-        IReadOnlyList<PitchAttemptSummary>? pitchAttempts = null,
         IReadOnlyList<NoteAttemptSummary>? noteAttempts = null) =>
         new(
             SightReadingSessionSummary.CurrentSchemaVersion,
@@ -163,7 +117,7 @@ public sealed class ProgressViewsTests
             TimeSpan.FromSeconds(30),
             8,
             0,
-            pitchAttempts ?? [])
+            [])
         {
             RhythmPreset = "Fixed",
             IsGrandStaff = false,

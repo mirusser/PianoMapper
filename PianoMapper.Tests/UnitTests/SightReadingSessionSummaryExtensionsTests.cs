@@ -27,9 +27,15 @@ public sealed class SightReadingSessionSummaryExtensionsTests
     [Theory]
     [InlineData(V2Fixture)]
     [InlineData(V3Fixture)]
-    public void HasReliablePitchCounts_EntriesWithTheSeparatedPitchOutcome_AreReliableInEveryMode(string fixture)
+    public void HasReliablePitchCounts_EntriesWithTheSeparatedPitchOutcome_AreReliableWhereverPitchIsGraded(string fixture)
     {
         Assert.All(Entries(fixture), entry => Assert.True(entry.HasReliablePitchCounts()));
+    }
+
+    [Fact]
+    public void HasReliablePitchCounts_RhythmOnly_IsNotBecauseAnyKeyCounts()
+    {
+        Assert.False((Entries(V3Fixture)[0] with { Mode = NoteReadingMode.RhythmOnly }).HasReliablePitchCounts());
     }
 
     [Theory]
@@ -152,43 +158,83 @@ public sealed class SightReadingSessionSummaryExtensionsTests
         Assert.Null((Entries(V3Fixture)[0] with { PromptCount = 0 }).TimingCleanPercent());
     }
 
-    [Theory]
-    [InlineData(V2Fixture)]
-    [InlineData(V3Fixture)]
-    public void GetTimingBreakdown_TimedEntry_SplitsPitchFromTiming(string fixture)
-    {
-        SightReadingSessionSummary timed = Entries(fixture).Single(entry => entry.Mode == NoteReadingMode.PitchHoldAndRhythm);
-
-        SessionTimingBreakdown breakdown = Assert.IsType<SessionTimingBreakdown>(timed.GetTimingBreakdown());
-
-        Assert.Equal(6, breakdown.PitchFirstTryCorrectCount);
-        Assert.Equal(2, breakdown.TimingMistakeCount);
-    }
-
-    [Theory]
-    [InlineData(V1Fixture)]
-    [InlineData(V2Fixture)]
-    [InlineData(V3Fixture)]
-    public void GetTimingBreakdown_PitchOnlyEntry_IsNull(string fixture)
-    {
-        Assert.Null(Entries(fixture).Single(entry => entry.Mode == NoteReadingMode.PitchAndOrder).GetTimingBreakdown());
-    }
-
     [Fact]
-    public void GetTimingBreakdown_LegacyTimedEntries_AreNullBecauseSchemaOneFusedThem()
-    {
-        Assert.All(
-            Entries(V1Fixture).Where(entry => entry.Mode != NoteReadingMode.PitchAndOrder),
-            entry => Assert.Null(entry.GetTimingBreakdown()));
-    }
-
-    [Fact]
-    public void GetTimingBreakdown_TimedEntryMissingEitherCount_IsNull()
+    public void GetPitchScore_CountsTheRightKeysOfRunsThatGradePitch()
     {
         SightReadingSessionSummary timed = Entries(V3Fixture)[0];
 
-        Assert.Null((timed with { PitchFirstTryCorrectCount = null }).GetTimingBreakdown());
-        Assert.Null((timed with { TimingMistakeCount = null }).GetTimingBreakdown());
+        Assert.Equal(new SessionScore(6, 8), timed.GetPitchScore());
+        Assert.Equal(75, timed.GetPitchScore()!.Value.Percent);
+        // Any key is right in a rhythm-only run, and a legacy timed run fused pitch with timing.
+        Assert.Null((timed with { Mode = NoteReadingMode.RhythmOnly }).GetPitchScore());
+        Assert.Equal([null, null, new SessionScore(6, 8)], Entries(V1Fixture).Select(entry => entry.GetPitchScore()));
+    }
+
+    [Fact]
+    public void GetOnTimeScore_LeavesOutOnlyEarlyAndLateNotes()
+    {
+        SightReadingSessionSummary timed = Entries(V3Fixture)[0] with
+        {
+            Mode = NoteReadingMode.PitchHoldAndRhythm,
+            EarlyCount = 2,
+            LateCount = 1,
+            TooShortCount = 4,
+            TooLongCount = 0,
+        };
+
+        Assert.Equal(new SessionScore(5, 8), timed.GetOnTimeScore());
+        Assert.Null((timed with { EarlyCount = null }).GetOnTimeScore());
+        Assert.Null((timed with { LateCount = null }).GetOnTimeScore());
+        Assert.Null((timed with { Mode = NoteReadingMode.PitchAndHold }).GetOnTimeScore());
+        Assert.Null((timed with { Mode = NoteReadingMode.PitchAndOrder }).GetOnTimeScore());
+    }
+
+    [Fact]
+    public void GetOnTimeScore_RhythmOnly_CountsNotesNeverPlayedAsMissed()
+    {
+        SightReadingSessionSummary rhythmOnly = Entries(V3Fixture)[0] with
+        {
+            Mode = NoteReadingMode.RhythmOnly,
+            PromptCount = 10,
+            FirstTryCorrectCount = 6,
+            EarlyCount = 1,
+            LateCount = 0,
+        };
+
+        Assert.Equal(new SessionScore(6, 10), rhythmOnly.GetOnTimeScore());
+    }
+
+    [Fact]
+    public void GetHeldScore_LeavesOutOnlyShortAndLongNotes()
+    {
+        SightReadingSessionSummary held = Entries(V3Fixture)[0] with
+        {
+            Mode = NoteReadingMode.PitchAndHold,
+            EarlyCount = 0,
+            LateCount = 0,
+            TooShortCount = 2,
+            TooLongCount = 1,
+        };
+
+        Assert.Equal(new SessionScore(5, 8), held.GetHeldScore());
+        Assert.Null((held with { TooShortCount = null }).GetHeldScore());
+        Assert.Null((held with { TooLongCount = null }).GetHeldScore());
+        Assert.Null((held with { Mode = NoteReadingMode.PitchAndRhythm }).GetHeldScore());
+    }
+
+    [Fact]
+    public void Scores_NoPromptsOrAModeThisVersionDoesNotKnow_AreNull()
+    {
+        SightReadingSessionSummary timed = Entries(V3Fixture)[0];
+        SightReadingSessionSummary[] silent = [timed with { PromptCount = 0 }, timed with { Mode = (NoteReadingMode)99 }];
+
+        Assert.All(silent, entry =>
+        {
+            Assert.Null(entry.GetPitchScore());
+            Assert.Null(entry.GetOnTimeScore());
+            Assert.Null(entry.GetHeldScore());
+            Assert.Null(entry.GetTimingCleanScore());
+        });
     }
 
     private static IReadOnlyList<SightReadingSessionSummary> Entries(string fixture) =>

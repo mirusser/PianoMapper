@@ -198,6 +198,35 @@ internal static class SightReadingLabels
     };
 
     /// <summary>
+    /// A level's name in two parts for the guided path, e.g. "Five notes" and "Treble". Pitch only goes without saying there: a
+    /// level that is more than that names its mode, and its picture has a time signature.
+    /// </summary>
+    internal static SessionDescription DescribeLevel(ExerciseLevel level)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        string[] parts = level.Name.Split(Separator);
+        return new SessionDescription(
+            parts[0],
+            string.Join(Separator, parts.Skip(1).Where(part => part != Mode(NoteReadingMode.PitchAndOrder))));
+    }
+
+    /// <summary>
+    /// A level's status on the guided path, e.g. "Passed" or "In progress · 1 of 3 runs passed". A level passes on its last
+    /// three runs, so those are the ones counted.
+    /// </summary>
+    internal static string DescribeLevelStatus(LevelProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        string status = LevelStatus(progress.Status);
+        int runCount = progress.LastRuns.Count;
+        return progress.Status == PianoMapper.Practice.LevelStatus.Passed || runCount == 0
+            ? status
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{status}{Separator}{progress.LastRuns.Count(run => run.IsPassed)} of {runCount} {(runCount == 1 ? "run" : "runs")} passed");
+    }
+
+    /// <summary>
     /// The reason line under a ladder level, e.g. "Passed Five notes · Treble · Pitch only at 94% over 3 sessions".
     /// </summary>
     internal static string DescribeLevelProgress(LevelProgress progress)
@@ -300,24 +329,34 @@ internal static class SightReadingLabels
     internal static string Tempo(int pulsesPerMinute, SightReadingRhythmPreset rhythmPreset) =>
         string.Create(CultureInfo.InvariantCulture, $"{TempoUnit(rhythmPreset)} = {pulsesPerMinute}");
 
+    /// <summary>A note as musicians write it, e.g. "F♯4" or "B♭3".</summary>
+    internal static string PitchName(Pitch pitch)
+    {
+        string accidental = pitch.Alter switch
+        {
+            2 => "𝄪",
+            1 => "♯",
+            -1 => "♭",
+            -2 => "♭♭",
+            _ => string.Empty,
+        };
+        return string.Create(CultureInfo.InvariantCulture, $"{pitch.Letter}{accidental}{pitch.Octave}");
+    }
+
     /// <summary>
-    /// One history row's setup, e.g. "Five notes · Treble · Pitch only". Entries recorded before schema version 2
-    /// lack rhythm, layout and tempo, so they are marked "older session" instead of guessing.
+    /// What one run in the history was and how it was played, e.g. "Five notes · Treble" and "Pitch only". Entries
+    /// recorded before schema version 2 lack rhythm, layout and tempo, so they are marked "older session" instead of
+    /// guessing.
     /// </summary>
-    internal static string DescribeSession(SightReadingSessionSummary summary)
+    internal static SessionDescription DescribeSession(SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        var parts = new List<string>();
-        if (summary.Mode != NoteReadingMode.RhythmOnly)
-        {
-            // Rhythm only repeats one note on the middle line, so a stored pitch range would be misleading.
-            parts.Add(Enum.TryParse(summary.PresetId, out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
-                ? Preset(presetId)
-                : ScaleCatalog.Find(summary.PresetId) is { } scale ? $"{scale.Name} scale" : summary.PresetId);
-        }
-
-        parts.Add(summary.IsGrandStaff == true ? "Grand staff" : OrRaw(summary.Staff, StaffName));
-        parts.Add(OrRaw(summary.Mode, Mode));
+        string mode = OrRaw(summary.Mode, Mode);
+        string staff = summary.IsGrandStaff == true ? "Grand staff" : OrRaw(summary.Staff, StaffName);
+        // Rhythm only repeats one note on the middle line, so a stored pitch range would be misleading: the mode names it.
+        bool isRhythmOnly = summary.Mode == NoteReadingMode.RhythmOnly;
+        string name = isRhythmOnly ? mode : $"{DescribeNotes(summary.PresetId)}{Separator}{staff}";
+        var details = new List<string> { isRhythmOnly ? staff : mode };
 
         SightReadingRhythmPreset? rhythmPreset = null;
         if (summary.RhythmPreset is { } rhythmName)
@@ -327,55 +366,44 @@ internal static class SightReadingLabels
                 rhythmPreset = parsed;
                 if (parsed != SightReadingRhythmPreset.Fixed)
                 {
-                    parts.Add(RhythmPreset(parsed));
+                    details.Add(RhythmPreset(parsed));
                 }
             }
             else
             {
-                parts.Add(rhythmName);
+                details.Add(rhythmName);
             }
         }
 
         if (summary.Motion is { } motionName && motionName != nameof(SightReadingMotion.Random))
         {
-            parts.Add(Enum.TryParse(motionName, out SightReadingMotion motion) && Enum.IsDefined(motion)
+            details.Add(Enum.TryParse(motionName, out SightReadingMotion motion) && Enum.IsDefined(motion)
                 ? Motion(motion)
                 : motionName);
         }
 
         if (summary.Pacing == SightReadingExerciseCoordinator.PlayAlongPacingName)
         {
-            parts.Add(Pacing(ExercisePacing.PlayAlong));
+            details.Add(Pacing(ExercisePacing.PlayAlong));
         }
 
         if (summary.TempoBeatsPerMinute is { } pulses)
         {
-            parts.Add(Tempo(pulses, rhythmPreset ?? SightReadingRhythmPreset.Fixed));
+            details.Add(Tempo(pulses, rhythmPreset ?? SightReadingRhythmPreset.Fixed));
         }
 
         if (summary.IsLegacy())
         {
-            parts.Add("older session");
+            details.Add("older session");
         }
 
-        return string.Join(Separator, parts);
+        return new SessionDescription(name, string.Join(Separator, details));
     }
 
-    /// <summary>
-    /// The pitch-versus-timing split for a timed session, or <see langword="null"/> when the mode does not grade
-    /// timing or the entry predates the split (schema version 1 fused the two).
-    /// </summary>
-    internal static string? DescribeTimingBreakdown(SightReadingSessionSummary summary)
-    {
-        ArgumentNullException.ThrowIfNull(summary);
-        return summary.GetTimingBreakdown() is { } breakdown
-            ? DescribeTimingBreakdown(
-                summary.Mode,
-                breakdown.PitchFirstTryCorrectCount,
-                summary.PromptCount,
-                breakdown.TimingMistakeCount)
-            : null;
-    }
+    private static string DescribeNotes(string storedPresetId) =>
+        Enum.TryParse(storedPresetId, out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
+            ? Preset(presetId)
+            : ScaleCatalog.Find(storedPresetId) is { } scale ? $"{scale.Name} scale" : storedPresetId;
 
     internal static string DescribeTimingBreakdown(
         NoteReadingMode mode,
@@ -390,24 +418,6 @@ internal static class SightReadingLabels
                 CultureInfo.InvariantCulture,
                 $"pitch {pitchFirstTryCorrectCount} of {promptCount} first-try{Separator}{timing}")
             : timing;
-    }
-
-    internal static string? DescribeProgressStatus(ProgressStatus status)
-    {
-        ArgumentNullException.ThrowIfNull(status);
-        if (status.HasClearFailed)
-        {
-            return "Could not clear the stored history. Retry when device storage is available.";
-        }
-
-        if (!status.IsCacheAvailable)
-        {
-            return "Device storage is unavailable. Some progress may be lost when you leave this page.";
-        }
-
-        return status.UnreadableEntries > 0
-            ? $"Saved on this device. {status.UnreadableEntries} legacy history entries could not be read; their source is retained."
-            : "Progress is saved on this device.";
     }
 
     private static string WithHint(string label, string? hint) =>

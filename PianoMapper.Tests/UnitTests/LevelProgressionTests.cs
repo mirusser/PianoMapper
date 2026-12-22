@@ -44,6 +44,27 @@ public sealed class LevelProgressionTests
     }
 
     [Fact]
+    public void Evaluate_LastRuns_AreTheThreeNewestMatchingSessionsWithTheirOwnResult()
+    {
+        SightReadingSessionSummary[] sessions =
+        [
+            Session(1, pitchCorrect: 2),
+            Session(2, pitchCorrect: 8),
+            Session(3, pitchCorrect: 6),
+            Session(4, pitchCorrect: 8),
+            Session(5, staff: Staff.Bass),
+        ];
+
+        LevelProgressionReport report = LevelProgression.Evaluate(History(sessions));
+
+        Assert.Equal(
+            [new LevelRun(sessions[3], true), new LevelRun(sessions[2], false), new LevelRun(sessions[1], true)],
+            report.Levels[0].LastRuns);
+        Assert.Equal([new LevelRun(sessions[4], true)], report.Levels[1].LastRuns);
+        Assert.Empty(report.Levels[2].LastRuns);
+    }
+
+    [Fact]
     public void Evaluate_AllThreeLatestSessionsMustPass_NotJustAnyThree()
     {
         LevelProgressionReport report = LevelProgression.Evaluate(History(

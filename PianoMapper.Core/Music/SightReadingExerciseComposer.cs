@@ -2,7 +2,7 @@ using PianoMapper.Practice;
 
 namespace PianoMapper.Music;
 
-public static class SightReadingExerciseComposer
+public static partial class SightReadingExerciseComposer
 {
     private const int BeatsPerMeasure = 4;
 
@@ -94,10 +94,7 @@ public static class SightReadingExerciseComposer
             ValidateHandsTogether(options);
         }
 
-        bool usesVariableRhythm = options.RhythmPreset != SightReadingRhythmPreset.Fixed &&
-            options.PresetId != SightReadingPresetId.Chords &&
-            !options.IsGrandStaff;
-        if (usesVariableRhythm)
+        if (UsesVariableRhythm(options))
         {
             return ComposeVariableRhythmScore(options, random, noteWeights);
         }
@@ -153,6 +150,11 @@ public static class SightReadingExerciseComposer
             composition.KeyFifths,
             measures);
     }
+
+    private static bool UsesVariableRhythm(SightReadingExerciseOptions options) =>
+        options.RhythmPreset != SightReadingRhythmPreset.Fixed &&
+        options.PresetId != SightReadingPresetId.Chords &&
+        !options.IsGrandStaff;
 
     /// <summary>
     /// Converts the learner-facing pulse tempo to the score's written-beat unit: one pulse is one quarter note in
@@ -350,6 +352,14 @@ public static class SightReadingExerciseComposer
     /// </summary>
     private const int MaximumChordLedgerLines = 2;
 
+    private static Pitch[][] BuildChordVoicings(Staff staff)
+    {
+        Pitch[] scale = BuildNaturalRange(NoteLetter.C, GetStaffBaseOctave(staff), count: 15);
+        return ChordVoicingScaleOffsets
+            .Select(offsets => FitChordVoicingToStaff(offsets.Select(offset => scale[offset]).ToArray(), staff))
+            .ToArray();
+    }
+
     private static Pitch[] FitChordVoicingToStaff(Pitch[] voicing, Staff staff) =>
         voicing.Max(pitch => CountLedgerLines(pitch, staff)) > MaximumChordLedgerLines
             ? voicing.Select(pitch => new Pitch(pitch.Letter, pitch.Alter, pitch.Octave - 1)).ToArray()
@@ -375,10 +385,7 @@ public static class SightReadingExerciseComposer
         ComposeChordPrompts(SightReadingExerciseOptions options, Random random)
     {
         Staff staff = options.Staff;
-        Pitch[] scale = BuildNaturalRange(NoteLetter.C, GetStaffBaseOctave(staff), count: 15);
-        Pitch[][] triads = ChordVoicingScaleOffsets
-            .Select(offsets => FitChordVoicingToStaff(offsets.Select(offset => scale[offset]).ToArray(), staff))
-            .ToArray();
+        Pitch[][] triads = BuildChordVoicings(staff);
 
         var usageCounts = new int[triads.Length];
         var prompts = new IReadOnlyList<(Pitch, Staff)>[options.PromptCount];

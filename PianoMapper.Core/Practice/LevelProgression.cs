@@ -33,7 +33,7 @@ public static class LevelProgression
             levels[index] = new LevelProgress(
                 catalog[index],
                 status,
-                evaluation.Window.Length,
+                evaluation.Window,
                 evaluation.AveragePitchPercent,
                 evaluation.AverageTimingCleanPercent,
                 evaluation.RecommendedTempo);
@@ -48,14 +48,17 @@ public static class LevelProgression
     private static LevelEvaluation Evaluate(SightReadingHistory history, ExerciseLevel level, LevelProgressionRules rules)
     {
         SightReadingSessionSummary[] matching = history.Entries.Where(entry => Matches(entry, level)).ToArray();
-        SightReadingSessionSummary[] window = matching.Take(rules.RequiredSessions).ToArray();
-        bool isPassed = window.Length == rules.RequiredSessions && window.All(entry => Passes(entry, level, rules));
+        LevelRun[] window = matching
+            .Take(rules.RequiredSessions)
+            .Select(entry => new LevelRun(entry, Passes(entry, level, rules)))
+            .ToArray();
+        bool isPassed = window.Length == rules.RequiredSessions && window.All(run => run.IsPassed);
         return new LevelEvaluation(
             matching.Length,
             window,
             isPassed,
-            window.Length == 0 ? null : window.Average(PitchPercent),
-            window.Length == 0 || !level.IsTimed ? null : window.Average(TimingCleanPercent),
+            window.Length == 0 ? null : window.Average(run => PitchPercent(run.Session)),
+            window.Length == 0 || !level.IsTimed ? null : window.Average(run => TimingCleanPercent(run.Session)),
             level.IsTimed ? RecommendTempo(matching, level, rules) : null);
     }
 
@@ -120,7 +123,7 @@ public static class LevelProgression
 
     private sealed record LevelEvaluation(
         int MatchingSessionCount,
-        SightReadingSessionSummary[] Window,
+        LevelRun[] Window,
         bool IsPassed,
         double? AveragePitchPercent,
         double? AverageTimingCleanPercent,

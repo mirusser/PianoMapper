@@ -1,0 +1,145 @@
+@* One skill by practice day. The line and its area are an SVG stretched over the plot; everything that must keep its shape
+   (labels, dots, the readout) is HTML placed by percentages, so nothing has to be measured. *@
+<section class="progress-chart" aria-labelledby="@HeadingId">
+    <div class="progress-box-heading">
+        <span class="section-box-kicker" id="@HeadingId">@Chart.Name</span>
+        @if (Chart.GoalPercent is { } goal)
+        {
+            <span class="progress-goal">@Number(goal)% passes</span>
+        }
+    </div>
+    <div class="progress-plot">
+        <div class="progress-plot-scale" aria-hidden="true">
+            @foreach (string label in Chart.Scale)
+            {
+                <span>@label</span>
+            }
+        </div>
+        @if (Chart.Points.Count == 0)
+        {
+            <div class="progress-plot-area"><p>@Chart.EmptyText</p></div>
+        }
+        else
+        {
+            <div class="progress-plot-area"
+                 tabindex="0"
+                 role="slider"
+                 aria-label="@Chart.Name by practice day"
+                 aria-valuemin="1"
+                 aria-valuemax="@Chart.Points.Count"
+                 aria-valuenow="@((shownIndex ?? LastIndex) + 1)"
+                 aria-valuetext="@Describe(Chart.Points[shownIndex ?? LastIndex])"
+                 @onfocus="() => shownIndex ??= LastIndex"
+                 @onblur="Hide"
+                 @onkeydown="MoveWithArrows"
+                 @onpointerleave="HideFromMouse">
+                @if (Chart.GoalPercent is { } goalPercent)
+                {
+                    <i class="progress-plot-goal" style="bottom:@Percent(goalPercent / 100)"></i>
+                }
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <path class="progress-plot-fill" d="@($"{Line}L{X(Chart.Points[^1])} 100L{X(Chart.Points[0])} 100Z")" />
+                    <path class="progress-plot-line" d="@Line" vector-effect="non-scaling-stroke" />
+                </svg>
+                @for (int index = 0; index < Chart.Points.Count; index++)
+                {
+                    int point = index;
+                    @if (point == shownIndex)
+                    {
+                        <i class="progress-plot-day" style="left:@Percent(Chart.Points[point].Position)"></i>
+                    }
+                    @if (point == shownIndex || point == LastIndex || Chart.Points.Count < FewPoints)
+                    {
+                        <i class="progress-plot-dot" style="@Place(Chart.Points[point])"></i>
+                    }
+                    <b style="@GetReach(point)" @onpointerenter="() => shownIndex = point" @onpointerdown="() => shownIndex = point"></b>
+                }
+                @if (shownIndex is { } shown)
+                {
+                    ProgressChartPoint point = Chart.Points[shown];
+                    <span class="progress-tip" style="--day:@Percent(point.Position);bottom:@Percent(point.Height)">
+                        @point.Value<small>@point.Detail</small>
+                    </span>
+                }
+            </div>
+        }
+        <div class="progress-plot-days">
+            <span>@From</span>
+            @if (To is not null)
+            {
+                <span>@To</span>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>With fewer days than this every one gets a dot; with more only the latest does.</summary>
+    private const int FewPoints = 5;
+
+    private int? shownIndex;
+
+    [Parameter, EditorRequired]
+    public ProgressChart Chart { get; set; } = null!;
+
+    /// <summary>The first practice day, at the plot's left end.</summary>
+    [Parameter, EditorRequired]
+    public string? From { get; set; }
+
+    /// <summary>The last practice day, at its right end; null when there is only one, which stands in the middle.</summary>
+    [Parameter, EditorRequired]
+    public string? To { get; set; }
+
+    private string HeadingId => $"progress-chart-{Chart.Name.Replace(' ', '-').ToLowerInvariant()}";
+
+    private int LastIndex => Chart.Points.Count - 1;
+
+    private string Line => string.Concat(Chart.Points.Select((point, index) => $"{(index == 0 ? "M" : "L")}{X(point)} {Number(100 - 100 * point.Height)}"));
+
+    /// <summary>A history that changed while a day was read out may no longer have that day.</summary>
+    protected override void OnParametersSet()
+    {
+        if (shownIndex > LastIndex)
+        {
+            shownIndex = null;
+        }
+    }
+
+    private void MoveWithArrows(KeyboardEventArgs args)
+    {
+        int step = args.Key switch { "ArrowLeft" => -1, "ArrowRight" => 1, _ => 0 };
+        if (step != 0)
+        {
+            shownIndex = Math.Clamp((shownIndex ?? LastIndex) + step, 0, LastIndex);
+        }
+    }
+
+    private void Hide() => shownIndex = null;
+
+    /// <summary>A finger leaves the plot as soon as it is lifted, and then its readout is still to be read.</summary>
+    private void HideFromMouse(PointerEventArgs args)
+    {
+        if (args.PointerType == "mouse")
+        {
+            Hide();
+        }
+    }
+
+    /// <summary>Each day answers from halfway to the day before it to halfway to the one after it.</summary>
+    private string GetReach(int index)
+    {
+        double from = index == 0 ? 0 : (Chart.Points[index - 1].Position + Chart.Points[index].Position) / 2;
+        double to = index == LastIndex ? 1 : (Chart.Points[index].Position + Chart.Points[index + 1].Position) / 2;
+        return $"left:{Percent(from)};width:{Percent(to - from)}";
+    }
+
+    private static string Describe(ProgressChartPoint point) => $"{point.Value}, {point.Detail}";
+
+    private static string Place(ProgressChartPoint point) => $"left:{Percent(point.Position)};bottom:{Percent(point.Height)}";
+
+    private static string X(ProgressChartPoint point) => Number(100 * point.Position);
+
+    private static string Percent(double share) => $"{Number(100 * share)}%";
+
+    private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+}

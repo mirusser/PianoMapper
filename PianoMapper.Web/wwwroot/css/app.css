@@ -2776,6 +2776,738 @@ kbd {
     font-variant-numeric: tabular-nums;
 }
 
+/* The Progress card: section boxes in pairs, the narrower one first, then the two folds. */
+.progress-pair {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+/* The start buttons of a pair share one line at the bottom, whatever stands above them. */
+.progress-pair > .section-box:has(> .button-row) {
+    display: flex;
+    flex-direction: column;
+}
+
+.progress-pair .button-row {
+    margin-top: auto;
+}
+
+/* While more runs are listed, the box beside them keeps its own height. */
+.progress-pair.is-expanded {
+    align-items: start;
+}
+
+/* About the height the boxes have once they are filled, so the card does not jump. */
+.progress-loading > .section-box {
+    min-height: 17rem;
+}
+
+.progress-alert {
+    display: grid;
+    gap: 0.55rem;
+    margin-top: 0.75rem;
+}
+
+.progress-title {
+    margin: 0;
+    color: #fff8ff;
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.3;
+    text-wrap: balance;
+}
+
+.progress-title small {
+    display: block;
+    margin-top: 0.15rem;
+    color: #b9accf;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.progress-label {
+    margin: 0;
+    color: #ded1eb;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.progress-label span {
+    color: #b9accf;
+    font-weight: 500;
+}
+
+.progress-empty {
+    margin: 0;
+    color: #ded1eb;
+    font-size: 0.85rem;
+}
+
+.progress-box-heading {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.progress-box-heading button {
+    min-height: 0;
+    margin-block: -0.3rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.78rem;
+}
+
+/* The last three runs, which decide a level: filled tiles, not bordered boxes in a bordered box. */
+.progress-passes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.progress-passes li {
+    display: grid;
+    gap: 0.1rem;
+    align-content: center;
+    min-height: 3.4rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 0.65rem;
+    background: #251c42;
+    color: #fff8ff;
+    font-size: 0.95rem;
+    font-weight: 800;
+}
+
+.progress-passes li > span {
+    display: flex;
+    gap: 0.3rem;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.progress-passes small {
+    color: #b9accf;
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+.progress-passes .is-open {
+    background: rgb(37 28 66 / 45%);
+    color: #9d8cb6;
+}
+
+.progress-tick {
+    flex: none;
+    width: 0.95rem;
+    height: 0.95rem;
+    color: #5ed99e;
+}
+
+/* Notes as the staff shows them: black on white paper. */
+.progress-paper {
+    overflow: hidden;
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.progress-staff {
+    display: block;
+    width: min(5.75rem, 100% - 1rem);
+    margin-inline: auto;
+    fill: #111827;
+}
+
+.progress-staff line {
+    stroke: #111827;
+    shape-rendering: crispEdges;
+}
+
+/* The width leaves the bar lines at both ends whole. */
+.progress-staff.has-names {
+    width: calc(100% - 4rem);
+    overflow: visible;
+}
+
+.progress-staff.has-names :is(ellipse, text) {
+    opacity: 0.6;
+}
+
+.progress-staff text {
+    font-size: 13px;
+    font-weight: 700;
+    text-anchor: middle;
+}
+
+.progress-note-cards {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.progress-note-cards li {
+    display: grid;
+    gap: 0.15rem;
+    align-content: start;
+    color: #ded1eb;
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+.progress-note-cards .progress-paper {
+    margin-bottom: 0.3rem;
+}
+
+.progress-note-cards strong {
+    color: #fff8ff;
+    font-size: 0.95rem;
+    font-weight: 800;
+}
+
+.progress-note-cards strong small,
+.progress-note-cards .is-muted {
+    color: #b9accf;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+/* The first runs against the latest ones, each skill on its own 0 to 100% line. */
+.progress-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    padding: 0;
+    color: #c5b8d7;
+    font-size: 0.75rem;
+    list-style: none;
+}
+
+.progress-key li {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.progress-key i {
+    width: 0.6rem;
+    height: 0.6rem;
+    border: 2px solid #65e8f0;
+    border-radius: 50%;
+}
+
+.progress-key .is-solid {
+    background: #65e8f0;
+}
+
+.progress-shift {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem 0.9rem;
+    align-items: center;
+    margin: 0;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.progress-shift dt {
+    grid-column: 1;
+}
+
+.progress-shift dt span {
+    display: block;
+    font-size: 0.72rem;
+}
+
+.progress-shift dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.progress-shift .progress-shift-wide {
+    grid-column: 2 / -1;
+}
+
+.progress-shift :is(dt, dd) span {
+    color: #b9accf;
+    font-weight: 500;
+}
+
+.progress-shift dd strong {
+    color: #fff8ff;
+}
+
+.progress-shift-track {
+    position: relative;
+    height: 1rem;
+}
+
+.progress-shift-track::before {
+    position: absolute;
+    inset: calc(50% - 0.5px) 0 auto;
+    height: 1px;
+    background: #51436c;
+    content: "";
+}
+
+.progress-shift-track i {
+    position: absolute;
+    top: calc(50% - 1px);
+    height: 2px;
+    background: #65e8f0;
+}
+
+.progress-shift-track b {
+    position: absolute;
+    top: 50%;
+    width: 0.7rem;
+    height: 0.7rem;
+    border: 2px solid #65e8f0;
+    border-radius: 50%;
+    background: #17112f;
+    transform: translate(-50%, -50%);
+}
+
+.progress-shift-track b:last-child {
+    background: #65e8f0;
+}
+
+.progress-facts {
+    margin: 0;
+    padding-top: 0.35rem;
+    border-top: 1px solid #51436c;
+    color: #ded1eb;
+    font-size: 0.82rem;
+}
+
+.progress-facts div {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: space-between;
+    padding: 0.45rem 0;
+}
+
+.progress-facts div + div {
+    border-top: 1px solid #51436c;
+}
+
+.progress-facts dt,
+.progress-facts dd span {
+    color: #b9accf;
+    font-weight: 500;
+}
+
+.progress-facts dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+}
+
+.progress-runs {
+    width: 100%;
+    border-collapse: collapse;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.progress-runs th {
+    padding: 0 0.5rem 0.35rem;
+    color: #b9accf;
+    font-size: 0.72rem;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.progress-runs td {
+    padding: 0.45rem 0.5rem;
+    border-top: 1px solid #51436c;
+}
+
+.progress-runs :is(th, td):first-child {
+    padding-left: 0;
+}
+
+.progress-runs :is(th, td):last-child {
+    padding-right: 0;
+}
+
+.progress-runs .is-number {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.progress-runs strong {
+    color: #fff8ff;
+    font-weight: 700;
+}
+
+.progress-runs small {
+    color: #b9accf;
+    font-size: 0.75rem;
+}
+
+.progress-runs .is-day {
+    width: 1%;
+    padding-right: 1rem;
+    color: #b9accf;
+    white-space: nowrap;
+}
+
+.progress-runs .is-none {
+    color: #7a679b;
+}
+
+.progress-fold {
+    margin-top: 0.75rem;
+}
+
+.progress-fold > .practice-picker {
+    margin-top: 0.7rem;
+}
+
+.progress-charts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem 1.5rem;
+    margin-top: 1rem;
+}
+
+.progress-chart {
+    display: grid;
+    gap: 0.9rem;
+    align-content: start;
+    min-width: 0;
+}
+
+.progress-chart .progress-box-heading {
+    min-height: 1.25rem;
+}
+
+.progress-goal {
+    color: #b9accf;
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.progress-goal::before {
+    display: inline-block;
+    width: 1.15rem;
+    margin-right: 0.4rem;
+    border-top: 1.5px dashed #b9accf;
+    vertical-align: middle;
+    content: "";
+}
+
+.progress-plot {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    grid-template-rows: 7rem auto;
+    gap: 0.35rem 0.4rem;
+    color: #b9accf;
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+/* Each label is centred on its grid line. */
+.progress-plot-scale {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    margin-block: -0.35rem;
+    text-align: right;
+}
+
+.progress-plot-area {
+    --grid-line: linear-gradient(rgb(81 67 108 / 60%), rgb(81 67 108 / 60%));
+    position: relative;
+    background:
+        var(--grid-line) top / 100% 1px no-repeat,
+        var(--grid-line) center / 100% 1px no-repeat,
+        linear-gradient(#51436c, #51436c) bottom / 100% 1px no-repeat;
+}
+
+/* The ring goes around the labels too, which it would otherwise run through. */
+.progress-plot-area:focus-visible {
+    outline: none;
+}
+
+.progress-plot:has(> .progress-plot-area:focus-visible) {
+    border-radius: 0.2rem;
+    outline: 3px solid #fbc86d;
+    outline-offset: 0.35rem;
+}
+
+.progress-plot-area:has(> p) {
+    display: grid;
+    place-items: center;
+}
+
+.progress-plot-area p {
+    margin: 0;
+    padding: 0.2rem 0.5rem;
+    background: #1a1433;
+    font-size: 0.78rem;
+}
+
+.progress-plot-area svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.progress-plot-fill {
+    fill: rgb(101 232 240 / 10%);
+}
+
+.progress-plot-line {
+    fill: none;
+    stroke: #65e8f0;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+.progress-plot-goal {
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1.5px dashed #b9accf;
+}
+
+.progress-plot-day {
+    position: absolute;
+    inset-block: 0;
+    width: 1px;
+    background: #b9accf;
+}
+
+.progress-plot-dot {
+    position: absolute;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: #65e8f0;
+    box-shadow: 0 0 0 2px #1a1433;
+    transform: translate(-50%, 50%);
+}
+
+.progress-plot-area b {
+    position: absolute;
+    inset-block: -0.5rem;
+}
+
+.progress-plot-days {
+    display: flex;
+    grid-column: 2;
+    justify-content: space-between;
+}
+
+.progress-plot-days span:only-child {
+    margin-inline: auto;
+}
+
+.progress-tip {
+    position: absolute;
+    z-index: 5;
+    left: clamp(3.75rem, var(--day), calc(100% - 3.75rem));
+    padding: 0.3rem 0.5rem;
+    border: 1px solid #65547e;
+    border-radius: 0.45rem;
+    background: #251c42;
+    box-shadow: 0 0.2rem 0.6rem rgb(0 0 0 / 40%);
+    color: #fff8ff;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, -0.7rem);
+}
+
+.progress-tip small {
+    display: block;
+    color: #b9accf;
+    font-size: 0.72rem;
+}
+
+/* Up to eight levels beside each other, and no column too narrow for a picture. */
+.progress-path {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(109px, (100% - 7 * 0.6rem) / 8), 1fr));
+    gap: 0.9rem 0.6rem;
+    margin: 0.7rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.progress-path li {
+    position: relative;
+    container-type: inline-size;
+}
+
+.progress-path-spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.level-picture {
+    color: #111827;
+}
+
+.level-picture > div {
+    position: relative;
+    margin-inline: 6px;
+}
+
+.level-picture svg {
+    overflow: visible;
+    fill: currentColor;
+}
+
+.level-picture > div > svg {
+    display: block;
+    width: 100%;
+}
+
+/* The notes, over the staff and after its signatures; their left edge and width come with the picture. */
+.level-picture > div > svg + svg {
+    position: absolute;
+    top: 0;
+}
+
+.level-picture line {
+    stroke: currentColor;
+    shape-rendering: crispEdges;
+}
+
+/* A beam, which may slope. */
+.level-picture g line {
+    shape-rendering: auto;
+}
+
+/* Dark paper for a level still ahead. */
+.progress-path [data-status="NotTried"] .level-picture {
+    background: rgb(37 28 66 / 55%);
+    color: #b9accf;
+}
+
+.progress-path [data-status="NotTried"] .level-picture > div > svg:first-child line {
+    stroke: #7a679b;
+}
+
+.progress-path [aria-current] .level-picture {
+    outline: 2px solid #65e8f0;
+    outline-offset: 2px;
+}
+
+.progress-path-label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.progress-path-number {
+    color: #9d8cb6;
+    font-variant-numeric: tabular-nums;
+}
+
+.progress-path-name {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.4rem;
+    align-items: center;
+}
+
+.progress-path strong {
+    font-weight: 500;
+}
+
+.progress-path :is(small, b) {
+    display: block;
+    color: #b9accf;
+    font-size: 0.75rem;
+}
+
+.progress-path b {
+    color: #65e8f0;
+}
+
+.progress-path-runs {
+    display: flex;
+    gap: 0.2rem;
+    align-items: center;
+    height: 1.1rem;
+}
+
+.progress-path-runs i {
+    width: 0.5rem;
+    height: 0.5rem;
+    border: 1.5px solid #9d8cb6;
+    border-radius: 50%;
+}
+
+.progress-path-runs .is-passed {
+    border-color: #5ed99e;
+    background: #5ed99e;
+}
+
+.progress-path [data-status="NotTried"] .progress-path-label {
+    color: #b9accf;
+}
+
+.progress-path [aria-current] :is(strong, .progress-path-number) {
+    color: #fff8ff;
+}
+
+.progress-path [aria-current] strong {
+    font-weight: 800;
+}
+
+/* In a narrow column the whole picture shrinks to five sixths, around the middle of its paper, instead of crowding its
+   notes, and the runs take a line of their own. */
+@container (max-width: 134px) {
+    .level-picture > div {
+        width: calc(120% - 12px);
+        margin-inline: 5px;
+        transform: scale(0.8333);
+        transform-origin: 0 50%;
+    }
+
+    .progress-path-label {
+        column-gap: 0.3rem;
+    }
+
+    .progress-path-name {
+        column-gap: 0.1rem;
+    }
+
+    /* Rather a little into the gap between the columns than on a line of its own. */
+    .progress-path-name .progress-tick {
+        width: 0.85rem;
+        height: 0.85rem;
+        margin-right: -0.35rem;
+    }
+
+    .progress-path-runs {
+        flex-basis: 100%;
+    }
+}
+
 #blazor-error-ui {
     display: none;
     position: fixed;
@@ -2802,8 +3534,13 @@ kbd {
 
     .timing-metronome-layout,
     .section-pair,
-    .practice-setup {
+    .practice-setup,
+    .progress-pair {
         grid-template-columns: 1fr;
+    }
+
+    .progress-charts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .play-card-full-row .control-grid {
@@ -2871,6 +3608,96 @@ kbd {
     :where(.control-card, .score-card, .visualization-panel) .learning-disclosure {
         padding-top: 1rem;
         border-top: 1px solid #51436c;
+    }
+
+    .progress-card > :is(.section-pair, .learning-disclosure) {
+        margin-top: 1rem;
+    }
+
+    .progress-card > .section-pair + .section-pair {
+        padding-top: 1rem;
+        border-top: 1px solid #51436c;
+    }
+
+    .progress-loading > .section-box:last-child {
+        display: none;
+    }
+
+    .progress-staff.has-names {
+        width: calc(100% - 1rem);
+    }
+
+    .progress-note-cards {
+        grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+        gap: 0.9rem 0.6rem;
+    }
+
+    /* A run becomes two lines: the exercise, then its figures under their own labels. */
+    .progress-runs,
+    .progress-runs tbody {
+        display: block;
+    }
+
+    .progress-runs thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .progress-runs tr {
+        display: grid;
+        grid-template-columns: repeat(4, auto) 1fr;
+        gap: 0.2rem 0.85rem;
+        padding: 0.55rem 0;
+    }
+
+    .progress-runs tbody tr + tr {
+        border-top: 1px solid #51436c;
+    }
+
+    .progress-runs td {
+        padding: 0;
+        border: 0;
+    }
+
+    .progress-runs .is-name {
+        grid-row: 1;
+        grid-column: 1 / -1;
+    }
+
+    .progress-runs .is-number {
+        grid-row: 2;
+        text-align: left;
+    }
+
+    .progress-runs .is-number::before {
+        display: block;
+        color: #b9accf;
+        font-size: 0.72rem;
+        content: attr(data-label);
+    }
+
+    .progress-runs .is-none {
+        display: none;
+    }
+
+    .progress-runs .is-day {
+        grid-row: 2;
+        grid-column: 5;
+        align-self: end;
+        justify-self: end;
+        width: auto;
+        padding: 0;
+    }
+
+    .progress-charts {
+        gap: 1.5rem 1rem;
+    }
+
+    .progress-plot {
+        grid-template-rows: 5.6rem auto;
     }
 
     .scale-key-picker {
@@ -2976,6 +3803,13 @@ kbd {
     .storage-card > summary span:not(:empty) {
         flex-basis: 100%;
         order: 2;
+    }
+
+    /* Keeps its line while the history is read, so the card below does not move down, and wraps rather than widening the
+       page on the narrowest phones. */
+    .progress-card > summary span {
+        min-height: 1.25rem;
+        white-space: normal;
     }
 
     .timing-gauge {

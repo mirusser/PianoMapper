@@ -3988,6 +3988,15 @@ internal static class GrandStaffSceneBuilder
         }
     }
 
+    /// <summary>Where the signs of a key signature stand, in the order they are added: diatonic steps above the bottom line.</summary>
+    internal static IReadOnlyList<int> GetKeySignatureOffsets(Staff staff, bool isSharp) => (staff, isSharp) switch
+    {
+        (Staff.Treble, true) => trebleSharpOffsets,
+        (Staff.Bass, true) => bassSharpOffsets,
+        (Staff.Treble, false) => trebleFlatOffsets,
+        _ => bassFlatOffsets,
+    };
+
     private static void AddKeySignatureAccidental(
         ICollection<GrandStaffGlyph> glyphs,
         string text,
@@ -3998,13 +4007,7 @@ internal static class GrandStaffSceneBuilder
     {
         foreach (Staff staff in signatureStaves)
         {
-            var offsets = (staff, isSharp) switch
-            {
-                (Staff.Treble, true) => trebleSharpOffsets,
-                (Staff.Bass, true) => bassSharpOffsets,
-                (Staff.Treble, false) => trebleFlatOffsets,
-                _ => bassFlatOffsets,
-            };
+            IReadOnlyList<int> offsets = GetKeySignatureOffsets(staff, isSharp);
             double bottomLineY = staff == Staff.Treble
                 ? GrandStaffLayout.TrebleLineYs[0]
                 : GrandStaffLayout.BassLineYs[0];

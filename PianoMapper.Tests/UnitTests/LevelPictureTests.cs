@@ -1,0 +1,370 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using PianoMapper.Music;
+using PianoMapper.Practice;
+using PianoMapper.Web.Components;
+
+namespace PianoMapper.Tests.UnitTests;
+
+/// <summary>
+/// Reads the drawing back. The five lines are 6 px apart with the top one at 20.5, so the middle line is at 32.5 and the
+/// bottom one at 44.5; on a grand staff they are 4 px apart, from 8.5 and from 40.5.
+/// </summary>
+public sealed class LevelPictureTests
+{
+    private const double Space = 6;
+
+    /// <summary>
+    /// The shortest a staff is drawn. A column is at least 109 px wide and up to 134 px its picture is drawn at five sixths, so
+    /// as if on paper of 130.8 px or more, less 6 px at each end (`.progress-path` in the stylesheet).
+    /// </summary>
+    private const double ShortestStaff = 118.8;
+
+    public static TheoryData<int> LevelNumbers => [.. ExerciseLevelCatalog.Levels.Select(level => level.Number)];
+
+    [Theory]
+    [InlineData(1, "50.5 47.5 44.5 41.5 38.5")]
+    [InlineData(2, "35.5 32.5 29.5 26.5 23.5")]
+    [InlineData(3, "28.5 26.5 24.5 22.5 20.5 50.5 48.5 46.5 44.5 42.5")]
+    [InlineData(6, "32.5 32.5 32.5 32.5")]
+    [InlineData(11, "56.5 50.5 14.5 8.5")]
+    [InlineData(12, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5")]
+    public async Task Head_SitsOnItsLineOrSpace(int number, string expected)
+    {
+        XElement picture = await RenderAsync(number);
+
+        Assert.Equal(expected, string.Join(' ', Heads(picture).Select(head => Text(head.Y))));
+    }
+
+    [Theory]
+    [InlineData(1, "50.5")]
+    [InlineData(4, "50.5")]
+    [InlineData(5, "14.5")]
+    [InlineData(11, "50.5 56.5 50.5 14.5 14.5 8.5")]
+    [InlineData(17, "14.5 14.5")]
+    public async Task HeadOffTheStaff_HasItsLedgerLines(int number, string expected)
+    {
+        XElement picture = await RenderAsync(number);
+
+        Assert.Equal(expected, string.Join(' ', Prompts(picture).SelectMany(prompt => prompt.Elements("line")).Select(line => Text(Value(line, "y1")))));
+    }
+
+    [Theory]
+    [MemberData(nameof(LevelNumbers))]
+    public async Task Picture_HasTheClefsKeyAndMeterOfItsLevel(int number)
+    {
+        ExerciseLevel level = GetLevel(number);
+        Score example = SightReadingExerciseComposer.ComposeExample(level.CreateOptions());
+        XElement picture = await RenderAsync(number);
+        string[] signatures = Signatures(picture).Select(path => path.Attribute("d")!.Value).ToArray();
+
+        StaffGlyph[] clefs = level.IsGrandStaff ? [StaffGlyph.Treble, StaffGlyph.Bass]
+            : level.Staff == Staff.Treble ? [StaffGlyph.Treble] : [StaffGlyph.Bass];
+        Assert.Equal(clefs.Length * 5, picture.Descendants("svg").First().Elements("line").Count());
+        Assert.Equal(level.IsGrandStaff, signatures.Contains(CanvasOutline.Brace.Outline));
+        Assert.Equal(clefs.Select(clef => clef.Outline), signatures.Where(outline => outline == StaffGlyph.Treble.Outline || outline == StaffGlyph.Bass.Outline));
+        Assert.Equal(clefs.Length * Math.Max(0, example.KeyFifths), signatures.Count(outline => outline == StaffGlyph.Sharp.Outline));
+        Assert.Equal(clefs.Length * Math.Max(0, -example.KeyFifths), signatures.Count(outline => outline == StaffGlyph.Flat.Outline));
+        // At your own pace there is nothing to count, so no meter and no stems.
+        int[] meter = level.IsTimed ? [example.TimeSignature.Numerator, example.TimeSignature.BeatNoteValue.Denominator] : [];
+        Assert.Equal(
+            clefs.SelectMany(_ => meter).Select(digit => StaffGlyph.Digits[digit].Outline),
+            signatures.Where(outline => StaffGlyph.Digits.Values.Any(digit => digit.Outline == outline)));
+        Assert.Equal(level.IsTimed ? example.Measures[0].Notes.Count : 0, Prompts(picture).Count(prompt => prompt.Element("rect") is not null));
+    }
+
+    /// <summary>The first sharp is on the top line and the second in the third space; flats start on the middle line.</summary>
+    [Theory]
+    [InlineData(9, "20.5")]
+    [InlineData(16, "20.5 29.5")]
+    [InlineData(10, "32.5")]
+    [InlineData(17, "32.5 23.5")]
+    public async Task KeySignature_StandsWhereItIsPrinted(int number, string expected)
+    {
+        XElement picture = await RenderAsync(number);
+
+        Assert.Equal(expected, string.Join(' ', Signatures(picture).Where(IsAccidental).Select(sign => Text(Math.Round(GetAccidentalY(sign), 1)))));
+    }
+
+    [Theory]
+    [InlineData(6, false)]
+    [InlineData(8, true)]
+    [InlineData(20, false)]
+    public async Task Stem_GoesTowardsTheMiddleLine_OnTheRightWhenItGoesUp(int number, bool isUp)
+    {
+        XElement picture = await RenderAsync(number);
+
+        Assert.All(Prompts(picture), prompt =>
+        {
+            XElement stem = Assert.Single(prompt.Elements("rect"));
+            double head = Assert.Single(Heads(prompt)).Y;
+            (double x, double top, double length) = (Value(stem, "x"), Value(stem, "y"), Value(stem, "height"));
+            Assert.Equal(isUp, x > 0);
+            Assert.Equal(head, isUp ? top + length : top, 6);
+            Assert.True(length >= 3 * Space, $"The stem is {length} px long.");
+        });
+    }
+
+    [Theory]
+    [InlineData(7, 1, 0)]
+    [InlineData(8, 1, 0)]
+    [InlineData(13, 1, 0)]
+    [InlineData(20, 0, 1)]
+    [InlineData(23, 0, 2)]
+    public async Task EighthNotes_AreBeamedByTheBeat_AndOnlyLoneOnesHaveAFlag(int number, int expectedBeams, int expectedFlags)
+    {
+        XElement picture = await RenderAsync(number);
+
+        Assert.Equal(expectedBeams, Beams(picture).Length);
+        Assert.Equal(expectedFlags, picture.Descendants("path").Count(path => path.Attribute("d")!.Value == CanvasOutline.Flag.Outline));
+    }
+
+    /// <summary>A beam joins stems: every stem of its group ends on the beam's outer edge, whatever the slope.</summary>
+    [Theory]
+    [InlineData(7, 2)]
+    [InlineData(8, 2)]
+    [InlineData(13, 3)]
+    [InlineData(14, 3)]
+    public async Task Beam_JoinsTheStemsOfItsGroup(int number, int expectedStems)
+    {
+        XElement picture = await RenderAsync(number);
+        XElement beam = Assert.Single(Beams(picture));
+        (double x1, double x2, double y1, double y2) = (Percent(beam, "x1"), Percent(beam, "x2"), Value(beam, "y1"), Value(beam, "y2"));
+        double half = Value(beam, "stroke-width") / 2;
+
+        XElement[] group = Prompts(picture).Where(prompt => Percent(prompt, "x") >= x1 && Percent(prompt, "x") <= x2).ToArray();
+        Assert.Equal(expectedStems, group.Length);
+        Assert.All(group, prompt =>
+        {
+            XElement stem = prompt.Element("rect")!;
+            double beamY = y1 + (y2 - y1) * (Percent(prompt, "x") - x1) / (x2 - x1);
+            double end = Value(stem, "x") > 0 ? Value(stem, "y") : Value(stem, "y") + Value(stem, "height");
+            Assert.Equal(half, Math.Abs(end - beamY), 2);
+        });
+    }
+
+    /// <summary>A dot on a line is barely visible, so it moves up into the space, clear of the head.</summary>
+    [Theory]
+    [InlineData(13, 29.5)]
+    [InlineData(14, 41.5)]
+    [InlineData(20, 29.5)]
+    public async Task Dot_IsInASpaceClearOfItsHead(int number, double expectedY)
+    {
+        XElement dot = Assert.Single((await RenderAsync(number)).Descendants("circle"));
+
+        Assert.Equal(expectedY, Value(dot, "cy"));
+        Assert.True(Value(dot, "cx") - Value(dot, "r") >= HeadHalfWidth + 0.4 * Space);
+    }
+
+    [Fact]
+    public async Task HalfNote_IsHollow()
+    {
+        XElement[] prompts = Prompts(await RenderAsync(15));
+
+        Assert.Equal([1, 0, 0], prompts.Select(prompt => prompt.Elements("path").Count(path => path.Attribute("d")!.Value == StaffGlyph.HalfHead.Outline)));
+        Assert.Equal([0, 1, 1], prompts.Select(prompt => prompt.Elements("ellipse").Count()));
+    }
+
+    /// <summary>The five-note and one-octave grand staves put both hands' notes under each other.</summary>
+    [Fact]
+    public async Task GrandStaff_AlignsTheNotesOfBothStaves()
+    {
+        string[] positions = Prompts(await RenderAsync(3)).Select(prompt => prompt.Attribute("x")!.Value).ToArray();
+
+        Assert.Equal(positions[..5], positions[5..]);
+        Assert.Equal(5, positions.Distinct().Count());
+    }
+
+    /// <summary>
+    /// In every level's picture at its narrowest: all ink stays on the paper, and heads, ledger lines, accidentals, dots and
+    /// flags of one note keep clear of the note beside it and of the signatures.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LevelNumbers))]
+    public async Task NarrowestPicture_NothingTouchesOrRunsOff(int number)
+    {
+        const double Air = 0.75;
+        XElement picture = await RenderAsync(number);
+        double signaturesEnd = Signatures(picture).Max(path => GetBox(path).Right);
+        XElement[] prompts = Prompts(picture);
+
+        Assert.All(Signatures(picture).Concat(picture.Descendants("path")).Select(GetBox), box => Assert.InRange(box.Top, 0, 64));
+        Assert.All(prompts.SelectMany(prompt => prompt.Elements()).Select(GetBox), box =>
+        {
+            Assert.InRange(box.Top, 1, 63);
+            Assert.InRange(box.Bottom, 1, 63);
+        });
+        foreach (IGrouping<bool, XElement> staff in prompts.GroupBy(prompt => GetLevel(number).IsGrandStaff && Heads(prompt)[0].Y > 34))
+        {
+            double end = signaturesEnd;
+            foreach (XElement prompt in staff)
+            {
+                double x = GetX(picture, prompt);
+                Box[] boxes = prompt.Elements().Select(GetBox).ToArray();
+                Assert.True(x + boxes.Min(box => box.Left) >= end + Air, $"{x + boxes.Min(box => box.Left)} runs into {end}.");
+                end = x + boxes.Max(box => box.Right);
+            }
+
+            Assert.True(end <= ShortestStaff, $"{end} runs off the staff.");
+        }
+    }
+
+    [Fact]
+    public async Task Accidental_IsClearOfItsHeadAndLedgerLine()
+    {
+        XElement picture = await RenderAsync(19);
+
+        Assert.Equal(
+            [StaffGlyph.Sharp.Outline, StaffGlyph.Flat.Outline, StaffGlyph.Sharp.Outline, StaffGlyph.Flat.Outline],
+            Prompts(picture).Select(prompt => Assert.Single(prompt.Elements("path")).Attribute("d")!.Value));
+        Assert.All(Prompts(picture), prompt =>
+        {
+            Box sign = GetBox(prompt.Element("path")!);
+            double nearest = prompt.Elements().Where(element => element.Name != "path").Min(element => GetBox(element).Left);
+            Assert.InRange(nearest - sign.Right, 0.1 * Space, 0.5 * Space);
+        });
+    }
+
+    /// <summary>
+    /// A level can combine any of these, so one added later cannot break the page. A range or rhythm that cannot be drawn fails
+    /// here as soon as it exists, for example one in a meter whose numbers have no outline.
+    /// </summary>
+    [Fact]
+    public void Layout_EveryKindOfLevel_CanBeEngraved()
+    {
+        ExerciseLevel[] levels =
+        [
+            .. from preset in Enum.GetValues<SightReadingPresetId>()
+               from rhythm in Enum.GetValues<SightReadingRhythmPreset>()
+               from mode in Enum.GetValues<NoteReadingMode>()
+               from staff in Enum.GetValues<Staff>()
+               from isGrandStaff in new[] { false, true }
+               where mode != NoteReadingMode.Off
+               where mode != NoteReadingMode.RhythmOnly || (!isGrandStaff && preset != SightReadingPresetId.Chords)
+               select new ExerciseLevel(1, "Any", staff, isGrandStaff, preset, mode, rhythm, 8, null, null),
+        ];
+
+        Assert.NotEmpty(levels);
+        Assert.All(levels, level =>
+        {
+            LevelPictureLayout layout = new(level);
+            Assert.NotEmpty(layout.Signatures);
+            Assert.NotEmpty(layout.Notes);
+            Assert.All(layout.Notes, note => Assert.InRange(note.Position, 0, 1));
+        });
+    }
+
+    [Fact]
+    public async Task Picture_IsAlwaysTheSame_AndNeverUsesTheLearnersDecimalComma()
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        string first = (await RenderAsync(17)).ToString();
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pl-PL");
+            Assert.Equal(first, (await RenderAsync(17)).ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>The words beside it say what the level is.</summary>
+    [Fact]
+    public async Task Picture_IsDecorationForScreenReaders()
+    {
+        XElement picture = await RenderAsync(1);
+
+        Assert.Equal("true", picture.Attribute("aria-hidden")?.Value);
+        Assert.Empty(picture.Descendants("text"));
+    }
+
+    /// <summary>Half the width of the tilted ellipse that is a notehead.</summary>
+    private static readonly double HeadHalfWidth = Space * Math.Sqrt(
+        Math.Pow(0.62 * Math.Cos(Math.PI / 8), 2) + Math.Pow(0.42 * Math.Sin(Math.PI / 8), 2));
+
+    private readonly record struct Box(double Left, double Top, double Right, double Bottom);
+
+    private static ExerciseLevel GetLevel(int number) => ExerciseLevelCatalog.Levels.Single(level => level.Number == number);
+
+    private static XElement[] Signatures(XElement picture) => picture.Descendants("svg").First().Elements("path").ToArray();
+
+    private static XElement Notes(XElement picture) => picture.Descendants("svg").ElementAt(1);
+
+    private static XElement[] Prompts(XElement picture) => Notes(picture).Elements("svg").ToArray();
+
+    private static XElement[] Beams(XElement picture) => Notes(picture).Descendants("line").Where(line => line.Attribute("stroke-width") is not null).ToArray();
+
+    private static (XElement Element, double Y)[] Heads(XElement parent) => parent
+        .DescendantsAndSelf("svg")
+        .SelectMany(svg => svg.Elements())
+        .Where(element => element.Name == "ellipse" || element.Attribute("d")?.Value == StaffGlyph.HalfHead.Outline)
+        .Select(element => (element, element.Name == "ellipse" ? Value(element, "cy") : (GetBox(element).Top + GetBox(element).Bottom) / 2))
+        .ToArray();
+
+    private static bool IsAccidental(XElement path) =>
+        path.Attribute("d")!.Value is var outline && (outline == StaffGlyph.Sharp.Outline || outline == StaffGlyph.Flat.Outline);
+
+    /// <summary>The line or space a sign stands for: the middle of a sharp, the middle of the belly of a flat.</summary>
+    private static double GetAccidentalY(XElement sign) =>
+        GetBox(sign).Top + Space * (sign.Attribute("d")!.Value == StaffGlyph.Sharp.Outline ? 1.3 : 1.75);
+
+    /// <summary>Where a note's middle is on the shortest staff.</summary>
+    private static double GetX(XElement picture, XElement prompt)
+    {
+        Match place = Regex.Match(Notes(picture).Attribute("style")!.Value, @"^left:([\d.]+)px;width:calc\(100% - ([\d.]+)px\)$");
+        Assert.True(place.Success, Notes(picture).Attribute("style")!.Value);
+        return Parse(place.Groups[1].Value) + Percent(prompt, "x") / 100 * (ShortestStaff - Parse(place.Groups[2].Value));
+    }
+
+    private static Box GetBox(XElement element)
+    {
+        switch (element.Name.LocalName)
+        {
+            case "ellipse":
+                double halfHeight = Space * 0.42;
+                return new Box(-HeadHalfWidth, Value(element, "cy") - halfHeight, HeadHalfWidth, Value(element, "cy") + halfHeight);
+            case "circle":
+                double radius = Value(element, "r");
+                return new Box(Value(element, "cx") - radius, Value(element, "cy") - radius, Value(element, "cx") + radius, Value(element, "cy") + radius);
+            case "line":
+                return new Box(Value(element, "x1"), Value(element, "y1"), Value(element, "x2"), Value(element, "y2"));
+            case "rect":
+                return new Box(Value(element, "x"), Value(element, "y"), Value(element, "x") + Value(element, "width"), Value(element, "y") + Value(element, "height"));
+            case "path":
+                Match placed = Regex.Match(element.Attribute("transform")!.Value, @"^translate\((\S+) (\S+)\) scale\((\S+?)(?: (\S+))?\)$");
+                Assert.True(placed.Success, element.Attribute("transform")!.Value);
+                double[] numbers = Regex.Matches(element.Attribute("d")!.Value, @"-?\d+(\.\d+)?").Select(match => Parse(match.Value)).ToArray();
+                double scaleX = Parse(placed.Groups[3].Value);
+                double scaleY = placed.Groups[4].Success ? Parse(placed.Groups[4].Value) : scaleX;
+                double[] xs = numbers.Where((_, index) => index % 2 == 0).Select(x => Parse(placed.Groups[1].Value) + x * scaleX).ToArray();
+                double[] ys = numbers.Where((_, index) => index % 2 == 1).Select(y => Parse(placed.Groups[2].Value) + y * scaleY).ToArray();
+                return new Box(xs.Min(), ys.Min(), xs.Max(), ys.Max());
+            default:
+                throw new InvalidOperationException($"Unexpected <{element.Name}> in a picture.");
+        }
+    }
+
+    private static double Value(XElement element, string attribute) => Parse(element.Attribute(attribute)!.Value);
+
+    private static double Percent(XElement element, string attribute) => Parse(element.Attribute(attribute)!.Value.TrimEnd('%'));
+
+    private static double Parse(string number) => double.Parse(number, CultureInfo.InvariantCulture);
+
+    private static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static async Task<XElement> RenderAsync(int number)
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var parameters = new Dictionary<string, object?> { [nameof(LevelPicture.Level)] = GetLevel(number) };
+        return XElement.Parse(await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<LevelPicture>(ParameterView.FromDictionary(parameters))).ToHtmlString()));
+    }
+}

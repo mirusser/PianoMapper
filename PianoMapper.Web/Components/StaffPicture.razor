@@ -1,0 +1,96 @@
+@* A small printed staff with a clef and some notes, for the Progress card. The five lines take the picture's whole width
+   and the notes sit at a share of it, so a wider picture spreads them out instead of enlarging them. *@
+<svg class="progress-staff @(ShowNames ? "has-names" : null)"
+     height="@Number(Height)"
+     role="@(ShowNames ? "img" : null)"
+     aria-label="@(ShowNames ? Description : null)"
+     aria-hidden="@(ShowNames ? null : "true")"
+     focusable="false">
+    @for (int line = 0; line < 5; line++)
+    {
+        string y = Number(StaffTop + line * Space);
+        <line x1="0" x2="100%" y1="@y" y2="@y" />
+    }
+    @if (ShowNames)
+    {
+        <line x1="0" x2="0" y1="@Number(StaffTop)" y2="@Number(StaffTop + 4 * Space)" />
+        <line x1="100%" x2="100%" y1="@Number(StaffTop)" y2="@Number(StaffTop + 4 * Space)" />
+    }
+    @if (Staff == Staff.Treble)
+    {
+        <path d="@StaffGlyph.Treble.Outline" transform="@StaffGlyph.Treble.Place(ClefLeft, StaffTop - 1.35 * Space, 6.9 * Space)" />
+    }
+    else
+    {
+        <path d="@StaffGlyph.Bass.Outline" transform="@StaffGlyph.Bass.Place(ClefLeft, StaffTop + 0.05 * Space, 3 * Space)" />
+    }
+    @for (int index = 0; index < Notes.Count; index++)
+    {
+        Pitch pitch = Notes[index];
+        double y = GetY(StaffSteps.GetStep(pitch, Staff));
+        <svg x="@GetPosition(index)" overflow="visible">
+            @foreach (int step in StaffSteps.GetLedgerLines(StaffSteps.GetStep(pitch, Staff)))
+            {
+                <line x1="@Number(-1.05 * Space)" x2="@Number(1.05 * Space)" y1="@Number(GetY(step))" y2="@Number(GetY(step))" />
+            }
+            @if (StaffGlyph.ForAlteration(pitch.Alter) is { } accidental)
+            {
+                <path d="@accidental.Glyph.Outline"
+                      transform="@accidental.Glyph.Place(-2.25 * Space, y + accidental.Top * Space, accidental.Height * Space)" />
+            }
+            <ellipse cy="@Number(y)" rx="@Number(HeadScale * 0.62 * Space)" ry="@Number(HeadScale * 0.42 * Space)" transform="@($"rotate(-22.5 0 {Number(y)})")" />
+            @if (ShowNames)
+            {
+                @* In a group, because right after code Razor takes <text> for its own tag. *@
+                <g><text y="@Number(StaffTop + 7.45 * Space)">@SightReadingLabels.PitchName(pitch)</text></g>
+            }
+        </svg>
+    }
+</svg>
+
+@code {
+    private const double ClefLeft = 5;
+
+    /// <summary>Notes on a staff picture read better a little larger than engraved.</summary>
+    private double HeadScale => ShowNames ? 1 : 1.15;
+
+    [Parameter, EditorRequired]
+    public Staff Staff { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Pitch> Notes { get; set; } = [];
+
+    /// <summary>Whether each note's name stands under it. Without them the picture is decoration for text beside it.</summary>
+    [Parameter]
+    public bool ShowNames { get; set; }
+
+    /// <summary>One staff space in pixels.</summary>
+    private double Space => ShowNames ? 11 : 8;
+
+    private double Height => ShowNames ? 144 : 99;
+
+    private string Description =>
+        $"{string.Join(", ", Notes.Select(SightReadingLabels.PitchName))} on the {SightReadingLabels.StaffName(Staff).ToLowerInvariant()} staff";
+
+    /// <summary>The top staff line: near the middle, and lower or higher when a note far off the staff needs the room.</summary>
+    private double StaffTop
+    {
+        get
+        {
+            double usual = ShowNames ? 38 : 34;
+            double lowestStep = Notes.Min(note => StaffSteps.GetStep(note, Staff));
+            double highestStep = Notes.Max(note => StaffSteps.GetStep(note, Staff));
+            double forLowNotes = Height - Space * (5 - lowestStep / 2);
+            double forHighNotes = Space * (highestStep / 2 - 3);
+            return Math.Max(forHighNotes, Math.Min(usual, forLowNotes));
+        }
+    }
+
+    private double GetY(double step) => StaffTop + Space * (4 - step / 2);
+
+    /// <summary>The first note clears the clef and the last one keeps off the edge, on a phone and on a wide page.</summary>
+    private string GetPosition(int index) =>
+        Notes.Count == 1 ? "72%" : string.Create(CultureInfo.InvariantCulture, $"{18 + 70.0 * index / (Notes.Count - 1)}%");
+
+    private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+}

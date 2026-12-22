@@ -333,6 +333,26 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.False(string.IsNullOrWhiteSpace(availability.Reason));
     }
 
+    /// <summary>
+    /// The Progress card lists every weak note beside the drill button, so the reason has to say why those do not count and
+    /// where to change it, not that there are none.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "Your weak notes are not in the chosen range, Five notes on the treble staff. Choose another range or staff in Practice.")]
+    [InlineData(true, "Your weak notes are not in the chosen range, Five notes on the grand staff. Choose another range or staff in Practice.")]
+    public void GetDrillAvailability_WeakNotesOutsideTheRange_NamesTheRangeAndWhereToChangeIt(bool isGrandStaff, string expected)
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetStaff(Staff.Treble);
+        coordinator.SetIsGrandStaff(isGrandStaff);
+        coordinator.SetPresetId(SightReadingPresetId.FiveNote);
+        coordinator.SetMotion(SightReadingMotion.Random);
+
+        DrillAvailability availability = coordinator.GetDrillAvailability([WeakNote(new Pitch(NoteLetter.B, 0, 4), Staff.Treble)]);
+
+        Assert.Equal(expected, availability.Reason);
+    }
+
     [Fact]
     public void GetDrillAvailability_StaffLessWeakNote_CountsOnEitherStaff()
     {

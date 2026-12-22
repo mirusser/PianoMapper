@@ -94,6 +94,19 @@ test("the play surface's focus outline fits the page inset", async () => {
     assert.match(focus, /outline-offset:[^;]*var\(--page-inset\) - 3px/);
 });
 
+// LevelPictureTests proves that nothing touches or runs off the paper on a staff of 118.8 px or more.
+test("a guided path picture gets no narrower than its notes allow", async () => {
+    const stylesheet = await readFile(stylesheetUrl, "utf8");
+    const narrowestColumn = Number(stylesheet.match(/minmax\(max\((\d+)px, \(100% - 7 \* 0\.6rem\) \/ 8\), 1fr\)/)?.[1]);
+    const [, widestShrunk, narrowPicture] = stylesheet.match(/@container \(max-width: (\d+)px\) \{\s*\.level-picture > div \{([^}]*)\}/);
+    const scale = Number(narrowPicture.match(/transform: scale\(([\d.]+)\);/)?.[1]);
+    const margins = 2 * Number(stylesheet.match(/\.level-picture > div \{\s*position: relative;\s*margin-inline: (\d+)px;/)?.[1]);
+
+    assert.ok(narrowestColumn / scale - margins >= 118.8, "a shrunk picture");
+    assert.ok(Number(widestShrunk) - margins >= 118.8, "a full-size picture");
+    assert.match(narrowPicture, new RegExp(`width: calc\\(${Math.round(100 / scale)}% - ${margins}px\\);`));
+});
+
 test("long file names and term columns do not widen a narrow page", async () => {
     const rules = await readRules();
 

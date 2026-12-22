@@ -6,6 +6,7 @@
 @inject BrowserScorePlayback ScorePlaybackSession
 @inject IJSRuntime JS
 @inject ProgressStore ProgressStore
+@inject TimeProvider TimeProvider
 @inject PianoMapper.Web.Storage.LocalLibrary LocalLibrary
 @inject ILogger<Piano> Logger
 
@@ -723,14 +724,15 @@
                 @if (panelVisibility.IsVisible(PagePanel.Progress))
                 {
                     <div id="sight-reading-progress-panel">
-                        <SightReadingHistoryPanel RecentSessions="@progressViews.RecentSessions"
-                                                   WeakestPitches="@progressViews.WeakestPitches"
-                                                   InsufficientDataPitchCount="@progressViews.InsufficientDataPitchCount"
-                                                   Insights="@progressViews.Insights"
-                                                   Ladder="@progressViews.Ladder"
-                                                   StatusMessage="@SightReadingLabels.DescribeProgressStatus(ProgressStore.Status)"
-                                                   ClearHistory="ClearSightReadingHistoryAsync"
-                                                   Hide="() => HidePanel(PagePanel.Progress)" />
+                        <SightReadingHistoryPanel Card="@progressViews.Card"
+                                                  Ladder="@progressViews.Ladder"
+                                                  IsLoaded="@isProgressLoaded"
+                                                  Status="@ProgressStore.Status"
+                                                  DrillUnavailableReason="@drillAvailability.Reason"
+                                                  OnAction="HandleSightReadingExerciseActionAsync"
+                                                  Retry="ReloadProgressAsync"
+                                                  ClearHistory="ClearSightReadingHistoryAsync"
+                                                  Hide="() => HidePanel(PagePanel.Progress)" />
                     </div>
                 }
             </PracticeContent>
@@ -843,6 +845,7 @@
     private readonly SightReadingExerciseCoordinator sightReadingExerciseCoordinator;
     private ProgressViews progressViews = ProgressViews.Empty;
     private DrillAvailability drillAvailability;
+    private bool isProgressLoaded;
     private readonly ShownWrongKeys shownWrongKeys = new();
     // The grade of the latest key note checking judged (an attack, or a release when holds count), for the run bar.
     private Verdict? lastNoteCheckGrade;
@@ -1463,8 +1466,8 @@
 
         panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
         await (initialFingeringProfile ?? Task.CompletedTask);
-        await ProgressStore.LoadAsync();
-        RefreshProgressViews();
+        await ReloadProgressAsync();
+        isProgressLoaded = true;
         StateHasChanged();
         await TryAutoConnectMidiAsync();
         StateHasChanged();
@@ -1482,10 +1485,16 @@
             StateHasChanged();
         });
 
-    private async Task RefreshAfterRestoreAsync(bool applyPreferences)
+    /// <summary>Saves the runs that could not be saved before, if any, and reads the history again.</summary>
+    private async Task ReloadProgressAsync()
     {
         await ProgressStore.LoadAsync();
         RefreshProgressViews();
+    }
+
+    private async Task RefreshAfterRestoreAsync(bool applyPreferences)
+    {
+        await ReloadProgressAsync();
         if (savedScoreLibrary is not null)
         {
             await savedScoreLibrary.RefreshAsync();
@@ -1510,7 +1519,7 @@
 
     private void RefreshProgressViews()
     {
-        progressViews = ProgressViews.Build(ProgressStore.History);
+        progressViews = ProgressViews.Build(ProgressStore.History, TimeProvider);
         RefreshDrillAvailability();
     }
 
@@ -1590,6 +1599,19 @@
 
     private async Task ClearSightReadingHistoryAsync()
     {
+        var question = new ConfirmQuestion(
+            "Clear practice history?",
+            "Every run on this device is removed. Backup files stay.",
+            "Clear history",
+            "Cancel")
+        {
+            IsDestructive = true,
+        };
+        if (confirmDialog is null || !await confirmDialog.AskAsync(question))
+        {
+            return;
+        }
+
         await ProgressStore.ClearAsync();
         RefreshProgressViews();
     }

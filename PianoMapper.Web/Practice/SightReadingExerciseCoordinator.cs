@@ -670,9 +670,15 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             IReadOnlyList<Pitch> range = SightReadingExerciseComposer.GetRangePitches(staff, PresetId);
             return weakNotes.Any(note => (note.Staff is null || note.Staff == staff) && range.Contains(note.Pitch));
         });
-        return hasWeakNoteInRange
-            ? DrillAvailability.Available
-            : DrillAvailability.Unavailable("No weak notes in this range yet. Play a few more exercises first.");
+        if (hasWeakNoteInRange)
+        {
+            return DrillAvailability.Available;
+        }
+
+        string staffName = (IsGrandStaff ? "Grand" : SightReadingLabels.StaffName(Staff)).ToLowerInvariant();
+        return DrillAvailability.Unavailable(weakNotes.Count == 0
+            ? "No weak notes yet. Play a few more exercises first."
+            : $"Your weak notes are not in the chosen range, {SightReadingLabels.Preset(PresetId)} on the {staffName} staff. Choose another range or staff in Practice.");
     }
 
     private void Generate(

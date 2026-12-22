@@ -99,8 +99,8 @@ public sealed class SightReadingLabelsTests
         SightReadingSessionSummary random = CreateSummary() with { Motion = "Random" };
         SightReadingSessionSummary untracked = CreateSummary();
 
-        Assert.Contains(SightReadingLabels.Motion(SightReadingMotion.Melodic), SightReadingLabels.DescribeSession(melodic));
-        Assert.DoesNotContain(SightReadingLabels.Motion(SightReadingMotion.Random), SightReadingLabels.DescribeSession(random));
+        Assert.Contains(SightReadingLabels.Motion(SightReadingMotion.Melodic), SightReadingLabels.DescribeSession(melodic).Details);
+        Assert.DoesNotContain(SightReadingLabels.Motion(SightReadingMotion.Random), SightReadingLabels.DescribeSession(random).Details);
         Assert.Equal(SightReadingLabels.DescribeSession(untracked), SightReadingLabels.DescribeSession(random));
     }
 
@@ -109,7 +109,7 @@ public sealed class SightReadingLabelsTests
     {
         SightReadingSessionSummary entry = CreateSummary() with { Motion = "FutureMotion" };
 
-        Assert.Contains("FutureMotion", SightReadingLabels.DescribeSession(entry));
+        Assert.Contains("FutureMotion", SightReadingLabels.DescribeSession(entry).Details);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed class SightReadingLabelsTests
             Staff = Staff.Bass,
         };
 
-        Assert.StartsWith("F♯ harmonic minor scale · Bass · ", SightReadingLabels.DescribeSession(entry));
+        Assert.Equal("F♯ harmonic minor scale · Bass", SightReadingLabels.DescribeSession(entry).Name);
     }
 
     [Theory]
@@ -259,7 +259,7 @@ public sealed class SightReadingLabelsTests
     public void DescribeLevelProgress_PassedLevel_NamesTheLevelThePercentAndTheSessions()
     {
         ExerciseLevel level = ExerciseLevelCatalog.Levels[0];
-        var progress = new LevelProgress(level, LevelStatus.Passed, 3, 94.4, null, null);
+        var progress = new LevelProgress(level, LevelStatus.Passed, Runs(3), 94.4, null, null);
 
         string text = SightReadingLabels.DescribeLevelProgress(progress);
 
@@ -275,9 +275,9 @@ public sealed class SightReadingLabelsTests
         ExerciseLevel compound = ExerciseLevelCatalog.Levels.First(level => level.RhythmPreset == SightReadingRhythmPreset.Compound);
 
         string simpleText = SightReadingLabels.DescribeLevelProgress(
-            new LevelProgress(simple, LevelStatus.Recommended, 0, null, null, 65));
+            new LevelProgress(simple, LevelStatus.Recommended, [], null, null, 65));
         string compoundText = SightReadingLabels.DescribeLevelProgress(
-            new LevelProgress(compound, LevelStatus.Recommended, 0, null, null, 45));
+            new LevelProgress(compound, LevelStatus.Recommended, [], null, null, 45));
 
         Assert.Contains("♩ = 65", simpleText);
         Assert.Contains("♩. = 45", compoundText);
@@ -288,11 +288,43 @@ public sealed class SightReadingLabelsTests
     {
         ExerciseLevel level = ExerciseLevelCatalog.Levels[0];
 
-        string notTried = SightReadingLabels.DescribeLevelProgress(new LevelProgress(level, LevelStatus.NotTried, 0, null, null, null));
-        string inProgress = SightReadingLabels.DescribeLevelProgress(new LevelProgress(level, LevelStatus.InProgress, 2, 72, null, null));
+        string notTried = SightReadingLabels.DescribeLevelProgress(new LevelProgress(level, LevelStatus.NotTried, [], null, null, null));
+        string inProgress = SightReadingLabels.DescribeLevelProgress(new LevelProgress(level, LevelStatus.InProgress, Runs(2), 72, null, null));
 
         Assert.False(string.IsNullOrWhiteSpace(notTried));
         Assert.Contains("72%", inProgress);
+    }
+
+    [Theory]
+    [InlineData(LevelStatus.Passed, 3, 3, "Passed")]
+    [InlineData(LevelStatus.Recommended, 0, 0, "Next step")]
+    [InlineData(LevelStatus.Recommended, 2, 3, "Next step · 2 of 3 runs passed")]
+    [InlineData(LevelStatus.InProgress, 0, 2, "In progress · 0 of 2 runs passed")]
+    [InlineData(LevelStatus.InProgress, 1, 1, "In progress · 1 of 1 run passed")]
+    [InlineData(LevelStatus.NotTried, 0, 0, "Not tried yet")]
+    public void DescribeLevelStatus_NamesTheStatusAndHowManyOfTheLastRunsPassed(
+        LevelStatus status,
+        int passedCount,
+        int runCount,
+        string expected)
+    {
+        LevelRun[] lastRuns = [.. Runs(passedCount), .. Runs(runCount - passedCount).Select(run => run with { IsPassed = false })];
+
+        Assert.Equal(
+            expected,
+            SightReadingLabels.DescribeLevelStatus(new LevelProgress(ExerciseLevelCatalog.Levels[0], status, lastRuns, null, null, null)));
+    }
+
+    [Theory]
+    [InlineData(1, "Five notes", "Treble")]
+    [InlineData(3, "Five notes", "Grand staff")]
+    [InlineData(6, "Rhythm only", "Quarter notes")]
+    [InlineData(15, "Five notes", "Pitch + hold + rhythm · Basic 4/4")]
+    public void DescribeLevel_SplitsTheNameAndLeavesOutPitchOnly(int number, string expectedName, string expectedDetails)
+    {
+        ExerciseLevel level = ExerciseLevelCatalog.Levels.Single(level => level.Number == number);
+
+        Assert.Equal(new SessionDescription(expectedName, expectedDetails), SightReadingLabels.DescribeLevel(level));
     }
 
     [Fact]
@@ -316,7 +348,7 @@ public sealed class SightReadingLabelsTests
             Pacing = SightReadingExerciseCoordinator.PlayAlongPacingName,
         };
 
-        Assert.Contains("Play along", SightReadingLabels.DescribeSession(summary));
+        Assert.Contains("Play along", SightReadingLabels.DescribeSession(summary).Details);
     }
 
     [Fact]
@@ -324,8 +356,8 @@ public sealed class SightReadingLabelsTests
     {
         SightReadingSessionSummary summary = CreateSummary() with { Mode = NoteReadingMode.PitchAndRhythm };
 
-        Assert.DoesNotContain("Play along", SightReadingLabels.DescribeSession(summary));
-        Assert.DoesNotContain("Wait for me", SightReadingLabels.DescribeSession(summary));
+        Assert.DoesNotContain("Play along", SightReadingLabels.DescribeSession(summary).Details);
+        Assert.DoesNotContain("Wait for me", SightReadingLabels.DescribeSession(summary).Details);
     }
 
     [Theory]
@@ -374,7 +406,7 @@ public sealed class SightReadingLabelsTests
     {
         SightReadingSessionSummary summary = CreateSummary() with { RhythmPreset = "Fixed", IsGrandStaff = false };
 
-        Assert.Equal("Five notes · Treble · Pitch only", SightReadingLabels.DescribeSession(summary));
+        Assert.Equal(new SessionDescription("Five notes · Treble", "Pitch only"), SightReadingLabels.DescribeSession(summary));
     }
 
     [Fact]
@@ -388,11 +420,7 @@ public sealed class SightReadingLabelsTests
             TempoBeatsPerMinute = 60,
         };
 
-        string description = SightReadingLabels.DescribeSession(summary);
-
-        Assert.Contains("Pitch + hold + rhythm", description);
-        Assert.Contains("Basic 4/4", description);
-        Assert.EndsWith("♩ = 60", description);
+        Assert.Equal("Pitch + hold + rhythm · Basic 4/4 · ♩ = 60", SightReadingLabels.DescribeSession(summary).Details);
     }
 
     [Fact]
@@ -404,7 +432,7 @@ public sealed class SightReadingLabelsTests
             TempoBeatsPerMinute = 80,
         };
 
-        Assert.Equal("Treble · Rhythm only · ♩ = 80", SightReadingLabels.DescribeSession(summary));
+        Assert.Equal(new SessionDescription("Rhythm only", "Treble · ♩ = 80"), SightReadingLabels.DescribeSession(summary));
     }
 
     [Fact]
@@ -412,10 +440,7 @@ public sealed class SightReadingLabelsTests
     {
         SightReadingSessionSummary summary = CreateSummary() with { IsGrandStaff = true };
 
-        string description = SightReadingLabels.DescribeSession(summary);
-
-        Assert.Contains("Grand staff", description);
-        Assert.DoesNotContain("Treble", description);
+        Assert.Equal("Five notes · Grand staff", SightReadingLabels.DescribeSession(summary).Name);
     }
 
     [Fact]
@@ -426,10 +451,9 @@ public sealed class SightReadingLabelsTests
             SchemaVersion = SightReadingSessionSummary.LegacySchemaVersion,
         };
 
-        string description = SightReadingLabels.DescribeSession(summary);
-
-        Assert.StartsWith("Five notes · Treble · Pitch only", description);
-        Assert.EndsWith("older session", description);
+        Assert.Equal(
+            new SessionDescription("Five notes · Treble", "Pitch only · older session"),
+            SightReadingLabels.DescribeSession(summary));
     }
 
     [Fact]
@@ -441,74 +465,33 @@ public sealed class SightReadingLabelsTests
             RhythmPreset = "FutureRhythm",
         };
 
-        string description = SightReadingLabels.DescribeSession(summary);
+        SessionDescription description = SightReadingLabels.DescribeSession(summary);
 
-        Assert.Contains("FutureRange", description);
-        Assert.Contains("FutureRhythm", description);
-    }
-
-    [Fact]
-    public void DescribeTimingBreakdown_PitchOnlyEntry_ReturnsNull()
-    {
-        SightReadingSessionSummary summary = CreateSummary() with
-        {
-            PitchFirstTryCorrectCount = 7,
-            TimingMistakeCount = 0,
-        };
-
-        Assert.Null(SightReadingLabels.DescribeTimingBreakdown(summary));
-    }
-
-    [Fact]
-    public void DescribeTimingBreakdown_LegacyTimedEntry_ReturnsNull()
-    {
-        SightReadingSessionSummary summary = CreateSummary() with
-        {
-            SchemaVersion = SightReadingSessionSummary.LegacySchemaVersion,
-            Mode = NoteReadingMode.PitchAndHold,
-        };
-
-        Assert.Null(SightReadingLabels.DescribeTimingBreakdown(summary));
-    }
-
-    [Fact]
-    public void DescribeTimingBreakdown_TimedEntry_ReportsPitchAndTimingSeparately()
-    {
-        SightReadingSessionSummary summary = CreateSummary() with
-        {
-            Mode = NoteReadingMode.PitchHoldAndRhythm,
-            PitchFirstTryCorrectCount = 7,
-            TimingMistakeCount = 3,
-        };
-
-        Assert.Equal(
-            "pitch 7 of 8 first-try · 3 timing mistake(s)",
-            SightReadingLabels.DescribeTimingBreakdown(summary));
-    }
-
-    [Fact]
-    public void DescribeTimingBreakdown_RhythmOnlyEntry_LeavesOutPitchThatWasNotGraded()
-    {
-        SightReadingSessionSummary summary = CreateSummary() with
-        {
-            Mode = NoteReadingMode.RhythmOnly,
-            PitchFirstTryCorrectCount = 8,
-            TimingMistakeCount = 3,
-        };
-
-        Assert.Equal("3 timing mistake(s)", SightReadingLabels.DescribeTimingBreakdown(summary));
+        Assert.Contains("FutureRange", description.Name);
+        Assert.Contains("FutureRhythm", description.Details);
     }
 
     [Theory]
-    [InlineData(true, 0, false, "saved on this device")]
-    [InlineData(false, 0, false, "unavailable")]
-    [InlineData(true, 2, false, "2 legacy history entries")]
-    [InlineData(false, 0, true, "Could not clear")]
-    public void DescribeProgressStatus_LocalStorage_DescribesOutcome(bool available, int unreadable, bool clearFailed, string expected)
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, "pitch 7 of 8 first-try · 3 timing mistake(s)")]
+    [InlineData(NoteReadingMode.RhythmOnly, "3 timing mistake(s)")]
+    public void DescribeTimingBreakdown_LeavesOutPitchThatWasNotGraded(NoteReadingMode mode, string expected)
     {
-        Assert.Contains(expected, SightReadingLabels.DescribeProgressStatus(new ProgressStatus(available, unreadable, clearFailed)),
-            StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(expected, SightReadingLabels.DescribeTimingBreakdown(mode, 7, 8, 3));
     }
+
+    [Theory]
+    [InlineData(0, "F4")]
+    [InlineData(1, "F♯4")]
+    [InlineData(2, "F𝄪4")]
+    [InlineData(-1, "F♭4")]
+    [InlineData(-2, "F♭♭4")]
+    public void PitchName_EachAccidental_IsWrittenAsMusiciansDo(int alter, string expected)
+    {
+        Assert.Equal(expected, SightReadingLabels.PitchName(new Pitch(NoteLetter.F, alter, 4)));
+    }
+
+    private static LevelRun[] Runs(int count) =>
+        Enumerable.Range(0, count).Select(_ => new LevelRun(CreateSummary(), IsPassed: true)).ToArray();
 
     private static SightReadingSessionSummary CreateSummary() =>
         new(
