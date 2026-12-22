@@ -5,9 +5,10 @@ using PianoMapper.Web.Scores;
 namespace PianoMapper.Web.Importing;
 
 /// <summary>
-/// The score picker's AI image import, kept out of the component so it can be tested without a renderer: whether the
-/// server offers AI review, the learner's opt-in (good for one image), which version opens, the saved original that can
-/// be reopened, and a retry that reuses the import id so a repeated request never saves a second pair.
+/// The score picker's AI image import, kept out of the component so it can be tested without a renderer: the learner's
+/// opt-in (good for one image), which version opens, the saved original that can be reopened, and a retry that reuses
+/// the import id so a repeated request never saves a second pair. Whether AI review can run is only known when an import
+/// is sent: the server refuses it then, before converting anything, and the file stays ready for a retry.
 /// </summary>
 internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreStore savedScores)
 {
@@ -16,13 +17,12 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
 
     private const string RetryFailedStatus = "Could not retry the AI image import. The original image can be tried again.";
 
+    private const string ServerUnreachableStatus = "Could not reach the server for AI review. Retry, or import without AI.";
+
     private PendingImport? retry;
     private AiScoreImportResult? received;
 
     internal bool HasReceivedResult => received is not null;
-
-    /// <summary>Whether the server reviews images with AI. False until <see cref="LoadAvailabilityAsync"/> says so.</summary>
-    internal bool IsAvailable { get; private set; }
 
     /// <summary>The learner's opt-in for the next image. Cleared when that image is imported.</summary>
     internal bool IsRequested { get; set; }
@@ -34,29 +34,25 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
 
     internal string RetryFileKind => retry is not null && !ScoreFileImporter.IsImageFile(retry.SourceName) ? "PDF" : "image";
 
-    internal async Task LoadAvailabilityAsync(CancellationToken cancellationToken = default)
-    {
-        IsAvailable = await importer.IsAiReviewAvailableAsync(cancellationToken);
-        IsRequested &= IsAvailable;
-    }
+    /// <summary>Whether this file goes through AI review: an image or PDF, with AI review requested.</summary>
+    internal bool Handles(string sourceName) => IsRequested && ScoreFileImporter.IsRecognizedFile(sourceName);
 
-    /// <summary>Whether this file goes through AI review: an image, with AI review offered and requested.</summary>
-    internal bool Handles(string sourceName) => IsAvailable && IsRequested && ScoreFileImporter.IsRecognizedFile(sourceName);
-
-    internal Task<AiScoreImportOutcome> ImportAsync(byte[] image, string sourceName)
+    /// <param name="sealedKey">The learner's sealed OpenRouter key, or null when none was entered.</param>
+    internal Task<AiScoreImportOutcome> ImportAsync(byte[] image, string sourceName, string? sealedKey)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentException.ThrowIfNullOrEmpty(sourceName);
 
         IsRequested = false;
         Reset();
-        return RunAsync(new PendingImport(image, sourceName, Guid.NewGuid()),
+        return RunAsync(new PendingImport(image, sourceName, Guid.NewGuid()), sealedKey,
             ScoreFileImporter.IsImageFile(sourceName) ? ImportFailedStatus : "Could not complete the AI PDF import. You can retry it.");
     }
 
-    internal Task<AiScoreImportOutcome> RetryAsync() =>
+    /// <param name="sealedKey">The key to send now, which may be a newly entered one.</param>
+    internal Task<AiScoreImportOutcome> RetryAsync(string? sealedKey) =>
         retry is { } pending
-            ? RunAsync(pending, ScoreFileImporter.IsImageFile(pending.SourceName)
+            ? RunAsync(pending, sealedKey, ScoreFileImporter.IsImageFile(pending.SourceName)
                 ? RetryFailedStatus : "Could not retry the AI PDF import. The original PDF can be tried again.")
             : throw new InvalidOperationException("There is no failed AI import to retry.");
 
@@ -75,7 +71,7 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
         received = null;
     }
 
-    private async Task<AiScoreImportOutcome> RunAsync(PendingImport pending, string failureStatus)
+    private async Task<AiScoreImportOutcome> RunAsync(PendingImport pending, string? sealedKey, string failureStatus)
     {
         AiScoreImportResult result;
         try
@@ -86,9 +82,24 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
             }
             else
             {
+                if (string.IsNullOrEmpty(sealedKey))
+                {
+                    throw new AiImportRefusedException(ScoreImageAiRefusal.KeyNeeded);
+                }
+
                 using var source = new MemoryStream(pending.Image, writable: false);
-                result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId);
+                result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId, sealedKey);
             }
+        }
+        catch (AiImportRefusedException exception)
+        {
+            retry = pending;
+            return Refused(exception.Message, exception.NeedsKey);
+        }
+        catch (HttpRequestException)
+        {
+            retry = pending;
+            return Refused(ServerUnreachableStatus, needsKey: false);
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -144,8 +155,14 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
             selection,
             AiScoreImportStatus.Describe(result) + warnings,
             HasFailed: false,
-            result.ManualFixes);
+            result.ManualFixes)
+        {
+            LimitRemaining = result.LimitRemaining,
+        };
     }
+
+    private static AiScoreImportOutcome Refused(string status, bool needsKey) =>
+        new(null, status, HasFailed: true, ManualFixes: []) { IsRefused = true, NeedsKey = needsKey };
 
     private sealed record PendingImport(byte[] Image, string SourceName, Guid ImportId);
 }

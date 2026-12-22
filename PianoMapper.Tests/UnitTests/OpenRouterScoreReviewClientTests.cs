@@ -15,6 +15,9 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class OpenRouterScoreReviewClientTests
 {
+    /// <summary>The learner's key, passed with each call; "secret" is what the log checks look for.</summary>
+    private const string Key = "sk-or-v1-secret";
+
     private const string NoChanges =
         "{\"version\":2,\"coverage\":\"complete\",\"uncertain\":false,\"operations\":[],\"unsupportedChanges\":[],\"summary\":\"No differences found.\"}";
 
@@ -27,13 +30,13 @@ public sealed class OpenRouterScoreReviewClientTests
         var client = CreateClient(handler);
         byte[] image = [0, 1, 2, 3];
 
-        ScoreReviewResult result = await client.ReviewAsync(image, "image/png", "<score-partwise />", CancellationToken.None);
+        ScoreReviewResult result = await client.ReviewAsync(image, "image/png", "<score-partwise />", Key, CancellationToken.None);
 
         Assert.Equal(NoChanges, result.Content);
         Assert.Equal("7FD894015AC0C3EEE5BBD3634EEFD463735379165B3610D65D9EA2704EF9440A",
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handler.Body!))));
         Assert.Equal("Bearer", handler.Authorization?.Scheme);
-        Assert.Equal("secret", handler.Authorization?.Parameter);
+        Assert.Equal(Key, handler.Authorization?.Parameter);
         using var body = JsonDocument.Parse(handler.Body!);
         Assert.Equal("example/vision", body.RootElement.GetProperty("model").GetString());
         Assert.Equal("json_schema", body.RootElement.GetProperty("response_format").GetProperty("type").GetString());
@@ -50,7 +53,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => Success());
         var pages = new[] { new ScoreReviewImage([1], "image/png"), new ScoreReviewImage([2], "image/png"),
             new ScoreReviewImage([3], "image/png") };
-        await CreateClient(handler).ReviewAsync(pages, "<score-partwise />", CancellationToken.None);
+        await CreateClient(handler).ReviewAsync(pages, "<score-partwise />", Key, CancellationToken.None);
         using var body = JsonDocument.Parse(handler.Body!);
         var content = body.RootElement.GetProperty("messages")[1].GetProperty("content");
         Assert.Equal(7, content.GetArrayLength());
@@ -67,7 +70,7 @@ public sealed class OpenRouterScoreReviewClientTests
     {
         var handler = new ReviewHandler(_ => Success());
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler).ReviewAsync(Array.Empty<ScoreReviewImage>(), "<score-partwise />", CancellationToken.None));
+            CreateClient(handler).ReviewAsync(Array.Empty<ScoreReviewImage>(), "<score-partwise />", Key, CancellationToken.None));
         Assert.Equal(ScoreReviewFailure.UnsupportedInput, exception.Failure);
         Assert.Equal(0, handler.Count);
     }
@@ -81,7 +84,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => Success());
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() => CreateClient(handler).ReviewAsync(
             [new ScoreReviewImage([1], "image/png"), new ScoreReviewImage(new byte[length], type)],
-            "<score-partwise />", CancellationToken.None));
+            "<score-partwise />", Key, CancellationToken.None));
         Assert.Equal(ScoreReviewFailure.UnsupportedInput, exception.Failure);
         Assert.Equal(0, handler.Count);
     }
@@ -223,7 +226,7 @@ public sealed class OpenRouterScoreReviewClientTests
             """{"target":{"partId":"P1","measureIndex":2,"noteIndex":null},"description":"A spurious slur."}""");
         var handler = new ReviewHandler(_ => Response("stop", content));
 
-        ScoreReviewResult result = await CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None);
+        ScoreReviewResult result = await CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None);
 
         Assert.Equal(content, result.Content);
     }
@@ -242,7 +245,7 @@ public sealed class OpenRouterScoreReviewClientTests
             }),
         });
 
-        var result = await CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None);
+        var result = await CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None);
 
         Assert.Equal(new ScoreReviewUsage("example/model-version", "Example provider", 100, 20, 0.001m), result.Usage);
         Assert.Equal(NoChanges, result.Content);
@@ -273,7 +276,7 @@ public sealed class OpenRouterScoreReviewClientTests
         });
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.Malformed, exception.Failure);
         var entry = Assert.Single(logs.Entries);
@@ -294,7 +297,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var time = new TimerWatchingTimeProvider();
         var handler = new ReviewHandler(count => count == 1 ? new HttpResponseMessage(status) : Success());
 
-        Task<ScoreReviewResult> review = CreateClient(handler, time).ReviewAsync([1], "image/jpeg", "<score-partwise />", CancellationToken.None);
+        Task<ScoreReviewResult> review = CreateClient(handler, time).ReviewAsync([1], "image/jpeg", "<score-partwise />", Key, CancellationToken.None);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(1));
         time.Advance(TimeSpan.FromSeconds(1) - TimeSpan.FromTicks(1));
         Assert.Equal(1, handler.Count);
@@ -310,7 +313,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var time = new TimerWatchingTimeProvider();
         var handler = new ReviewHandler(count => count == 1 ? Unavailable(TimeSpan.FromSeconds(5)) : Success());
 
-        Task<ScoreReviewResult> review = CreateClient(handler, time).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None);
+        Task<ScoreReviewResult> review = CreateClient(handler, time).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(5));
         time.Advance(TimeSpan.FromSeconds(5) - TimeSpan.FromTicks(1));
         Assert.Equal(1, handler.Count);
@@ -337,7 +340,7 @@ public sealed class OpenRouterScoreReviewClientTests
             return response;
         });
 
-        Task<ScoreReviewResult> review = CreateClient(handler, time).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None);
+        Task<ScoreReviewResult> review = CreateClient(handler, time).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(3));
         time.Advance(TimeSpan.FromSeconds(3));
 
@@ -354,7 +357,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var client = CreateClient(handler, timeout: TimeSpan.FromSeconds(timeoutSeconds));
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.ProviderError, exception.Failure);
         Assert.Equal(1, handler.Count);
@@ -370,7 +373,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => new HttpResponseMessage(status) { Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero) } });
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.ProviderError, exception.Failure);
         Assert.Equal(1, handler.Count);
@@ -383,7 +386,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => Unavailable(TimeSpan.Zero));
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.ProviderError, exception.Failure);
         Assert.Equal(2, handler.Count);
@@ -405,7 +408,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => Response(finishReason, content));
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(Enum.Parse<ScoreReviewFailure>(failure), exception.Failure);
     }
@@ -431,12 +434,12 @@ public sealed class OpenRouterScoreReviewClientTests
         if (duplicate)
         {
             var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-                client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+                client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
             Assert.Equal(ScoreReviewFailure.Malformed, exception.Failure);
         }
         else
         {
-            Assert.Equal(content, (await client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None)).Content);
+            Assert.Equal(content, (await client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None)).Content);
         }
     }
 
@@ -455,7 +458,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => Response("stop", content));
         var archive = MusicXmlArchive.Open(baseline);
 
-        var review = await CreateClient(handler).ReviewAsync(image, "image/png", archive.XmlText, CancellationToken.None);
+        var review = await CreateClient(handler).ReviewAsync(image, "image/png", archive.XmlText, Key, CancellationToken.None);
         byte[] improved = new MusicXmlCorrectionPatcher().Apply(baseline, "Example", review.Content);
         using var stream = new MemoryStream(improved);
         var score = new PianoMapper.Music.MusicXmlScoreReader().Read(stream, "Example - AI-improved.mxl");
@@ -479,7 +482,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var handler = new ReviewHandler(_ => Success());
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler).ReviewAsync(new byte[imageLength], contentType, new string('x', xmlLength), CancellationToken.None));
+            CreateClient(handler).ReviewAsync(new byte[imageLength], contentType, new string('x', xmlLength), Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.UnsupportedInput, exception.Failure);
         Assert.Equal(0, handler.Count);
@@ -494,7 +497,7 @@ public sealed class OpenRouterScoreReviewClientTests
         });
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.Refused, exception.Failure);
     }
@@ -516,7 +519,7 @@ public sealed class OpenRouterScoreReviewClientTests
         });
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.ResponseTooLarge, exception.Failure);
     }
@@ -533,7 +536,7 @@ public sealed class OpenRouterScoreReviewClientTests
             Options(TestTimeout) with { MaximumResponseBytes = Encoding.UTF8.GetByteCount(answer) },
             TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
 
-        Assert.Equal(NoChanges, (await client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None)).Content);
+        Assert.Equal(NoChanges, (await client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None)).Content);
     }
 
     [Fact]
@@ -545,7 +548,7 @@ public sealed class OpenRouterScoreReviewClientTests
             TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            client.ReviewAsync([1], "image/png", "<score-partwise />", cancellation.Token));
+            client.ReviewAsync([1], "image/png", "<score-partwise />", Key, cancellation.Token));
     }
 
     [Fact]
@@ -556,7 +559,7 @@ public sealed class OpenRouterScoreReviewClientTests
         var client = new OpenRouterScoreReviewClient(new HttpClient(handler), Options(TimeSpan.FromSeconds(30)), time,
             NullLogger<OpenRouterScoreReviewClient>.Instance);
 
-        Task<ScoreReviewResult> review = client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None);
+        Task<ScoreReviewResult> review = client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None);
         await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(30));
         time.Advance(TimeSpan.FromSeconds(30) - TimeSpan.FromTicks(1));
@@ -574,31 +577,151 @@ public sealed class OpenRouterScoreReviewClientTests
             TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.Timeout, exception.Failure);
     }
 
     [Theory]
-    [InlineData(false, "secret", "example/vision")]
-    [InlineData(true, null, "example/vision")]
-    [InlineData(true, "secret", " ")]
-    public async Task ReviewAsync_DisabledOrMissingKeyOrModel_ReportsUnavailableWithoutARequest(bool isEnabled, string? key, string model)
+    [InlineData(false, "example/vision")]
+    [InlineData(true, null)]
+    [InlineData(true, " ")]
+    public async Task ReviewAsync_DisabledOrMissingModel_ReportsUnavailableWithoutARequest(bool isEnabled, string? model)
     {
         var handler = new ReviewHandler(_ => Success());
         var client = new OpenRouterScoreReviewClient(new HttpClient(handler),
-            Options(TestTimeout) with { IsEnabled = isEnabled, ApiKey = key, Model = model },
+            Options(TestTimeout) with { IsEnabled = isEnabled, Model = model },
             TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
 
         var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
-            client.ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None));
+            client.ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
 
         Assert.Equal(ScoreReviewFailure.Unavailable, exception.Failure);
         Assert.Equal(0, handler.Count);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task ReviewAsync_NoKey_IsRejectedWithoutARequest(string key)
+    {
+        var handler = new ReviewHandler(_ => Success());
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", key, CancellationToken.None));
+
+        Assert.Equal(0, handler.Count);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_CreditRunsOut_ReportsItWithoutRetrying()
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = new ReviewHandler(_ => new HttpResponseMessage(HttpStatusCode.PaymentRequired)
+        {
+            Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero) },
+        });
+
+        var exception = await Assert.ThrowsAsync<ScoreReviewException>(() =>
+            CreateClient(handler, logs: logs).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None));
+
+        Assert.Equal(ScoreReviewFailure.CreditUsedUp, exception.Failure);
+        Assert.Equal(1, handler.Count);
+        Assert.DoesNotContain(logs.Entries, entry => entry.FullText.Contains("secret", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{\"data\":{\"label\":\"sk-or-v1-0e6...1c96\",\"limit\":10,\"usage\":5.75,\"limit_remaining\":4.25}}", 4.25)]
+    [InlineData("{\"data\":{\"label\":\"sk-or-v1-0e6...1c96\",\"limit\":null,\"usage\":5.75,\"limit_remaining\":null}}", null)]
+    [InlineData("{\"data\":{\"label\":\"sk-or-v1-0e6...1c96\",\"usage\":0}}", null)]
+    public async Task CheckKeyAsync_KeyAccepted_ReportsWhatIsLeftOfItsLimitWithoutAModelCall(string answer, double? expected)
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = new ReviewHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(answer, Encoding.UTF8, "application/json"),
+        });
+
+        OpenRouterKeyCheck check = await CreateClient(handler, logs: logs).CheckKeyAsync(Key, CancellationToken.None);
+
+        Assert.Equal(OpenRouterKeyStatus.Accepted, check.Status);
+        Assert.Equal((decimal?)expected, check.LimitRemaining);
+        Assert.Equal(HttpMethod.Get, handler.Method);
+        Assert.Equal(new Uri(OpenRouterScoreReviewOptions.KeyEndpoint), handler.Uri);
+        Assert.Equal("Bearer", handler.Authorization?.Scheme);
+        Assert.Equal(Key, handler.Authorization?.Parameter);
+        Assert.Null(handler.Body);
+        var entry = Assert.Single(logs.Entries);
+        Assert.Contains("(Accepted)", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", entry.FullText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "", nameof(OpenRouterKeyStatus.Rejected))]
+    [InlineData(HttpStatusCode.Forbidden, "", nameof(OpenRouterKeyStatus.Rejected))]
+    [InlineData(HttpStatusCode.PaymentRequired, "", nameof(OpenRouterKeyStatus.CreditUsedUp))]
+    [InlineData(HttpStatusCode.OK, "{\"data\":{\"limit\":10,\"limit_remaining\":0}}", nameof(OpenRouterKeyStatus.CreditUsedUp))]
+    [InlineData(HttpStatusCode.OK, "{\"data\":{\"limit\":10,\"limit_remaining\":-0.5}}", nameof(OpenRouterKeyStatus.CreditUsedUp))]
+    [InlineData(HttpStatusCode.OK, "not json", nameof(OpenRouterKeyStatus.Unreachable))]
+    [InlineData(HttpStatusCode.OK, "{\"error\":{\"code\":401}}", nameof(OpenRouterKeyStatus.Unreachable))]
+    [InlineData(HttpStatusCode.InternalServerError, "", nameof(OpenRouterKeyStatus.Unreachable))]
+    [InlineData(HttpStatusCode.TooManyRequests, "", nameof(OpenRouterKeyStatus.Unreachable))]
+    public async Task CheckKeyAsync_KeyNotAccepted_SaysWhyAndLogsTheStatusWithoutTheKey(
+        HttpStatusCode status, string answer, string expected)
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = new ReviewHandler(_ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(answer, Encoding.UTF8, "application/json"),
+        });
+
+        OpenRouterKeyCheck check = await CreateClient(handler, logs: logs).CheckKeyAsync(Key, CancellationToken.None);
+
+        Assert.Equal(Enum.Parse<OpenRouterKeyStatus>(expected), check.Status);
+        Assert.Null(check.LimitRemaining);
+        Assert.Equal(1, handler.Count);
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains($"HTTP status {(int)status}", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", entry.FullText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CheckKeyAsync_OpenRouterUnreachable_ReportsUnreachable()
+    {
+        var handler = new ReviewHandler(_ => throw new HttpRequestException("No route to host."));
+
+        OpenRouterKeyCheck check = await CreateClient(handler).CheckKeyAsync(Key, CancellationToken.None);
+
+        Assert.Equal(OpenRouterKeyStatus.Unreachable, check.Status);
+    }
+
+    [Fact]
+    public async Task CheckKeyAsync_OpenRouterDoesNotAnswer_GivesUpAfterTheKeyCheckTimeout()
+    {
+        var time = new TimerWatchingTimeProvider();
+        var handler = new HangingHandler();
+
+        Task<OpenRouterKeyCheck> check = CreateClient(handler, time).CheckKeyAsync(Key, CancellationToken.None);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await time.WaitForTimerAsync(OpenRouterScoreReviewClient.KeyCheckTimeout);
+        time.Advance(OpenRouterScoreReviewClient.KeyCheckTimeout);
+
+        Assert.Equal(OpenRouterKeyStatus.Unreachable, (await check.WaitAsync(TimeSpan.FromSeconds(10))).Status);
+    }
+
+    [Fact]
+    public async Task CheckKeyAsync_CallerCancels_PropagatesCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateClient(new CancellationHandler()).CheckKeyAsync(Key, cancellation.Token));
+    }
+
     private static OpenRouterScoreReviewOptions Options(TimeSpan timeout) =>
-        new(true, "secret", "example/vision", new Uri(OpenRouterScoreReviewOptions.DefaultEndpoint), timeout);
+        new(true, "example/vision", new Uri(OpenRouterScoreReviewOptions.DefaultEndpoint), timeout);
 
     private static OpenRouterScoreReviewClient CreateClient(
         HttpMessageHandler handler, TimeProvider? time = null, TimeSpan? timeout = null, CapturingLoggerProvider? logs = null)
@@ -617,7 +740,7 @@ public sealed class OpenRouterScoreReviewClientTests
     private static async Task<JsonElement> RequestSchemaAsync()
     {
         var handler = new ReviewHandler(_ => Success());
-        await CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", CancellationToken.None);
+        await CreateClient(handler).ReviewAsync([1], "image/png", "<score-partwise />", Key, CancellationToken.None);
         using var body = JsonDocument.Parse(handler.Body!);
         return body.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema").Clone();
     }
@@ -649,11 +772,17 @@ public sealed class OpenRouterScoreReviewClientTests
 
         internal AuthenticationHeaderValue? Authorization { get; private set; }
 
+        internal HttpMethod? Method { get; private set; }
+
+        internal Uri? Uri { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             int current = Interlocked.Increment(ref count);
-            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             Authorization = request.Headers.Authorization;
+            Method = request.Method;
+            Uri = request.RequestUri;
             return respond(current);
         }
     }

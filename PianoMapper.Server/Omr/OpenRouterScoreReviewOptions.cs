@@ -4,11 +4,10 @@ namespace PianoMapper.Server.Omr;
 
 /// <summary>
 /// AI score review settings (configuration section <c>AiScoreReview</c>). The byte limits default to their maximum
-/// and may only be lowered.
+/// and may only be lowered. There is no key here: each learner brings their own OpenRouter key.
 /// </summary>
 internal sealed record OpenRouterScoreReviewOptions(
     bool IsEnabled,
-    string? ApiKey,
     string? Model,
     Uri Endpoint,
     TimeSpan Timeout,
@@ -17,10 +16,14 @@ internal sealed record OpenRouterScoreReviewOptions(
     int MaximumResponseBytes = OpenRouterScoreReviewOptions.DefaultMaximumResponseBytes)
 {
     internal const string DefaultEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+
+    /// <summary>Where a learner's key is checked, whatever <see cref="Endpoint"/> says: OpenRouter's own key route.</summary>
+    internal const string KeyEndpoint = "https://openrouter.ai/api/v1/key";
+
     internal const int DefaultTimeoutSeconds = 120;
     internal const int MaximumTimeoutSeconds = 3600;
     internal const int DefaultMaximumResponseBytes = 128 * 1024;
 
-    /// <summary>Enabled with a key and a model: what the capability route reports and what a review requires.</summary>
-    internal bool IsAvailable => IsEnabled && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model);
+    /// <summary>Enabled with a model: what the AI routes require and the capability route reports.</summary>
+    internal bool IsAvailable => IsEnabled && !string.IsNullOrWhiteSpace(Model);
 }

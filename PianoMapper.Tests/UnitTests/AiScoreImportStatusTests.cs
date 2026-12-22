@@ -10,7 +10,6 @@ public sealed class AiScoreImportStatusTests
     [InlineData(ScoreImageAiStatus.PartiallyImproved, "still incomplete")]
     [InlineData(ScoreImageAiStatus.NoChanges, "only the original was saved")]
     [InlineData(ScoreImageAiStatus.Unavailable, "original was saved")]
-    [InlineData(ScoreImageAiStatus.ImprovementFailed, "original was saved")]
     [InlineData(ScoreImageAiStatus.ValidationFailed, "original was saved")]
     [InlineData(ScoreImageAiStatus.TimedOut, "timed out")]
     [InlineData(ScoreImageAiStatus.PersistenceFailed, "saving could not be confirmed")]
@@ -21,6 +20,17 @@ public sealed class AiScoreImportStatusTests
             status == ScoreImageAiStatus.PartiallyImproved ? ["Part P1, measure 1: Remove the slur."] : []);
 
         Assert.Contains(expected, AiScoreImportStatus.Describe(result), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The server says why the review failed, for example that the learner's OpenRouter credit ran out during it.
+    [Theory]
+    [InlineData("AI improvement failed. The original was saved.")]
+    [InlineData("Your OpenRouter credit ran out during the AI review. The original was saved.")]
+    public void Describe_ImprovementFailed_GivesTheServersReason(string summary)
+    {
+        var result = new AiScoreImportResult(ScoreImageAiStatus.ImprovementFailed, null, null, null, null, summary, []);
+
+        Assert.Equal(summary, AiScoreImportStatus.Describe(result));
     }
 
     [Fact]

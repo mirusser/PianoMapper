@@ -16,7 +16,8 @@ internal static class AiScoreImportStatus
         ScoreImageAiStatus.ImprovementFailed when result.ManualFixes.Count > 0 =>
             "The AI review found only changes it cannot make, so only the original was saved. Make the changes listed " +
             $"below by hand. {CheckTheScore}",
-        ScoreImageAiStatus.ImprovementFailed => "AI improvement failed. The original was saved.",
+        // The server's own reason, for example that the learner's credit ran out during the review.
+        ScoreImageAiStatus.ImprovementFailed => result.Summary,
         ScoreImageAiStatus.ValidationFailed => "AI corrections could not be validated. The original was saved.",
         ScoreImageAiStatus.TimedOut => "The AI review timed out. The original was saved.",
         ScoreImageAiStatus.PersistenceFailed => "The original is available in this session, but saving could not be confirmed.",

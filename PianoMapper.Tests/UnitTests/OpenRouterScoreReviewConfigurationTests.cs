@@ -31,7 +31,6 @@ public sealed class OpenRouterScoreReviewConfigurationTests
         var options = OpenRouterScoreReviewConfiguration.Read(Configuration(new()
         {
             ["AiScoreReview:Enabled"] = "true",
-            ["AiScoreReview:ApiKey"] = "key",
             ["AiScoreReview:Model"] = "example/vision",
         }));
 
@@ -44,12 +43,29 @@ public sealed class OpenRouterScoreReviewConfigurationTests
     }
 
     [Fact]
-    public void Read_EnabledWithoutKeyOrModel_StartsButIsUnavailable()
+    public void Read_EnabledWithoutModel_StartsButIsUnavailable()
     {
         var options = OpenRouterScoreReviewConfiguration.Read(Configuration(new() { ["AiScoreReview:Enabled"] = "true" }));
 
         Assert.True(options.IsEnabled);
         Assert.False(options.IsAvailable);
+    }
+
+    // Each learner brings their own key, so a key left in the server settings neither enables review nor is read.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("example/vision", true)]
+    public void Read_LeftoverServerKey_DoesNotDecideAvailability(string? model, bool expected)
+    {
+        var options = OpenRouterScoreReviewConfiguration.Read(Configuration(new()
+        {
+            ["AiScoreReview:Enabled"] = "true",
+            ["AiScoreReview:ApiKey"] = "sk-or-v1-leftover",
+            ["AiScoreReview:Model"] = model,
+        }));
+
+        Assert.Equal(expected, options.IsAvailable);
+        Assert.DoesNotContain("sk-or-v1-leftover", options.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

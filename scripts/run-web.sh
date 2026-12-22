@@ -138,7 +138,7 @@ install_tessdata() {
     return "${status}"
 }
 
-# Optional AI image review settings (AiScoreReview__* variables, including the OpenRouter key) kept outside the
+# Optional AI image review settings (AiScoreReview__* variables; learners bring their own OpenRouter key) kept outside the
 # repository. Without the file, startup is unchanged. A variable already set in the environment, for example
 # `AiScoreReview__Enabled=false make`, wins over the file. Only the file name is printed, never a value.
 load_ai_review_settings() {

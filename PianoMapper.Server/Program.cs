@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using PianoMapper.Scores;
 using PianoMapper.Server.Assets;
 using PianoMapper.Server.Omr;
@@ -35,6 +36,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpClient<OpenRouterScoreReviewClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+// Seals each learner's OpenRouter key for their browser. The fixed application name keeps sealed keys readable when the
+// app runs from another folder (a published build, say); the key ring stays in the default place on this machine.
+builder.Services.AddDataProtection().SetApplicationName("PianoMapper");
+builder.Services.AddSingleton<OpenRouterKeySealer>();
 builder.Services.AddSingleton<IAudiverisProcessRunner, AudiverisProcessRunner>();
 builder.Services.AddSingleton(new PdfRendererOptions(builder.Configuration["Omr:JavaExecutable"],
     builder.Configuration["Omr:PdfRendererClassPath"], TimeSpan.FromSeconds(timeoutSeconds)));

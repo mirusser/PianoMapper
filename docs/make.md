@@ -74,8 +74,7 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
 | `ASPNETCORE_URLS` | Addresses of the published server, separated by `;`. Only `make run-release` reads it. | `https://localhost:5443;http://localhost:5080` |
 | `AiScoreReview__Enabled` | Turns the optional AI image review on. | `false` |
-| `AiScoreReview__ApiKey` | OpenRouter API key. Keep it in the settings file below, never in the repository. Without it AI review is reported unavailable. | unset |
-| `AiScoreReview__Model` | OpenRouter model id, for example `openai/gpt-6.1-sol`. Without it AI review is reported unavailable. | unset |
+| `AiScoreReview__Model` | OpenRouter model id, for example `openai/gpt-6.1-sol`. Without it AI imports are refused as not set up. There is no key variable: each learner enters their own OpenRouter key in the app. | unset |
 | `AiScoreReview__Endpoint` | Chat-completions URL; HTTPS without credentials, query or fragment. | `https://openrouter.ai/api/v1/chat/completions` |
 | `AiScoreReview__TimeoutSeconds` | Time for one review, retry included, 1–3600. | `120` |
 | `AiScoreReview__MaximumImageBytes`, `AiScoreReview__MaximumXmlBytes`, `AiScoreReview__MaximumResponseBytes` | Review input and answer limits; may only be lowered. | 10 MiB, 1 MiB, 128 KiB |
@@ -85,15 +84,18 @@ The `AiScoreReview__*` values are checked only when AI review is enabled; an inv
 
 ## AI review settings
 
-`make`, `make run-release` and `./scripts/run-web.sh` source `~/.config/pianomapper-ai.env` with Bash on every start when it exists, so the key does not have to be typed each time. Keep the file outside the repository and readable only by you (`chmod 600 ~/.config/pianomapper-ai.env`). For example:
+`make`, `make run-release` and `./scripts/run-web.sh` source `~/.config/pianomapper-ai.env` with Bash on every start when it exists. Keep the file outside the repository. It turns AI review on and names the model; it no longer holds an OpenRouter key, because each learner enters their own key in the app. For example:
 
 ```bash
-export AiScoreReview__ApiKey='sk-or-...'
 export AiScoreReview__Model='openai/gpt-6.1-sol'
 export AiScoreReview__Enabled=true
 ```
 
-A variable that is already set when `make` starts wins over the file, so `AiScoreReview__Enabled=false make` runs one session without AI review. Remove or rename the file to stop loading it. Running `./scripts/publish-aot.sh --run` directly does not load it. See [AI image review](ai-image-review.md) for what the feature sends, costs and stores.
+If your file still has an `AiScoreReview__ApiKey` line from an earlier version, delete it: the server ignores it.
+
+A variable that is already set when `make` starts wins over the file, so `AiScoreReview__Enabled=false make` runs one session without AI review. Remove or rename the file to stop loading it. Running `./scripts/publish-aot.sh --run` directly does not load it.
+
+AI import works only over HTTPS (`https://localhost:5443`), because the learner's key travels with it; the `http://localhost:5080` address refuses it. The server seals learners' keys with a key ring in `~/.aspnet/DataProtection-Keys`, shared by `make` and `make run-release`. Deleting that folder makes every saved key unreadable, and learners enter their key again. See [AI image review](ai-image-review.md) for what the feature sends, costs and stores.
 
 Arguments are not forwarded by `make`. To pass extra arguments to the app, call the script directly: `./scripts/run-web.sh <args>` forwards them to `dotnet run`, and `./scripts/publish-aot.sh --run <args>` forwards them to the published server.
 

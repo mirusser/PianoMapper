@@ -40,7 +40,7 @@ What the PDFs print comes from these sources:
 
 The fast `ComplexPdfScoreImportTests` exercise the captured Audiveris archives without external services. The Bach regression on the 300 DPI capture also applies reference-verified corrections for the time signature, four partial measures and all five trills.
 
-For fresh recognition and live AI review, configure the same OpenRouter credentials used by the app and the Audiveris and PDFBox paths. On the repo-local Linux installation provisioned by `make`, the command is:
+For fresh recognition and live AI review, export `AiScoreReview__Model`, an OpenRouter key as `OPENROUTER_API_KEY`, and the Audiveris and PDFBox paths. On the repo-local Linux installation provisioned by `make`, the command is:
 
 ```bash
 export Omr__AudiverisExecutable="$PWD/.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris"

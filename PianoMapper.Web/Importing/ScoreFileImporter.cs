@@ -1,6 +1,9 @@
 using System.Collections.Frozen;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using PianoMapper.Music;
 using PianoMapper.Scores;
 
@@ -82,29 +85,42 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         ScoreImageApi.RecognizedMediaTypes.ContainsKey(Path.GetExtension(sourceName));
 
     /// <summary>
-    /// Whether the server offers AI review of image imports. False when it does not, and when there is no server to ask
-    /// (the standalone PWA) or it cannot be reached.
+    /// Sends the learner's OpenRouter key to the server once, which checks it with OpenRouter and answers it sealed; only
+    /// the sealed key is kept. Never sent over plain HTTP.
     /// </summary>
-    internal async Task<bool> IsAiReviewAvailableAsync(CancellationToken cancellationToken = default)
+    /// <exception cref="AiImportRefusedException">The key was not sent, or the server or OpenRouter refused it.</exception>
+    internal async Task<ScoreImageAiKey> SealAiKeyAsync(string key, CancellationToken cancellationToken = default)
     {
-        try
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        EnsureHttps();
+        using var content = new StringContent(
+            JsonSerializer.Serialize(new ScoreImageAiKeyRequest(key.Trim()), JsonSerializerOptions.Web), Encoding.UTF8, "application/json");
+        using var response = await httpClient.PostAsync(ScoreImageApi.AiKeyRoute, content, cancellationToken);
+        ThrowIfRefused(response);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
         {
-            var capabilities = await httpClient.GetFromJsonAsync<ScoreImageCapabilities>(
-                ScoreImageApi.CapabilitiesRoute,
-                cancellationToken);
-            return capabilities?.IsAiReviewAvailable == true;
+            throw new AiImportRefusedException(ScoreImageAiRefusal.NotSetUp);
         }
-        catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
+
+        if (!response.IsSuccessStatusCode)
         {
-            return false;
+            throw new InvalidDataException($"Saving the OpenRouter key failed (HTTP {(int)response.StatusCode}).");
         }
+
+        var sealedKey = await response.Content.ReadFromJsonAsync<ScoreImageAiKey>(cancellationToken);
+        return sealedKey is { SealedKey.Length: > 0 }
+            ? sealedKey
+            : throw new InvalidDataException("The server did not return a sealed key.");
     }
 
+    /// <param name="sealedKey">The learner's key as <see cref="SealAiKeyAsync"/> returned it. Never sent over plain HTTP.</param>
+    /// <exception cref="AiImportRefusedException">The server refused the import before converting it, or it was not sent.</exception>
     internal async Task<AiScoreImportResult> ReadWithAiAsync(
-        Stream source, string sourceName, Guid importId, CancellationToken cancellationToken = default)
+        Stream source, string sourceName, Guid importId, string sealedKey, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrEmpty(sourceName);
+        ArgumentException.ThrowIfNullOrEmpty(sealedKey);
         if (!ScoreImageApi.RecognizedMediaTypes.TryGetValue(Path.GetExtension(sourceName), out string? mediaType))
         {
             throw new NotSupportedException("AI improvement is available for JPEG, PNG and PDF files only.");
@@ -121,7 +137,10 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
         request.Headers.TryAddWithoutValidation(ScoreImageApi.SourceNameHeader, Path.GetFileName(sourceName));
         request.Headers.TryAddWithoutValidation(ScoreImageApi.ImportIdHeader, importId.ToString());
+        EnsureHttps();
+        request.Headers.TryAddWithoutValidation(ScoreImageApi.AiKeyHeader, sealedKey);
         using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        ThrowIfRefused(response);
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidDataException($"AI image import failed (HTTP {(int)response.StatusCode}).");
@@ -173,7 +192,32 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
         }
 
         return new AiScoreImportResult(result.Status, original, improved, result.OriginalId, result.ImprovedId, result.Summary,
-            result.ManualFixes!) { OriginalSource = result.Original, ImprovedSource = result.Improved };
+            result.ManualFixes!)
+        {
+            OriginalSource = result.Original,
+            ImprovedSource = result.Improved,
+            LimitRemaining = result.LimitRemaining,
+        };
+    }
+
+    /// <summary>A key may only travel over HTTPS, so the app refuses to send one to a plain HTTP server.</summary>
+    private void EnsureHttps()
+    {
+        if (httpClient.BaseAddress?.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new AiImportRefusedException(ScoreImageAiRefusal.InsecureConnection);
+        }
+    }
+
+    private static void ThrowIfRefused(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode &&
+            response.Headers.TryGetValues(ScoreImageApi.AiRefusalHeader, out var values) &&
+            Enum.TryParse(values.FirstOrDefault(), out ScoreImageAiRefusal refusal) &&
+            Enum.IsDefined(refusal))
+        {
+            throw new AiImportRefusedException(refusal);
+        }
     }
 
     private static MusicXmlReadResult Parse(byte[] bytes, string sourceName)

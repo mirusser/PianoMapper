@@ -15,4 +15,7 @@ internal sealed record AiScoreImportResult(
 {
     internal byte[]? OriginalSource { get; init; }
     internal byte[]? ImprovedSource { get; init; }
+
+    /// <summary>What was left of the key's credit limit in US dollars before this review, or null without a limit.</summary>
+    internal decimal? LimitRemaining { get; init; }
 }

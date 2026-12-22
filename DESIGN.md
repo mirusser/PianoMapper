@@ -148,6 +148,14 @@ components:
   checkbox-tile-checked:
     backgroundColor: "{colors.ticked-tint}"
     textColor: "{colors.house-white}"
+  drop-zone:
+    backgroundColor: "{colors.box-veil}"
+    textColor: "{colors.muted-lilac}"
+    typography: "{typography.note}"
+    rounded: "{rounded.box}"
+    padding: "1.1rem 1rem"
+  drop-zone-over:
+    backgroundColor: "{colors.ticked-tint}"
   segmented-picker:
     backgroundColor: "{colors.riser-violet}"
     textColor: "{colors.lilac-text}"
@@ -329,6 +337,9 @@ Solid and flat; you press them, they don't lift.
 ### Checkbox tiles
 The whole label is the target, and the checkbox sits on the left. A Curtain Violet tile with a Hairline Violet border, 0.65rem corners, at least 2.55rem tall, holds a 1.25rem square (2px #7a679b border, 0.35rem corners). Ticked: the tile's border turns Spotlight Magenta Glow and its fill becomes `ticked-tint`, while the square fills Spotlight Magenta with a white SVG tick. Every checkbox in the app uses this tile (`.control-checkbox`).
 
+### Drop zone
+Saved scores loads a file through one zone (`.score-drop-zone`), not a bare file input: Box Veil, a 1px dashed Edge Violet border, 0.7rem corners and 1.1rem × 1rem padding around a centred Spotlight Magenta Glow file icon, a bold drop line ("Tap to choose a score" on touch screens) and a note with the formats. The file input fills the zone unseen, so a click anywhere opens the file chooser and a dropped file is read the same way. The visible line names the input and the note describes it, so voice control can use the words on screen. A file dropped anywhere else on the page is refused (`js/file-drop-guard.js`), so a near miss never opens the file in place of the app. Hover brightens the border to #8d79ad, and a dragged file turns it solid Spotlight Magenta Glow over `ticked-tint`. It takes the amber focus ring, and the buttons' disabled look while a score loads. It is a control, like a tile, so it keeps its border on phones.
+
 ### Segmented pickers
 Radio groups drawn as one row of joined segments (Riser Violet, Edge Violet border and dividers, 0.6rem outer corners, labels at 700 and 0.8rem). A chosen segment gets `chosen-tint` and a 1px inset Spotlight Magenta Glow ring. The radio inputs stay in the markup, so arrow keys and screen readers treat the row as one group; focus is an inset amber outline. The 12-key scale picker uses separate key tiles with the same tint, plus a Spotlight Magenta Glow border on the chosen key.
 
@@ -351,7 +362,7 @@ The panel with the widest canvas on the page: a 1.1rem headline, a muted context
 `GrandStaffRunBar` wraps beside the staff heading. It shows progress in House White tabular numerals, the latest grade in Lilac Text with its mark, and one quiet start or end button. The Color key and run bar both use `GradeMark`. In light mode the mark sits on a small patch of staff paper. A correct note has a check, a wrong pitch a cross, early and late have wedges pointing left and right, short and long holds have end ticks at different distances, a missed note has a dashed hollow head, and an extra note has a plus. The same marks are drawn in staff spaces beside graded notation. A wrong key in note checking appears as a ghost head with its accidental beside the target note until the next key.
 
 ### Run confirmation
-`ConfirmDialog` opens in the top layer over a Midnight Well tint. Its 26rem maximum width, Curtain Violet fill, Edge Violet border, 0.75rem corners and popover shadow match the existing controls. The answer that keeps the exercise receives focus. The confirm action uses the primary button, and Escape closes the dialog and restores focus.
+`ConfirmDialog` asks before something is lost: a run, or the saved OpenRouter key. It opens in the top layer over a Midnight Well tint. Its 26rem maximum width, Curtain Violet fill, Edge Violet border, 0.75rem corners and popover shadow match the existing controls. The answer that keeps what is there (Keep playing, Cancel) receives focus. The confirm action uses the primary button when it starts something (Restart, Load score) and the danger button when it deletes something (Forget key; `ConfirmQuestion.IsDestructive`). Escape closes the dialog, keeps what is there and restores focus; after Forget key, focus moves to the key field that replaces the Forget button. A link in the dialog's text (openrouter.ai) uses the learning links' #8fe8f5 with a 0.18em underline offset and opens in a new tab.
 
 ### Inline alert
 An import failure appears below its input in a full Wrong Pitch border and a 14% tint of that color, with House White 0.82rem text and 0.6rem corners. It is announced as an alert and describes how to recover.

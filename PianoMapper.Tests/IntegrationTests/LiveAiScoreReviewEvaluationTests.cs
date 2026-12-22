@@ -24,7 +24,7 @@ public sealed class LiveAiScoreReviewEvaluationTests(ITestOutputHelper output)
     [LiveAiFact]
     public async Task Evaluate_ConfiguredFixtureSet_WritesMeasuredResultsForManualJudgment()
     {
-        string key = RequiredEnvironment("AiScoreReview__ApiKey");
+        string key = RequiredEnvironment("OPENROUTER_API_KEY");
         string model = RequiredEnvironment("AiScoreReview__Model");
         string outputRoot = RequiredEnvironment("PIANOMAPPER_AI_EVALUATION_OUTPUT");
         string endpointText = Environment.GetEnvironmentVariable("AiScoreReview__Endpoint") ?? OpenRouterScoreReviewOptions.DefaultEndpoint;
@@ -61,7 +61,7 @@ public sealed class LiveAiScoreReviewEvaluationTests(ITestOutputHelper output)
         using var recorder = new ResponseRecorder(new HttpClientHandler { AllowAutoRedirect = false });
         using var httpClient = new HttpClient(recorder) { Timeout = Timeout.InfiniteTimeSpan };
         var client = new OpenRouterScoreReviewClient(httpClient,
-            new OpenRouterScoreReviewOptions(true, key, model, endpoint, ReviewTimeout),
+            new OpenRouterScoreReviewOptions(true, model, endpoint, ReviewTimeout),
             TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
         var observations = new List<EvaluationObservation>();
         var notes = new StringBuilder(
@@ -94,7 +94,7 @@ public sealed class LiveAiScoreReviewEvaluationTests(ITestOutputHelper output)
                 IReadOnlyList<string> manualFixes = [];
                 try
                 {
-                    result = await client.ReviewAsync([new ScoreReviewImage(image, "image/png")], archive.BuildReviewXml(), CancellationToken.None);
+                    result = await client.ReviewAsync([new ScoreReviewImage(image, "image/png")], archive.BuildReviewXml(), key, CancellationToken.None);
                     await File.WriteAllTextAsync(Path.Combine(directory, runName + ".response.json"), result.Content);
                     using var review = JsonDocument.Parse(result.Content);
                     operations = review.RootElement.GetProperty("operations").GetArrayLength();

@@ -16,4 +16,10 @@ public sealed record ScoreImageAiResult(
 {
     /// <summary>What the recognizer may have read wrong in the version that opens, the improved one if there is one.</summary>
     public IReadOnlyList<string> ImportWarnings { get; init; } = [];
+
+    /// <summary>
+    /// What was left of the learner's OpenRouter credit limit in US dollars when the import started, before this review;
+    /// null when the key has no limit.
+    /// </summary>
+    public decimal? LimitRemaining { get; init; }
 }

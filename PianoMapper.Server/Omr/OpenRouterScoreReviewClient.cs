@@ -8,8 +8,9 @@ namespace PianoMapper.Server.Omr;
 
 /// <summary>
 /// Sends one bounded review request to an OpenAI-compatible chat-completions endpoint (OpenRouter) and returns the
-/// validated version 2 review. Every review is logged once with its outcome, attempts, latency, model, provider, token
-/// usage and cost; the key, image, score and model output are never logged.
+/// validated version 2 review, and checks a learner's key with OpenRouter. The key is the learner's, passed with each
+/// call. Every review and key check is logged once with its outcome (a review also with attempts, latency, model,
+/// provider, token usage and cost); the key, image, score and model output are never logged.
 /// </summary>
 /// <remarks>
 /// Retry policy: at most one retry, only after HTTP 429, 502 or 503, which mean the request was refused or failed
@@ -23,7 +24,11 @@ internal sealed class OpenRouterScoreReviewClient(
     TimeProvider timeProvider,
     ILogger<OpenRouterScoreReviewClient> logger)
 {
+    /// <summary>How long OpenRouter may take to say whether it accepts a key.</summary>
+    internal static readonly TimeSpan KeyCheckTimeout = TimeSpan.FromSeconds(15);
+
     private const int MaximumAttempts = 2;
+    private const int MaximumKeyResponseBytes = 16 * 1024;
     private const int MaximumCompletionTokens = 8192;
     private const string JsonMediaType = "application/json";
 
@@ -245,22 +250,25 @@ internal sealed class OpenRouterScoreReviewClient(
 
     private static readonly JsonElement Schema = ParseSchema();
 
-    internal Task<ScoreReviewResult> ReviewAsync(byte[] image, string contentType, string xml, CancellationToken cancellationToken)
+    internal Task<ScoreReviewResult> ReviewAsync(
+        byte[] image, string contentType, string xml, string apiKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return ReviewAsync([new ScoreReviewImage(image, contentType)], xml, cancellationToken);
+        return ReviewAsync([new ScoreReviewImage(image, contentType)], xml, apiKey, cancellationToken);
     }
 
+    /// <param name="apiKey">The learner's OpenRouter key, already confirmed by <see cref="CheckKeyAsync"/>.</param>
     internal async Task<ScoreReviewResult> ReviewAsync(
-        IReadOnlyList<ScoreReviewImage> images, string xml, CancellationToken cancellationToken)
+        IReadOnlyList<ScoreReviewImage> images, string xml, string apiKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(xml);
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         long started = timeProvider.GetTimestamp();
         var progress = new ReviewProgress();
         try
         {
-            ScoreReviewResult result = await ReviewOnceAsync(images, xml, started, progress, cancellationToken)
+            ScoreReviewResult result = await ReviewOnceAsync(images, xml, apiKey, started, progress, cancellationToken)
                 .ConfigureAwait(false);
             logger.LogInformation(
                 "AI score review completed for {PageCount} image(s) in {ElapsedMilliseconds} ms after {Attempts} attempt(s): model {Model}, " +
@@ -282,8 +290,52 @@ internal sealed class OpenRouterScoreReviewClient(
         }
     }
 
-    private async Task<ScoreReviewResult> ReviewOnceAsync(
-        IReadOnlyList<ScoreReviewImage> images, string xml, long started, ReviewProgress progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks OpenRouter's key route whether it accepts <paramref name="apiKey"/> and what is left of its credit limit. No
+    /// model runs, so nothing is billed. Gives up after <see cref="KeyCheckTimeout"/>; only the caller's cancellation
+    /// throws.
+    /// </summary>
+    internal async Task<OpenRouterKeyCheck> CheckKeyAsync(string apiKey, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        long started = timeProvider.GetTimestamp();
+        int? statusCode = null;
+        OpenRouterKeyCheck check;
+        using var timeout = new CancellationTokenSource(KeyCheckTimeout, timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, OpenRouterScoreReviewOptions.KeyEndpoint);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token)
+                .ConfigureAwait(false);
+            statusCode = (int)response.StatusCode;
+            check = response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new(OpenRouterKeyStatus.Rejected, null),
+                HttpStatusCode.PaymentRequired => new(OpenRouterKeyStatus.CreditUsedUp, null),
+                HttpStatusCode.OK => ReadKeyCheck(await ReadBoundedAsync(response.Content, MaximumKeyResponseBytes, linked.Token)
+                    .ConfigureAwait(false)),
+                _ => new(OpenRouterKeyStatus.Unreachable, null),
+            };
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            check = new(OpenRouterKeyStatus.Unreachable, null);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or ScoreReviewException)
+        {
+            check = new(OpenRouterKeyStatus.Unreachable, null);
+        }
+
+        logger.Log(check.Status == OpenRouterKeyStatus.Accepted ? LogLevel.Information : LogLevel.Warning,
+            "OpenRouter key check finished ({KeyStatus}) in {ElapsedMilliseconds} ms: provider HTTP status {ProviderStatusCode}",
+            check.Status, ElapsedMilliseconds(started), statusCode);
+        return check;
+    }
+
+    private async Task<ScoreReviewResult> ReviewOnceAsync(IReadOnlyList<ScoreReviewImage> images, string xml, string apiKey,
+        long started, ReviewProgress progress, CancellationToken cancellationToken)
     {
         if (!options.IsAvailable)
         {
@@ -316,7 +368,7 @@ internal sealed class OpenRouterScoreReviewClient(
             {
                 progress.Attempts++;
                 using var request = new HttpRequestMessage(HttpMethod.Post, options.Endpoint);
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
                 request.Content = new ByteArrayContent(body);
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue(JsonMediaType);
                 using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token)
@@ -327,6 +379,11 @@ internal sealed class OpenRouterScoreReviewClient(
                     byte[] responseBytes = await ReadBoundedAsync(response.Content, options.MaximumResponseBytes, linked.Token)
                         .ConfigureAwait(false);
                     return ReadCompletedResponse(responseBytes, progress);
+                }
+
+                if (response.StatusCode == HttpStatusCode.PaymentRequired)
+                {
+                    throw new ScoreReviewException(ScoreReviewFailure.CreditUsedUp, "The AI provider reported no credit left.");
                 }
 
                 if (progress.Attempts >= MaximumAttempts || !IsRetryable(response.StatusCode) ||
@@ -426,6 +483,31 @@ internal sealed class OpenRouterScoreReviewClient(
         }
 
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Reads the key route's <c>{"data": {"limit_remaining": ...}}</c>. A key with nothing left of its limit cannot pay for
+    /// a review; an answer without <c>data</c> confirms nothing.
+    /// </summary>
+    private static OpenRouterKeyCheck ReadKeyCheck(byte[] bytes)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(bytes);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            {
+                return new(OpenRouterKeyStatus.Unreachable, null);
+            }
+
+            decimal? remaining = data.TryGetProperty("limit_remaining", out var value) && value.ValueKind == JsonValueKind.Number &&
+                value.TryGetDecimal(out decimal amount) ? amount : null;
+            return remaining <= 0 ? new(OpenRouterKeyStatus.CreditUsedUp, null) : new(OpenRouterKeyStatus.Accepted, remaining);
+        }
+        catch (JsonException)
+        {
+            return new(OpenRouterKeyStatus.Unreachable, null);
+        }
     }
 
     private static ScoreReviewResult ReadCompletedResponse(byte[] bytes, ReviewProgress progress)

@@ -1,12 +1,36 @@
 # AI image review (optional, experimental)
 
-The hosted app can send an image or PDF import, along with the MusicXML Audiveris recognized from it, to an OpenRouter vision model. The model proposes corrections, and the server applies the ones it can check. AI review is off by default.
+The hosted app can send an image or PDF import, along with the MusicXML Audiveris recognized from it, to an OpenRouter vision model. The model proposes corrections, and the server applies the ones it can check. AI review is off by default. Each learner brings their own OpenRouter key, which pays for their reviews; the server has no key of its own.
 
 Direct MusicXML imports, the standalone PWA, and the [alternate recognizer](user-guide.md#alternate-recognizer) never use it.
 
 ## Using it
 
-Select **Check online AI review availability**. If the server offers review, select **Improve image and PDF imports with AI (experimental)** before choosing a file. The choice resets after that file. The check runs only on learner action. MusicXML remains available without the server.
+1. Create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) just for PianoMapper and give it a low credit limit.
+2. In **Saved scores**, paste it into **OpenRouter key** and select **Save key**. Tick **Don't remember** first to keep it for this visit only. The card then shows **Key saved** and the credit left on the key; **Forget** asks first, then removes it from this browser.
+3. Select **Improve image and PDF imports with AI (experimental)** before choosing a file. The choice resets after that file. MusicXML remains available without the server.
+
+The key's credit limit is the real cap on what a lost or misused key can cost. The browser keeps only a sealed copy (see [Data handling](#data-handling)), but anyone who has that copy and can reach the same server can spend the key's credit through it until the key is deleted at OpenRouter.
+
+The credit shown is what OpenRouter reported before the last import started, so it doesn't include that import's review.
+
+### Before recognition starts
+
+Every AI import first checks that the server has AI review set up, that it can open your sealed key, and that OpenRouter accepts the key. This check runs no model and costs nothing. If any part fails, nothing is converted or saved, and the picker says why:
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| AI review is not set up on this server. | AI review is off, or no model is set. | **Import without AI**, or ask whoever runs the server. |
+| AI review needs a secure (HTTPS) connection to the server. | The page was opened over plain HTTP, for example `http://192.168.1.20:5080` on a phone. | Open the HTTPS address. Over plain HTTP, AI import isn't available. |
+| Enter your OpenRouter key to import with AI. | No key was saved, or the server can no longer open the sealed copy (its key ring was replaced). | Enter the key, then **Retry AI import**. |
+| OpenRouter did not accept your key. Enter it again. | The key was revoked or mistyped. | Enter it again, then **Retry AI import**. |
+| Your OpenRouter key has no credit left. | Nothing is left of the key's limit or the account's credit. | Add credit or raise the limit at openrouter.ai, then **Retry AI import**. |
+| OpenRouter could not be reached to check your key. | OpenRouter didn't answer within 15 seconds. | **Retry AI import**. |
+| Could not reach the server for AI review. | No connection to the server. | **Retry AI import** or **Import without AI**. |
+
+The file stays ready either way: **Retry AI import** sends it again under the same import ID, and **Import without AI** reads it with Audiveris alone. A key the server couldn't open or OpenRouter refused is forgotten, so the key field comes back.
+
+If the credit runs out during the review itself, the import still saves the original, with "Your OpenRouter credit ran out during the AI review. The original was saved."
 
 For a PDF, the server renders every page as a PNG with PDFBox and sends all of them in one request.
 
@@ -30,38 +54,29 @@ Structural checks don't prove musical accuracy. Compare the result with the imag
 Set these on the hosted server:
 
 - `AiScoreReview__Enabled=true`
-- `AiScoreReview__ApiKey`: an OpenRouter API key. Pass it through environment variables or your deployment's secret store, never the client or source control.
 - `AiScoreReview__Model`: a model you pick that accepts images and supports strict JSON-schema responses. There is no default.
 
-Enabled without a key or model, the server still starts, reports AI review as unavailable, and the picker hides the option. `GET api/score-images/capabilities` answers `{"isAiReviewAvailable": true|false}` and never includes the key or model.
+There is no key setting. An `AiScoreReview__ApiKey` left over from earlier versions is ignored; delete it.
+
+Enabled without a model, the server still starts and refuses AI imports with "AI review is not set up on this server." `GET api/score-images/capabilities` still answers `{"isAiReviewAvailable": true|false}` for copies of the app cached before learners brought their own keys. It never includes the model. Those copies can't send a key, so their AI imports are refused until the browser loads the new app.
+
+The key route and AI import answer only over HTTPS. `make` serves `https://localhost:5443`; a phone that reaches the server at `http://<address>:5080` on the local network can't use AI import.
+
+The server seals keys with ASP.NET Core Data Protection (application name `PianoMapper`, purpose `PianoMapper.AiScoreReview.OpenRouterKey.v1`) and keeps its key ring in the default place, `~/.aspnet/DataProtection-Keys` when it runs on a machine. `make` and `make run-release` share that ring. The ring isn't encrypted at rest, so keep the folder readable only by the account that runs the server. If the ring is deleted, or the server moves to a machine or container without it, every sealed key stops opening and learners are asked to enter their key again.
 
 PDF review also needs Java and PDFBox (`Omr__JavaExecutable`, `Omr__PdfRendererClassPath`). `make` sets both up when AI review is on; see [docs/make.md](make.md#what-make-does).
 
-### Local key file
+### Local settings file
 
-Create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) with a credit limit and keep the settings in `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`), outside the repository and readable only by you (`chmod 600`):
+Keep the settings in `~/.config/pianomapper-ai.env` (or `$XDG_CONFIG_HOME/pianomapper-ai.env`), outside the repository. The file no longer holds a key:
 
 ```bash
 # ~/.config/pianomapper-ai.env
-export AiScoreReview__ApiKey='sk-or-...'
 export AiScoreReview__Model='openai/gpt-6.1-sol'
 export AiScoreReview__Enabled=true
 ```
 
-`make`, `make run-release`, and `scripts/run-web.sh` source that file with Bash on every start when it exists, print only its path, and start as before when it doesn't. A variable already set in your environment wins over the file, so `AiScoreReview__Enabled=false make` turns review off for one run. The model above is the first candidate from the [model research](ai-score-import-models.md).
-
-### Without a file
-
-Enter the key without echoing it or leaving it in shell history:
-
-```bash
-read -r -s -p 'OpenRouter API key: ' AiScoreReview__ApiKey
-printf '\n'
-export AiScoreReview__ApiKey AiScoreReview__Model='openai/gpt-6.1-sol' AiScoreReview__Enabled=true
-make
-```
-
-After you stop the app, `unset AiScoreReview__ApiKey` removes the key from that shell.
+`make`, `make run-release`, and `scripts/run-web.sh` source that file with Bash on every start when it exists, print only its path, and start as before when it doesn't. A variable already set in your environment wins over the file, so `AiScoreReview__Enabled=false make` turns review off for one run. Without the file, `AiScoreReview__Enabled=true AiScoreReview__Model='openai/gpt-6.1-sol' make` does the same for one run. The model above is the first candidate from the [model research](ai-score-import-models.md).
 
 ### Limits and validation
 
@@ -76,7 +91,9 @@ Defaults for every `AiScoreReview__*` setting are in the [environment variable t
 
 The server retries a review at most once, and only after HTTP 429, 502, or 503: the provider refused or failed the request before the model answered. It waits for the provider's `Retry-After` (seconds or a date), or one second without one, and skips the retry when that wait exceeds 30 seconds or won't fit in the remaining timeout. It never retries HTTP 504, because the model may already have run and billed you.
 
-Each review writes one log line: outcome, attempts, latency, model, provider, input and output tokens, and reported cost. Failures add the failure kind and the provider's HTTP status, rejected corrections add the reason, and storage failures add the database error. The key, image, MusicXML, and model output never reach the log.
+Each review writes one log line: outcome, attempts, latency, model, provider, input and output tokens, and reported cost. Failures add the failure kind and the provider's HTTP status, rejected corrections add the reason, and storage failures add the database error. Each key check writes one line with its outcome and OpenRouter's HTTP status. The key, the sealed key, image, MusicXML, and model output never reach the log.
+
+The key check asks `https://openrouter.ai/api/v1/key`, whatever `AiScoreReview__Endpoint` says. It runs no model and gives up after 15 seconds. HTTP 402 from the review itself isn't retried.
 
 Cost and latency depend on the model, score, provider, and retry. Check provider pricing before you turn it on. The [model research](ai-score-import-models.md) proposes a first candidate and summarizes two live fixture runs; it doesn't establish accuracy on this workflow.
 
@@ -106,6 +123,10 @@ The release quality threshold isn't decided yet.
 
 ## Data handling
 
+- Your OpenRouter key goes to the server once, over HTTPS, when you select **Save key**. The server checks it with OpenRouter and answers with a sealed copy that only this server can open; the answer isn't cached.
+- The browser keeps the sealed copy in local storage, not in the IndexedDB library, so backups never include it. With **Don't remember** it stays in memory until the tab closes. **Forget** removes it from this browser only.
+- To stop every copy, delete or rotate the key at [openrouter.ai](https://openrouter.ai/settings/keys). The server checks the key with OpenRouter before each import, so a sealed copy of a deleted key stops working.
+- Each AI import sends the sealed copy back in a request header. The server opens it for that import and doesn't store the key.
 - The image and score go to OpenRouter and the model provider it selects. Read their data-handling policies.
 - The library doesn't store the image. Conversion uses temporary files, and the browser may hold the image in memory for a retry.
 - The normalized original and improved `.mxl` files stay with their own library records. Deleting one score removes its file and leaves the other intact.
@@ -114,15 +135,16 @@ The release quality threshold isn't decided yet.
 
 ## Route
 
-`POST api/score-images/convert-with-ai` is documented in [docs/http-api.md](http-api.md#score-routes).
+`POST api/score-images/ai-key` and `POST api/score-images/convert-with-ai` are documented in [docs/http-api.md](http-api.md#score-routes).
 
 ## Live evaluation
 
 The [complex PDF corpus](../PianoMapper.Tests/Fixtures/complex-score-import/README.md) contains freely licensed real scores, captured Audiveris output and a separate opt-in live evaluation that actually runs PDF recognition, rendering and model review. It records the original and improved archives and per-case outcomes for manual comparison.
 
-The live fixture evaluation runs apart from ordinary tests and can cost money. Set a credit limit on the OpenRouter key, export `AiScoreReview__ApiKey` and `AiScoreReview__Model` (for example with `set -a; . ~/.config/pianomapper-ai.env; set +a`), then run:
+The live fixture evaluation runs apart from ordinary tests, calls OpenRouter directly with a key you pass in, and can cost money. Set a credit limit on the key, export `AiScoreReview__Model` (for example with `set -a; . ~/.config/pianomapper-ai.env; set +a`) and the key as `OPENROUTER_API_KEY`, then run:
 
 ```bash
+read -r -s -p 'OpenRouter API key: ' OPENROUTER_API_KEY && printf '\n' && export OPENROUTER_API_KEY
 PIANOMAPPER_LIVE_AI_EVALUATION=1 \
 PIANOMAPPER_AI_EVALUATION_OUTPUT=/tmp/pianomapper-ai-evaluation \
 dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'FullyQualifiedName~LiveAiScoreReviewEvaluationTests' --logger 'console;verbosity=detailed'

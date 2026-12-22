@@ -5,7 +5,8 @@ namespace PianoMapper.Web.Importing;
 
 /// <summary>
 /// The failures a score import reports to the learner instead of crashing the page: unreadable or unsupported files,
-/// and a server that refuses, cannot be reached, answers something unreadable, or times out.
+/// a server that refuses, cannot be reached, answers something unreadable, or times out, and an AI import refused
+/// before anything was converted.
 /// </summary>
 internal static class ScoreImportFailure
 {
@@ -19,7 +20,7 @@ internal static class ScoreImportFailure
 
     internal static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or NotSupportedException or ArgumentException or
-            HttpRequestException or JsonException or TaskCanceledException;
+            HttpRequestException or JsonException or TaskCanceledException or AiImportRefusedException;
 
     /// <summary>
     /// The plain line shown under the file input for an expected failure. A file the parser or the archive reader

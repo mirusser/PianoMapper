@@ -26,8 +26,9 @@ public sealed class LiveAiComplexPdfEvaluationTests(ITestOutputHelper output)
             RequiredEnvironment("Omr__JavaExecutable"), RequiredEnvironment("Omr__PdfRendererClassPath"),
             TimeSpan.FromMinutes(2)), runner);
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+        string key = RequiredEnvironment("OPENROUTER_API_KEY");
         var client = new OpenRouterScoreReviewClient(http, new OpenRouterScoreReviewOptions(true,
-            RequiredEnvironment("AiScoreReview__ApiKey"), RequiredEnvironment("AiScoreReview__Model"),
+            RequiredEnvironment("AiScoreReview__Model"),
             new Uri(Environment.GetEnvironmentVariable("AiScoreReview__Endpoint") ?? OpenRouterScoreReviewOptions.DefaultEndpoint),
             TimeSpan.FromMinutes(3)), TimeProvider.System, NullLogger<OpenRouterScoreReviewClient>.Instance);
 
@@ -83,7 +84,7 @@ public sealed class LiveAiComplexPdfEvaluationTests(ITestOutputHelper output)
 
                 ScoreReviewResult review = await client.ReviewAsync(
                     pages.Select(page => new ScoreReviewImage(page, "image/png")).ToArray(),
-                    MusicXmlArchive.Open(baseline).BuildReviewXml(), CancellationToken.None);
+                    MusicXmlArchive.Open(baseline).BuildReviewXml(), key, CancellationToken.None);
                 usage = review.Usage;
                 await File.WriteAllTextAsync(Path.Combine(caseDirectory, "review.json"), review.Content);
                 using var response = JsonDocument.Parse(review.Content);

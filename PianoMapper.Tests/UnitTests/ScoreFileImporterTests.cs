@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using PianoMapper.Music;
 using PianoMapper.Scores;
 using PianoMapper.Web.Importing;
@@ -10,6 +11,8 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class ScoreFileImporterTests
 {
+    private const string SealedKey = "CfDJ8-sealed-key";
+
     [Theory]
     [InlineData("score.pdf")]
     [InlineData("score.PDF")]
@@ -53,7 +56,7 @@ public sealed class ScoreFileImporterTests
         var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(payload) });
         var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
         await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
-        await importer.ReadWithAiAsync(source, "score.pdf", id);
+        await importer.ReadWithAiAsync(source, "score.pdf", id, SealedKey);
         Assert.Equal("application/pdf", handler.ContentType);
         Assert.Equal(id.ToString(), handler.Request!.Headers.GetValues(ScoreImageApi.ImportIdHeader).Single());
     }
@@ -166,7 +169,7 @@ public sealed class ScoreFileImporterTests
         await using var image = new MemoryStream([1, 2, 3]);
         Guid importId = Guid.NewGuid();
 
-        var result = await importer.ReadWithAiAsync(image, "photo.png", importId);
+        var result = await importer.ReadWithAiAsync(image, "photo.png", importId, SealedKey);
 
         Assert.Equal(status, result.Status);
         Assert.Equal("photo", result.Original?.Score.Title);
@@ -178,6 +181,7 @@ public sealed class ScoreFileImporterTests
         Assert.Equal(fixes, result.ManualFixes);
         Assert.Equal("https://localhost/api/score-images/convert-with-ai", handler.Request?.RequestUri?.ToString());
         Assert.Equal(importId.ToString(), handler.Request?.Headers.GetValues(ScoreImageApi.ImportIdHeader).Single());
+        Assert.Equal(SealedKey, handler.Request?.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single());
     }
 
     [Theory]
@@ -193,7 +197,7 @@ public sealed class ScoreFileImporterTests
         var importer = CreateAiImporter(payload);
         await using var image = new MemoryStream([1]);
 
-        var result = await importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid());
+        var result = await importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey);
 
         Assert.Equal(ScoreImageAiStatus.PreviouslyDeleted, result.Status);
         Assert.Equal(hasOriginal, result.Original is not null);
@@ -221,7 +225,7 @@ public sealed class ScoreFileImporterTests
         var importer = CreateAiImporter(payload);
         await using var image = new MemoryStream([1]);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey));
     }
 
     [Theory]
@@ -235,7 +239,7 @@ public sealed class ScoreFileImporterTests
         var importer = CreateAiImporter(payload);
         await using var image = new MemoryStream([1]);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey));
     }
 
     [Theory]
@@ -261,11 +265,11 @@ public sealed class ScoreFileImporterTests
 
         if (isConsistent)
         {
-            Assert.Equal(payload.ManualFixes, (await importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid())).ManualFixes);
+            Assert.Equal(payload.ManualFixes, (await importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey)).ManualFixes);
         }
         else
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey));
         }
     }
 
@@ -282,7 +286,7 @@ public sealed class ScoreFileImporterTests
         };
         await using var image = new MemoryStream([1]);
 
-        var result = await CreateAiImporter(payload).ReadWithAiAsync(image, "photo.png", Guid.NewGuid());
+        var result = await CreateAiImporter(payload).ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey);
 
         MusicXmlReadResult opened = hasImproved ? result.Improved! : result.Original!;
         Assert.Equal(payload.ImportWarnings, opened.Warnings.Select(warning => warning.Construct));
@@ -296,38 +300,110 @@ public sealed class ScoreFileImporterTests
         var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
         await using var image = new MemoryStream([1]);
 
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid()));
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey));
 
         Assert.Contains("409", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("{\"isAiReviewAvailable\":true}", HttpStatusCode.OK, true)]
-    [InlineData("{\"isAiReviewAvailable\":false}", HttpStatusCode.OK, false)]
-    [InlineData("", HttpStatusCode.NotFound, false)]
-    [InlineData("<!DOCTYPE html><html></html>", HttpStatusCode.OK, false)]
-    public async Task IsAiReviewAvailableAsync_ServerAnswer_ReportsOnlyAConfirmedReview(string body, HttpStatusCode status, bool expected)
+    [InlineData(ScoreImageAiRefusal.NotSetUp, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(ScoreImageAiRefusal.InsecureConnection, HttpStatusCode.Forbidden)]
+    [InlineData(ScoreImageAiRefusal.KeyNeeded, HttpStatusCode.Unauthorized)]
+    [InlineData(ScoreImageAiRefusal.KeyRejected, HttpStatusCode.Unauthorized)]
+    [InlineData(ScoreImageAiRefusal.CreditUsedUp, HttpStatusCode.PaymentRequired)]
+    [InlineData(ScoreImageAiRefusal.ProviderUnreachable, HttpStatusCode.BadGateway)]
+    public async Task ReadWithAiAsync_ServerRefusesBeforeRecognition_SaysWhy(ScoreImageAiRefusal refusal, HttpStatusCode status)
     {
-        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(status)
+        var importer = new ScoreFileImporter(new HttpClient(new RecordingHttpMessageHandler(_ => Refusal(refusal, status)))
         {
-            Content = new StringContent(body, Encoding.UTF8, body.StartsWith('<') ? "text/html" : "application/json"),
+            BaseAddress = new Uri("https://localhost/"),
         });
-        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        await using var image = new MemoryStream([1]);
 
-        Assert.Equal(expected, await importer.IsAiReviewAvailableAsync());
-        Assert.Equal("https://localhost/api/score-images/capabilities", handler.Request?.RequestUri?.ToString());
+        var exception = await Assert.ThrowsAsync<AiImportRefusedException>(() =>
+            importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey));
+
+        Assert.Equal(refusal, exception.Refusal);
+        Assert.False(string.IsNullOrWhiteSpace(exception.Message));
+    }
+
+    [Theory]
+    [InlineData("http://192.168.1.20:5080/")]
+    [InlineData(null)]
+    public async Task ReadWithAiAsync_NoHttpsServer_RefusesWithoutSendingTheKey(string? baseAddress)
+    {
+        var handler = new RecordingHttpMessageHandler(_ => throw new InvalidOperationException("Nothing should be sent."));
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = baseAddress is null ? null : new Uri(baseAddress) });
+        await using var image = new MemoryStream([1]);
+
+        var exception = await Assert.ThrowsAsync<AiImportRefusedException>(() =>
+            importer.ReadWithAiAsync(image, "photo.png", Guid.NewGuid(), SealedKey));
+
+        Assert.Equal(ScoreImageAiRefusal.InsecureConnection, exception.Refusal);
+        Assert.Null(handler.Request);
     }
 
     [Fact]
-    public async Task IsAiReviewAvailableAsync_NoServer_ReportsUnavailable()
+    public async Task SealAiKeyAsync_AcceptedKey_PostsTheTrimmedKeyOnceAndReturnsTheSealedKey()
     {
-        var importer = new ScoreFileImporter(new HttpClient(new RecordingHttpMessageHandler(_ =>
-            throw new HttpRequestException("No server.")))
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new ScoreImageAiKey(SealedKey, 4.25m)),
+        });
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+
+        ScoreImageAiKey sealedKey = await importer.SealAiKeyAsync("  sk-or-v1-abcdef0123456789  ");
+
+        Assert.Equal(new ScoreImageAiKey(SealedKey, 4.25m), sealedKey);
+        Assert.Equal(HttpMethod.Post, handler.Request?.Method);
+        Assert.Equal("https://localhost/" + ScoreImageApi.AiKeyRoute, handler.Request?.RequestUri?.ToString());
+        Assert.Equal("application/json", handler.ContentType);
+        Assert.Equal("sk-or-v1-abcdef0123456789",
+            JsonSerializer.Deserialize<ScoreImageAiKeyRequest>(handler.RequestContent, JsonSerializerOptions.Web)?.Key);
+    }
+
+    [Theory]
+    [InlineData(ScoreImageAiRefusal.NotSetUp, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(ScoreImageAiRefusal.KeyMalformed, HttpStatusCode.BadRequest)]
+    [InlineData(ScoreImageAiRefusal.KeyRejected, HttpStatusCode.Unauthorized)]
+    [InlineData(ScoreImageAiRefusal.CreditUsedUp, HttpStatusCode.PaymentRequired)]
+    [InlineData(ScoreImageAiRefusal.ProviderUnreachable, HttpStatusCode.BadGateway)]
+    public async Task SealAiKeyAsync_ServerRefuses_SaysWhy(ScoreImageAiRefusal refusal, HttpStatusCode status)
+    {
+        var importer = new ScoreFileImporter(new HttpClient(new RecordingHttpMessageHandler(_ => Refusal(refusal, status)))
         {
             BaseAddress = new Uri("https://localhost/"),
         });
 
-        Assert.False(await importer.IsAiReviewAvailableAsync());
+        var exception = await Assert.ThrowsAsync<AiImportRefusedException>(() => importer.SealAiKeyAsync("sk-or-v1-abcdef0123456789"));
+
+        Assert.Equal(refusal, exception.Refusal);
+    }
+
+    [Fact]
+    public async Task SealAiKeyAsync_ServerWithoutTheRoute_ReportsItIsNotSetUp()
+    {
+        var importer = new ScoreFileImporter(new HttpClient(new RecordingHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.NotFound)))
+        {
+            BaseAddress = new Uri("https://localhost/"),
+        });
+
+        var exception = await Assert.ThrowsAsync<AiImportRefusedException>(() => importer.SealAiKeyAsync("sk-or-v1-abcdef0123456789"));
+
+        Assert.Equal(ScoreImageAiRefusal.NotSetUp, exception.Refusal);
+    }
+
+    [Fact]
+    public async Task SealAiKeyAsync_PlainHttpServer_NeverSendsTheKey()
+    {
+        var handler = new RecordingHttpMessageHandler(_ => throw new InvalidOperationException("Nothing should be sent."));
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("http://192.168.1.20:5080/") });
+
+        var exception = await Assert.ThrowsAsync<AiImportRefusedException>(() => importer.SealAiKeyAsync("sk-or-v1-abcdef0123456789"));
+
+        Assert.Equal(ScoreImageAiRefusal.InsecureConnection, exception.Refusal);
+        Assert.Null(handler.Request);
     }
 
     [Fact]
@@ -462,6 +538,12 @@ public sealed class ScoreFileImporterTests
           </part>
         </score-partwise>
         """;
+
+    private static HttpResponseMessage Refusal(ScoreImageAiRefusal refusal, HttpStatusCode status) => new(status)
+    {
+        Headers = { { ScoreImageApi.AiRefusalHeader, refusal.ToString() } },
+        Content = new StringContent("Refused.", Encoding.UTF8, "text/plain"),
+    };
 
     private static ScoreFileImporter CreateAiImporter(ScoreImageAiResult payload) =>
         new(new HttpClient(new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)

@@ -23,8 +23,9 @@ internal sealed class AiScoreImageImportService(
     ScoreArtifactRepository artifacts,
     ILogger<AiScoreImageImportService> logger)
 {
+    /// <param name="apiKey">The learner's OpenRouter key, already confirmed with OpenRouter; it pays for the review.</param>
     internal async Task<ScoreImageAiResult> ImportAsync(
-        byte[] image, string sourceName, string contentType, Guid importId, CancellationToken cancellationToken)
+        byte[] image, string sourceName, string contentType, Guid importId, string apiKey, CancellationToken cancellationToken)
     {
         byte[] hash = HashRequest(image, sourceName, contentType);
         bool isStorageUnavailable = false;
@@ -54,7 +55,7 @@ internal sealed class AiScoreImageImportService(
         string title = Path.GetFileNameWithoutExtension(sourceName);
         using var baselineStream = new MemoryStream(baseline, writable: false);
         Score originalScore = new MusicXmlScoreReader().Read(baselineStream, title + ".mxl");
-        ReviewOutcome review = await ReviewAsync(image, contentType, baseline, title, cancellationToken).ConfigureAwait(false);
+        ReviewOutcome review = await ReviewAsync(image, contentType, baseline, title, apiKey, cancellationToken).ConfigureAwait(false);
         try
         {
             ScoreImportRecord saved = review.Improved is { } improved
@@ -72,7 +73,7 @@ internal sealed class AiScoreImageImportService(
     }
 
     private async Task<ReviewOutcome> ReviewAsync(
-        byte[] image, string contentType, byte[] baseline, string title, CancellationToken cancellationToken)
+        byte[] image, string contentType, byte[] baseline, string title, string apiKey, CancellationToken cancellationToken)
     {
         try
         {
@@ -100,7 +101,7 @@ internal sealed class AiScoreImageImportService(
             {
                 images = [new ScoreReviewImage(image, contentType)];
             }
-            ScoreReviewResult review = await reviewClient.ReviewAsync(images, archive.BuildReviewXml(), cancellationToken)
+            ScoreReviewResult review = await reviewClient.ReviewAsync(images, archive.BuildReviewXml(), apiKey, cancellationToken)
                 .ConfigureAwait(false);
             using var json = JsonDocument.Parse(review.Content);
             var operations = json.RootElement.GetProperty("operations");
@@ -135,6 +136,8 @@ internal sealed class AiScoreImageImportService(
                     "AI improvement is unavailable. The original was saved.", null, []),
                 ScoreReviewFailure.Timeout => new ReviewOutcome(ScoreImageAiStatus.TimedOut,
                     "AI review timed out. The original was saved.", null, []),
+                ScoreReviewFailure.CreditUsedUp => new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed,
+                    "Your OpenRouter credit ran out during the AI review. The original was saved.", null, []),
                 _ => new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed,
                     "AI improvement failed. The original was saved.", null, []),
             };

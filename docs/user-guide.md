@@ -87,7 +87,7 @@ With the **FP-10** sound source selected, the metronome click goes to the keyboa
 - **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works in both the hosted app and standalone PWA.
 - **JPEG, PNG, and PDF** need the hosted app, which converts them with Audiveris. See [Image and PDF import](#image-and-pdf-import).
 
-Load a file at the bottom of the **Saved scores** card. The browser rejects files over 10 MiB before parsing or recognition.
+Drop a file on the box at the bottom of the **Saved scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
 
 ### What MusicXML import covers
 
@@ -154,7 +154,7 @@ When Audiveris can't read an image, for example because it misses a staff, the a
 
 ### AI review
 
-The hosted app can send an image or PDF import to an OpenRouter vision model for corrections. See [AI image review](ai-image-review.md).
+The hosted app can send an image or PDF import to an OpenRouter vision model for corrections. Enter your own OpenRouter key under **OpenRouter key** in **Saved scores**, then tick **Improve image and PDF imports with AI (experimental)** before choosing the file. AI import needs the HTTPS address. If the server refuses, the file stays ready for **Retry AI import** or **Import without AI**. See [AI image review](ai-image-review.md).
 
 ## Fingering
 

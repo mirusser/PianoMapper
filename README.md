@@ -109,7 +109,7 @@ Turn on computer-key playing under **Free play**. While it's on, `C` and `M` pla
 
 On other platforms, install Audiveris yourself and set `Omr__AudiverisExecutable`. Optional add-ons:
 
-- [AI image review](docs/ai-image-review.md): an OpenRouter key and a vision model.
+- [AI image review](docs/ai-image-review.md): a vision model set on the server; each learner enters their own OpenRouter key.
 - [Alternate recognizer](docs/make.md#alternate-image-recognizer-oemer): [`uv`](https://docs.astral.sh/uv/) and about 650 MiB of disk.
 
 ## 🧪 Running Tests

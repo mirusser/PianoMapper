@@ -4,8 +4,8 @@ namespace PianoMapper.Server.Omr;
 
 /// <summary>
 /// Reads the <c>AiScoreReview</c> settings. They are validated only when AI review is enabled, so a typo in an unused
-/// setting does not stop the host; an invalid value then names its setting. A missing key or model does not stop the
-/// host either: AI review is then reported as unavailable.
+/// setting does not stop the host; an invalid value then names its setting. A missing model does not stop the host
+/// either: AI review is then reported as unavailable. There is no key setting: each learner brings their own.
 /// </summary>
 internal static class OpenRouterScoreReviewConfiguration
 {
@@ -16,7 +16,7 @@ internal static class OpenRouterScoreReviewConfiguration
         ArgumentNullException.ThrowIfNull(configuration);
 
         var section = configuration.GetSection(SectionName);
-        var disabled = new OpenRouterScoreReviewOptions(false, null, null,
+        var disabled = new OpenRouterScoreReviewOptions(false, null,
             new Uri(OpenRouterScoreReviewOptions.DefaultEndpoint),
             TimeSpan.FromSeconds(OpenRouterScoreReviewOptions.DefaultTimeoutSeconds));
         if (!section.GetValue("Enabled", false))
@@ -38,7 +38,6 @@ internal static class OpenRouterScoreReviewConfiguration
         return disabled with
         {
             IsEnabled = true,
-            ApiKey = section["ApiKey"],
             Model = section["Model"],
             Endpoint = endpointUri,
             Timeout = TimeSpan.FromSeconds(timeoutSeconds),

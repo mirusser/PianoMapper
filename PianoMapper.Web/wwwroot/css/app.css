@@ -7,6 +7,8 @@
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;
     background: #100c21;
     color: #fff8ff;
+    /* No browser flash on a tap: every control draws its own pressed and chosen look. */
+    -webkit-tap-highlight-color: transparent;
 }
 
 * {
@@ -400,13 +402,16 @@ button:focus-visible,
 input:focus-visible,
 .dropdown-select-control:focus-visible,
 .file-button:has(input:focus-visible),
+.score-drop-zone:has(input:focus-visible),
+a:focus-visible,
 summary:focus-visible {
     outline: 3px solid #fbc86d;
     outline-offset: 0.2rem;
 }
 
 button:disabled,
-.file-button:has(input:disabled) {
+.file-button:has(input:disabled),
+.score-drop-zone:has(input:disabled) {
     cursor: not-allowed;
     opacity: 0.45;
 }
@@ -1408,17 +1413,82 @@ kbd {
     border-top: 1px solid #51436c;
 }
 
-.score-file-input {
-    display: flex;
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    gap: 0.75rem 1rem;
-    align-items: center;
-    min-width: 0;
+/* A score is loaded by dropping it on this zone or by clicking it: the file input fills the zone unseen, so a click
+   anywhere opens the file chooser and a drop anywhere lands on the input. */
+.score-drop-zone {
+    position: relative;
+    display: grid;
+    flex-basis: 100%;
+    justify-items: center;
+    gap: 0.45rem;
+    padding: 1.1rem 1rem;
+    border: 1px dashed #65547e;
+    border-radius: 0.7rem;
+    background: rgb(20 15 42 / 62%);
+    text-align: center;
+    transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.score-file-input input[type="file"] {
-    min-width: 0;
+.score-drop-zone input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.score-drop-zone input:disabled {
+    cursor: not-allowed;
+}
+
+/* The input's own button keeps the input's cursor. */
+.score-drop-zone input::file-selector-button {
+    cursor: inherit;
+}
+
+.score-drop-zone-icon {
+    width: 1.6rem;
+    height: 1.6rem;
+    color: #ff7bd5;
+}
+
+.score-drop-zone strong {
+    color: #f7eafa;
+    font-size: 0.875rem;
+}
+
+/* The picker's labels are bold; the note under the drop line is not. */
+.score-drop-zone .control-note {
+    margin: 0;
+    font-weight: 400;
+}
+
+.score-drop-zone-touch {
+    display: none;
+}
+
+.score-drop-zone:hover:not(:has(input:disabled)) {
+    border-color: #8d79ad;
+}
+
+/* A file dragged over it: the ticked tile's solid magenta border and tint. */
+.score-file-picker .score-drop-zone-over:not(:has(input:disabled)) {
+    border-style: solid;
+    border-color: #ff7bd5;
+    background: rgb(189 51 143 / 16%);
+}
+
+/* Nothing is dropped on a touch screen. */
+@media (hover: none) {
+    .score-drop-zone-pointer {
+        display: none;
+    }
+
+    .score-drop-zone-touch {
+        display: inline;
+    }
 }
 
 .score-file-picker label {
@@ -1428,6 +1498,106 @@ kbd {
 
 .score-file-picker .control-checkbox {
     flex: 0 1 50%;
+}
+
+/* The AI choice with the learner's OpenRouter key beside it; the key wraps under the choice where the card is narrow.
+   Wide enough for the choice's label on one line, so the two only share a row at the same height. */
+.score-file-picker .ai-import-choice {
+    flex: 1 1 27rem;
+}
+
+/* Wide enough for the field, Don't remember and Save key on one line, so it only sits beside the choice whole. */
+.ai-key {
+    display: flex;
+    flex: 1 1 34rem;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: stretch;
+    min-width: 0;
+    margin: 0;
+}
+
+.score-file-picker .ai-key .control-checkbox,
+.ai-key > button {
+    flex: 0 0 auto;
+}
+
+/* The key as one field with its name inside, as tall as the tiles and buttons beside it. */
+.score-file-picker .ai-key-field {
+    display: flex;
+    flex: 1 1 16rem;
+    align-items: stretch;
+    min-width: 0;
+    min-height: 2.55rem;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid #65547e;
+    border-radius: 0.6rem;
+    background: #251c42;
+    color: #fff8ff;
+    font-size: 0.82rem;
+    font-weight: 400;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.score-file-picker .ai-key-field > span:first-child {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 0 0.75rem;
+    border-right: 1px solid #51436c;
+    color: #c5b8d7;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ai-key-field input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    padding: 0 0.75rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+}
+
+.ai-key-field input:focus,
+.ai-key-field input:focus-visible {
+    outline: none;
+}
+
+.score-file-picker .ai-key-field:focus-within {
+    border-color: #ff7bd5;
+    background: #2d204b;
+    box-shadow: 0 0 0 3px rgb(255 123 213 / 22%);
+}
+
+.ai-key-field:has(input:disabled) {
+    opacity: 0.6;
+}
+
+/* Saved: the same slot, read-only, on the tiles' quieter surface. */
+.score-file-picker .ai-key-field-saved {
+    border-color: #51436c;
+    background: #1d1638;
+}
+
+.ai-key-field-saved > span + span {
+    display: flex;
+    align-items: center;
+    padding: 0.45rem 0.75rem;
+    color: #ded1eb;
+    font-weight: 500;
+}
+
+/* What to do after an AI import was refused or not saved: a row of its own under the message. */
+.score-file-actions {
+    flex-basis: 100%;
+}
+
+.score-library-column > .score-file-actions {
+    margin-top: 0.75rem;
 }
 
 .score-file-picker p {
@@ -1479,25 +1649,6 @@ kbd {
     .score-loading-spinner {
         animation: none;
     }
-}
-
-input[type="file"] {
-    max-width: 100%;
-    color: #c5b8d7;
-}
-
-input[type="file"]::file-selector-button {
-    margin-right: 0.7rem;
-    padding: 0.5rem 0.7rem;
-    border: 1px solid transparent;
-    border-radius: 0.5rem;
-    background: #43326b;
-    color: #fff8ff;
-    cursor: pointer;
-}
-
-input[type="file"]::file-selector-button:hover {
-    background: color-mix(in srgb, #43326b 80%, white);
 }
 
 .loaded-score-top {
@@ -2511,12 +2662,14 @@ input[type="file"]::file-selector-button:hover {
     color: #b9accf;
 }
 
-.learning-links a {
+.learning-links a,
+.confirm-dialog a {
     color: #8fe8f5;
     text-underline-offset: 0.18em;
 }
 
-.learning-links a:hover {
+.learning-links a:hover,
+.confirm-dialog a:hover {
     color: #f7eafa;
 }
 
@@ -2730,6 +2883,17 @@ input[type="file"]::file-selector-button:hover {
 
 @media (max-width: 32rem) {
     .score-file-picker .control-checkbox {
+        flex-basis: 100%;
+    }
+
+    /* Under the full-width key field, Don't remember and Save key share the row. */
+    .score-file-picker .ai-key .control-checkbox,
+    .ai-key > button[type="submit"] {
+        flex: 1 1 0;
+    }
+
+    /* The saved key takes the row, like the field, and Forget goes under it. */
+    .score-file-picker .ai-key-field-saved {
         flex-basis: 100%;
     }
 

@@ -16,8 +16,26 @@ public static class ScoreImageApi
 
     public const string AiConversionRoute = "api/score-images/convert-with-ai";
 
-    /// <summary>Answers <see cref="ScoreImageCapabilities"/>; holds no secrets.</summary>
+    /// <summary>
+    /// Takes the learner's OpenRouter key (<see cref="ScoreImageAiKeyRequest"/>), confirms it with OpenRouter and answers
+    /// it sealed (<see cref="ScoreImageAiKey"/>). HTTPS only.
+    /// </summary>
+    public const string AiKeyRoute = "api/score-images/ai-key";
+
+    /// <summary>
+    /// Answers <see cref="ScoreImageCapabilities"/>; holds no secrets. Only copies of the app cached before the learner
+    /// brought their own key still ask it.
+    /// </summary>
     public const string CapabilitiesRoute = "api/score-images/capabilities";
+
+    /// <summary>The sealed key that <see cref="AiKeyRoute"/> returned, never the key itself. Required by <see cref="AiConversionRoute"/>.</summary>
+    public const string AiKeyHeader = "X-PianoMapper-Ai-Key";
+
+    /// <summary>
+    /// Set when an AI route refuses a request before converting anything: the <see cref="ScoreImageAiRefusal"/> member's
+    /// name.
+    /// </summary>
+    public const string AiRefusalHeader = "X-PianoMapper-Ai-Refusal";
 
     public const string ImportIdHeader = "X-PianoMapper-Import-Id";
 

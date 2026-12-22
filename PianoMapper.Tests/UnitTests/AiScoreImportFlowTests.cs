@@ -9,30 +9,126 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class AiScoreImportFlowTests
 {
+    private const string SealedKey = "CfDJ8-sealed-key";
+
     private static readonly byte[] Image = [137, 80, 78, 71];
     private static readonly byte[] Original = Fixture("clean-audiveris.mxl");
     private static readonly byte[] Improved = Fixture("dense-audiveris.mxl");
 
     [Theory]
-    [InlineData(true, true, "photo.png", true)]
-    [InlineData(true, true, "photo.JPG", true)]
-    [InlineData(true, true, "score.pdf", true)]
-    [InlineData(true, false, "score.pdf", false)]
-    [InlineData(false, true, "score.pdf", false)]
-    [InlineData(true, true, "lesson.musicxml", false)]
-    [InlineData(true, true, "lesson.mxl", false)]
-    [InlineData(true, false, "photo.png", false)]
-    [InlineData(false, true, "photo.png", false)]
-    public async Task Handles_FileAndChoice_SendsOnlyRequestedImagesWhenTheServerReviews(
-        bool isAvailable, bool isRequested, string sourceName, bool expected)
+    [InlineData(true, "photo.png", true)]
+    [InlineData(true, "photo.JPG", true)]
+    [InlineData(true, "score.pdf", true)]
+    [InlineData(false, "score.pdf", false)]
+    [InlineData(true, "lesson.musicxml", false)]
+    [InlineData(true, "lesson.mxl", false)]
+    [InlineData(false, "photo.png", false)]
+    public void Handles_FileAndChoice_SendsOnlyRequestedImagesAndPdfsWithoutAskingTheServerFirst(
+        bool isRequested, string sourceName, bool expected)
     {
-        var server = new ServerFake { IsAiReviewAvailable = isAvailable };
-        var flow = await CreateFlowAsync(server);
+        var server = new ServerFake();
+        var flow = CreateFlow(server);
 
         flow.IsRequested = isRequested;
 
-        Assert.Equal(isAvailable, flow.IsAvailable);
         Assert.Equal(expected, flow.Handles(sourceName));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task ImportAsync_Accepted_SendsTheSealedKeyAndReportsTheCreditLeft()
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, Guid.NewGuid(), Guid.NewGuid(), limitRemaining: 4.25m));
+        var flow = CreateFlow(server);
+
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
+
+        Assert.Equal([SealedKey], server.Keys);
+        Assert.Equal(4.25m, outcome.LimitRemaining);
+        Assert.False(outcome.IsRefused);
+    }
+
+    [Fact]
+    public async Task ImportAsync_NoKey_AsksForItWithoutARequestAndKeepsTheFileForRetry()
+    {
+        Guid improvedId = Guid.NewGuid();
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, Guid.NewGuid(), improvedId));
+        var flow = CreateFlow(server);
+
+        var refused = await flow.ImportAsync(Image, "photo.png", sealedKey: null);
+        Assert.True(refused.IsRefused);
+        Assert.True(refused.NeedsKey);
+        Assert.True(refused.HasFailed);
+        Assert.Null(refused.Selection);
+        Assert.Equal(new AiImportRefusedException(ScoreImageAiRefusal.KeyNeeded).Message, refused.Status);
+        Assert.Empty(server.Requests);
+        Assert.True(flow.CanRetry);
+
+        var retry = await flow.RetryAsync(SealedKey);
+
+        Assert.Equal(improvedId, retry.Selection?.SavedScoreId);
+        Assert.Equal([SealedKey], server.Keys);
+        Assert.False(flow.CanRetry);
+    }
+
+    [Theory]
+    [InlineData(ScoreImageAiRefusal.NotSetUp, HttpStatusCode.ServiceUnavailable, false)]
+    [InlineData(ScoreImageAiRefusal.InsecureConnection, HttpStatusCode.Forbidden, false)]
+    [InlineData(ScoreImageAiRefusal.KeyNeeded, HttpStatusCode.Unauthorized, true)]
+    [InlineData(ScoreImageAiRefusal.KeyRejected, HttpStatusCode.Unauthorized, true)]
+    [InlineData(ScoreImageAiRefusal.CreditUsedUp, HttpStatusCode.PaymentRequired, false)]
+    [InlineData(ScoreImageAiRefusal.ProviderUnreachable, HttpStatusCode.BadGateway, false)]
+    public async Task ImportAsync_ServerRefuses_SaysWhyAndKeepsTheFileForRetryWithTheSameImportId(
+        ScoreImageAiRefusal refusal, HttpStatusCode status, bool needsKey)
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => new HttpResponseMessage(status) { Headers = { { ScoreImageApi.AiRefusalHeader, refusal.ToString() } } });
+        server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, Guid.NewGuid(), Guid.NewGuid()));
+        var flow = CreateFlow(server);
+
+        var refused = await flow.ImportAsync(Image, "score.pdf", SealedKey);
+
+        Assert.True(refused.IsRefused);
+        Assert.True(refused.HasFailed);
+        Assert.Equal(needsKey, refused.NeedsKey);
+        Assert.Null(refused.Selection);
+        Assert.Equal(new AiImportRefusedException(refusal).Message, refused.Status);
+        Assert.True(flow.CanRetry);
+
+        var retry = await flow.RetryAsync(SealedKey);
+
+        Assert.False(retry.HasFailed);
+        Assert.Equal(server.ImportIds[0], server.ImportIds[1]);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ServerUnreachable_OffersImportWithoutAiAndRetry()
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => throw new HttpRequestException("No route to host."));
+        var flow = CreateFlow(server);
+
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
+
+        Assert.True(outcome.IsRefused);
+        Assert.False(outcome.NeedsKey);
+        Assert.True(flow.CanRetry);
+    }
+
+    [Fact]
+    public async Task ImportAsync_PlainHttpServer_RefusesWithoutSendingTheKey()
+    {
+        var server = new ServerFake();
+        var client = new HttpClient(server) { BaseAddress = new Uri("http://192.168.1.20:5080/") };
+        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub(new SavedScoreClient(client)));
+
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
+
+        Assert.True(outcome.IsRefused);
+        Assert.Equal(new AiImportRefusedException(ScoreImageAiRefusal.InsecureConnection).Message, outcome.Status);
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
@@ -42,9 +138,9 @@ public sealed class AiScoreImportFlowTests
         Guid improvedId = Guid.NewGuid();
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, originalId, improvedId));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        var outcome = await flow.ImportAsync(Image, "photo.png");
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         Assert.False(outcome.HasFailed);
         Assert.Equal(improvedId, outcome.Selection?.SavedScoreId);
@@ -60,9 +156,9 @@ public sealed class AiScoreImportFlowTests
         var server = new ServerFake();
         server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-        var flow = await CreateFlowAsync(server);
-        var first = await flow.ImportAsync(Image, "score.pdf");
-        var retry = await flow.RetryAsync();
+        var flow = CreateFlow(server);
+        var first = await flow.ImportAsync(Image, "score.pdf", SealedKey);
+        var retry = await flow.RetryAsync(SealedKey);
         Assert.True(first.HasFailed);
         Assert.DoesNotContain("alternate recognizer", first.Status, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("PDF", retry.Status, StringComparison.Ordinal);
@@ -77,9 +173,9 @@ public sealed class AiScoreImportFlowTests
         string[] fixes = ["Part P1, measure 1, event 4: Remove the slur.", "Part P1, measure 3: Remove the accent."];
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.PartiallyImproved, originalId, improvedId, fixes));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        var outcome = await flow.ImportAsync(Image, "photo.png");
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         Assert.False(outcome.HasFailed);
         Assert.Equal(improvedId, outcome.Selection?.SavedScoreId);
@@ -94,9 +190,9 @@ public sealed class AiScoreImportFlowTests
         string[] fixes = ["Part P1, measure 1: Remove the false triplet."];
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.ImprovementFailed, originalId, null, fixes));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        var outcome = await flow.ImportAsync(Image, "photo.png");
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         Assert.Equal(originalId, outcome.Selection?.SavedScoreId);
         Assert.Null(flow.OriginalScoreId);
@@ -109,8 +205,8 @@ public sealed class AiScoreImportFlowTests
         Guid originalId = Guid.NewGuid();
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, originalId, Guid.NewGuid()));
-        var flow = await CreateFlowAsync(server);
-        await flow.ImportAsync(Image, "photo.png");
+        var flow = CreateFlow(server);
+        await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         var selection = await flow.OpenOriginalAsync();
 
@@ -126,9 +222,9 @@ public sealed class AiScoreImportFlowTests
         Guid originalId = Guid.NewGuid();
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(status, originalId, null));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        var outcome = await flow.ImportAsync(Image, "photo.png");
+        var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         Assert.Equal(originalId, outcome.Selection?.SavedScoreId);
         Assert.Equal(4, outcome.Selection?.Score.Measures.Count);
@@ -146,10 +242,10 @@ public sealed class AiScoreImportFlowTests
         server.Imports.Enqueue(() => succeeds
             ? Result(ScoreImageAiStatus.Improved, Guid.NewGuid(), Guid.NewGuid())
             : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
         flow.IsRequested = true;
 
-        await flow.ImportAsync(Image, "photo.png");
+        await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         Assert.False(flow.IsRequested);
         Assert.False(flow.Handles("next.png"));
@@ -163,13 +259,13 @@ public sealed class AiScoreImportFlowTests
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.PersistenceFailed, null, null));
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, originalId, improvedId));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        var first = await flow.ImportAsync(Image, "photo.png");
+        var first = await flow.ImportAsync(Image, "photo.png", SealedKey);
         Assert.True(flow.CanRetry);
         Assert.Null(first.Selection?.SavedScoreId);
         Assert.Equal(4, first.Selection?.Score.Measures.Count);
-        var retry = await flow.RetryAsync();
+        var retry = await flow.RetryAsync(SealedKey);
 
         Assert.Equal(2, server.ImportIds.Count);
         Assert.Equal(server.ImportIds[0], server.ImportIds[1]);
@@ -184,12 +280,13 @@ public sealed class AiScoreImportFlowTests
         var server = new ServerFake();
         server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         server.Imports.Enqueue(() => throw new HttpRequestException("The connection was lost."));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        var first = await flow.ImportAsync(Image, "photo.png");
-        var retry = await flow.RetryAsync();
+        var first = await flow.ImportAsync(Image, "photo.png", SealedKey);
+        var retry = await flow.RetryAsync(SealedKey);
 
         Assert.True(first.HasFailed);
+        Assert.False(first.IsRefused);
         Assert.Null(first.Selection);
         Assert.True(retry.HasFailed);
         Assert.Contains("retry", retry.Status, StringComparison.OrdinalIgnoreCase);
@@ -203,10 +300,10 @@ public sealed class AiScoreImportFlowTests
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.PersistenceFailed, null, null));
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, Guid.NewGuid(), Guid.NewGuid()));
-        var flow = await CreateFlowAsync(server);
+        var flow = CreateFlow(server);
 
-        await flow.ImportAsync(Image, "first.png");
-        await flow.ImportAsync(Image, "second.png");
+        await flow.ImportAsync(Image, "first.png", SealedKey);
+        await flow.ImportAsync(Image, "second.png", SealedKey);
 
         Assert.NotEqual(server.ImportIds[0], server.ImportIds[1]);
         Assert.False(flow.CanRetry);
@@ -217,8 +314,8 @@ public sealed class AiScoreImportFlowTests
     {
         var server = new ServerFake();
         server.Imports.Enqueue(() => Result(ScoreImageAiStatus.Improved, Guid.NewGuid(), Guid.NewGuid()));
-        var flow = await CreateFlowAsync(server);
-        await flow.ImportAsync(Image, "photo.png");
+        var flow = CreateFlow(server);
+        await flow.ImportAsync(Image, "photo.png", SealedKey);
 
         flow.Reset();
 
@@ -241,7 +338,7 @@ public sealed class AiScoreImportFlowTests
         using var client = new HttpClient(server) { BaseAddress = new Uri("https://localhost/") };
         var storage = new ScoreStoreStub(new SavedScoreClient(client)) { FailImportSave = true };
         var flow = new AiScoreImportFlow(new ScoreFileImporter(client), storage);
-        var first = await flow.ImportAsync(Image, "photo.png");
+        var first = await flow.ImportAsync(Image, "photo.png", SealedKey);
         Assert.True(flow.HasReceivedResult);
         Assert.True(flow.CanRetry);
         Assert.Null(first.Selection?.SavedScoreId);
@@ -250,7 +347,7 @@ public sealed class AiScoreImportFlowTests
         Assert.Contains(warning, first.Status, StringComparison.Ordinal);
 
         storage.FailImportSave = false;
-        var retry = await flow.RetryAsync();
+        var retry = await flow.RetryAsync(SealedKey);
         Assert.Equal(improvedId, retry.Selection?.SavedScoreId);
         Assert.Contains(warning, retry.Status, StringComparison.Ordinal);
         Assert.Equal(originalId, flow.OriginalScoreId);
@@ -258,50 +355,45 @@ public sealed class AiScoreImportFlowTests
         Assert.False(flow.CanRetry);
     }
 
-    private static async Task<AiScoreImportFlow> CreateFlowAsync(ServerFake server)
+    private static AiScoreImportFlow CreateFlow(ServerFake server)
     {
         var client = new HttpClient(server) { BaseAddress = new Uri("https://localhost/") };
-        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub(new SavedScoreClient(client)));
-        await flow.LoadAvailabilityAsync();
-        return flow;
+        return new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub(new SavedScoreClient(client)));
     }
 
-    private static HttpResponseMessage Result(
-        ScoreImageAiStatus status, Guid? originalId, Guid? improvedId, IReadOnlyList<string>? manualFixes = null) =>
+    private static HttpResponseMessage Result(ScoreImageAiStatus status, Guid? originalId, Guid? improvedId,
+        IReadOnlyList<string>? manualFixes = null, decimal? limitRemaining = null) =>
         new(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(new ScoreImageAiResult(status, Original, improvedId is null ? null : Improved,
-                originalId, improvedId, "One fingering corrected.", manualFixes ?? [])),
+                originalId, improvedId, "One fingering corrected.", manualFixes ?? []) { LimitRemaining = limitRemaining }),
         };
 
     private static byte[] Fixture(string name) => File.ReadAllBytes(
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", name));
 
-    /// <summary>The hosted server's capability, AI import and saved-score routes.</summary>
+    /// <summary>The hosted server's AI import and saved-score routes.</summary>
     private sealed class ServerFake : HttpMessageHandler
     {
-        internal bool IsAiReviewAvailable { get; init; } = true;
-
         internal Queue<Func<HttpResponseMessage>> Imports { get; } = new();
 
+        internal List<string> Requests { get; } = [];
+
         internal List<string> ImportIds { get; } = [];
+
+        /// <summary>The sealed key each AI import carried.</summary>
+        internal List<string> Keys { get; } = [];
 
         internal Dictionary<Guid, SavedScoreDetails> Saved { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string path = request.RequestUri!.AbsolutePath;
-            if (path == "/" + ScoreImageApi.CapabilitiesRoute)
-            {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = JsonContent.Create(new ScoreImageCapabilities(IsAiReviewAvailable)),
-                });
-            }
-
+            Requests.Add(path);
             if (path == "/" + ScoreImageApi.AiConversionRoute)
             {
                 ImportIds.Add(request.Headers.GetValues(ScoreImageApi.ImportIdHeader).Single());
+                Keys.Add(request.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single());
                 return Task.FromResult(Imports.Dequeue()());
             }
 

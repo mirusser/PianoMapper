@@ -1,19 +1,30 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-@* A question asked before a run is lost. A modal <dialog> on the page, not the browser's confirm: it keeps the app's look,
-   focus stays inside it, Escape cancels it, and the safe answer has the focus. It sits inside the play surface, so
-   opening it is no focus loss there (that would stop a timed run), and the piano keys ignore keys pressed in it. *@
+@* A question asked before something is lost: a run, or the saved OpenRouter key. A modal <dialog> on the page, not the
+   browser's confirm: it keeps the app's look, focus stays inside it, Escape cancels it, and the safe answer has the
+   focus. The run's dialog sits inside the play surface, so opening it is no focus loss there (that would stop a timed
+   run), and the piano keys ignore keys pressed in any open dialog. *@
 <dialog @ref="dialog"
+        id="@Id"
         class="confirm-dialog"
-        aria-labelledby="confirm-dialog-title"
-        aria-describedby="confirm-dialog-detail">
+        aria-labelledby="@TitleId"
+        aria-describedby="@DetailId">
     <form method="dialog">
-        <h2 id="confirm-dialog-title">@question?.Title</h2>
-        <p id="confirm-dialog-detail">@question?.Detail</p>
+        <h2 id="@TitleId">@question?.Title</h2>
+        <p id="@DetailId">
+            @if (question?.DetailLink is { } link && question.Detail.IndexOf(link.Text, StringComparison.Ordinal) is var at and >= 0)
+            {
+                <text>@(question.Detail[..at])<a href="@link.Address" target="_blank" rel="noopener noreferrer">@link.Text</a>@(question.Detail[(at + link.Text.Length)..])</text>
+            }
+            else
+            {
+                @question?.Detail
+            }
+        </p>
         <div class="confirm-dialog-actions">
             <button type="submit" value="cancel" autofocus>@question?.CancelLabel</button>
-            <button class="button-primary" type="submit" value="confirm">@question?.ConfirmLabel</button>
+            <button class="@(question?.IsDestructive == true ? "button-danger" : "button-primary")" type="submit" value="confirm">@question?.ConfirmLabel</button>
         </div>
     </form>
 </dialog>
@@ -25,6 +36,14 @@
     private ConfirmQuestion? question;
     private TaskCompletionSource<bool>? answer;
     private bool shouldOpen;
+
+    /// <summary>The dialog's id, which also starts its title's and detail's, so each dialog on a page keeps its own.</summary>
+    [Parameter]
+    public string Id { get; set; } = "confirm-dialog";
+
+    private string TitleId => $"{Id}-title";
+
+    private string DetailId => $"{Id}-detail";
 
     /// <summary>Asks <paramref name="toAsk"/> and returns whether the learner chose its confirm button.</summary>
     internal Task<bool> AskAsync(ConfirmQuestion toAsk)

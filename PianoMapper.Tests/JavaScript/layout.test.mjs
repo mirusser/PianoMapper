@@ -108,3 +108,22 @@ test("a stacked control group is as tall as its controls", async () => {
 
     assert.match(group, /flex-basis:\s*auto;/);
 });
+
+test("the score drop zone's file input fills it, and touch screens read a tap line instead of the drop line", async () => {
+    const rules = await readRules();
+    const touchScreen = "@media (hover: none)";
+    const input = declarationsOf(rules, ".score-drop-zone input");
+
+    assert.match(declarationsOf(rules, ".score-drop-zone"), /position:\s*relative;/);
+    assert.match(input, /position:\s*absolute;/);
+    assert.match(input, /inset:\s*0;/);
+    assert.match(input, /opacity:\s*0;/);
+    assert.match(input, /cursor:\s*pointer;/);
+    assert.match(declarationsOf(rules, ".score-drop-zone-touch"), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".score-drop-zone-pointer", touchScreen), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".score-drop-zone-touch", touchScreen), /display:\s*inline;/);
+});
+
+test("a tap on a phone shows no browser flash: every control draws its own pressed and chosen look", async () => {
+    assert.match(declarationsOf(await readRules(), ":root"), /-webkit-tap-highlight-color:\s*transparent;/);
+});

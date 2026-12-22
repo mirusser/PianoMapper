@@ -11,4 +11,7 @@ internal enum ScoreReviewFailure
     Incomplete,
     Refused,
     Malformed,
+
+    /// <summary>OpenRouter answered HTTP 402: the learner's key or account has no credit left.</summary>
+    CreditUsedUp,
 }
