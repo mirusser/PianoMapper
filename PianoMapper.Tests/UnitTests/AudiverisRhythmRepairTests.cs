@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using PianoMapper.Music;
@@ -152,7 +153,7 @@ public sealed class AudiverisRhythmRepairTests
 
         byte[] repaired = Repair(recognized);
 
-        Assert.Equal(Normalize(recognized), repaired);
+        AssertSameContents(Normalize(recognized), repaired);
         Assert.Equal([2], AudiverisReadingCheck.Find(repaired, string.Empty).OverfullMeasures);
     }
 
@@ -167,7 +168,7 @@ public sealed class AudiverisRhythmRepairTests
 
         byte[] repaired = Repair(recognized);
 
-        Assert.Equal(staysAsRead, Normalize(recognized).SequenceEqual(repaired));
+        Assert.Equal(staysAsRead, ReadEntries(Normalize(recognized)).SequenceEqual(ReadEntries(repaired)));
     }
 
     [Fact]
@@ -175,7 +176,7 @@ public sealed class AudiverisRhythmRepairTests
     {
         byte[] recognized = RecognizedScore.CreateThreeFour(("1", 3), ("2", 4), ("3", 2), ("4", 3));
 
-        Assert.Equal(Normalize(recognized), Repair(recognized));
+        AssertSameContents(Normalize(recognized), Repair(recognized));
     }
 
     // Two beams that never end and never begin, in two voices: joined, the score reader sees one beam with stems both ways.
@@ -189,7 +190,7 @@ public sealed class AudiverisRhythmRepairTests
         byte[] recognized = CreateScore(GoodBar, bar.Replace("eighth</type>", "16th</type>", StringComparison.Ordinal)
             .Replace("<duration>4</duration>", "<duration>2</duration>", StringComparison.Ordinal));
 
-        Assert.Equal(Normalize(recognized), Repair(recognized));
+        AssertSameContents(Normalize(recognized), Repair(recognized));
     }
 
     [Fact]
@@ -266,7 +267,7 @@ public sealed class AudiverisRhythmRepairTests
             _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, null),
         };
 
-        Assert.Equal(Normalize(recognized), Repair(recognized, other));
+        AssertSameContents(Normalize(recognized), Repair(recognized, other));
     }
 
     // The first quarter lost its dot. Audiveris keeps the eighth in its place, so the bar is as long as it should be.
@@ -346,7 +347,7 @@ public sealed class AudiverisRhythmRepairTests
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, null),
         };
 
-        Assert.Equal(Repair(reading), Repair(reading with { Project = project }));
+        AssertSameContents(Repair(reading), Repair(reading with { Project = project }));
     }
 
     // The page of the other reading shows that one of its notes is misread too.
@@ -388,6 +389,20 @@ public sealed class AudiverisRhythmRepairTests
     private static byte[] Repair(AudiverisReading reading) => CreateRepair().NormalizeAndRepair(reading, CancellationToken.None);
 
     private static byte[] Normalize(byte[] recognized) => new AudiverisMusicXmlNormalizer().Normalize(recognized);
+
+    // A zip also stores when each entry was written, so two equal archives can differ in their raw bytes.
+    private static void AssertSameContents(byte[] expected, byte[] actual) =>
+        Assert.Equal(ReadEntries(expected), ReadEntries(actual));
+
+    private static (string Name, string Content)[] ReadEntries(byte[] archive)
+    {
+        using var zip = new ZipArchive(new MemoryStream(archive, writable: false), ZipArchiveMode.Read);
+        return [.. zip.Entries.Select(entry =>
+        {
+            using var reader = new StreamReader(entry.Open());
+            return (entry.FullName, reader.ReadToEnd());
+        })];
+    }
 
     private static Score Read(byte[] archive)
     {

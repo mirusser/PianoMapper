@@ -4,19 +4,18 @@
     </div>
     <div class="control-card-groups">
         <div class="control-group">
-            <div class="controls">
+            <div class="controls audio-buttons">
                 <button class="button-primary" type="button" @onclick="EnableAudio" disabled="@IsInitialized">
                     <ActionIcon Kind="ActionIconKind.Audio" />
                     <span>Enable audio</span>
                 </button>
+                <button type="button"
+                        @onclick="ConnectMidi"
+                        disabled="@IsMidiConnecting">
+                    <ActionIcon Kind="ActionIconKind.Plug" />
+                    <span>@(!HasMidiConnection ? "Connect MIDI piano" : "Reconnect MIDI piano")</span>
+                </button>
                 <div class="sound-source-picker" role="group" aria-label="Sound source">
-                    <button class="@GetSoundSourceClass(BrowserSoundSource.Synth)"
-                            type="button"
-                            aria-pressed="@(SoundSource == BrowserSoundSource.Synth)"
-                            disabled="@(!IsInitialized || IsSoundSourceChanging)"
-                            @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.Synth)">
-                        Synth
-                    </button>
                     <button class="@GetSoundSourceClass(BrowserSoundSource.Piano)"
                             type="button"
                             aria-pressed="@(SoundSource == BrowserSoundSource.Piano)"
@@ -33,12 +32,6 @@
                         FP-10
                     </button>
                 </div>
-                <button type="button"
-                        @onclick="ConnectMidi"
-                        disabled="@IsMidiConnecting">
-                    <ActionIcon Kind="ActionIconKind.Plug" />
-                    <span>@(!HasMidiConnection ? "Connect MIDI piano" : "Reconnect MIDI piano")</span>
-                </button>
             </div>
         </div>
     </div>

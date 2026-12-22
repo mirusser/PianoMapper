@@ -38,7 +38,7 @@
     </section>
     <section aria-labelledby="ladder-heading">
         <h3 id="ladder-heading">Guided path</h3>
-        <p class="control-note">A suggested order, not a lock: every exercise stays available.</p>
+        <p class="control-note">This order is a suggestion. You can start any exercise.</p>
         <ol class="history-ladder-list">
             @foreach (LevelProgress progress in Ladder.Levels)
             {
@@ -64,7 +64,7 @@
                     @foreach (NoteMastery spot in Insights.WeakSpots)
                     {
                         <li>
-                            @spot.Pitch.ToString()@(spot.Staff is { } staff ? $" on {(staff == Staff.Bass ? "bass" : "treble")}" : string.Empty) —
+                            @spot.Pitch.ToString()@(spot.Staff is { } staff ? $" on {(staff == Staff.Bass ? "bass" : "treble")}" : string.Empty):
                             @spot.AccuracyPercent.ToString("F0", CultureInfo.InvariantCulture)% first-try
                             (@spot.CorrectFirstTryCount of @spot.AttemptCount)
                         </li>
@@ -107,7 +107,7 @@
                 @foreach (PitchMastery mastery in WeakestPitches)
                 {
                     <li>
-                        @mastery.Pitch.ToString() —
+                        @mastery.Pitch.ToString():
                         @mastery.AccuracyPercent.ToString("F0", CultureInfo.InvariantCulture)% first-try
                         (@mastery.CorrectFirstTryCount of @mastery.AttemptCount)
                     </li>
@@ -117,7 +117,7 @@
         @if (InsufficientDataPitchCount > 0)
         {
             <p class="control-note">
-                @InsufficientDataPitchCount more pitch(es) need more attempts before mastery is meaningful.
+                @InsufficientDataPitchCount more pitch(es) need more attempts before they can be ranked.
             </p>
         }
     </section>

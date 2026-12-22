@@ -6,14 +6,15 @@
     <span class="panel-menu-icon" aria-hidden="true"></span>
 </button>
 <div id="panel-menu" class="panel-menu" popover aria-labelledby="panel-menu-heading">
-    <span class="section-box-kicker" id="panel-menu-heading">Show panels</span>
+    <span class="section-box-kicker" id="panel-menu-heading">Panels</span>
     <div class="panel-menu-items">
-        @foreach ((PagePanel panel, string label) in Items)
+        @foreach ((PagePanel panel, string label, ActionIconKind icon) in Items)
         {
             <label class="control-checkbox">
                 <input type="checkbox"
                        checked="@Visibility.IsVisible(panel)"
                        @onchange="() => PanelToggled.InvokeAsync(panel)" />
+                <ActionIcon Kind="@icon" />
                 @label
             </label>
         }
@@ -22,20 +23,20 @@
 
 @code {
     // In page order. The loaded-score card exists only while a score is loaded.
-    private static readonly (PagePanel Panel, string Label)[] AllItems =
+    private static readonly (PagePanel Panel, string Label, ActionIconKind Icon)[] AllItems =
     [
-        (PagePanel.DeviceStorage, "Device storage"),
-        (PagePanel.ImportedScore, "Saved scores"),
-        (PagePanel.LoadedScore, "Loaded score"),
-        (PagePanel.FreePlay, "Free play"),
-        (PagePanel.Notation, "Fingering tools"),
-        (PagePanel.TimingAndMetronome, "Timing & metronome"),
-        (PagePanel.PianoKeyboard, "88-key piano"),
-        (PagePanel.NoteReadingExercise, "Practice"),
-        (PagePanel.Progress, "Progress"),
-        (PagePanel.Waveform, "Waveform"),
-        (PagePanel.FrequencySpectrum, "Frequency spectrum"),
-        (PagePanel.NotationHelp, "Notation & sound help"),
+        (PagePanel.DeviceStorage, "Device storage", ActionIconKind.Drive),
+        (PagePanel.ImportedScore, "Saved scores", ActionIconKind.Folder),
+        (PagePanel.LoadedScore, "Loaded score", ActionIconKind.ScorePage),
+        (PagePanel.FreePlay, "Free play", ActionIconKind.Notes),
+        (PagePanel.Notation, "Fingering tools", ActionIconKind.Hand),
+        (PagePanel.TimingAndMetronome, "Timing & metronome", ActionIconKind.Metronome),
+        (PagePanel.PianoKeyboard, "88-key piano", ActionIconKind.PianoKeys),
+        (PagePanel.NoteReadingExercise, "Practice", ActionIconKind.Target),
+        (PagePanel.Progress, "Progress", ActionIconKind.Trend),
+        (PagePanel.Waveform, "Waveform", ActionIconKind.Wave),
+        (PagePanel.FrequencySpectrum, "Frequency spectrum", ActionIconKind.Bars),
+        (PagePanel.NotationHelp, "Notation & sound help", ActionIconKind.Help),
     ];
 
     [Parameter, EditorRequired]
@@ -47,6 +48,6 @@
     [Parameter]
     public EventCallback<PagePanel> PanelToggled { get; set; }
 
-    private IEnumerable<(PagePanel Panel, string Label)> Items =>
+    private IEnumerable<(PagePanel Panel, string Label, ActionIconKind Icon)> Items =>
         AllItems.Where(item => HasLoadedScore || item.Panel != PagePanel.LoadedScore);
 }

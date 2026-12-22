@@ -69,6 +69,50 @@ test("audio initialization falls back to PC piano when the saved FP-10 output is
     }
 });
 
+test("audio initialization replaces a saved synth choice, which is no longer offered, with PC piano", async () => {
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: {
+            cookie: "pianomapper-sound-source=synth",
+            querySelector: () => null,
+            querySelectorAll: () => [],
+        },
+    });
+    Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        value: () => Promise.resolve({
+            ok: true,
+            arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
+        }),
+    });
+    Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: {
+            AudioContext: FakeAudioContext,
+            clearInterval() {},
+            setInterval: () => 1,
+            setTimeout() {
+                return 1;
+            },
+        },
+    });
+
+    try {
+        await initialize();
+
+        assert.equal(getSoundSource(), "piano");
+        assert.match(document.cookie, /^pianomapper-sound-source=piano;/);
+    } finally {
+        await disposeAudio();
+        restoreProperty("document", originalDocument);
+        restoreProperty("fetch", originalFetch);
+        restoreProperty("window", originalWindow);
+    }
+});
+
 test("external MIDI sound sends generated notes to Roland without echoing its input", async () => {
     const sent = [];
     const output = {

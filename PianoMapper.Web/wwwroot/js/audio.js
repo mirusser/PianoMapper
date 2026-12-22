@@ -111,7 +111,8 @@ export async function initialize() {
     } catch {
         soundSource = readSoundSourcePreference(document.cookie);
     }
-    if (soundSource === externalMidiSoundSource && !hasMidiOutput()) {
+    // Synth is no longer offered: it only stands in below while the piano samples cannot load.
+    if (soundSource === "synth" || (soundSource === externalMidiSoundSource && !hasMidiOutput())) {
         soundSource = defaultSoundSource;
         await storeSoundPreference(soundSource);
     }

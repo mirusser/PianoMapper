@@ -70,7 +70,7 @@ internal static class ExerciseReviewBuilder
             findings.Add("held too long");
         }
 
-        return $"{where} — {string.Join(" · ", findings)}";
+        return $"{where}: {string.Join(" · ", findings)}";
     }
 
     private static ExerciseReviewLine BuildLine(NoteReadingPromptResult result, TimeSignature timeSignature)

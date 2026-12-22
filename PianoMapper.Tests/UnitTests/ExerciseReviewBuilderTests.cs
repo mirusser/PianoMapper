@@ -241,7 +241,7 @@ public sealed class ExerciseReviewBuilderTests
         ExerciseReviewLine line = Assert.Single(ExerciseReviewBuilder.Build([slipped], FourFour).Lines);
 
         Assert.Equal(-1, line.BeatShift);
-        Assert.Equal("Bar 1 · beat 3 — expected C4 · a beat early", ExerciseReviewBuilder.Describe(line));
+        Assert.Equal("Bar 1 · beat 3: expected C4 · a beat early", ExerciseReviewBuilder.Describe(line));
     }
 
     private static readonly TimeSignature FourFour = new(4, new NoteValue(4));

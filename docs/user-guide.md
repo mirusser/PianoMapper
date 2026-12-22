@@ -129,6 +129,8 @@ Open **Staff view** next to **Color key** above the Grand staff. It holds the ap
 
 The browser keeps a local library in IndexedDB. Save, update, load, rename and delete work offline. Renaming keeps the saved time. If another tab changed a score, reopen it before saving.
 
+Drag the grip under the list to make the list taller or shorter, or focus the grip and press the up and down arrow keys. The browser remembers the height for your next visit.
+
 Download the original MusicXML source when it is stored, including normalized recognition results. Editing a score preserves that source. Scores without a source are exported as compressed MusicXML from the saved notation. Deleting a score affects this device. Existing backup files and legacy server records remain.
 
 ## Image and PDF import

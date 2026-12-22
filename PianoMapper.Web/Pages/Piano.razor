@@ -68,7 +68,7 @@
                          hidden="@(!panelVisibility.IsVisible(PagePanel.LoadedScore))">
                     <summary class="control-card-heading">
                         <h2 id="loaded-score-heading">Loaded score</h2>
-                        <span>@loadedScore.Title — @loadedScore.Measures.Count measure(s)</span>
+                        <span>@loadedScore.Title · @loadedScore.Measures.Count measure(s)</span>
                         <button class="button-quiet panel-hide-button"
                                 type="button"
                                 @onclick="() => HidePanel(PagePanel.LoadedScore)"
@@ -231,7 +231,7 @@
                             @OctaveControls
                         }
                         <p class="control-note" id="computer-piano-help">
-                            Optional — MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
+                            Optional: MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
                             White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
                             Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
                         </p>
@@ -282,7 +282,7 @@
                         <details class="learning-disclosure">
                             <summary>Fingering reach profile</summary>
                             <div class="fingering-editor">
-                                <p class="control-note">Set the 1–5 span for each hand in white-key centre spacings. C4–D5 is 8 spacings; it is an upper-reach reference, not a measured comfort setting. The comfortable span can be at most the maximum, which is the widest stretch the fingering will use for keys held together.</p>
+                                <p class="control-note">Set the 1–5 span for each hand in white-key centre spacings. C4–D5 is 8 spacings, an upper-reach reference that may not be comfortable for you. The comfortable span can be at most the maximum, which is the widest stretch the fingering will use for keys held together.</p>
                                 <label class="timing-field">
                                     <span>Right hand comfortable 1–5 span</span>
                                     <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: false, text: text)" @bind:event="onchange" />
@@ -451,7 +451,7 @@
                 <section class="timing-section manual-metronome-section" aria-label="Manual metronome">
                     <div class="timing-section-heading">
                         <span class="timing-section-kicker">Manual metronome</span>
-                        <p>Start a reference click, then use the pulse and count to stay oriented.</p>
+                        <p>Start a click, then follow the pulse and count.</p>
                     </div>
                     <MetronomeControls IsRunning="@Metronome.IsRunning"
                                         CanToggle="@CanToggleManualMetronome"
@@ -655,10 +655,6 @@
                 }
             </StaffViewOptions>
             <StaffViewDetails>
-                @if (NotationScore is null)
-                {
-                    <p class="control-note">Octave also sets where the computer keyboard starts.</p>
-                }
                 @if (isFingeringEditing)
                 {
                     <p class="control-note">Fingering stays visible while editing.</p>
@@ -1504,7 +1500,6 @@
                 string? preference = await LocalLibrary.InvokeAsync<string?>("readPreference", default, "sound");
                 BrowserSoundSource requested = preference switch
                 {
-                    "synth" => BrowserSoundSource.Synth,
                     "external-midi" when HasMidiConnection => BrowserSoundSource.ExternalMidi,
                     _ => BrowserSoundSource.Piano,
                 };
@@ -1667,9 +1662,8 @@
         isSoundSourceChanging = true;
         AudioStatus = selectedSource switch
         {
-            BrowserSoundSource.Piano => "Loading PC piano samples...",
             BrowserSoundSource.ExternalMidi => "Switching sound to the FP-10...",
-            _ => "Switching to synth audio...",
+            _ => "Loading PC piano samples...",
         };
         try
         {

@@ -17,8 +17,8 @@ internal static class ExerciseCoachHintText
     }
 
     private static string DescribeName(IReadOnlyList<Pitch> expectedPitches) => expectedPitches.Count == 1
-        ? $"It's {expectedPitches[0]} — find it and play it."
-        : $"It's {string.Join("+", expectedPitches)} — find them and play them together.";
+        ? $"It's {expectedPitches[0]}. Find it and play it."
+        : $"It's {string.Join("+", expectedPitches)}. Find them and play them together.";
 
     private static string DescribeDirection(ExerciseCoachHint hint)
     {

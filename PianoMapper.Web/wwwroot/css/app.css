@@ -309,10 +309,19 @@ p {
     align-items: center;
 }
 
+/* Every button of the Audio card is one width; the picker holds two of them inside its 1px border. */
+.audio-buttons {
+    --audio-button-width: 13rem;
+}
+
+.audio-buttons > button {
+    width: var(--audio-button-width);
+}
+
 .sound-source-picker {
     display: grid;
-    grid-template-columns: repeat(3, minmax(4.5rem, 1fr));
-    min-width: 15rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: calc(2 * var(--audio-button-width) + 2px);
     overflow: hidden;
     border: 1px solid #65547e;
     border-radius: 0.6rem;
@@ -1699,7 +1708,7 @@ kbd {
 .saved-score-list {
     display: grid;
     gap: 0.4rem;
-    max-height: min(18rem, 45vh);
+    max-height: min(var(--saved-score-list-height, min(18rem, 45vh)), 80vh);
     margin: 0.75rem 0 0;
     padding: 0.4rem;
     border: 1px solid #51436c;
@@ -1710,6 +1719,45 @@ kbd {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-color: #65547e #1b1534;
+}
+
+/* The grip under the list (js/saved-score-list-resizer.js). It fills the gap above the bar, so it adds no space. */
+.saved-score-resizer {
+    display: grid;
+    place-items: center;
+    height: 0.9rem;
+    border-radius: 0.45rem;
+    cursor: ns-resize;
+    touch-action: none;
+}
+
+.saved-score-resizer::before {
+    width: 2.75rem;
+    height: 0.2rem;
+    border-radius: 999px;
+    background: #7a679b;
+    content: "";
+}
+
+.saved-score-resizer:hover::before,
+.saved-score-resizer:active::before {
+    background: #ff7bd5;
+}
+
+.saved-score-resizer:focus-visible {
+    outline: 3px solid #fbc86d;
+    outline-offset: -1px;
+}
+
+.saved-score-resizer + .saved-score-bar {
+    margin-top: 0;
+}
+
+/* Tall enough for a finger. */
+@media (pointer: coarse) {
+    .saved-score-resizer {
+        height: 1.75rem;
+    }
 }
 
 .saved-score-list li {
@@ -2847,6 +2895,19 @@ kbd {
         position: static;
         width: fit-content;
         margin-top: 0.7rem;
+    }
+
+    /* Enable audio and the MIDI connection share a row; the sound sources take the next one. */
+    .audio-buttons {
+        --audio-button-width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+    }
+
+    .sound-source-picker {
+        grid-column: 1 / -1;
+        width: 100%;
     }
 
     .analysis-grid {

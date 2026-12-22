@@ -114,6 +114,17 @@ public sealed class SavedScoreLibraryTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task SavedScoreLibrary_WithOrWithoutScores_PutsTheResizeGripRightAfterTheList(bool hasScores)
+    {
+        string html = await RenderCardAsync(hasScores ? new SavedScorePage([original], 1) : new SavedScorePage([], 0));
+
+        Assert.Equal(hasScores, Regex.IsMatch(html, "</ul>\\s*<div class=\"saved-score-resizer\"[^>]*tabindex=\"0\""));
+        Assert.Equal(hasScores, html.Contains("saved-score-resizer", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task SavedScoreLibrary_Rendered_IsOneCardWithTheFileLoadingBelowTheScores(bool isVisible)
     {
         string html = await RenderCardAsync(new SavedScorePage([original], 1), isVisible);

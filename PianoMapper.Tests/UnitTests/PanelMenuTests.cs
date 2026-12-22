@@ -71,8 +71,19 @@ public sealed class PanelMenuTests
         Assert.Matches("<div[^>]* id=\"panel-menu\"[^>]* popover", html);
     }
 
+    [Fact]
+    public async Task PanelMenu_Rendered_IsHeadedPanelsAndGivesEveryItemItsOwnIcon()
+    {
+        string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: true);
+
+        Assert.Matches("id=\"panel-menu-heading\"[^>]*>Panels</span>", html);
+        string[] icons = PanelsInPageOrder.Select(label => FindItem(html, label).Groups["icon"].Value).ToArray();
+        Assert.All(icons, icon => Assert.Matches("<(path|circle)", icon));
+        Assert.Equal(icons.Length, icons.Distinct().Count());
+    }
+
     private static Match FindItem(string html, string label) =>
-        Regex.Match(html, $"<input type=\"checkbox\"(?<checked> checked)?[^>]*>\\s*{Regex.Escape(label)}\\s*</label>");
+        Regex.Match(html, $"<input type=\"checkbox\"(?<checked> checked)?[^>]*>\\s*(?<icon><svg(?:(?!</svg>).)*</svg>)\\s*{Regex.Escape(label)}\\s*</label>", RegexOptions.Singleline);
 
     private static bool IsChecked(string html, string label)
     {
