@@ -21,52 +21,10 @@ function processTreeRss(pid) {
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
-const snapshots = new Map();
-let dropUploadResponse = true;
-let rejectUpload = false;
 const server = createServer(async (request, response) => {
     try {
         const path = new URL(request.url, "http://localhost").pathname;
-        if (path.startsWith("/api/recovery/")) {
-            if (request.headers.authorization !== "Bearer test-token") {
-                response.writeHead(401).end();
-                return;
-            }
-            if (request.method === "PUT") {
-                const id = path.split("/").at(-1);
-                const chunks = [];
-                for await (const chunk of request) {
-                    chunks.push(chunk);
-                }
-                const uploaded = Buffer.concat(chunks);
-                if (rejectUpload) {
-                    response.writeHead(413).end();
-                    return;
-                }
-                const previous = snapshots.get(id);
-                if (previous && !uploaded.equals(previous.bytes)) {
-                    response.writeHead(409).end();
-                    return;
-                }
-                const metadata = previous?.metadata ?? { id, createdAt: new Date().toISOString(), archiveVersion: 1, size: uploaded.length };
-                snapshots.set(id, { bytes: uploaded, metadata });
-                if (dropUploadResponse) {
-                    response.destroy();
-                    return;
-                }
-                response.setHeader("Content-Type", "application/json");
-                response.end(JSON.stringify(metadata));
-                return;
-            }
-            if (path === "/api/recovery/legacy") {
-                response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": "4096" });
-                response.write("PMBACKUP");
-                response.destroy();
-                return;
-            }
-            response.setHeader("Content-Type", "application/json");
-            response.end(JSON.stringify([...snapshots.values()].map(item => item.metadata)));
-        } else if (path === "/") {
+        if (path === "/") {
             response.setHeader("Content-Type", "text/html");
             response.end("<!doctype html><title>Local library test</title>");
         } else {
@@ -127,7 +85,7 @@ try {
     await second.evaluate(async id => (await import("/js/local-library.js")).deleteScore(id), ids[0]);
     await assert.rejects(page.evaluate(async id => (await import("/js/local-library.js")).findScore(id), ids[0]), /deleted/);
 
-    // A server snapshot can have finer timestamp precision or a later clock than this device.
+    // A restored backup can have finer timestamp precision or a later clock than this device.
     const timeOrder = await page.evaluate(async () => {
         const library = await import("/js/local-library.js");
         const template = (await library.listScores(1, 1, "")).scores[0];
@@ -220,25 +178,9 @@ try {
     });
     assert.deepEqual(manuallySaved, { preserved: true, originalTitle: "Manually edited original", improvedTitle: "Server improved" });
 
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).uploadBackup("test-token")));
-    assert.equal(snapshots.size, 1);
-    dropUploadResponse = false;
-    const originalSnapshot = [...snapshots.keys()][0];
-    await page.reload();
-    await page.evaluate(async () => (await import("/js/local-library.js")).writePreference("sound", "synth"));
-    const confirmed = await page.evaluate(async () => (await import("/js/local-library.js")).uploadBackup("test-token"));
-    assert.equal(confirmed.id, originalSnapshot);
-    assert.equal(snapshots.size, 1);
-    assert.equal((await page.evaluate(async () => (await import("/js/local-library.js")).serverBackupStatus())).hasChanges, true);
-    await page.evaluate(async () => (await import("/js/local-library.js")).uploadBackup("test-token"));
-    assert.equal(snapshots.size, 2);
-    assert.equal((await page.evaluate(async () => (await import("/js/local-library.js")).serverBackupStatus())).hasChanges, false);
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).listServerBackups("wrong")), /401/);
-
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).fetchBackup("test-token", null)));
-    assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).legacyImportCompleted()), false);
-
-    const archived = snapshots.get(originalSnapshot).bytes;
+    const download = page.waitForEvent("download");
+    await page.evaluate(async () => (await import("/js/local-library.js")).exportBackup());
+    const archived = await readFile(await (await download).path());
     const manifest = JSON.parse(archived.subarray(12, 12 + archived.readInt32LE(8)));
     assert.ok(manifest.imports.some(identity => identity.originalId && !manifest.scores.some(score => score.id === identity.originalId)));
     const archivedScore = manifest.scores[0];
@@ -247,11 +189,11 @@ try {
         (await import("/js/local-library.js")).previewBackup(Uint8Array.from(bytes), manifest), { bytes: [...archived], manifest });
     assert.equal(preview.conflicts, 1);
     await page.evaluate(async () => (await import("/js/local-library.js")).cancelRestore());
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true, true)), /Preview/);
+    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true)), /Preview/);
     await page.evaluate(async ({ bytes, manifest }) =>
         (await import("/js/local-library.js")).previewBackup(Uint8Array.from(bytes), manifest), { bytes: [...archived], manifest });
     await page.evaluate(async id => (await import("/js/local-library.js")).renameScore(id, "Changed during preview"), archivedScore.id);
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true, true)), /changed since preview/);
+    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true)), /changed since preview/);
     await page.evaluate(async ({ bytes, manifest }) =>
         (await import("/js/local-library.js")).previewBackup(Uint8Array.from(bytes), manifest), { bytes: [...archived], manifest });
     await assert.rejects(page.evaluate(async () => {
@@ -265,30 +207,21 @@ try {
             return add.apply(this, args);
         };
         try {
-            await library.restoreBackup(false, true, true);
+            await library.restoreBackup(false, true);
         } finally {
             IDBObjectStore.prototype.add = add;
         }
     }), /Quota exceeded/);
-    assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).legacyImportCompleted()), false);
-    await page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true, true));
-    assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).legacyImportCompleted()), true);
+    await page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true));
     assert.equal(await page.evaluate(async id => (await (await import("/js/local-library.js")).findScore(id)).title, archivedScore.id), "Changed during preview");
     assert.equal((await page.evaluate(async () => (await import("/js/local-library.js")).listScores(1, 100, ""))).totalCount, manifest.scores.length + 1);
 
     await page.evaluate(async ({ bytes, manifest }) =>
         (await import("/js/local-library.js")).previewBackup(Uint8Array.from(bytes), manifest), { bytes: [...archived], manifest });
     await second.evaluate(async () => (await import("/js/local-library.js")).writePreference("sound", "external-midi"));
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(true, false, false)), /changed since preview/);
-    await page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, false, false));
+    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(true, false)), /changed since preview/);
+    await page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, false));
     assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).readPreference("sound")), "external-midi");
-
-    rejectUpload = true;
-    await assert.rejects(page.evaluate(async () => (await import("/js/local-library.js")).uploadBackup("test-token")), /413/);
-    rejectUpload = false;
-    await page.evaluate(async () => (await import("/js/local-library.js")).writePreference("sound", "piano"));
-    await page.evaluate(async () => (await import("/js/local-library.js")).uploadBackup("test-token"));
-    assert.equal((await page.evaluate(async () => (await import("/js/local-library.js")).serverBackupStatus())).hasChanges, false);
 
     const migrationContext = await browser.newContext();
     const migration = await migrationContext.newPage();

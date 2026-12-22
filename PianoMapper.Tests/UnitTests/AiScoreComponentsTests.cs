@@ -239,10 +239,8 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<SavedScoreLibrary>()).ToHtmlString());
 
-        Assert.DoesNotContain(SavedScoreApiRoutes.Source(withSource), html, StringComparison.Ordinal);
-        Assert.DoesNotContain(SavedScoreApiRoutes.Export(withSource), html, StringComparison.Ordinal);
-        Assert.DoesNotContain(SavedScoreApiRoutes.Export(withoutSource), html, StringComparison.Ordinal);
-        Assert.DoesNotContain(SavedScoreApiRoutes.Source(withoutSource), html, StringComparison.Ordinal);
+        // Both files come from this device, so no download is a server link.
+        Assert.DoesNotContain("/api/", html, StringComparison.Ordinal);
         Assert.Contains("Download source MusicXML for Original", html, StringComparison.Ordinal);
         Assert.Contains("Download MusicXML for Older score", html, StringComparison.Ordinal);
         Assert.True(
@@ -256,19 +254,22 @@ public sealed class AiScoreComponentsTests
         services.AddLogging();
         var client = new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") };
         services.AddSingleton(new ScoreFileImporter(client));
-        services.AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(client)));
+        services.AddSingleton<ISavedScoreStore>(new ScoreStoreStub(handler.Page));
         services.AddSingleton(jsRuntime ?? new NoopJsRuntime());
         return services.BuildServiceProvider();
     }
 
+    /// <summary>The saved scores the library lists, and a server that records every request it gets.</summary>
     private sealed class PageHandler(SavedScorePage page) : HttpMessageHandler
     {
+        internal SavedScorePage Page { get; } = page;
+
         internal List<string> Paths { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page) });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Page) });
         }
     }
 

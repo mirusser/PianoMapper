@@ -17,7 +17,7 @@
 
 **Run `make`, open `https://localhost:5443`, select Enable audio, and load a score.**
 
-PianoMapper is a browser app built on `PianoMapper.Core`. The browser keeps your saved scores, progress and settings in IndexedDB. The ASP.NET Core host adds sheet-music recognition and optional private backup and recovery.
+PianoMapper is a browser app built on `PianoMapper.Core`. The browser keeps your saved scores, progress and settings in IndexedDB. The ASP.NET Core host adds sheet-music recognition.
 
 ### Why?
 
@@ -138,13 +138,13 @@ The live AI evaluation is skipped unless explicitly enabled; running it incurs p
 | --- | --- |
 | `PianoMapper.Core` | Music model, MusicXML import, layout, timing, playback scheduling, grading |
 | `PianoMapper.Web` | Blazor WebAssembly PWA with Web MIDI, Web Audio, canvas UI, local scores and progress |
-| `PianoMapper.Server` | ASP.NET Core host for recognition, optional recovery and legacy score and progress routes |
+| `PianoMapper.Server` | ASP.NET Core host for recognition |
 | `PianoMapper.Tests` | .NET unit and integration tests, plus JavaScript tests |
 
 - Running, configuration, and publishing: [docs/make.md](docs/make.md)
 - Practice, notation, and fingering in depth: [docs/user-guide.md](docs/user-guide.md)
 - AI image review: [docs/ai-image-review.md](docs/ai-image-review.md) and its [correction contract](docs/ai-score-import-contract.md)
-- Server routes and recovery: [docs/http-api.md](docs/http-api.md)
+- Server routes: [docs/http-api.md](docs/http-api.md)
 - Domain glossary: [CONTEXT.md](CONTEXT.md)
 - New to reading music: [docs/music-basics.md](docs/music-basics.md)
 - Running on another machine: [docs/remote-access.md](docs/remote-access.md)
@@ -158,7 +158,7 @@ The live AI evaluation is skipped unless explicitly enabled; running it incurs p
 > - AI review is experimental, sends your image and score to OpenRouter, and each review costs OpenRouter credit.
 > - Playback ignores segno, coda, D.C., D.S., and Fine.
 > - Timed exercises don't compensate for audio output latency yet, and the sustain pedal is ignored.
-> - Each browser profile and site has its own library and progress. Export backups in **Device storage**, or use a configured private server for manual snapshots. There are no accounts.
+> - Each browser profile and site has its own library and progress. Export backups in **Device storage**. There are no accounts.
 
 ---
 

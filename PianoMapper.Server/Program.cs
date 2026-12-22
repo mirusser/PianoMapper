@@ -54,10 +54,7 @@ builder.Services.AddSingleton<OemerMusicXmlPostProcessor>();
 builder.Services.AddSingleton(services => new PostgresDatabase(
     databaseConnectionString,
     services.GetRequiredService<ILogger<PostgresDatabase>>()));
-builder.Services.AddSingleton<SavedScoreRepository>();
 builder.Services.AddSingleton<ScoreArtifactRepository>();
-builder.Services.AddSingleton<ProgressSessionRepository>();
-builder.Services.AddSingleton<RecoveryRepository>();
 builder.Services.Configure<StaticFileOptions>(options =>
     options.OnPrepareResponse = context => StaticAssetCachePolicy.Apply(context.Context));
 
@@ -171,12 +168,6 @@ app.MapPost(ScoreImageApi.AlternateConversionRoute, async (
         return Results.Text(exception.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
     }
 });
-
-// The database is prepared on first use, not at startup, so every route that touches it answers 503 while it is down.
-var persistence = app.MapGroup(string.Empty).AddEndpointFilter<PersistenceErrorFilter>();
-persistence.MapSavedScoreEndpoints();
-persistence.MapProgressEndpoints();
-app.MapRecoveryEndpoints(builder.Configuration);
 
 app.MapFallbackToFile("index.html");
 

@@ -70,9 +70,6 @@ try {
     await storageHeading(page).click();
     await readiness.waitFor();
     console.log("Published readiness:", await readiness.textContent());
-    const dismiss = page.getByRole("button", { name: "Dismiss import reminder" });
-    await dismiss.click();
-    await dismiss.waitFor({ state: "detached" });
     assert.equal(await storage.locator("summary [role=status]").textContent(), "");
     await storage.getByRole("button", { name: "Hide" }).click();
     await storage.waitFor({ state: "hidden" });
@@ -146,8 +143,6 @@ try {
     assert.deepEqual(await readFile(await (await download).path()), await readFile(music));
 
     await storageHeading(page).click();
-    assert.equal(await page.getByRole("button", { name: "Dismiss import reminder" }).count(), 0);
-    assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).legacyImportCompleted()), false);
     const backupDownload = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export backup" }).click();
     const path = join(temporary, "backup.pmb");
@@ -203,18 +198,6 @@ try {
     await recovery.reload();
     assert.equal(JSON.parse((await recovery.evaluate(async () => (await import("/js/local-library.js")).recentSessions())).json).length, 0);
     assert.equal(requests.length, 0);
-    if (new URL(url).protocol === "https:") {
-        await restored.setOffline(true);
-        await storageHeading(recovery).click();
-        await recovery.locator('input[accept=".pmb"]').setInputFiles(path);
-        const confirm = recovery.getByRole("button", { name: "Confirm restore" });
-        await confirm.waitFor();
-        await recovery.getByText("Server backup and recovery", { exact: true }).click();
-        await recovery.locator('input[type="password"]').fill("offline-test");
-        await recovery.getByRole("button", { name: "Import existing server data" }).click();
-        await recovery.waitForFunction(() => document.querySelector('input[type="password"]').value === "");
-        assert.equal(await confirm.count(), 0, "A failed server download must clear the previous file preview.");
-    }
     console.log("Offline migration, edited score, sample velocities, paging/deletion, exact source download, backup, repeat restore and restart passed.");
     await restored.close();
     await context.close();

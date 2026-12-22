@@ -1671,8 +1671,7 @@ kbd {
     text-align: center;
 }
 
-.saved-score-search,
-.access-token-field {
+.saved-score-search {
     display: grid;
     gap: 0.3rem;
     margin-top: 0.75rem;
@@ -1680,8 +1679,7 @@ kbd {
     font-size: 0.78rem;
 }
 
-.saved-score-search input,
-.access-token-field input {
+.saved-score-search input {
     width: 100%;
     min-height: 2.3rem;
     padding: 0.45rem 0.65rem;
@@ -1691,8 +1689,7 @@ kbd {
     color: #fff8ff;
 }
 
-.saved-score-search input:focus,
-.access-token-field input:focus {
+.saved-score-search input:focus {
     border-color: #ff7bd5;
     background: #2d204b;
     box-shadow: 0 0 0 3px rgb(255 123 213 / 22%);
@@ -1855,20 +1852,14 @@ kbd {
 }
 
 .storage-card > .section-box,
-.storage-card > .inline-alert,
-.storage-card > .learning-disclosure > :not(summary) {
+.storage-card > .inline-alert {
     margin-top: 0.75rem;
-}
-
-.storage-card > .controls > .control-note {
-    margin: 0;
 }
 
 .storage-card .section-box > button {
     justify-self: start;
 }
 
-.access-token-field,
 .storage-list {
     width: min(100%, 30rem);
 }
@@ -1892,12 +1883,6 @@ kbd {
 
 .storage-list li + li {
     border-top: 1px solid #51436c;
-}
-
-.storage-list small {
-    margin-left: auto;
-    color: #b9accf;
-    font-size: 0.75rem;
 }
 
 .visualization-stack {

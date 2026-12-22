@@ -14,14 +14,12 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
 
     private PostgresDatabase database = null!;
     private ScoreArtifactRepository artifacts = null!;
-    private SavedScoreRepository scores = null!;
 
     public async Task InitializeAsync()
     {
         string connectionString = await postgres.CreateDatabaseAsync();
         database = new PostgresDatabase(connectionString, NullLogger<PostgresDatabase>.Instance);
         artifacts = new ScoreArtifactRepository(database);
-        scores = new SavedScoreRepository(database);
     }
 
     public async Task DisposeAsync() => await database.DisposeAsync();
@@ -42,11 +40,9 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         Assert.NotEqual(pair.OriginalId, pair.ImprovedId);
         Assert.Equal(original, (await artifacts.FindAsync(pair.OriginalId, CancellationToken.None))?.Content);
         Assert.Equal(improved, (await artifacts.FindAsync(pair.ImprovedId.Value, CancellationToken.None))?.Content);
-        Assert.Equal("Example", (await scores.FindAsync(pair.OriginalId, CancellationToken.None))?.Score.Title);
-        Assert.Equal("Example - AI-improved", (await scores.FindAsync(pair.ImprovedId.Value, CancellationToken.None))?.Score.Title);
-        var listed = await scores.ListAsync(1, 10, null, CancellationToken.None);
-        Assert.Equal(2, listed.TotalCount);
-        Assert.All(listed.Scores, item => Assert.True(item.HasSource));
+        Assert.Equal("Example", await FindTitleAsync(pair.OriginalId));
+        Assert.Equal("Example - AI-improved", await FindTitleAsync(pair.ImprovedId.Value));
+        Assert.Equal(2, (await ListTitlesAsync()).Count);
         Assert.Equal(1, await CountImportsAsync());
     }
 
@@ -70,26 +66,26 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         await Assert.ThrowsAsync<PostgresException>(() =>
             CreatePairAsync(Guid.NewGuid(), Artifact("clean-audiveris.mxl"), Artifact("dense-audiveris.mxl")));
 
-        Assert.Equal(0, (await scores.ListAsync(1, 10, null, CancellationToken.None)).TotalCount);
+        Assert.Empty(await ListTitlesAsync());
         Assert.Equal(0, await CountImportsAsync());
     }
 
     [Fact]
-    public async Task DeleteAsync_OneVersion_DoesNotDeleteTheOtherOrRecreateThePairOnRetry()
+    public async Task CreateImportPairAsync_RetryAfterOneVersionWasDeleted_DoesNotRecreateItOrDeleteTheOther()
     {
         Guid importId = Guid.NewGuid();
         byte[] originalFile = Artifact("clean-audiveris.mxl");
         byte[] improvedFile = Artifact("dense-audiveris.mxl");
         var pair = await CreatePairAsync(importId, originalFile, improvedFile);
 
-        Assert.True(await scores.DeleteAsync(pair.OriginalId, CancellationToken.None));
+        Assert.True(await SavedScoreRows.DeleteAsync(await database.GetDataSourceAsync(CancellationToken.None), pair.OriginalId));
         var retry = await CreatePairAsync(importId, originalFile, improvedFile);
 
         Assert.Equivalent(pair, retry, strict: true);
-        Assert.Null(await scores.FindAsync(pair.OriginalId, CancellationToken.None));
+        Assert.Null(await FindTitleAsync(pair.OriginalId));
         Assert.Null(await artifacts.FindAsync(pair.OriginalId, CancellationToken.None));
         Assert.Equal(improvedFile, (await artifacts.FindAsync(pair.ImprovedId!.Value, CancellationToken.None))?.Content);
-        Assert.NotNull(await scores.FindAsync(pair.ImprovedId.Value, CancellationToken.None));
+        Assert.NotNull(await FindTitleAsync(pair.ImprovedId.Value));
     }
 
     [Fact]
@@ -104,7 +100,7 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
             SavedScoreSamples.Create("Different - AI-improved"), file, "Summary", [], CancellationToken.None));
         await Assert.ThrowsAsync<ScoreImportConflictException>(() =>
             artifacts.FindImportAsync(importId, SHA256.HashData([9]), CancellationToken.None));
-        Assert.Equal(2, (await scores.ListAsync(1, 10, null, CancellationToken.None)).TotalCount);
+        Assert.Equal(2, (await ListTitlesAsync()).Count);
     }
 
     [Fact]
@@ -116,7 +112,7 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         var pairs = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => CreatePairAsync(importId, file, file)));
 
         Assert.All(pairs, pair => Assert.Equivalent(pairs[0], pair, strict: true));
-        Assert.Equal(2, (await scores.ListAsync(1, 10, null, CancellationToken.None)).TotalCount);
+        Assert.Equal(2, (await ListTitlesAsync()).Count);
         Assert.Equal(1, await CountImportsAsync());
     }
 
@@ -128,7 +124,7 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => CreatePairAsync(Guid.NewGuid(), [], file));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             CreatePairAsync(Guid.NewGuid(), file, new byte[ScoreArtifactRepository.MaximumArtifactBytes + 1]));
-        Assert.Equal(0, (await scores.ListAsync(1, 10, null, CancellationToken.None)).TotalCount);
+        Assert.Empty(await ListTitlesAsync());
         Assert.Equal(0, await CountImportsAsync());
     }
 
@@ -141,7 +137,7 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         var second = await CreatePairAsync(Guid.NewGuid(), file, file);
 
         Assert.NotEqual(first, second);
-        Assert.Equal(4, (await scores.ListAsync(1, 10, null, CancellationToken.None)).TotalCount);
+        Assert.Equal(4, (await ListTitlesAsync()).Count);
     }
 
     [Theory]
@@ -165,7 +161,7 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         Assert.Null(first.ImprovedId);
         Assert.Equal(status, found?.Status);
         Assert.Equal(file, (await artifacts.FindAsync(first.OriginalId, CancellationToken.None))?.Content);
-        Assert.Equal(1, (await scores.ListAsync(1, 10, null, CancellationToken.None)).TotalCount);
+        Assert.Single(await ListTitlesAsync());
     }
 
     [Theory]
@@ -280,16 +276,31 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
     [Fact]
     public async Task FindAsync_OldOrUnknownScore_ReturnsNoArtifact()
     {
-        var old = await scores.CreateAsync(SavedScoreSamples.Create("Old"), CancellationToken.None);
+        // A score saved without a file, as every score was before AI import.
+        Guid old = Guid.NewGuid();
+        NpgsqlDataSource source = await database.GetDataSourceAsync(CancellationToken.None);
+        await using (NpgsqlConnection connection = await source.OpenConnectionAsync())
+        await using (NpgsqlTransaction transaction = await connection.BeginTransactionAsync())
+        {
+            await SavedScoreRepository.CreateInTransactionAsync(
+                connection, transaction, old, SavedScoreSamples.Create("Old"), CancellationToken.None);
+            await transaction.CommitAsync();
+        }
 
-        Assert.Null(await artifacts.FindAsync(old.Id, CancellationToken.None));
+        Assert.Equal("Old", await FindTitleAsync(old));
+        Assert.Null(await artifacts.FindAsync(old, CancellationToken.None));
         Assert.Null(await artifacts.FindAsync(Guid.NewGuid(), CancellationToken.None));
-        Assert.False(Assert.Single((await scores.ListAsync(1, 10, null, CancellationToken.None)).Scores).HasSource);
     }
 
     private Task<ScoreImportRecord> CreatePairAsync(Guid importId, byte[] original, byte[] improved) =>
         artifacts.CreateImportPairAsync(importId, RequestHash, SavedScoreSamples.Create("Example"), original,
             SavedScoreSamples.Create("Example - AI-improved"), improved, "Corrected one fingering.", [], CancellationToken.None);
+
+    private async Task<IReadOnlyList<string>> ListTitlesAsync() =>
+        await SavedScoreRows.ListTitlesAsync(await database.GetDataSourceAsync(CancellationToken.None));
+
+    private async Task<string?> FindTitleAsync(Guid id) =>
+        await SavedScoreRows.FindTitleAsync(await database.GetDataSourceAsync(CancellationToken.None), id);
 
     private async Task<long> CountImportsAsync()
     {

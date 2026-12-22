@@ -160,10 +160,10 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         {
             Assert.NotNull(first.Improved);
             Assert.NotNull(first.ImprovedId);
-            Assert.Equal(first.Improved, await client.GetByteArrayAsync(SavedScoreApiRoutes.Source(first.ImprovedId.Value)));
+            Assert.Equal(first.Improved, await SavedSourceAsync(host, first.ImprovedId.Value));
         }
 
-        Assert.Equal(first.Original, await client.GetByteArrayAsync(SavedScoreApiRoutes.Source(first.OriginalId.Value)));
+        Assert.Equal(first.Original, await SavedSourceAsync(host, first.OriginalId.Value));
         AssertNoContentLogged(factory, "secret");
     }
 
@@ -190,8 +190,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.DoesNotContain("review-index", MusicXmlArchive.Open(result.Original!).XmlText, StringComparison.Ordinal);
         Assert.Equal("data:image/png;base64," + Convert.ToBase64String(Upload),
             content[1].GetProperty("image_url").GetProperty("url").GetString());
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(new[] { "example", "example - AI-improved" }, page!.Scores.Select(score => score.Title).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "example", "example - AI-improved" }, (await SavedTitlesAsync(host)).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -233,8 +232,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Null(result.ImprovedId);
         Assert.Null(result.Improved);
         Assert.Equal(1, model.Count);
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal("example", Assert.Single(page!.Scores).Title);
+        Assert.Equal("example", Assert.Single(await SavedTitlesAsync(host)));
     }
 
     [Theory]
@@ -283,9 +281,8 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(
             PdfRecognitionAccuracy.Import(new AudiverisReading(FixtureConverter.Read("clean-blurred-audiveris.mxl"), string.Empty)), result.Original);
         Assert.Equal([1], AudiverisReadingCheck.Find(result.Original!, string.Empty).SuspectMeasures);
-        Assert.Equal(result.Improved, await client.GetByteArrayAsync(SavedScoreApiRoutes.Source(result.ImprovedId.Value)));
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(new[] { "example", "example - AI-improved" }, page!.Scores.Select(score => score.Title).Order(StringComparer.Ordinal));
+        Assert.Equal(result.Improved, await SavedSourceAsync(host, result.ImprovedId.Value));
+        Assert.Equal(new[] { "example", "example - AI-improved" }, (await SavedTitlesAsync(host)).Order(StringComparer.Ordinal));
         AssertNoContentLogged(factory, "secret");
     }
 
@@ -304,8 +301,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Null(result.ImprovedId);
         Assert.Null(result.Improved);
         Assert.Equal(["Part P1, measure 2: A slur is not in the image."], result.ManualFixes);
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal("example", Assert.Single(page!.Scores).Title);
+        Assert.Equal("example", Assert.Single(await SavedTitlesAsync(host)));
     }
 
     [Theory]
@@ -329,8 +325,10 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
     [Fact]
     public async Task ConvertWithAi_StorageUnavailable_ReturnsUsableUnsavedOriginalAndLogsIt()
     {
+        const string password = "storage-test-secret-password";
         var model = new FakeModel("changed");
-        await using var factory = new PianoMapperServerFactory("Host=127.0.0.1;Port=1;Database=missing;Username=missing;Password=missing;Timeout=1");
+        await using var factory = new PianoMapperServerFactory(
+            $"Host=127.0.0.1;Port=1;Database=missing;Username=missing;Password={password};Timeout=1");
         using var host = CreateHost(factory, new FixtureConverter(), model);
         using var client = CreateClient(host);
 
@@ -345,6 +343,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(4, new PianoMapper.Music.MusicXmlScoreReader().Read(stream, "example.mxl").Measures.Count);
         Assert.Contains(factory.Logs.Entries, entry =>
             entry.Level == LogLevel.Error && entry.Message.Contains("Could not look up the AI score import", StringComparison.Ordinal));
+        Assert.DoesNotContain(factory.Logs.Entries, entry => entry.FullText.Contains(password, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -375,8 +374,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.NotNull(result.Original);
         Assert.Null(result.OriginalId);
         Assert.Null(result.Improved);
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(0, page?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
         Assert.Equal(0, await CountImportsAsync(source));
         Assert.Contains(factory.Logs.Entries, entry =>
             entry.Level == LogLevel.Error && entry.Message.Contains("Could not save the AI score import (Improved)", StringComparison.Ordinal));
@@ -538,7 +536,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         AssertRefusal(response, ScoreImageAiRefusal.NotSetUp);
         Assert.Empty(model.KeyChecks);
         Assert.Equal(0, converter.Count);
-        Assert.Equal(0, (await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null)))?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
     }
 
     [Theory]
@@ -600,7 +598,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(0, converter.Count);
         Assert.Equal(0, model.Count);
         Assert.Equal(0, await CountImportsAsync(source));
-        Assert.Equal(0, (await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null)))?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
 
         model.KeyStatus = HttpStatusCode.OK;
         model.LimitRemaining = 3.5m;
@@ -674,8 +672,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         using var client = CreateClient(host);
         Guid importId = Guid.NewGuid();
         ScoreImageAiResult first = await ImportAsync(client, importId);
-        using var deleted = await client.DeleteAsync(SavedScoreApiRoutes.ById(first.OriginalId!.Value));
-        deleted.EnsureSuccessStatusCode();
+        Assert.True(await SavedScoreRows.DeleteAsync(await DataSourceAsync(host), first.OriginalId!.Value));
 
         ScoreImageAiResult retry = await ImportAsync(client, importId);
 
@@ -787,8 +784,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
 
         Assert.Equal(expected, response.StatusCode);
         Assert.Equal(0, model.Count);
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(0, page?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
     }
 
     [Fact]
@@ -807,8 +803,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         await converter.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var scores = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(0, scores?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
     }
 
     [Fact]
@@ -833,8 +828,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(499, status);
         var source = await host.Services.GetRequiredService<PostgresDatabase>().GetDataSourceAsync(CancellationToken.None);
         Assert.Equal(0, await CountImportsAsync(source));
-        var scores = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(0, scores?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
         Assert.DoesNotContain(factory.Logs.Entries, entry => entry.Message.Contains("(Timeout)", StringComparison.Ordinal));
     }
 
@@ -861,8 +855,7 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(0, model.Count);
         var source = await host.Services.GetRequiredService<PostgresDatabase>().GetDataSourceAsync(CancellationToken.None);
         Assert.Equal(0, await CountImportsAsync(source));
-        var page = await client.GetFromJsonAsync<SavedScorePage>(SavedScoreApiRoutes.List(1, 10, null));
-        Assert.Equal(0, page?.TotalCount);
+        Assert.Empty(await SavedTitlesAsync(host));
     }
 
     [Fact]
@@ -1031,6 +1024,16 @@ public sealed class AiScoreImageEndpointsTests(PostgresFixture postgres)
     private static string? Fingering(byte[] archive, int noteIndex) => MusicXmlArchive.Open(archive).Score
         .Descendants("measure").First().Elements("note").ElementAt(noteIndex)
         .Element("notations")?.Element("technical")?.Element("fingering")?.Value;
+
+    private static async Task<NpgsqlDataSource> DataSourceAsync(WebApplicationFactory<PostgresDatabase> host) =>
+        await host.Services.GetRequiredService<PostgresDatabase>().GetDataSourceAsync(CancellationToken.None);
+
+    private static async Task<IReadOnlyList<string>> SavedTitlesAsync(WebApplicationFactory<PostgresDatabase> host) =>
+        await SavedScoreRows.ListTitlesAsync(await DataSourceAsync(host));
+
+    /// <summary>The source .mxl kept with the saved score, or null when it has none.</summary>
+    private static async Task<byte[]?> SavedSourceAsync(WebApplicationFactory<PostgresDatabase> host, Guid scoreId) =>
+        (await host.Services.GetRequiredService<ScoreArtifactRepository>().FindAsync(scoreId, CancellationToken.None))?.Content;
 
     private static async Task<long> CountImportsAsync(NpgsqlDataSource source)
     {

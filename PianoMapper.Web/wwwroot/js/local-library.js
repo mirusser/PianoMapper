@@ -3,40 +3,6 @@ import { readSoundSourcePreference, createSoundSourceCookie } from "./audio-pref
 const databaseName = "pianomapper-library";
 const databaseVersion = 2;
 let opening;
-let changeChannel;
-const changeListeners = new Set();
-const userStores = new Set(["scores", "documents", "sources", "sessions", "imports", "preferences"]);
-
-function publishChanges() {
-    for (const listener of changeListeners) {
-        listener();
-    }
-}
-
-export function subscribeChanges(element, receiver) {
-    if (!changeChannel && typeof BroadcastChannel !== "undefined") {
-        changeChannel = new BroadcastChannel("pianomapper-library-changes");
-        changeChannel.onmessage = publishChanges;
-    }
-    let timer;
-    const listener = () => {
-        if (!element.open) {
-            return;
-        }
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-            receiver.invokeMethodAsync("LocalDataChanged").catch(() => {});
-        }, 200);
-    };
-    changeListeners.add(listener);
-    return {
-        dispose() {
-            changeListeners.delete(listener);
-            clearTimeout(timer);
-        },
-    };
-}
-
 
 function requestResult(request) {
     return new Promise((resolve, reject) => {
@@ -121,14 +87,6 @@ async function transact(names, mode, action) {
     try {
         const result = await action(stores);
         await complete;
-        if (mode === "readwrite" && names.some(name => userStores.has(name))) {
-            try {
-                publishChanges();
-                changeChannel?.postMessage(null);
-            } catch {
-                // A notification failure cannot change the outcome of an already committed write.
-            }
-        }
         return result;
     } catch (error) {
         try { transaction.abort(); } catch { /* Already completed or aborted. */ }
@@ -138,22 +96,10 @@ async function transact(names, mode, action) {
 }
 
 export async function storageStatus() {
-    let hasLegacyData = false;
     try {
-        hasLegacyData = await transact(["migrations"], "readwrite", async ({ migrations }) => {
-            let detected = await requestResult(migrations.get("legacy-profile"));
-            if (detected === undefined) {
-                try {
-                    detected = ["pianomapper-sight-reading-history-v1", "pianomapper-panel-visibility-v1",
-                        "pianomapper-fingering-profile-v1"].some(key => localStorage.getItem(key) !== null);
-                } catch {
-                    detected = false;
-                }
-                await requestResult(migrations.put(detected, "legacy-profile"));
-            }
-            await requestResult(migrations.put(true, "storage-checked"));
-            return detected && !await requestResult(migrations.get("legacy-server-import"));
-        });
+        // A committed write, so a database that opens but refuses changes reports storage as unavailable.
+        await transact(["migrations"], "readwrite", ({ migrations }) =>
+            requestResult(migrations.put(true, "storage-checked")));
     } catch (error) {
         return { isAvailable: false, error: error.message };
     }
@@ -163,11 +109,7 @@ export async function storageStatus() {
         estimate = await navigator.storage?.estimate?.();
         persistent = await navigator.storage?.persisted?.() ?? false;
     } catch { /* The database can still be used. */ }
-    return { isAvailable: true, usage: estimate?.usage, quota: estimate?.quota, isPersistent: persistent, hasLegacyData };
-}
-
-export async function dismissImportReminder() {
-    await transact(["migrations"], "readwrite", ({ migrations }) => requestResult(migrations.put(false, "legacy-profile")));
+    return { isAvailable: true, usage: estimate?.usage, quota: estimate?.quota, isPersistent: persistent };
 }
 
 export async function requestPersistence() {
@@ -605,7 +547,7 @@ export function cancelRestore() {
     pendingRestore = undefined;
 }
 
-export async function restoreBackup(applyPreferences, copyConflicts, legacyImport) {
+export async function restoreBackup(applyPreferences, copyConflicts) {
     if (!pendingRestore) {
         throw new Error("Preview a backup first.");
     }
@@ -638,9 +580,6 @@ export async function restoreBackup(applyPreferences, copyConflicts, legacyImpor
                 await requestResult(stores.migrations.put(true, "preference-" + key));
             }
         }
-        if (legacyImport) {
-            await requestResult(stores.migrations.put(true, "legacy-server-import"));
-        }
     });
     if (applyPreferences) {
         for (const [key, value] of Object.entries(backup.manifest.preferences)) {
@@ -650,125 +589,7 @@ export async function restoreBackup(applyPreferences, copyConflicts, legacyImpor
     pendingRestore = undefined;
 }
 
-async function recoveryRequest(path, token, options = {}) {
-    const response = await fetch(new URL("api/recovery/" + path, document.baseURI), {
-        ...options,
-        headers: { ...options.headers, Authorization: "Bearer " + token },
-        cache: "no-store",
-        redirect: "error",
-    });
-    if (!response.ok) {
-        const detail = [400, 409, 422].includes(response.status) ? (await response.text()).slice(0, 1000) : "";
-        const error = new Error("Recovery server returned HTTP " + response.status + "." + (detail ? " " + detail : ""));
-        error.status = response.status;
-        throw error;
-    }
-    return response;
-}
-
 async function hashBytes(bytes) {
     return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
         byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function digest(blob) {
-    return hashBytes(await blob.arrayBuffer());
-}
-
-export async function uploadBackup(token) {
-    const pendingKey = "pending-server-backup";
-    let uploaded = await transact(["migrations"], "readonly", ({ migrations }) =>
-        requestResult(migrations.get(pendingKey)));
-    if (!uploaded) {
-        const blob = await makeBackup();
-        const proposed = { id: crypto.randomUUID(), blob, hash: await digest(blob) };
-        uploaded = await transact(["migrations"], "readwrite", async ({ migrations }) => {
-            const existing = await requestResult(migrations.get(pendingKey));
-            if (existing) {
-                return existing;
-            }
-            await requestResult(migrations.put(proposed, pendingKey));
-            return proposed;
-        });
-    }
-    async function clearPending(migrations) {
-        const pending = await requestResult(migrations.get(pendingKey));
-        if (pending?.id === uploaded.id) {
-            await requestResult(migrations.delete(pendingKey));
-        }
-    }
-
-    let snapshot;
-    try {
-        const response = await recoveryRequest("snapshots/" + uploaded.id, token, {
-            method: "PUT", body: uploaded.blob, headers: { "Content-Type": "application/octet-stream" },
-        });
-        snapshot = await response.json();
-    } catch (error) {
-        // Keep the exact bytes for an uncertain outcome. A rejected payload needs a fresh snapshot.
-        if ([400, 409, 413, 422].includes(error.status)) {
-            await transact(["migrations"], "readwrite", ({ migrations }) => clearPending(migrations));
-        }
-        throw error;
-    }
-    await transact(["migrations"], "readwrite", async ({ migrations }) => {
-        const last = await requestResult(migrations.get("last-server-backup"));
-        if (!last || Date.parse(snapshot.createdAt) >= Date.parse(last.snapshot.createdAt)) {
-            await requestResult(migrations.put({ snapshot, hash: uploaded.hash }, "last-server-backup"));
-        }
-        await clearPending(migrations);
-    });
-    return snapshot;
-}
-
-export async function serverBackupStatus() {
-    const { last, pending } = await transact(["migrations"], "readonly", async ({ migrations }) => ({
-        last: await requestResult(migrations.get("last-server-backup")),
-        pending: !!await requestResult(migrations.get("pending-server-backup")),
-    }));
-    if (!last) {
-        return { hasChanges: true, hasPending: pending };
-    }
-    return { snapshot: last.snapshot, hasChanges: await digest(await makeBackup()) !== last.hash, hasPending: pending };
-}
-
-export async function listServerBackups(token) {
-    return (await recoveryRequest("snapshots", token)).json();
-}
-
-export async function fetchBackup(token, id) {
-    const response = await recoveryRequest(id ? "snapshots/" + id : "legacy", token);
-    if (Number(response.headers.get("Content-Length")) > maximumBackupBytes) {
-        throw new Error("The backup exceeds the 128 MiB limit.");
-    }
-    const reader = response.body.getReader();
-    const chunks = [];
-    let length = 0;
-    try {
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-                break;
-            }
-            length += value.byteLength;
-            if (length > maximumBackupBytes) {
-                throw new Error("The backup exceeds the 128 MiB limit.");
-            }
-            chunks.push(value);
-        }
-    } finally {
-        await reader.cancel();
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-    return bytes;
-}
-
-export async function legacyImportCompleted() {
-    return transact(["migrations"], "readonly", async ({ migrations }) =>
-        !!await requestResult(migrations.get("legacy-server-import")));
 }

@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using PianoMapper.Scores;
 using PianoMapper.Tests.IntegrationTests;
 using PianoMapper.Web.Importing;
-using PianoMapper.Web.Scores;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -122,7 +121,7 @@ public sealed class AiScoreImportFlowTests
     {
         var server = new ServerFake();
         var client = new HttpClient(server) { BaseAddress = new Uri("http://192.168.1.20:5080/") };
-        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub(new SavedScoreClient(client)));
+        var flow = new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub());
 
         var outcome = await flow.ImportAsync(Image, "photo.png", SealedKey);
 
@@ -336,7 +335,7 @@ public sealed class AiScoreImportFlowTests
                 originalId, improvedId, "One fingering corrected.", []) { ImportWarnings = [warning] }),
         });
         using var client = new HttpClient(server) { BaseAddress = new Uri("https://localhost/") };
-        var storage = new ScoreStoreStub(new SavedScoreClient(client)) { FailImportSave = true };
+        var storage = new ScoreStoreStub() { FailImportSave = true };
         var flow = new AiScoreImportFlow(new ScoreFileImporter(client), storage);
         var first = await flow.ImportAsync(Image, "photo.png", SealedKey);
         Assert.True(flow.HasReceivedResult);
@@ -358,7 +357,7 @@ public sealed class AiScoreImportFlowTests
     private static AiScoreImportFlow CreateFlow(ServerFake server)
     {
         var client = new HttpClient(server) { BaseAddress = new Uri("https://localhost/") };
-        return new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub(new SavedScoreClient(client)));
+        return new AiScoreImportFlow(new ScoreFileImporter(client), new ScoreStoreStub());
     }
 
     private static HttpResponseMessage Result(ScoreImageAiStatus status, Guid? originalId, Guid? improvedId,
@@ -372,7 +371,7 @@ public sealed class AiScoreImportFlowTests
     private static byte[] Fixture(string name) => File.ReadAllBytes(
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", name));
 
-    /// <summary>The hosted server's AI import and saved-score routes.</summary>
+    /// <summary>The hosted server's AI import route.</summary>
     private sealed class ServerFake : HttpMessageHandler
     {
         internal Queue<Func<HttpResponseMessage>> Imports { get; } = new();
@@ -384,8 +383,6 @@ public sealed class AiScoreImportFlowTests
         /// <summary>The sealed key each AI import carried.</summary>
         internal List<string> Keys { get; } = [];
 
-        internal Dictionary<Guid, SavedScoreDetails> Saved { get; } = [];
-
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string path = request.RequestUri!.AbsolutePath;
@@ -395,14 +392,6 @@ public sealed class AiScoreImportFlowTests
                 ImportIds.Add(request.Headers.GetValues(ScoreImageApi.ImportIdHeader).Single());
                 Keys.Add(request.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single());
                 return Task.FromResult(Imports.Dequeue()());
-            }
-
-            if (path.StartsWith(SavedScoreApiRoutes.Collection + "/", StringComparison.Ordinal) &&
-                Guid.TryParse(path[(SavedScoreApiRoutes.Collection.Length + 1)..], out Guid id))
-            {
-                return Task.FromResult(Saved.TryGetValue(id, out var details)
-                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(details) }
-                    : new HttpResponseMessage(HttpStatusCode.NotFound));
             }
 
             throw new InvalidOperationException($"Unexpected request to {path}.");

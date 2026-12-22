@@ -5,34 +5,45 @@ using PianoMapper.Web.Importing;
 
 namespace PianoMapper.Tests.UnitTests;
 
-// Adapts the existing HTTP fixtures to the library component's storage contract.
-internal sealed class ScoreStoreStub(SavedScoreClient client) : ISavedScoreStore
+// The library component's storage contract in memory: it lists the given page and records what the component saved.
+internal sealed class ScoreStoreStub(SavedScorePage? listed = null) : ISavedScoreStore
 {
     internal bool FailImportSave { get; set; }
+
+    /// <summary>Answers a find for a score no import saved; unset, such a find fails as for a missing score.</summary>
+    internal Func<Guid, Task<SavedScoreDetails>>? Find { get; set; }
+
+    /// <summary>Every save in order: whether it updated a saved score (otherwise it created one) and what it saved.</summary>
+    internal List<(bool IsUpdate, Score Score)> Saves { get; } = [];
+
+    internal List<(Guid Id, string Title)> Renames { get; } = [];
+
     private readonly Dictionary<Guid, SavedScoreDetails> imports = [];
+
     public Task<SavedScorePage> ListAsync(int page, string? title, CancellationToken cancellationToken = default) =>
-        client.ListAsync(page, title, cancellationToken);
+        Task.FromResult(listed ?? new SavedScorePage([], 0));
 
     public Task<SavedScoreDetails> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
-        imports.TryGetValue(id, out SavedScoreDetails? saved) ? Task.FromResult(saved) : client.FindAsync(id, cancellationToken);
+        imports.TryGetValue(id, out SavedScoreDetails? saved) ? Task.FromResult(saved)
+        : Find?.Invoke(id) ?? Task.FromException<SavedScoreDetails>(new InvalidDataException($"No saved score has the id {id}."));
 
     public Task<SavedScoreDetails> CreateAsync(Score score, byte[]? source = null, CancellationToken cancellationToken = default) =>
-        client.CreateAsync(score, cancellationToken);
+        SaveAsync(isUpdate: false, score);
 
     public Task<SavedScoreDetails> SaveReceivedAsync(Score score, ReceivedScoreIdentity identity, byte[]? source,
-        CancellationToken cancellationToken = default) => client.CreateAsync(score, cancellationToken);
+        CancellationToken cancellationToken = default) => SaveAsync(isUpdate: false, score);
 
     public Task<SavedScoreDetails> UpdateAsync(Guid id, Score score, int revision, CancellationToken cancellationToken = default) =>
-        client.UpdateAsync(id, score, cancellationToken);
+        SaveAsync(isUpdate: true, score);
 
-    public async Task<SavedScoreSummary> RenameAsync(SavedScoreSummary summary, string title, CancellationToken cancellationToken = default)
+    public Task<SavedScoreSummary> RenameAsync(SavedScoreSummary summary, string title, CancellationToken cancellationToken = default)
     {
-        await client.RenameAsync(summary.Id, title, cancellationToken);
-        return summary with { Title = title };
+        Renames.Add((summary.Id, title));
+        return Task.FromResult(summary with { Title = title });
     }
 
     public Task DeleteAsync(SavedScoreSummary summary, CancellationToken cancellationToken = default) =>
-        client.DeleteAsync(summary.Id, cancellationToken);
+        throw new NotSupportedException();
 
     public Task<SavedImportVersions> SaveImportAsync(Guid importId, AiScoreImportResult result, CancellationToken cancellationToken = default)
     {
@@ -43,6 +54,12 @@ internal sealed class ScoreStoreStub(SavedScoreClient client) : ISavedScoreStore
         SavedScoreDetails? original = Remember(result.OriginalId, result.Original?.Score);
         SavedScoreDetails? improved = Remember(result.ImprovedId, result.Improved?.Score);
         return Task.FromResult(new SavedImportVersions(original, improved));
+    }
+
+    private Task<SavedScoreDetails> SaveAsync(bool isUpdate, Score score)
+    {
+        Saves.Add((isUpdate, score));
+        return Task.FromResult(new SavedScoreDetails(Guid.NewGuid(), score, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch));
     }
 
     private SavedScoreDetails? Remember(Guid? id, Score? score)

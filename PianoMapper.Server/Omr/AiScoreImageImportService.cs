@@ -189,9 +189,8 @@ internal sealed class AiScoreImageImportService(
 
     /// <summary>
     /// The storage-failure policy: any database error while looking up or saving the import returns the original for
-    /// in-memory use and is logged as an error. Deliberately broader than
-    /// <see cref="PersistenceFailure.IsDatabaseUnavailable"/>: a statement the database refuses (a constraint or a
-    /// trigger) must not lose the converted original either, even though it is not an outage.
+    /// in-memory use and is logged as an error. Deliberately broader than an outage: a statement the database refuses
+    /// (a constraint or a trigger) must not lose the converted original either.
     /// </summary>
     private static bool IsStorageFailure(Exception exception) => exception is NpgsqlException or TimeoutException;
 

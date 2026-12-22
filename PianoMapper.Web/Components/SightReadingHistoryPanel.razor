@@ -165,7 +165,7 @@
         {
             confirmed = await JS.InvokeAsync<bool>(
                 "confirm",
-                "Clear your note-reading history from this device? Existing backup files, server snapshots, and legacy server records remain.");
+                "Clear your note-reading history from this device? Existing backup files and legacy server records remain.");
         }
         catch (JSException exception)
         {

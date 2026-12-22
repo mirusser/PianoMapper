@@ -18,9 +18,7 @@ public sealed class StorageSettingsTests
 {
     private const long MiB = 1024 * 1024;
     private const string LoadingClass = "score-loading-indicator";
-    private const string SharedLibraryNotice = "everyone on this server shared";
     private static readonly LocalStorageStatus available = new(true, false, 28 * MiB, 10240 * MiB, null);
-    private static readonly ServerBackupStatus noServerBackup = new(null, false, false);
 
     [Fact]
     public async Task StorageSettings_StorageStillBeingChecked_HasTheHiddenElementsTheOfflineScriptWritesTo()
@@ -70,6 +68,19 @@ public sealed class StorageSettingsTests
     }
 
     [Fact]
+    public async Task StorageSettings_Rendered_OffersFileBackupsOnly()
+    {
+        string html = await RenderAsync([]);
+
+        Assert.True(HasButton(html, "Export backup"));
+        Assert.Contains("Restore backup", html, StringComparison.Ordinal);
+        Assert.False(HasButton(html, "Back up to server"));
+        Assert.False(HasButton(html, "List server snapshots"));
+        Assert.False(HasButton(html, "Import existing server data"));
+        Assert.DoesNotContain("type=\"password\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ExportAsync_ExportFails_AlertsWithTheReason()
     {
         string html = await RenderAsync(
@@ -86,45 +97,6 @@ public sealed class StorageSettingsTests
 
         Assert.Equal("Exported 28.0 MiB.", FindByRole(html, "status"));
         Assert.DoesNotContain("role=\"alert\"", html, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RefreshBackupStatusAsync_ServerDataImportedOrNot_ExplainsTheSharedLibraryOnlyBeforeAnImport(bool isImported)
-    {
-        string html = await RenderAsync(
-            new() { ["legacyImportCompleted"] = isImported },
-            component => component.RefreshBackupStatusAsync());
-
-        Assert.Equal(!isImported, html.Contains(SharedLibraryNotice, StringComparison.Ordinal));
-        Assert.True(HasButton(html, "Import existing server data"));
-    }
-
-    [Fact]
-    public async Task ListAsync_ServerHasSnapshots_NamesTheDateOnEachRestoreButton()
-    {
-        BackupSnapshot[] snapshots =
-        [
-            new(Guid.NewGuid(), new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Local), 1, 1),
-            new(Guid.NewGuid(), new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Local), 1, 1),
-        ];
-
-        string html = await RenderAsync(new() { ["listServerBackups"] = snapshots }, component => component.ListAsync());
-
-        Assert.Matches("<button[^>]* aria-label=\"Restore 12/20/2026[^\"]*\"", html);
-        Assert.Matches("<button[^>]* aria-label=\"Restore 11/30/2026[^\"]*\"", html);
-        Assert.Empty(FindByRole(html, "status"));
-    }
-
-    [Fact]
-    public async Task ListAsync_ServerHasNoSnapshots_SaysSo()
-    {
-        string html = await RenderAsync(
-            new() { ["listServerBackups"] = Array.Empty<BackupSnapshot>() },
-            component => component.ListAsync());
-
-        Assert.Equal("No server snapshots.", FindByRole(html, "status"));
     }
 
     [Fact]
@@ -157,17 +129,6 @@ public sealed class StorageSettingsTests
 
         Assert.DoesNotContain(LoadingClass, html, StringComparison.Ordinal);
         Assert.NotEmpty(FindByRole(html, "alert"));
-    }
-
-    [Fact]
-    public async Task FetchSnapshotAsync_SnapshotStillDownloading_ShowsProgress()
-    {
-        string html = await RenderAsync(
-            new() { ["fetchBackup"] = new TaskCompletionSource().Task },
-            component => component.FetchSnapshotAsync(Guid.NewGuid()),
-            waits: false);
-
-        Assert.True(IsLoading(html, "Reading backup…"));
     }
 
     [Fact]
@@ -215,14 +176,11 @@ public sealed class StorageSettingsTests
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         answers.TryAdd("storageStatus", available);
-        answers.TryAdd("legacyImportCompleted", false);
-        answers.TryAdd("serverBackupStatus", noServerBackup);
         answers.TryAdd("cancelRestore", null!);
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IJSRuntime>(new LibraryRuntime(answers))
             .AddSingleton<LocalLibrary>()
-            .AddSingleton<NavigationManager, HttpsNavigationManager>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
@@ -277,11 +235,6 @@ public sealed class StorageSettingsTests
         public string ContentType => string.Empty;
 
         public Stream OpenReadStream(long maxAllowedSize, CancellationToken cancellationToken) => new MemoryStream(content);
-    }
-
-    private sealed class HttpsNavigationManager : NavigationManager
-    {
-        public HttpsNavigationManager() => Initialize("https://localhost/", "https://localhost/");
     }
 
     // The function's fixed result, failure or unfinished task.

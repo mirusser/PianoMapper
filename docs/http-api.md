@@ -1,22 +1,10 @@
-# Server routes and recovery
+# Server routes
 
-`PianoMapper.Server` hosts the browser app and the recognition and recovery APIs. Current clients store scores and all exercise sessions locally. Legacy score and progress routes remain available to older clients during the transition.
-
-## Legacy progress routes
-
-The shared PostgreSQL history is available through the existing routes. Current clients use explicit protected recovery to copy all sessions, including those beyond the legacy list limit.
-
-| Route | Behavior |
-| --- | --- |
-| `GET /api/progress/sessions?limit=100` | The newest sessions, newest first, as a JSON array. `limit` is 1–100 (default 100); anything else is `400`. |
-| `POST /api/progress/sessions` | Stores a JSON array of sessions and answers `204`. Sending a session again changes nothing. One entry the server can't read (malformed, or an unknown schema version) rejects the whole request with `400`. |
-| `DELETE /api/progress/sessions` | Deletes every stored session and answers `204`. This is a legacy operation; current clients clear their browser history. |
+`PianoMapper.Server` hosts the browser app and the recognition APIs. The browser stores scores and all exercise sessions locally. The server has no routes for saved scores or progress.
 
 ## Database errors
 
-- Database routes, saved scores included, answer `503` problem details while PostgreSQL is unreachable and recover without a restart once it's back.
-- Invalid input, such as a blank score title, is `400`.
-- AI image import returns the converted original for in-memory use when saving fails (see below).
+- Only AI image import uses PostgreSQL, to keep each import for retries. It returns the converted original for in-memory use when PostgreSQL is unreachable or saving fails (see below), and saves again without a restart once the database is back.
 - The host starts even when PostgreSQL is down and logs failures without the connection string. A missing `ConnectionStrings__PianoMapper` still stops startup.
 
 ## Score routes
@@ -26,11 +14,6 @@ The shared PostgreSQL history is available through the existing routes. Current 
 | `GET api/score-images/capabilities` | `{"isAiReviewAvailable": bool}`: true when AI review is enabled with a model. Kept for copies of the app cached before learners brought their own OpenRouter keys; the current app doesn't ask. No secrets. |
 | `POST api/score-images/ai-key` | See [below](#post-apiscore-imagesai-key). |
 | `POST api/score-images/convert-with-ai` | See [below](#post-apiscore-imagesconvert-with-ai). |
-| `GET /api/scores/{id}/source` | The saved score's normalized source `.mxl` as `application/vnd.recordare.musicxml`, named after its title. `404` when the score has none (saved before AI import, or by other imports) or no longer exists. |
-| `GET /api/scores/{id}/export` | The saved score as it is now, as compressed MusicXML (`application/vnd.recordare.musicxml`, one piano part on a grand staff) named after its title. It reads back into PianoMapper as the same score. `404` when it no longer exists. |
-| `PUT /api/scores/{id}/title` | Body `{"title": "..."}`. Renames the saved score without touching its music or saved time: `204`, `400` for a blank title, `404` when it no longer exists. |
-
-The legacy `/api/scores` routes use PostgreSQL and follow the error rules above. The recovery token protects only `/api/recovery`. Keep access to the shared legacy routes private.
 
 ### AI refusals
 
@@ -100,15 +83,6 @@ A retry with the same id and file returns what the first request saved, without 
 | `504` | Image recognition timed out |
 
 
-## Private recovery
+## Backup archive format
 
-Set `Recovery__AccessToken` on a private HTTPS host to enable recovery. Every route requires `Authorization: Bearer <token>`. An unconfigured host returns 404; an invalid token or non-HTTPS request returns 401. The token is entered into the operation controls and is excluded from archive files.
-
-| Route | Behavior |
-| --- | --- |
-| `GET /api/recovery/legacy` | Consistent archive of legacy scores, sources, import identities and all sessions for the shared learner. |
-| `PUT /api/recovery/snapshots/{id}` | Creates an immutable snapshot, returning its metadata. Identical retries return the same snapshot; different content with the same ID returns 409. |
-| `GET /api/recovery/snapshots` | Lists snapshot IDs, dates, archive versions and bytes. |
-| `GET /api/recovery/snapshots/{id}` | Retrieves a dated archive. |
-
-The binary archive begins with `PMBACKUP`, a little-endian 32-bit UTF-8 manifest length, the versioned JSON manifest, then source bytes in manifest order. Version 1 requires counts for scores, sessions, import identities, preferences and sources. Source entries identify their score, size and SHA-256 checksum. The archive is limited to 128 MiB. `Recovery__MaximumBytes` can lower the upload limit. Recognition uploads retain their 10 MiB limit. Snapshots are kept until the owner chooses a retention policy.
+**Export backup** and **Restore backup** in the browser write and read this format; no server route takes part. The binary archive begins with `PMBACKUP`, a little-endian 32-bit UTF-8 manifest length, the versioned JSON manifest, then source bytes in manifest order. Version 1 requires counts for scores, sessions, import identities, preferences and sources. Source entries identify their score, size and SHA-256 checksum. The archive is limited to 128 MiB.

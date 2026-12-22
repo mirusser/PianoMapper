@@ -130,7 +130,7 @@ dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release
 
 Serve `PianoMapper.Web/bin/Release/net11.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA imports MusicXML, keeps scores and history in IndexedDB and offers portable backup and restore without a server. On the first visit, stay online until **Device storage** shows **Ready offline** for the app and all piano sounds.
 
-For image recognition and optional server recovery, publish the server instead and set `ConnectionStrings__PianoMapper` before starting it:
+For image recognition, publish the server instead and set `ConnectionStrings__PianoMapper` before starting it:
 
 ```bash
 dotnet publish PianoMapper.Server/PianoMapper.Server.csproj --configuration Release
@@ -140,7 +140,3 @@ dotnet publish PianoMapper.Server/PianoMapper.Server.csproj --configuration Rele
 
 - [README quick start](../README.md#-quick-start).
 - [Remote access](remote-access.md) for running the app on another machine.
-
-### Private backup configuration
-
-On a private HTTPS host, set `Recovery__AccessToken` to an operator-chosen secret and optionally `Recovery__MaximumBytes` to a lower upload limit in bytes (default 134217728). Keep the token out of public configuration and browser bundles. The learner enters it in **Device storage** for each explicit operation. The original PostgreSQL rows are retained for legacy recovery; dated snapshots are stored separately.

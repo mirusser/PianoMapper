@@ -64,14 +64,7 @@ internal static class SchemaSteps
                     ELSE cardinality(manual_fixes) = 0 END)
             );
             """),
-        new SchemaStep(4, "backup_snapshots", """
-            CREATE TABLE IF NOT EXISTS backup_snapshots (
-                id uuid PRIMARY KEY,
-                created_at timestamptz NOT NULL DEFAULT now(),
-                archive_version integer NOT NULL CHECK (archive_version > 0),
-                payload bytea NOT NULL CHECK (octet_length(payload) BETWEEN 1 AND 134217728),
-                size integer GENERATED ALWAYS AS (octet_length(payload)) STORED
-            );
-            """),
+        // Version 4 created backup_snapshots for server backups, since removed. Databases that ran it keep the
+        // table and the version, so the next step must be 5.
     ];
 }

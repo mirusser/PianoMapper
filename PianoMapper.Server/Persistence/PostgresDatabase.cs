@@ -45,7 +45,7 @@ internal sealed class PostgresDatabase : IAsyncDisposable
 
     /// <summary>
     /// The data source, once the schema is up to date. Throws what Npgsql throws when the database cannot be reached;
-    /// the caller maps that (see <see cref="PersistenceFailure"/>).
+    /// the caller decides what that means for its request.
     /// </summary>
     internal async ValueTask<NpgsqlDataSource> GetDataSourceAsync(CancellationToken cancellationToken)
     {

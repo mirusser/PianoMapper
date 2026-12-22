@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -31,10 +29,10 @@ public sealed class SavedScoreLibraryTests
     {
         Score imported = RepeatScore();
 
-        var (saved, method, html) = await SaveAsync(
+        var (saved, isUpdate, html) = await SaveAsync(
             imported, ScoreTiming.Apply(imported, threeFour, new Tempo(90)), isSavedAlready ? Guid.NewGuid() : null);
 
-        Assert.Equal(isSavedAlready ? HttpMethod.Put : HttpMethod.Post, method);
+        Assert.Equal(isSavedAlready, isUpdate);
         Assert.Equal(fourFour, saved.TimeSignature);
         Assert.Equal(90, saved.Tempo.BeatsPerMinute);
         Assert.Equal(imported.Measures.Select(measure => measure.LeftBarline), saved.Measures.Select(measure => measure.LeftBarline));
@@ -62,7 +60,7 @@ public sealed class SavedScoreLibraryTests
         var rename = await RenameAsync("  Minuet in G  ");
 
         Assert.Equal("Original", rename.PromptDefault);
-        Assert.Equal((SavedScoreApiRoutes.Title(original.Id), "Minuet in G"), Assert.Single(rename.Requests));
+        Assert.Equal((original.Id, "Minuet in G"), Assert.Single(rename.Requests));
         Assert.Equal(original with { Title = "Minuet in G" }, rename.Renamed);
         Assert.Contains("Renamed Original to Minuet in G.", rename.Html, StringComparison.Ordinal);
     }
@@ -102,7 +100,7 @@ public sealed class SavedScoreLibraryTests
     [InlineData(false)]
     public async Task SavedScoreLibrary_WithOrWithoutScores_KeepsSavingInTheBarBelowThem(bool hasScores)
     {
-        string html = await RenderCardAsync(hasScores ? new RenamingHandler() : new SavingHandler());
+        string html = await RenderCardAsync(hasScores ? new SavedScorePage([original], 1) : new SavedScorePage([], 0));
 
         int bar = html.IndexOf("saved-score-bar", StringComparison.Ordinal);
         int save = html.IndexOf("Save score", StringComparison.Ordinal);
@@ -118,7 +116,7 @@ public sealed class SavedScoreLibraryTests
     [InlineData(false)]
     public async Task SavedScoreLibrary_Rendered_IsOneCardWithTheFileLoadingBelowTheScores(bool isVisible)
     {
-        string html = await RenderCardAsync(new RenamingHandler(), isVisible);
+        string html = await RenderCardAsync(new SavedScorePage([original], 1), isVisible);
 
         Match card = Regex.Match(html, "^<details(?<attributes>[^>]*)>");
         Assert.True(card.Success, html);
@@ -133,7 +131,7 @@ public sealed class SavedScoreLibraryTests
     [Fact]
     public async Task LoadAsync_ScoreStillLoading_ShowsProgressInItsRowAndKeepsTheListDisabled()
     {
-        string html = await LoadAsync(new TaskCompletionSource<HttpResponseMessage>().Task);
+        string html = await LoadAsync(new TaskCompletionSource<SavedScoreDetails>().Task);
 
         string[] rows = [.. Regex.Matches(html, "<li.*?</li>", RegexOptions.Singleline).Select(match => match.Value)];
         Assert.Equal(2, rows.Length);
@@ -147,7 +145,7 @@ public sealed class SavedScoreLibraryTests
     [Fact]
     public async Task LoadAsync_LoadFails_EnablesTheListAgain()
     {
-        string html = await LoadAsync(Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        string html = await LoadAsync(Task.FromException<SavedScoreDetails>(new InvalidDataException("The saved score could not be read.")));
 
         Assert.DoesNotContain(LoadingClass, html, StringComparison.Ordinal);
         Assert.Contains("Could not load saved score", html, StringComparison.Ordinal);
@@ -155,12 +153,11 @@ public sealed class SavedScoreLibraryTests
     }
 
     // Loads the second of two saved scores, which is answered with the given response.
-    private static async Task<string> LoadAsync(Task<HttpResponseMessage> response)
+    private static async Task<string> LoadAsync(Task<SavedScoreDetails> response)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(
-                new HttpClient(new LoadingHandler(response)) { BaseAddress = new Uri("https://localhost/") })))
+            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScorePage([original, second], 2)) { Find = _ => response })
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -187,12 +184,11 @@ public sealed class SavedScoreLibraryTests
         });
     }
 
-    private static async Task<string> RenderCardAsync(HttpMessageHandler handler, bool isVisible = true)
+    private static async Task<string> RenderCardAsync(SavedScorePage scores, bool isVisible = true)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(
-                new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") })))
+            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(scores))
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -213,17 +209,17 @@ public sealed class SavedScoreLibraryTests
 
     private sealed record RenameOutcome(
         string? PromptDefault,
-        IReadOnlyList<(string Path, string Title)> Requests,
+        IReadOnlyList<(Guid Id, string Title)> Requests,
         SavedScoreSummary? Renamed,
         string Html);
 
     private static async Task<RenameOutcome> RenameAsync(string? answer, JSException? promptFailure = null)
     {
-        var handler = new RenamingHandler();
+        var store = new ScoreStoreStub(new SavedScorePage([original], 1));
         var js = new PromptJsRuntime(answer, promptFailure);
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") })))
+            .AddSingleton<ISavedScoreStore>(store)
             .AddSingleton<IJSRuntime>(js)
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -246,7 +242,7 @@ public sealed class SavedScoreLibraryTests
             return root.ToHtmlString();
         });
 
-        return new RenameOutcome(js.PromptDefault, handler.Requests, renamed, html);
+        return new RenameOutcome(js.PromptDefault, store.Renames, renamed, html);
     }
 
     // Three 4/4 measures; the repeat starts at beat 4 and the ending at beat 8, neither of them a barline in 3/4.
@@ -275,12 +271,12 @@ public sealed class SavedScoreLibraryTests
             ]);
     }
 
-    private static async Task<(Score Saved, HttpMethod Method, string Html)> SaveAsync(Score imported, Score shown, Guid? savedScoreId)
+    private static async Task<(Score Saved, bool IsUpdate, string Html)> SaveAsync(Score imported, Score shown, Guid? savedScoreId)
     {
-        var handler = new SavingHandler();
+        var store = new ScoreStoreStub();
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(new SavedScoreClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") })))
+            .AddSingleton<ISavedScoreStore>(store)
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -303,7 +299,8 @@ public sealed class SavedScoreLibraryTests
             return root.ToHtmlString();
         });
 
-        return (handler.Saved!, handler.Method!, html);
+        var (isUpdate, saved) = Assert.Single(store.Saves);
+        return (saved, isUpdate, html);
     }
 
     // Renders the library and hands out the instance, so its save button's handler can be called.
@@ -338,62 +335,6 @@ public sealed class SavedScoreLibraryTests
                 EventCallback.Factory.Create<SavedScoreSummary>(this, summary => Renamed?.Invoke(summary)));
             builder.AddComponentReferenceCapture(5, library => Captured?.Invoke(this, (SavedScoreLibrary)library));
             builder.CloseComponent();
-        }
-    }
-
-    private sealed class SavingHandler : HttpMessageHandler
-    {
-        public Score? Saved { get; private set; }
-
-        public HttpMethod? Method { get; private set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Method == HttpMethod.Get)
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new SavedScorePage([], 0)) };
-            }
-
-            Method = request.Method;
-            Saved = await request.Content!.ReadFromJsonAsync<Score>(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = JsonContent.Create(
-                    new SavedScoreDetails(Guid.NewGuid(), Saved!, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)),
-            };
-        }
-    }
-
-    // Lists two saved scores and gives the request for one of them the fixed response.
-    private sealed class LoadingHandler(Task<HttpResponseMessage> response) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            request.RequestUri!.AbsolutePath.Contains(second.Id.ToString(), StringComparison.Ordinal)
-                ? response
-                : Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = JsonContent.Create(new SavedScorePage([original, second], 2)),
-                });
-    }
-
-    // Lists the one saved score and accepts every rename.
-    private sealed class RenamingHandler : HttpMessageHandler
-    {
-        public List<(string Path, string Title)> Requests { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Method == HttpMethod.Get)
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = JsonContent.Create(new SavedScorePage([original], 1)),
-                };
-            }
-
-            var body = await request.Content!.ReadFromJsonAsync<SavedScoreTitle>(cancellationToken);
-            Requests.Add((request.RequestUri!.AbsolutePath, body!.Title));
-            return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
     }
 
