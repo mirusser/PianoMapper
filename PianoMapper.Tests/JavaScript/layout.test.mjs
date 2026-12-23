@@ -326,6 +326,15 @@ test("a tap on a phone shows no browser flash: every control draws its own press
     assert.match(declarationsOf(await readRules(), ":root"), /-webkit-tap-highlight-color:\s*transparent;/);
 });
 
+// Browser/page-header.mjs measures the staff in a browser.
+test("the header's staff takes no presses, and every window shows one of its two drawings", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".header-staff svg"), /pointer-events:\s*none;/);
+    assert.match(declarationsOf(rules, ".header-staff svg:last-child", "@media (width > 40rem)"), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".header-staff svg:first-child", "@media (width <= 40rem)"), /display:\s*none;/);
+});
+
 // Browser/page-footer.mjs measures the footer in a browser.
 test("the page's end is three quarters of the window, in a unit that a phone's address bar does not change", async () => {
     const rules = await readRules();

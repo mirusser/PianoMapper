@@ -101,7 +101,7 @@
             {
                 <div class="score-auto-next-countdown" role="status" aria-live="polite">
                     <span class="score-auto-next-timer" aria-hidden="true">@AutoNextSecondsRemaining</span>
-                    <span>Next exercise in @AutoNextSecondsRemaining s</span>
+                    <span>@(AutoRestart ? "Restart" : "Next exercise") in @AutoNextSecondsRemaining s</span>
                 </div>
             }
             <div class="score-row" hidden="@(!HasSecondaryRow)">
@@ -512,6 +512,10 @@
 
     [Parameter]
     public int? AutoNextSecondsRemaining { get; set; }
+
+    /// <summary>Whether the countdown restarts the exercise on the staff instead of starting the next one.</summary>
+    [Parameter]
+    public bool AutoRestart { get; set; }
 
     /// <summary>The learner's latest note timings for a beat-graded wait-for-me exercise; null shows no gauge.</summary>
     [Parameter]

@@ -195,6 +195,10 @@
                 <input type="checkbox" checked="@Presentation.AutoNext" @onchange="SelectAutoNextAsync" />
                 Start the next exercise after @AutoNextSeconds seconds
             </label>
+            <label class="control-checkbox">
+                <input type="checkbox" checked="@Presentation.AutoRestart" @onchange="SelectAutoRestartAsync" />
+                Restart the current exercise after @AutoNextSeconds seconds
+            </label>
         </div>
     </details>
 </details>
@@ -294,6 +298,9 @@
 
     private Task SelectAutoNextAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetAutoNext(eventArgs.Value is true));
+
+    private Task SelectAutoRestartAsync(ChangeEventArgs eventArgs) =>
+        OnAction.InvokeAsync(new SightReadingExerciseAction.SetAutoRestart(eventArgs.Value is true));
 
     private Task CancelAutoNextAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.CancelAutoNext());
 

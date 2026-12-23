@@ -209,7 +209,8 @@ const checkLoadedScore = async size => {
     await close(page);
 };
 
-// The next exercise starts by itself after ten seconds, and a run that plays along counts in through the scroll.
+// The next exercise, or the same one again, starts by itself after ten seconds, and a run that plays along counts in through
+// the scroll.
 const checkUnattended = async () => {
     const page = await open([360, 780, touch]);
     await showNextKeys(page);
@@ -221,6 +222,23 @@ const checkUnattended = async () => {
     await page.locator(".exercise-progress-summary", { hasText: "Progress: 0 of 8" }).waitFor({ timeout: 15000 });
     const { scrollY: afterNext } = await place(page);
     assert.ok(Math.abs(afterNext - scrollY) < 200 && afterNext > 1500, `The next exercise leaves the page where it is: ${scrollY}, ${afterNext}`);
+
+    // A scale, because the next one would be in another key.
+    await activity(page, "Guided scales");
+    await page.getByText("Practice feedback", { exact: true }).click();
+    await page.getByLabel("Restart the current exercise after 10 seconds").check();
+    assert.equal(await page.getByLabel("Start the next exercise after 10 seconds").isChecked(), false, "Only one of the two can be ticked.");
+    await startButton(page).click();
+    await page.locator(".exercise-progress-summary", { hasText: "Progress: 0 of 15" }).waitFor();
+    await playToTheEnd(page);
+    await page.locator(".score-auto-next-countdown", { hasText: "Restart in" }).waitFor();
+    await page.locator(".page-footer").scrollIntoViewIfNeeded();
+    const { scrollY: beforeRestart } = await place(page);
+    await page.locator(".exercise-progress-summary", { hasText: "Progress: 0 of 15" }).waitFor({ timeout: 15000 });
+    const { scrollY: afterRestart } = await place(page);
+    assert.ok(Math.abs(afterRestart - beforeRestart) < 200, `The restart leaves the page where it is: ${beforeRestart}, ${afterRestart}`);
+    await page.locator('.piano-key-next[data-pitch="C4"]').waitFor();
+    await activity(page, "Note reading");
 
     await choose(page, "Mode", /rhythm/i);
     await choose(page, "Pacing", /play along/i);

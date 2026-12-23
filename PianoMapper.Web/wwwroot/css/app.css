@@ -41,10 +41,6 @@ p {
 
 .page-header {
     position: relative;
-    display: flex;
-    gap: 2rem;
-    align-items: end;
-    justify-content: space-between;
     margin-bottom: 0.7rem;
 }
 
@@ -91,6 +87,42 @@ p {
     display: flex;
     gap: 0.75rem;
     align-items: center;
+}
+
+/* The counterpart of the footer's staff: it comes in from nothing in its bend, well clear of the menu button, and fades out
+   after its notes. The clef reaches into the row above, so the drawing takes no presses: the button keeps all of its own. */
+.header-staff {
+    display: flow-root;
+}
+
+.header-staff svg {
+    display: block;
+    width: max(66%, min(100%, 44rem));
+    margin-block: -6px;
+    fill: #7a679b;
+    mask:
+        conic-gradient(from 180deg at var(--bend), #000, transparent 52deg 180deg, #000 0),
+        linear-gradient(to right, #000 min(35rem, 88%), transparent);
+    mask-composite: intersect;
+    pointer-events: none;
+}
+
+.header-staff-lines {
+    fill: none;
+    stroke: #65547e;
+}
+
+/* In a narrower window the first drawing's last notes would be in the fade. */
+@media (width > 40rem) {
+    .header-staff svg:last-child {
+        display: none;
+    }
+}
+
+@media (width <= 40rem) {
+    .header-staff svg:first-child {
+        display: none;
+    }
 }
 
 .panel-menu-toggle {
@@ -4009,7 +4041,6 @@ kbd {
 
     /* The header has no card around it, so it brings the card's inset to line up with what the cards hold. */
     .page-header {
-        display: block;
         padding: 0.25rem var(--card-inset) 0;
     }
 

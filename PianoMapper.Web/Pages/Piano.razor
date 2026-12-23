@@ -20,6 +20,7 @@
                        PanelToggled="TogglePanel" />
             <p class="eyebrow">PianoER</p>
         </div>
+        <HeaderStaff />
         <StatusNotice Message="@AudioStatus" Version="@audioStatusVersion" />
     </header>
     <section @ref="playSurface" class="play-surface" tabindex="0" aria-label="Piano play surface">
@@ -586,6 +587,7 @@
                      SecondaryLiveGrandStaffCursor="@secondaryLiveGrandStaffCursorState"
                      SecondaryScoreCursor="@secondaryScoreCursorState"
                      AutoNextSecondsRemaining="@ExercisePresentation.AutoNextSecondsRemaining"
+                     AutoRestart="@ExercisePresentation.AutoRestart"
                      RunBar="@RunBarState"
                      OnRunBarCommand="HandleRunBarCommandAsync"
                      TimingGauge="@TimingGauge"
@@ -1013,6 +1015,7 @@
         CanChangeClickWhilePlaying = !IsExerciseMetronomeLocked,
         CoachHints = sightReadingExerciseCoordinator.CoachHints,
         AutoNext = sightReadingExerciseCoordinator.AutoNext,
+        AutoRestart = sightReadingExerciseCoordinator.AutoRestart,
         AutoNextSecondsRemaining = sightReadingExerciseCoordinator.AutoNextRemaining is { } autoNextRemaining
             ? (int)Math.Ceiling(autoNextRemaining.TotalSeconds)
             : null,
@@ -1580,8 +1583,8 @@
     }
 
     /// <summary>
-    /// Redraws the countdown and starts the next guided or generated exercise when it runs out. The loop ends by
-    /// itself when the countdown ends, so starting the next exercise from inside the loop can proceed without awaiting it.
+    /// Redraws the countdown and starts the next guided or generated exercise, or the same one again, when it runs out. The
+    /// loop ends by itself when the countdown ends, so starting an exercise from inside the loop can proceed without awaiting it.
     /// </summary>
     private async Task<bool> TickAutoNextAsync(CancellationToken cancellationToken)
     {
@@ -1592,7 +1595,9 @@
 
         if (sightReadingExerciseCoordinator.IsAutoNextDue)
         {
-            await StartNextPracticeExerciseAsync();
+            await (sightReadingExerciseCoordinator.AutoRestart
+                ? RetrySightReadingExerciseAsync()
+                : StartNextPracticeExerciseAsync());
 
             await InvokeAsync(StateHasChanged);
             return false;
@@ -2489,6 +2494,10 @@
                 sightReadingExerciseCoordinator.SetAutoNext(setAutoNext.Value);
                 EnsureAutoNextTicker();
                 break;
+            case SightReadingExerciseAction.SetAutoRestart setAutoRestart:
+                sightReadingExerciseCoordinator.SetAutoRestart(setAutoRestart.Value);
+                EnsureAutoNextTicker();
+                break;
             case SightReadingExerciseAction.CancelAutoNext:
                 sightReadingExerciseCoordinator.CancelAutoNext();
                 break;
@@ -2959,7 +2968,7 @@
             (scoreWindowPair?.ActivePageIndex ?? 0) + pageDelta,
             visibleMeasureCount);
         heldScorePageCursorBeats = FollowedScoreCursorBeats;
-        // A learner paging through the review is still reading it, so the countdown to the next exercise starts over.
+        // A learner paging through the review is still reading it, so the countdown starts over.
         sightReadingExerciseCoordinator.RestartAutoNext();
         RefreshCanvasScene(GetAnchorTime());
     }
@@ -4007,7 +4016,9 @@
         if (sightReadingExerciseCoordinator.AutoNextRemaining is not null)
         {
             sightReadingExerciseCoordinator.CancelAutoNext();
-            AudioStatus = "Next exercise cancelled (focus lost). Choose Next exercise when you are back.";
+            AudioStatus = sightReadingExerciseCoordinator.AutoRestart
+                ? "Restart cancelled (focus lost). Choose Retry same notes when you are back."
+                : "Next exercise cancelled (focus lost). Choose Next exercise when you are back.";
             await InvokeAsync(StateHasChanged);
         }
     }

@@ -112,6 +112,16 @@ public sealed class PianoCanvasTests
         Assert.DoesNotContain("Light mode", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, "Next exercise in 7 s")]
+    [InlineData(true, "Restart in 7 s")]
+    public async Task PianoCanvas_CountingDown_SaysWhatStartsByItself(bool autoRestart, string expected)
+    {
+        string html = await RenderCanvasAsync(isScoreView: true, autoNextSecondsRemaining: 7, autoRestart: autoRestart);
+
+        Assert.Contains($"<span>{expected}</span>", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PianoCanvas_Rendered_MarksOnlyTheGrandStaffsHeaderForItsPhoneLayout()
     {
@@ -160,7 +170,9 @@ public sealed class PianoCanvasTests
         bool showsFrequencySpectrum = false,
         bool showsNotationHelp = true,
         bool isScoreView = false,
-        PracticeExerciseKind? exerciseKind = null)
+        PracticeExerciseKind? exerciseKind = null,
+        int? autoNextSecondsRemaining = null,
+        bool autoRestart = false)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -176,6 +188,8 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.ShowsNotationHelp)] = showsNotationHelp,
                 [nameof(PianoCanvas.IsScoreView)] = isScoreView,
                 [nameof(PianoCanvas.ExerciseKind)] = exerciseKind,
+                [nameof(PianoCanvas.AutoNextSecondsRemaining)] = autoNextSecondsRemaining,
+                [nameof(PianoCanvas.AutoRestart)] = autoRestart,
             }))).ToHtmlString());
     }
 

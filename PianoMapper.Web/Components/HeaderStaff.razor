@@ -1,0 +1,31 @@
+@* Decoration under the wordmark, the counterpart of the footer's staff: the opening of "Für Elise" on five lines that come in
+   from nothing below the ☰ button. The stylesheet shows one of the two drawings. A press here must not take the focus from the
+   play surface: losing it stops a timed run. *@
+<div class="header-staff"
+     style="--bend: @(Number(HeaderStaffLayout.BendX))px @(Number(HeaderStaffLayout.BendY))px"
+     aria-hidden="true"
+     @onmousedown:preventDefault>
+    @foreach (HeaderStaffLayout staff in (HeaderStaffLayout[])[HeaderStaffLayout.Wide, HeaderStaffLayout.Narrow])
+    {
+        <svg height="@Number(staff.Height)" focusable="false">
+            <path class="header-staff-lines" d="@staff.Lines" />
+            <path d="@staff.StemsAndBeams" />
+            @foreach ((double x, double y) in staff.Heads)
+            {
+                <ellipse cx="@Number(x)"
+                         cy="@Number(y)"
+                         rx="@Number(0.62 * staff.Space)"
+                         ry="@Number(0.42 * staff.Space)"
+                         transform="@($"rotate(-22.5 {Number(x)} {Number(y)})")" />
+            }
+            @foreach ((string outline, string transform) in staff.Glyphs)
+            {
+                <path d="@outline" transform="@transform" />
+            }
+        </svg>
+    }
+</div>
+
+@code {
+    private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+}

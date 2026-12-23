@@ -85,8 +85,11 @@ public sealed record SightReadingExercisePresentation
 
     public required bool AutoNext { get; init; }
 
+    /// <summary>Whether the finished exercise starts again by itself, instead of the next one.</summary>
+    public required bool AutoRestart { get; init; }
+
     /// <summary>
-    /// Whole seconds until the next exercise starts by itself (rounded up, so the countdown reads 10 down to 1), or
+    /// Whole seconds until the next or the same exercise starts by itself (rounded up, so the countdown reads 10 down to 1), or
     /// null when no countdown is running.
     /// </summary>
     public required int? AutoNextSecondsRemaining { get; init; }

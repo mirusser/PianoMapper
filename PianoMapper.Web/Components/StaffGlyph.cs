@@ -3,7 +3,7 @@ using System.Globalization;
 namespace PianoMapper.Web.Components;
 
 /// <summary>
-/// The outline of a clef, accidental, half note's head or time signature number, from the Noto Music and Noto Serif Black
+/// The outline of a clef, accidental, rest, half note's head or time signature number, from the Noto Music and Noto Serif Black
 /// fonts (SIL Open Font License), so a staff picture looks the same on a device without those fonts. In font units, y down.
 /// </summary>
 internal sealed record StaffGlyph(string Outline, double Left, double Top, double Width, double Height)
@@ -47,6 +47,22 @@ internal sealed record StaffGlyph(string Outline, double Left, double Top, doubl
         Top: -262,
         Width: 260,
         Height: 262);
+
+    /// <summary>A natural sign.</summary>
+    internal static StaffGlyph Natural { get; } = new(
+        "M195 9L50 46L50 -486L83 -486L83 -279L226 -316L226 221L195 221ZM81 -56L197 -84L197 -212L81 -183Z",
+        Left: 50,
+        Top: -486,
+        Width: 176,
+        Height: 707);
+
+    /// <summary>A sixteenth rest; its font puts zero on the staff's bottom line.</summary>
+    internal static StaffGlyph SixteenthRest { get; } = new(
+        "M251 -487Q230 -468 204 -459Q177 -452 151 -452Q108 -452 79 -474Q50 -498 50 -541Q50 -569 70 -588Q89 -608 121 -608Q150 -608 169 -589Q187 -571 187 -540Q187 -518 177 -501Q177 -495 189 -495Q230 -495 267 -541L319 -731Q298 -712 272 -703Q245 -696 219 -696Q176 -696 147 -718Q118 -742 118 -785Q118 -813 138 -832Q158 -852 189 -852Q219 -852 237 -832Q255 -814 255 -784Q255 -774 252 -763Q249 -753 245 -745Q245 -739 257 -739Q312 -739 362 -825L380 -825L191 -147L155 -147Z",
+        Left: 50,
+        Top: -852,
+        Width: 330,
+        Height: 705);
 
     /// <summary>The hollow head of a half note.</summary>
     internal static StaffGlyph HalfHead { get; } = new(

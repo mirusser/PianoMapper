@@ -57,6 +57,8 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SetAutoNext(bool Value) : SightReadingExerciseAction;
 
+    public sealed record SetAutoRestart(bool Value) : SightReadingExerciseAction;
+
     public sealed record CancelAutoNext : SightReadingExerciseAction;
 
     public sealed record Generate : SightReadingExerciseAction;

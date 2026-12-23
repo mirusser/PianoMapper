@@ -230,7 +230,13 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// </summary>
     internal bool AutoNext { get; private set; } = true;
 
-    /// <summary>How long a finished exercise stays on screen for review before the next one is generated.</summary>
+    /// <summary>
+    /// The other choice for that countdown: the page restarts the finished exercise with the same notes, as
+    /// <see cref="Retry"/> does. Only one thing can follow an exercise, so turning either on turns the other off.
+    /// </summary>
+    internal bool AutoRestart { get; private set; }
+
+    /// <summary>How long a finished exercise stays on screen for review before the next or the same one starts.</summary>
     internal static readonly TimeSpan AutoNextDelay = TimeSpan.FromSeconds(10);
 
     /// <summary>Wrong keys on one prompt before a hint says which way to move.</summary>
@@ -517,23 +523,23 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// Turning it on while an exercise is in review starts the countdown from now, so a review that has been open for
     /// minutes does not jump to the next exercise the moment the box is ticked. Turning it off clears the countdown.
     /// </summary>
-    internal void SetAutoNext(bool enabled)
+    internal void SetAutoNext(bool enabled) => SetAutomaticStart(enabled, AutoRestart && !enabled);
+
+    /// <summary>Starts and clears the countdown as <see cref="SetAutoNext"/> does.</summary>
+    internal void SetAutoRestart(bool enabled) => SetAutomaticStart(AutoNext && !enabled, enabled);
+
+    private void SetAutomaticStart(bool autoNext, bool autoRestart)
     {
-        AutoNext = enabled;
-        if (!enabled)
-        {
-            autoNextStartTimestamp = null;
-        }
-        else if (autoNextStartTimestamp is null && CanCountDownToNext)
-        {
-            autoNextStartTimestamp = timeProvider.GetTimestamp();
-        }
+        AutoNext = autoNext;
+        AutoRestart = autoRestart;
+        autoNextStartTimestamp = CanCountDownToNext ? timeProvider.GetTimestamp() : null;
     }
 
     /// <summary>
-    /// How long until the next exercise is generated, or null when no countdown is running: auto-next is off, the
-    /// exercise is not finished, the learner cancelled it for this review, or a play-along run ended without a single
-    /// prompt played (nobody was there, and generating run after run would only fill the history with empty runs).
+    /// How long until the next exercise, or with <see cref="AutoRestart"/> the same one, starts by itself, or null when no
+    /// countdown is running: both settings are off, the exercise is not finished, the learner cancelled it for this
+    /// review, or a play-along run ended without a single prompt played (nobody was there, and starting run after run
+    /// would only fill the history with empty runs).
     /// Counts down to <see cref="TimeSpan.Zero"/> and stays there until the page starts the next run, which clears it.
     /// </summary>
     internal TimeSpan? AutoNextRemaining
@@ -550,7 +556,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         }
     }
 
-    /// <summary>Whether the countdown has run out, so the page should generate the next exercise now.</summary>
+    /// <summary>Whether the countdown has run out, so the page should start the next or the same exercise now.</summary>
     internal bool IsAutoNextDue => AutoNextRemaining == TimeSpan.Zero;
 
     /// <summary>Stops the countdown for the exercise in review. The setting stays on for the next exercise.</summary>
@@ -566,7 +572,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     private bool CanCountDownToNext =>
-        AutoNext &&
+        (AutoNext || AutoRestart) &&
         Phase == SightReadingExercisePhase.Review &&
         PromptResults.Any(result => !result.WasMissed);
 

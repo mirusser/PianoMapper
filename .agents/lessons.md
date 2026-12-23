@@ -101,3 +101,4 @@
 [practice-ui] Don't disable Drill my weak notes because of the chosen settings — let the click change only the settings that block it and start, and disable it only when there is nothing to drill. (cause: weak notes were there, but the button was greyed out until the user set the pattern and range by hand)
 [copy] Don't say under Practice feedback whether a MIDI piano is connected or what to play on — Audio shows the MIDI status. (cause: the user found the text unnecessary)
 [copy] Don't say under the AI import choice what it sends to OpenRouter or that it uses credit — the user guide and README say it. (cause: the user asked to remove the text from Saved scores)
+[layout] Don't let the header's staff start at full strength at the ☰ button's edge — its lines come in from nothing in the bend, at least 10 px clear of the button at every width. (cause: in the mockup it looked attached to the menu button)

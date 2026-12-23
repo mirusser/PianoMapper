@@ -303,6 +303,100 @@ public sealed class SightReadingExerciseAutoNextTests
         Assert.Null(coordinator.AutoNextRemaining);
     }
 
+    [Fact]
+    public void AutoRestart_Initially_IsOff()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.False(coordinator.AutoRestart);
+    }
+
+    /// <summary>Only one of the two can follow a finished exercise.</summary>
+    [Fact]
+    public void SetAutoRestart_TurnedOn_TurnsAutoNextOffAndTheOtherWayRound()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        coordinator.SetAutoRestart(true);
+        Assert.Equal((false, true), (coordinator.AutoNext, coordinator.AutoRestart));
+
+        coordinator.SetAutoNext(true);
+        Assert.Equal((true, false), (coordinator.AutoNext, coordinator.AutoRestart));
+    }
+
+    [Fact]
+    public void SetAutoRestart_TurnedOff_LeavesAutoNextOff()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetAutoRestart(true);
+
+        coordinator.SetAutoRestart(false);
+
+        Assert.Equal((false, false), (coordinator.AutoNext, coordinator.AutoRestart));
+    }
+
+    [Fact]
+    public void AutoNextRemaining_WithAutoRestart_CountsDownAfterEveryRunOfTheSameNotes()
+    {
+        var timeProvider = new FakeTimeProvider();
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator(timeProvider);
+        coordinator.SetAutoRestart(true);
+        Score score = coordinator.Score!;
+
+        for (int run = 0; run < 2; run++)
+        {
+            FinishWaitForMe(coordinator);
+            Assert.NotNull(coordinator.ConsumeCompletionSummary());
+            Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+
+            timeProvider.Advance(SightReadingExerciseCoordinator.AutoNextDelay);
+            Assert.True(coordinator.IsAutoNextDue);
+            coordinator.Retry(Tolerance);
+
+            Assert.Same(score, coordinator.Score);
+            Assert.True(coordinator.AutoRestart);
+            Assert.Null(coordinator.AutoNextRemaining);
+        }
+    }
+
+    [Fact]
+    public void SetAutoRestart_TurnedOnWhileTheNextExerciseIsCountingDown_StartsTheDelayAgain()
+    {
+        var timeProvider = new FakeTimeProvider();
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator(timeProvider);
+        FinishWaitForMe(coordinator);
+        coordinator.ConsumeCompletionSummary();
+        timeProvider.Advance(TimeSpan.FromSeconds(9));
+
+        coordinator.SetAutoRestart(true);
+
+        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+    }
+
+    [Fact]
+    public void SetAutoRestart_TurnedOffInReview_ClearsTheCountdown()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateArmedCoordinator();
+        coordinator.SetAutoRestart(true);
+        Assert.NotNull(coordinator.AutoNextRemaining);
+
+        coordinator.SetAutoRestart(false);
+
+        Assert.Null(coordinator.AutoNextRemaining);
+    }
+
+    [Fact]
+    public void AutoNextRemaining_AutoRestartAfterAPlayAlongRunWithNothingPlayed_StaysOff()
+    {
+        SightReadingExerciseCoordinator coordinator = CreatePlayAlongCoordinator();
+        coordinator.SetAutoRestart(true);
+        coordinator.CompletePlayAlong(MapPlayAlong(coordinator, playedPromptCount: 0), TimeSpan.FromSeconds(9));
+
+        coordinator.ConsumeCompletionSummary();
+
+        Assert.Null(coordinator.AutoNextRemaining);
+    }
+
     private static SightReadingExerciseCoordinator CreateCoordinator(TimeProvider timeProvider)
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession(), timeProvider);

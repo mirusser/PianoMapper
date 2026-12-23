@@ -74,6 +74,22 @@ public sealed class SightReadingExercisePanelTests
         Assert.DoesNotContain("id=\"guided-chords-heading\"", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(PracticeExerciseKind.NoteReading, true, false)]
+    [InlineData(PracticeExerciseKind.Scales, false, true)]
+    [InlineData(PracticeExerciseKind.Chords, false, false)]
+    public async Task PracticeFeedback_EveryActivity_OffersTheNextOrTheSameExerciseAfterTenSeconds(
+        PracticeExerciseKind kind, bool autoNext, bool autoRestart)
+    {
+        string html = await RenderAsync(CreatePresentation() with { SelectedKind = kind, AutoNext = autoNext, AutoRestart = autoRestart });
+
+        Assert.Equal(autoNext, IsTicked(html, "Start the next exercise after 10 seconds"));
+        Assert.Equal(autoRestart, IsTicked(html, "Restart the current exercise after 10 seconds"));
+
+        static bool IsTicked(string html, string label) =>
+            Assert.Single(Regex.Matches(html, $"<input type=\"checkbox\"(?<ticked> checked)?[^>]*>\\s*{label}\\s*</label>")).Groups["ticked"].Success;
+    }
+
     /// <summary>The drill chooses the settings it needs, so its button never points at the range that is chosen now.</summary>
     [Fact]
     public async Task DrillMyWeakNotes_EnabledAndDisabled_SaysWhatItDoesOrWhyItCannot()
@@ -621,6 +637,7 @@ public sealed class SightReadingExercisePanelTests
         CanChangeClickWhilePlaying = true,
         CoachHints = false,
         AutoNext = true,
+        AutoRestart = false,
         AutoNextSecondsRemaining = null,
         ReviewMistakes = null,
         PlayAlongVerdictCounts = null,

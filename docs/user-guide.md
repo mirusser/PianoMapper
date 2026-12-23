@@ -14,6 +14,8 @@ Tap or click the keys of the 88-key piano to play. They also light up while note
 
 In **Practice**, choose **Note reading**, **Guided scales**, or **Guided chords**. Each activity keeps its own setup, mode, pacing, and tempo while the page is open. Changing tabs shows a different setup. The current exercise stays on the grand staff until you start another one or end it. Restarting after playing a key or loading a score during an exercise asks for confirmation. **Retry**, review, and automatic progression follow the exercise on the staff.
 
+Ten seconds after a run ends, the next exercise starts by itself. To repeat the one you just played instead, open **Practice feedback** and tick **Restart the current exercise after 10 seconds**. It does what **Retry same notes** does. Ticking one of the two options unticks the other, and with neither ticked the finished run stays on the staff. **Stay here** stops the countdown for one run. Both options apply to all three activities.
+
 The grand staff header shows the run's progress, latest grade and a start or end button. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
 
 ### Note reading
@@ -36,7 +38,7 @@ With **Both hands**, the hands play the same notes, each on its own staff. **Han
 
 **Both hands, divergent** and **Both hands, convergent** play the scale in contrary motion: one hand goes up while the other goes down, each with its own fingering. Divergent starts both hands on the same tonic, as ABRSM's contrary-motion scales do, moves them apart over the chosen octaves, and brings them back. Convergent starts them that far apart and brings them together on that tonic, then back out. Where the hands meet they share one key, so one press answers both. **Hands apart** doesn't apply to either.
 
-A scale uses its tab's mode, pacing, and tempo, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise. If you change the scale, the hands, or the octaves first, it plays your new choice instead. One octave in **Pitch only** counts toward the **Scales** path when the scale and the hands are one of its levels. **Both hands** counts one octave apart. **Rhythm only** is available in **Note reading**.
+A scale uses its tab's mode, pacing, and tempo, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise, unless you chose to restart the current one. If you change the scale, the hands, or the octaves first, it plays your new choice instead. One octave in **Pitch only** counts toward the **Scales** path when the scale and the hands are one of its levels. **Both hands** counts one octave apart. **Rhythm only** is available in **Note reading**.
 
 The scales are built into the app, so they work offline and never appear among your saved scores.
 
