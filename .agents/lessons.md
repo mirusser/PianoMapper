@@ -102,3 +102,4 @@
 [copy] Don't say under Practice feedback whether a MIDI piano is connected or what to play on — Audio shows the MIDI status. (cause: the user found the text unnecessary)
 [copy] Don't say under the AI import choice what it sends to OpenRouter or that it uses credit — the user guide and README say it. (cause: the user asked to remove the text from Saved scores)
 [layout] Don't let the header's staff start at full strength at the ☰ button's edge — its lines come in from nothing in the bend, at least 10 px clear of the button at every width. (cause: in the mockup it looked attached to the menu button)
+[offline] Don't judge which scripts need a `modulepreload` in `index.html` with the default panels showing — hide every panel, go offline and open each one (`PianoMapper.Tests/Browser/offline-audio.mjs` does this), and list a script's own imports too, because Chromium does not preload them. (cause: a hidden 88-key piano could not be opened offline)

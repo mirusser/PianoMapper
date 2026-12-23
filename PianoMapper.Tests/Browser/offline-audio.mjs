@@ -18,6 +18,10 @@ try {
             }
             return connect.call(this, target, ...rest);
         };
+        // Every panel hidden in an earlier visit, so that each one is first drawn offline.
+        localStorage.setItem("pianomapper-panel-visibility-v1", JSON.stringify({
+            ImportedScore: false, LoadedScore: false, TimingAndMetronome: false, PianoKeyboard: false, NoteReadingExercise: false,
+        }));
     });
     const page = await context.newPage();
     let sampleCount = 0;
@@ -51,9 +55,26 @@ try {
     });
     assert.ok(peaks.every(peak => peak > 0.001), "Every velocity sounds: " + peaks);
     await page.evaluate(() => Promise.all(["confirm-dialog", "scroll-into-view"].map(name => import(`/js/${name}.js`))));
-    assert.deepEqual(failed.filter(path => /^\/(js|audio)\//.test(path)), []);
 
-    console.log("Audio enabled offline without a service worker, every velocity layer and the on-demand scripts passed.");
+    await page.getByRole("button", { name: "Panels" }).click();
+    const panels = await page.locator("#panel-menu").getByRole("checkbox").all();
+    for (const panel of panels) {
+        assert.equal(await panel.isChecked(), false, "Every panel starts hidden.");
+        await panel.check();
+    }
+    await page.keyboard.press("Escape");
+    // A key lights up only when the piano's script is attached.
+    const middleC = page.locator("[data-midi='60']");
+    await middleC.scrollIntoViewIfNeeded();
+    await middleC.hover();
+    await page.mouse.down();
+    await page.locator("[data-midi='60'].piano-key-active").waitFor({ timeout: 5000 }).catch(() => {});
+    assert.deepEqual(failed.filter(path => /^\/(js|audio)\//.test(path)), []);
+    assert.equal(await page.locator("#blazor-error-ui").isVisible(), false, "Every panel opens without an error.");
+    assert.match(await middleC.getAttribute("class"), /piano-key-active/, "The 88-key piano plays.");
+    await page.mouse.up();
+
+    console.log("Audio enabled offline without a service worker, every velocity layer, the on-demand scripts and every panel passed.");
 } finally {
     await browser.close();
 }
