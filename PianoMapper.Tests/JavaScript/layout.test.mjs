@@ -4,6 +4,7 @@ import test from "node:test";
 
 const stylesheetUrl = new URL("../../PianoMapper.Web/wwwroot/css/app.css", import.meta.url);
 const narrowWindow = "@media (max-width: 48rem)";
+const phone = "@media (max-width: 32rem)";
 
 // Every rule of the stylesheet as { media, selectors, body }; media is undefined outside a media query.
 const readRules = async () => {
@@ -88,6 +89,15 @@ test("in a narrow window the card is the only bordered layer", async () => {
     }
 });
 
+test("in a narrow window the message fills its row, whatever its length, with its close button at the right end", async () => {
+    const message = declarationsOf(await readRules(), ".status-chip", narrowWindow);
+
+    assert.match(message, /position:\s*static;/);
+    assert.doesNotMatch(message, /(?<![\w-])width:/);
+    assert.match(message, /max-width:\s*none;/);
+    assert.match(message, /justify-content:\s*space-between;/);
+});
+
 test("the play surface's focus outline fits the page inset", async () => {
     const focus = declarationsOf(await readRules(), ".play-surface:focus-visible");
 
@@ -120,6 +130,32 @@ test("a stacked control group is as tall as its controls", async () => {
     const group = declarationsOf(await readRules(), ".control-group", "@media (max-width: 32rem)");
 
     assert.match(group, /flex-basis:\s*auto;/);
+});
+
+test("on a phone the staff header's run button and its row of staff buttons take the full width", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".grand-staff-header", phone), /display:\s*grid;/);
+    for (const row of [".grand-staff-header .run-bar-command", ".grand-staff-header > .controls > .controls"]) {
+        assert.match(declarationsOf(rules, row, phone), /grid-column:\s*1 \/ -1;/, row);
+    }
+});
+
+// A grade comes and goes during a run; the staff under the header must not move with it.
+test("on a phone the staff header keeps the grade's row at one height, with or without a grade", async () => {
+    const rules = await readRules();
+    const rows = declarationsOf(rules, ".grand-staff-header", phone).match(/grid-template-rows:\s*auto ([\d.]+)rem;/);
+
+    assert.ok(Number(rows?.[1]) * 16 >= 18, "the grade is 18 px tall");
+    for (const cell of [".grand-staff-header .panel-context", ".grand-staff-header .run-bar-grade"]) {
+        assert.match(declarationsOf(rules, cell, phone), /grid-row:\s*2;/, cell);
+    }
+});
+
+test("a closed sound view beside an open one is as tall as its heading", async () => {
+    const closed = declarationsOf(await readRules(), ".analysis-card:not([open])");
+
+    assert.match(closed, /align-self:\s*start;/);
 });
 
 test("the score drop zone's file input fills it, and touch screens read a tap line instead of the drop line", async () => {

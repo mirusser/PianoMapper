@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,8 +12,8 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class PianoCanvasTests
 {
     private const string KeyboardHeading = "id=\"full-piano-keyboard-heading\"";
-    private const string HiddenWaveform = "<figure id=\"waveform-analysis-panel\" class=\"analysis-panel\" hidden";
-    private const string HiddenSpectrum = "<figure id=\"spectrum-analysis-panel\" class=\"analysis-panel\" hidden";
+    private const string HiddenWaveform = "<details[^>]*id=\"waveform-analysis-panel\"[^>]*\\shidden";
+    private const string HiddenSpectrum = "<details[^>]*id=\"spectrum-analysis-panel\"[^>]*\\shidden";
     private const string HiddenNotationHelp = "<details class=\"learning-disclosure visualization-help\" hidden";
 
     [Theory]
@@ -34,8 +35,31 @@ public sealed class PianoCanvasTests
     {
         string html = await RenderCanvasAsync(showsWaveform: showsWaveform, showsFrequencySpectrum: showsSpectrum);
 
-        Assert.Equal(!showsWaveform, html.Contains(HiddenWaveform, StringComparison.Ordinal));
-        Assert.Equal(!showsSpectrum, html.Contains(HiddenSpectrum, StringComparison.Ordinal));
+        Assert.Equal(!showsWaveform, Regex.IsMatch(html, HiddenWaveform));
+        Assert.Equal(!showsSpectrum, Regex.IsMatch(html, HiddenSpectrum));
+    }
+
+    /// <summary>
+    /// Like the Practice card, each of these folds away from its heading and starts open. Hide is the heading's only
+    /// button: the others belong to what the card shows, so a closed card does not offer them.
+    /// </summary>
+    [Theory]
+    [InlineData("88-key piano")]
+    [InlineData("Waveform")]
+    [InlineData("Frequency spectrum")]
+    public async Task PianoCanvas_PanelBelowTheStaff_IsACollapsibleCardThatStartsOpenWithHideInItsHeading(string title)
+    {
+        string html = await RenderCanvasAsync(showsKeyboard: true, showsWaveform: true, showsFrequencySpectrum: true);
+
+        Match card = Assert.Single(
+            Regex.Matches(html, "<details([^>]*)>\\s*<summary([^>]*)>(.*?)</summary>", RegexOptions.Singleline),
+            match => match.Groups[3].Value.Contains($"{title}</h2>", StringComparison.Ordinal));
+        Assert.Contains("control-card settings-card", card.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Matches("\\sopen(\\s|=|$)", card.Groups[1].Value);
+        Assert.Contains("control-card-heading", card.Groups[2].Value, StringComparison.Ordinal);
+        Match button = Assert.Single(Regex.Matches(card.Groups[3].Value, "<button([^>]*)>\\s*(.*?)\\s*</button>", RegexOptions.Singleline));
+        Assert.Contains("panel-hide-button", button.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Equal("Hide", button.Groups[2].Value);
     }
 
     [Theory]
@@ -66,6 +90,16 @@ public sealed class PianoCanvasTests
         Assert.Contains("Staff view", html, StringComparison.Ordinal);
         Assert.Contains("Color key", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Light mode", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PianoCanvas_Rendered_MarksOnlyTheGrandStaffsHeaderForItsPhoneLayout()
+    {
+        string html = await RenderCanvasAsync(showsKeyboard: true, showsWaveform: true, showsFrequencySpectrum: true);
+
+        int header = html.IndexOf("class=\"visualization-panel-header grand-staff-header\"", StringComparison.Ordinal);
+        Assert.InRange(header, 0, html.IndexOf("Grand staff</h2>", StringComparison.Ordinal));
+        Assert.Equal(header, html.LastIndexOf("class=\"visualization-panel-header grand-staff-header\"", StringComparison.Ordinal));
     }
 
     [Fact]

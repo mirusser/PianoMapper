@@ -45,23 +45,15 @@ p {
     margin-bottom: 0.7rem;
 }
 
-.eyebrow,
-.panel-kicker {
-    margin-bottom: 0.35rem;
-    color: #ff7bd5;
-    font-size: 0.75rem;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-}
-
 .eyebrow {
     margin-bottom: 0;
     background: linear-gradient(90deg, #ff7bd5, #86e8f3);
     background-clip: text;
     color: transparent;
     font-size: 1.25rem;
+    font-weight: 800;
     letter-spacing: 0.18em;
+    text-transform: uppercase;
 }
 
 /* The latest message comes and goes in the header's corner without moving the page. */
@@ -175,8 +167,7 @@ p {
 
 .control-card,
 .score-card,
-.visualization-panel,
-.analysis-panel {
+.visualization-panel {
     min-width: 0;
     border: 1px solid #51436c;
     border-radius: 0.75rem;
@@ -1956,8 +1947,7 @@ kbd {
     gap: 0.85rem;
 }
 
-.visualization-panel,
-.analysis-panel {
+.visualization-panel {
     margin: 0;
     padding: var(--card-inset);
 }
@@ -2033,9 +2023,20 @@ kbd {
     justify-content: flex-end;
 }
 
+/* What a panel shows and, beside it, the button for its options or the color of its line. */
 .panel-description {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.8rem;
+}
+
+.panel-description p {
+    flex: 1 1 14rem;
     max-width: 55rem;
-    margin: 0.6rem 0 0.8rem;
+    margin: 0;
     color: #c0afd3;
     font-size: 0.85rem;
     line-height: 1.5;
@@ -2465,13 +2466,13 @@ kbd {
     height: clamp(15rem, 22vw, 19rem);
 }
 
-.piano-keyboard-panel {
-    margin-top: 0;
-}
-
 .full-piano-keyboard-scroll {
     overflow-x: auto;
     padding-bottom: 0.35rem;
+}
+
+.view-options + .full-piano-keyboard-scroll {
+    margin-top: 0.8rem;
 }
 
 .full-piano-keyboard {
@@ -2588,6 +2589,11 @@ kbd {
 
 .analysis-grid-single {
     grid-template-columns: minmax(0, 1fr);
+}
+
+/* Beside an open one, a closed card stays as tall as its heading. */
+.analysis-card:not([open]) {
+    align-self: start;
 }
 
 .analysis-canvas {
@@ -3735,10 +3741,11 @@ kbd {
         border-radius: 0 calc(0.6rem - 1px) 0 0;
     }
 
-    /* No room beside the wordmark, so the message has a row of its own. */
+    /* No room beside the wordmark, so the message has a row of its own, as wide as the header at any length. */
     .status-chip {
         position: static;
-        width: fit-content;
+        justify-content: space-between;
+        max-width: none;
         margin-top: 0.7rem;
     }
 
@@ -3788,6 +3795,7 @@ kbd {
         flex-basis: 100%;
     }
 
+    .analysis-card > summary,
     .fingering-tools-card > summary,
     .loaded-score-card > summary,
     .practice-card > summary,
@@ -3798,6 +3806,7 @@ kbd {
     }
 
     /* After the chevron and Hide, so those two stay on the heading's first line. */
+    .analysis-card > summary span,
     .loaded-score-card > summary span,
     .progress-card > summary span,
     .storage-card > summary span:not(:empty) {
@@ -3881,13 +3890,61 @@ kbd {
         border-top: 1px solid #51436c;
     }
 
-    .visualization-panel-header {
-        align-items: flex-start;
-        flex-wrap: wrap;
+    /* The staff's name and what is on it on the left, the run's figures on the right, then the run button and the
+       staff's own buttons, each row as wide as the staff. The second row keeps its height without a grade, so the staff
+       does not move when one arrives. */
+    .grand-staff-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto 1.2rem;
+        gap: 0 0.85rem;
+        align-items: center;
     }
 
-    .visualization-panel-title {
-        flex-basis: 100%;
+    .grand-staff-header > .visualization-panel-title,
+    .grand-staff-header .run-bar,
+    .grand-staff-header > .controls {
+        display: contents;
+    }
+
+    .grand-staff-header .panel-context,
+    .grand-staff-header .run-bar-grade {
+        grid-row: 2;
+    }
+
+    .grand-staff-header .run-bar-progress,
+    .grand-staff-header .run-bar-grade {
+        grid-column: 2;
+        justify-self: end;
+    }
+
+    .grand-staff-header .run-bar-command {
+        grid-row: 3;
+        grid-column: 1 / -1;
+        display: block;
+        margin-top: 0.5rem;
+        text-wrap: balance;
+    }
+
+    /* In the text, so it stays beside the first word when a long exercise name takes two lines. */
+    .grand-staff-header .run-bar-command .action-icon {
+        margin-right: 0.2rem;
+        vertical-align: -0.2rem;
+    }
+
+    .grand-staff-header > .controls > .controls {
+        display: grid;
+        grid-row: 4;
+        grid-column: 1 / -1;
+        grid-auto-flow: column;
+        align-items: stretch;
+        margin-top: 0.45rem;
+    }
+
+    /* Three buttons still fit one row at 320px, where Reset highlights takes two lines. */
+    .grand-staff-header > .controls > .controls > button {
+        justify-content: center;
+        padding-inline: 0.35rem;
     }
 
     .piano-canvas {

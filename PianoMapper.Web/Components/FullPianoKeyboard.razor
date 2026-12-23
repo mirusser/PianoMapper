@@ -1,17 +1,21 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<section class="visualization-panel piano-keyboard-panel" aria-labelledby="full-piano-keyboard-heading">
-    <div class="visualization-panel-header">
+<details class="control-card settings-card" aria-labelledby="full-piano-keyboard-heading" open>
+    <summary class="control-card-heading">
         <h2 id="full-piano-keyboard-heading">88-key piano</h2>
-        <div class="controls">
-            <span class="panel-context">A0–C8</span>
-            <button class="button-quiet disclosure-toggle" type="button"
-                    aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
-                    aria-controls="piano-key-options"
-                    @onclick="ToggleKeyOptions">Key options</button>
-            <button class="button-quiet" type="button" @onclick="Hide">Hide</button>
-        </div>
+        <span>A0–C8</span>
+        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
+    </summary>
+    <div class="panel-description">
+        <p>
+            Tap, click, or use your MIDI/computer keyboard to play. Keys light up while notes sound.
+            <span @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</span>
+        </p>
+        <button class="button-quiet disclosure-toggle" type="button"
+                aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
+                aria-controls="piano-key-options"
+                @onclick="ToggleKeyOptions">Key options</button>
     </div>
     @if (isKeyOptionsOpen)
     {
@@ -43,10 +47,6 @@
             </div>
         </div>
     }
-    <p class="panel-description">
-        Tap, click, or use your MIDI/computer keyboard to play. Keys light up while notes sound.
-        <span @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</span>
-    </p>
     <div class="full-piano-keyboard-scroll">
         <div class="full-piano-keyboard @(noteLabelMode == "NamesWithOctaves" ? "full-piano-keyboard-octave-labels" : noteLabelMode == "Names" ? "full-piano-keyboard-name-labels" : null)"
              @ref="keyboardSurface"
@@ -78,7 +78,7 @@
             }
         </div>
     </div>
-</section>
+</details>
 
 @code {
     private static readonly DropdownOption[] NoteLabelModeOptions =

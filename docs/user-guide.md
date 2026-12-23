@@ -4,7 +4,7 @@ The details behind the [README](../README.md): how exercises judge timing, what 
 
 ## Panels
 
-The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. Practice and the piano are visible on a first visit. Each panel's **Hide** button hides it too. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
+The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. Practice and the piano are visible on a first visit. Each panel's **Hide** button hides it too, and selecting a panel's heading closes or opens it. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
 
 ## On-screen piano
 

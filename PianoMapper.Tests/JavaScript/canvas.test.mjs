@@ -310,9 +310,15 @@ class FakeCanvas {
         },
     };
     context = new FakeCanvasContext();
+    // The <details> card a sound view sits in.
+    card = Object.assign(new EventTarget(), { open: true });
 
     getBoundingClientRect() {
         return { width: this.clientWidth, height: this.clientHeight };
+    }
+
+    closest() {
+        return this.card;
     }
 
     getContext() {
@@ -2937,6 +2943,46 @@ test("grand staff drawing caches its static layer until the scene or size change
             dispose(canvas);
         }
     }, { onCreateElement: tagName => assert.equal(tagName, "canvas") });
+});
+
+// Some browsers keep the size of what a closed <details> holds, as the fake canvas does.
+test("a sound view is not drawn while its card is closed, and catches up when the card opens", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const waveformCanvas = new FakeCanvas();
+    const canvas = harness.createCanvas(undefined, waveformCanvas);
+    const drawings = () => waveformCanvas.context.fillRects.length;
+    const setOpen = isOpen => {
+        waveformCanvas.card.open = isOpen;
+        waveformCanvas.card.dispatchEvent(new Event("toggle"));
+    };
+
+    try {
+        render(canvas, createEditableScoreScene([]), true, false);
+        assert.equal(drawings(), 1);
+
+        setOpen(false);
+        startScoreCursor(canvas, {
+            anchorSeconds: 0,
+            beatsPerMinute: 60,
+            beatsPerMeasure: 4,
+            firstVisibleMeasure: 0,
+            completionSeconds: 4,
+            cursorY0: -0.5,
+            cursorY1: 0.5,
+            visibleMeasureCount: 1,
+        });
+        harness.animationFrames.shift().callback();
+        assert.equal(drawings(), 1);
+
+        setOpen(true);
+        assert.equal(drawings(), 2);
+
+        dispose(canvas);
+        setOpen(true);
+        assert.equal(drawings(), 2);
+    } finally {
+        await harness.dispose();
+    }
 });
 
 test("score overlay updates do not repaint the static score layer immediately", () => {

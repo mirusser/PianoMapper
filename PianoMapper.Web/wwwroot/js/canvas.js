@@ -452,6 +452,7 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         analysisLayout,
         isWaveformVisible: false,
         isFrequencySpectrumVisible: false,
+        analysisCardToggles: new AbortController(),
         isLightMode: false,
         showBeatLines: true,
         verticalFitScale: 1,
@@ -463,16 +464,16 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         // A page replacement may already have drawn at the new size before this observer runs.
         if (width !== state.scoreCanvasWidth || height !== state.scoreCanvasHeight ||
             (window.devicePixelRatio || 1) !== state.scoreCanvasPixelRatio ||
-            state.isWaveformVisible || state.isFrequencySpectrumVisible) {
+            showsWaveform(state) || showsFrequencySpectrum(state)) {
             draw(state);
         }
     });
     state.resizeObserver.observe(canvas);
-    if (waveformCanvas) {
-        state.resizeObserver.observe(waveformCanvas);
-    }
-    if (spectrumCanvas) {
-        state.resizeObserver.observe(spectrumCanvas);
+    for (const analysisCanvas of [waveformCanvas, spectrumCanvas].filter(Boolean)) {
+        state.resizeObserver.observe(analysisCanvas);
+        // Nothing is drawn in a closed card, so its canvas catches up when it opens.
+        analysisCanvas.closest("details")
+            .addEventListener("toggle", () => draw(state), { signal: state.analysisCardToggles.signal });
     }
     canvases.set(canvas, state);
     draw(state);
@@ -799,6 +800,7 @@ export function dispose(canvas) {
     }
 
     state.resizeObserver.disconnect();
+    state.analysisCardToggles.abort();
     if (state.animationFrame !== undefined) {
         cancelAnimationFrame(state.animationFrame);
     }
@@ -1823,11 +1825,20 @@ function drawRotatedPlotText(context, text, x, y) {
     context.restore();
 }
 
+// A canvas in a closed card can keep its size, so its bounds do not tell that nobody sees it.
+function showsWaveform(state) {
+    return state.isWaveformVisible && state.waveformCanvas.closest("details").open;
+}
+
+function showsFrequencySpectrum(state) {
+    return state.isFrequencySpectrumVisible && state.spectrumCanvas.closest("details").open;
+}
+
 function drawAnalysis(state) {
-    if (state.isWaveformVisible) {
+    if (showsWaveform(state)) {
         drawOscilloscope(state);
     }
-    if (state.isFrequencySpectrumVisible) {
+    if (showsFrequencySpectrum(state)) {
         drawSpectrum(state);
     }
 }
@@ -1961,7 +1972,7 @@ function ensureAnimation(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats)
         state.lastAudioActiveTimeMilliseconds = now;
     }
 
-    const isAnalysisVisible = state.isWaveformVisible || state.isFrequencySpectrumVisible;
+    const isAnalysisVisible = showsWaveform(state) || showsFrequencySpectrum(state);
     const shouldAnimateScore = Number.isFinite(scorePlaybackBeats)
         && typeof state.scoreCursor?.pausedBeats !== "number"
         && !state.scoreCursorReachedPracticeEnd;

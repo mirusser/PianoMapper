@@ -4,7 +4,7 @@
 
 <div class="visualization-stack">
     <section class="visualization-panel" aria-labelledby="piano-view-heading">
-        <div class="visualization-panel-header">
+        <div class="visualization-panel-header grand-staff-header">
             <div class="visualization-panel-title">
                 <h2 id="piano-view-heading">Grand staff</h2>
                 @if (RunBar is not null && Scene.Kind == PianoCanvasSceneKind.GrandStaff)
@@ -146,21 +146,28 @@
     @PracticeContent
 
     <div class="analysis-grid @(ShowsWaveform != ShowsFrequencySpectrum ? "analysis-grid-single" : null)">
-        <figure id="waveform-analysis-panel" class="analysis-panel" hidden="@(!ShowsWaveform)">
-            <div class="visualization-panel-header">
-                <div>
-                    <p class="panel-kicker">Sound shape</p>
-                    <h2>Waveform</h2>
-                </div>
-                <div class="controls">
-                    <span class="legend-line legend-line-waveform">Signal</span>
-                    <button class="button-quiet" type="button" @onclick="() => HidePanel.InvokeAsync(PagePanel.Waveform)">Hide</button>
-                </div>
+        <details id="waveform-analysis-panel"
+                 class="control-card settings-card analysis-card"
+                 aria-labelledby="waveform-heading"
+                 open
+                 hidden="@(!ShowsWaveform)">
+            <summary class="control-card-heading">
+                <h2 id="waveform-heading">Waveform</h2>
+                <span>Sound shape</span>
+                <button class="button-quiet panel-hide-button"
+                        type="button"
+                        @onclick="() => HidePanel.InvokeAsync(PagePanel.Waveform)"
+                        @onclick:preventDefault>
+                    Hide
+                </button>
+            </summary>
+            <div class="panel-description">
+                <p>
+                    Time runs left to right across the latest audio window. Distance from the center line shows signal
+                    amplitude, not pitch.
+                </p>
+                <span class="legend-line legend-line-waveform">Signal</span>
             </div>
-            <p class="panel-description">
-                Time runs left to right across the latest audio window. Distance from the center line shows signal
-                amplitude, not pitch.
-            </p>
             <canvas @ref="waveformCanvas"
                     class="analysis-canvas"
                     role="img"
@@ -172,23 +179,30 @@
                 <span>Time →</span>
                 <span>Now</span>
             </div>
-        </figure>
+        </details>
 
-        <figure id="spectrum-analysis-panel" class="analysis-panel" hidden="@(!ShowsFrequencySpectrum)">
-            <div class="visualization-panel-header">
-                <div>
-                    <p class="panel-kicker">Sound ingredients</p>
-                    <h2>Frequency spectrum</h2>
-                </div>
-                <div class="controls">
-                    <span class="legend-line legend-line-spectrum">Relative strength</span>
-                    <button class="button-quiet" type="button" @onclick="() => HidePanel.InvokeAsync(PagePanel.FrequencySpectrum)">Hide</button>
-                </div>
+        <details id="spectrum-analysis-panel"
+                 class="control-card settings-card analysis-card"
+                 aria-labelledby="spectrum-heading"
+                 open
+                 hidden="@(!ShowsFrequencySpectrum)">
+            <summary class="control-card-heading">
+                <h2 id="spectrum-heading">Frequency spectrum</h2>
+                <span>Sound ingredients</span>
+                <button class="button-quiet panel-hide-button"
+                        type="button"
+                        @onclick="() => HidePanel.InvokeAsync(PagePanel.FrequencySpectrum)"
+                        @onclick:preventDefault>
+                    Hide
+                </button>
+            </summary>
+            <div class="panel-description">
+                <p>
+                    Bars run from lower to higher frequencies. The fundamental sets the note's pitch; the pattern of
+                    higher overtones shapes its piano-like tone.
+                </p>
+                <span class="legend-line legend-line-spectrum">Relative strength</span>
             </div>
-            <p class="panel-description">
-                Bars run from lower to higher frequencies. The fundamental sets the note's pitch; the pattern of
-                higher overtones shapes its piano-like tone.
-            </p>
             <canvas @ref="spectrumCanvas"
                     class="analysis-canvas"
                     role="img"
@@ -200,7 +214,7 @@
                 <span>Frequency →</span>
                 <span>High pitch</span>
             </div>
-        </figure>
+        </details>
     </div>
 
     <details class="learning-disclosure visualization-help" hidden="@(!ShowsNotationHelp)">
