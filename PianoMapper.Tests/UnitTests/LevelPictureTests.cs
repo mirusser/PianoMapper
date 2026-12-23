@@ -27,7 +27,7 @@ public sealed class LevelPictureTests
     /// </summary>
     private const double ShortestStaff = 118.8;
 
-    public static TheoryData<int> LevelNumbers => [.. ExerciseLevelCatalog.Levels.Select(level => level.Number)];
+    public static TheoryData<int> LevelNumbers => [.. ExerciseLevelCatalog.NoteReadingLevels.Select(level => level.Number)];
 
     public static TheoryData<SightReadingPresetId> Ranges => [.. Enum.GetValues<SightReadingPresetId>()];
 
@@ -62,7 +62,7 @@ public sealed class LevelPictureTests
     [MemberData(nameof(LevelNumbers))]
     public async Task Picture_HasTheClefsKeyAndMeterOfItsLevel(int number)
     {
-        ExerciseLevel level = GetLevel(number);
+        NoteReadingLevel level = GetLevel(number);
         Score example = SightReadingExerciseComposer.ComposeExample(level.CreateOptions());
         XElement picture = await RenderAsync(number);
         string[] signatures = Signatures(picture).Select(path => path.Attribute("d")!.Value).ToArray();
@@ -246,7 +246,7 @@ public sealed class LevelPictureTests
     [Fact]
     public void Layout_EveryKindOfLevel_CanBeEngraved()
     {
-        ExerciseLevel[] levels =
+        NoteReadingLevel[] levels =
         [
             .. from preset in Enum.GetValues<SightReadingPresetId>()
                from rhythm in Enum.GetValues<SightReadingRhythmPreset>()
@@ -255,7 +255,7 @@ public sealed class LevelPictureTests
                from isGrandStaff in new[] { false, true }
                where mode != NoteReadingMode.Off
                where mode != NoteReadingMode.RhythmOnly || (!isGrandStaff && preset != SightReadingPresetId.Chords)
-               select new ExerciseLevel(1, "Any", staff, isGrandStaff, preset, mode, rhythm, 8, null, null),
+               select new NoteReadingLevel(1, "Any", staff, isGrandStaff, preset, mode, rhythm, 8, null, null),
         ];
 
         Assert.NotEmpty(levels);
@@ -266,6 +266,31 @@ public sealed class LevelPictureTests
             Assert.NotEmpty(layout.Notes);
             Assert.All(layout.Notes, note => Assert.InRange(note.Position, 0, 1));
         });
+    }
+
+    /// <summary>A scale is pictured on its way up, or out and in, and a progression as its four chords, all without stems.</summary>
+    [Theory]
+    [InlineData(PracticeExerciseKind.Scales, 1, "50.5 47.5 44.5 41.5 38.5 35.5 32.5 29.5")]
+    [InlineData(PracticeExerciseKind.Scales, 3, "28.5 26.5 24.5 22.5 20.5 18.5 16.5 14.5 36.5 38.5 40.5 42.5 44.5 46.5 48.5 50.5")]
+    [InlineData(PracticeExerciseKind.Chords, 1, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5 50.5 44.5 38.5")]
+    public async Task ScalesAndChords_ShowTheirNotes(PracticeExerciseKind path, int number, string expected)
+    {
+        XElement picture = await RenderAsync(ExerciseLevelCatalog.GetLevels(path)[number - 1]);
+
+        Assert.Equal(expected, string.Join(' ', Heads(picture).Select(head => Text(head.Y))));
+        Assert.All(Prompts(picture), prompt => Assert.Empty(prompt.Elements("rect")));
+    }
+
+    [Fact]
+    public async Task ScalesAndChords_FitTheirPicture()
+    {
+        foreach (ExerciseLevel level in ExerciseLevelCatalog.ScaleLevels.Concat<ExerciseLevel>(ExerciseLevelCatalog.ChordLevels))
+        {
+            XElement picture = await RenderAsync(level);
+            bool isGrandStaff = Signatures(picture).Any(path => path.Attribute("d")!.Value == CanvasOutline.Brace.Outline);
+
+            AssertNothingTouchesOrRunsOff(picture, isGrandStaff, ShortestStaff, margin: 0);
+        }
     }
 
     [Fact]
@@ -349,7 +374,7 @@ public sealed class LevelPictureTests
 
     private readonly record struct Box(double Left, double Top, double Right, double Bottom);
 
-    private static ExerciseLevel GetLevel(int number) => ExerciseLevelCatalog.Levels.Single(level => level.Number == number);
+    private static NoteReadingLevel GetLevel(int number) => ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.Number == number);
 
     private static XElement[] Signatures(XElement picture) => picture.Descendants("svg").First().Elements("path").ToArray();
 
@@ -419,11 +444,15 @@ public sealed class LevelPictureTests
 
     private static Task<XElement> RenderAsync(int number) => RenderAsync(GetLevel(number).CreateOptions());
 
-    private static async Task<XElement> RenderAsync(SightReadingExerciseOptions exercise)
+    private static Task<XElement> RenderAsync(SightReadingExerciseOptions exercise) => RenderAsync(nameof(LevelPicture.Exercise), exercise);
+
+    private static Task<XElement> RenderAsync(ExerciseLevel level) => RenderAsync(nameof(LevelPicture.Level), level);
+
+    private static async Task<XElement> RenderAsync(string parameter, object value)
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        var parameters = new Dictionary<string, object?> { [nameof(LevelPicture.Exercise)] = exercise };
+        var parameters = new Dictionary<string, object?> { [parameter] = value };
         return XElement.Parse(await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<LevelPicture>(ParameterView.FromDictionary(parameters))).ToHtmlString()));
     }

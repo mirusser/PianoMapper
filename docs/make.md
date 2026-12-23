@@ -33,7 +33,7 @@
 8. Creates the .NET HTTPS development certificate when it is missing or expired (`dotnet dev-certs https`). See [HTTPS](#https).
 9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`. It listens on all network interfaces, so a phone on the same network can open it too. See [HTTPS](#https).
 
-Then open the app, select **Enable audio**, and connect your MIDI keyboard.
+Then open the app, select **Enable audio** if audio hasn't started automatically, and connect your MIDI keyboard if you have one.
 
 ## What `make run-release` adds
 
@@ -107,7 +107,7 @@ Arguments are not forwarded by `make`. To pass extra arguments to the app, call 
 ## Common tasks
 
 - **Stop the app**: `Ctrl+C` in the terminal running `make`.
-- **Stop PostgreSQL**: `docker compose down`. The data volume is kept. `docker compose down --volumes` also deletes the stored progress and scores.
+- **Stop PostgreSQL**: `docker compose down`. The data volume is kept. `docker compose down --volumes` also deletes server-side AI import records, remembered OpenRouter key records and any legacy shared scores and progress. Your current browser library and progress are stored separately in IndexedDB.
 - **Free the AOT toolchain**: `rm -rf .tools/dotnet-sdk-11.0.101`. It is downloaded again on the next `make run-release`.
 - **Remove the AOT build output**: delete `PianoMapper.Server/bin/Release/net11.0/publish-aot/` and the `obj/aot/` folder inside each project (about 330 MiB of intermediates).
 - **Run without Docker**: point `ConnectionStrings__PianoMapper` at any PostgreSQL you have, then `make`.

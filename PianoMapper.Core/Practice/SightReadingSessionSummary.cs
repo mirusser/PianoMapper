@@ -52,6 +52,18 @@ public sealed record SightReadingSessionSummary(
     /// <summary>The <see cref="SightReadingMotion"/> member name the notes were chosen with; null when untracked.</summary>
     public string? Motion { get; init; }
 
+    /// <summary>
+    /// Whether the run asked only for the notes missed in an earlier one, which is no attempt at the whole exercise; null
+    /// before this was tracked.
+    /// </summary>
+    public bool? IsMissedNotesRetry { get; init; }
+
+    /// <summary>
+    /// Whether the run was a drill of the learner's weak notes, or repeated one, which is no attempt at the whole exercise;
+    /// null before this was tracked.
+    /// </summary>
+    public bool? IsWeakNoteDrill { get; init; }
+
     /// <summary>Prompts whose pitches were found without a wrong key, whatever their timing; null before version 2.</summary>
     public int? PitchFirstTryCorrectCount { get; init; }
 

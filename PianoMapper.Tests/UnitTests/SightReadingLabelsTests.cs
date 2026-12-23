@@ -258,21 +258,20 @@ public sealed class SightReadingLabelsTests
     [Fact]
     public void DescribeLevelProgress_PassedLevel_NamesTheLevelThePercentAndTheSessions()
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels[0];
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels[0];
         var progress = new LevelProgress(level, LevelStatus.Passed, Runs(3), 94.4, null, null);
 
         string text = SightReadingLabels.DescribeLevelProgress(progress);
 
-        Assert.Contains(level.Name, text);
-        Assert.Contains("94%", text);
-        Assert.Contains("3 sessions", text);
+        // The last sessions of a level passed long ago need not be the ones that passed it.
+        Assert.Equal("Passed: Five notes · Treble · Pitch only · 94% over your last 3 sessions", text);
     }
 
     [Fact]
     public void DescribeLevelProgress_RecommendedTimedLevel_MentionsTheRecommendedTempoInItsUnit()
     {
-        ExerciseLevel simple = ExerciseLevelCatalog.Levels.First(level => level.RhythmPreset == SightReadingRhythmPreset.Basic);
-        ExerciseLevel compound = ExerciseLevelCatalog.Levels.First(level => level.RhythmPreset == SightReadingRhythmPreset.Compound);
+        NoteReadingLevel simple = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.RhythmPreset == SightReadingRhythmPreset.Basic);
+        NoteReadingLevel compound = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.RhythmPreset == SightReadingRhythmPreset.Compound);
 
         string simpleText = SightReadingLabels.DescribeLevelProgress(
             new LevelProgress(simple, LevelStatus.Recommended, [], null, null, 65));
@@ -286,7 +285,7 @@ public sealed class SightReadingLabelsTests
     [Fact]
     public void DescribeLevelProgress_NeverTriedAndInProgress_AreReadableWithoutNumbers()
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels[0];
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels[0];
 
         string notTried = SightReadingLabels.DescribeLevelProgress(new LevelProgress(level, LevelStatus.NotTried, [], null, null, null));
         string inProgress = SightReadingLabels.DescribeLevelProgress(new LevelProgress(level, LevelStatus.InProgress, Runs(2), 72, null, null));
@@ -312,7 +311,7 @@ public sealed class SightReadingLabelsTests
 
         Assert.Equal(
             expected,
-            SightReadingLabels.DescribeLevelStatus(new LevelProgress(ExerciseLevelCatalog.Levels[0], status, lastRuns, null, null, null)));
+            SightReadingLabels.DescribeLevelStatus(new LevelProgress(ExerciseLevelCatalog.NoteReadingLevels[0], status, lastRuns, null, null, null)));
     }
 
     [Theory]
@@ -322,9 +321,28 @@ public sealed class SightReadingLabelsTests
     [InlineData(15, "Five notes", "Pitch + hold + rhythm · Basic 4/4")]
     public void DescribeLevel_SplitsTheNameAndLeavesOutPitchOnly(int number, string expectedName, string expectedDetails)
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels.Single(level => level.Number == number);
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.Number == number);
 
         Assert.Equal(new SessionDescription(expectedName, expectedDetails), SightReadingLabels.DescribeLevel(level));
+    }
+
+    [Fact]
+    public void DescribeLevel_ScalesAndChords_AreNamedByTheirKeyFirst()
+    {
+        Assert.Equal(
+            new SessionDescription("C major", "Both\u00a0hands, divergent"),
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ScaleLevels[2]));
+        Assert.Equal(
+            new SessionDescription("A minor", "i–iv–V–i · Both\u00a0hands"),
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[4]));
+    }
+
+    [Fact]
+    public void LevelExercise_AwayFromItsPath_SaysWhichLevelsAreScales()
+    {
+        Assert.Equal("C major scale · Both hands, divergent", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ScaleLevels[2]));
+        Assert.Equal("G major · I–V–vi–IV · Both hands", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ChordLevels[7]));
+        Assert.Equal("G major · Treble · Pitch only", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.NoteReadingLevels[8]));
     }
 
     [Fact]

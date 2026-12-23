@@ -4,7 +4,7 @@ namespace PianoMapper.Practice;
 /// Every threshold of the ladder in one place: how a level is passed and how the tempo moves. The defaults are the
 /// beginner values; none of them locks anything, they only decide what is recommended.
 /// </summary>
-/// <param name="RequiredSessions">A level is passed when its latest this-many matching sessions all pass.</param>
+/// <param name="RequiredSessions">A level is passed, for good, once this many of its sessions in a row pass.</param>
 /// <param name="MinimumPitchFirstTryPercent">A session passes with at least this share of prompts right with the first key.</param>
 /// <param name="MinimumTimingCleanPercent">A timed session also needs this share of prompts on time (and held right).</param>
 /// <param name="TempoStepPulses">How far the recommended tempo moves per step.</param>

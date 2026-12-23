@@ -205,14 +205,32 @@ internal static class SightReadingLabels
     {
         ArgumentNullException.ThrowIfNull(level);
         string[] parts = level.Name.Split(Separator);
-        return new SessionDescription(
-            parts[0],
-            string.Join(Separator, parts.Skip(1).Where(part => part != Mode(NoteReadingMode.PitchAndOrder))));
+        string details = string.Join(Separator, parts.Skip(1).Where(part => part != Mode(NoteReadingMode.PitchAndOrder)));
+        // In a narrow column the line breaks before "Right hand", not inside it.
+        return new SessionDescription(parts[0], details.Replace(" hand", "\u00a0hand", StringComparison.Ordinal));
+    }
+
+    /// <summary>A guided path in the switch between them, e.g. "Reading".</summary>
+    internal static string GuidedPath(PracticeExerciseKind path) => path switch
+    {
+        PracticeExerciseKind.NoteReading => "Reading",
+        PracticeExerciseKind.Scales => "Scales",
+        PracticeExerciseKind.Chords => "Chords",
+        _ => throw new ArgumentOutOfRangeException(nameof(path)),
+    };
+
+    /// <summary>A level's name away from its path, where only the word tells a scale from a range, e.g. "C major scale · Left hand".</summary>
+    internal static string LevelExercise(ExerciseLevel level)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        return level is ScaleLevel
+            ? level.Name.Replace(Separator, $" scale{Separator}", StringComparison.Ordinal)
+            : level.Name;
     }
 
     /// <summary>
-    /// A level's status on the guided path, e.g. "Passed" or "In progress · 1 of 3 runs passed". A level passes on its last
-    /// three runs, so those are the ones counted.
+    /// A level's status on the guided path, e.g. "Passed" or "In progress · 1 of 3 runs passed". Three runs in a row pass a
+    /// level, so the last three are the ones counted.
     /// </summary>
     internal static string DescribeLevelStatus(LevelProgress progress)
     {
@@ -227,7 +245,8 @@ internal static class SightReadingLabels
     }
 
     /// <summary>
-    /// The reason line under a ladder level, e.g. "Passed Five notes · Treble · Pitch only at 94% over 3 sessions".
+    /// The reason line under a ladder level, e.g. "Passed: Five notes · Treble · Pitch only · 94% over your last 3 sessions". A
+    /// level stays passed, so its last sessions need not be good ones.
     /// </summary>
     internal static string DescribeLevelProgress(LevelProgress progress)
     {
@@ -238,11 +257,11 @@ internal static class SightReadingLabels
             ? string.Create(CultureInfo.InvariantCulture, $"{average:F0}%")
             : string.Empty;
         string tempo = progress.RecommendedTempoPulsesPerMinute is { } pulses
-            ? $"{Separator}try {Tempo(pulses, progress.Level.RhythmPreset)}"
+            ? $"{Separator}try {Tempo(pulses, ((NoteReadingLevel)progress.Level).RhythmPreset)}"
             : string.Empty;
         return progress.Status switch
         {
-            PianoMapper.Practice.LevelStatus.Passed => $"Passed {name} at {percent} over {sessions}",
+            PianoMapper.Practice.LevelStatus.Passed => $"Passed: {name}{Separator}{percent} over your last {sessions}",
             PianoMapper.Practice.LevelStatus.Recommended when progress.WindowSessionCount > 0 =>
                 $"Next: {name}{Separator}{percent} over your last {sessions}{tempo}",
             PianoMapper.Practice.LevelStatus.Recommended => $"Next: {name}{tempo}",
@@ -398,6 +417,16 @@ internal static class SightReadingLabels
         }
 
         return new SessionDescription(name, string.Join(Separator, details));
+    }
+
+    /// <summary>
+    /// Tells a drill or a retry of missed notes, which counts toward no level, from an ordinary run, which has no label. A
+    /// retry of a drill's missed notes is both, and is named after what the learner chose last.
+    /// </summary>
+    internal static string? RunLabel(SightReadingSessionSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        return summary.IsMissedNotesRetry == true ? "Retry" : summary.IsWeakNoteDrill == true ? "Drill" : null;
     }
 
     private static string DescribeNotes(string storedPresetId) =>

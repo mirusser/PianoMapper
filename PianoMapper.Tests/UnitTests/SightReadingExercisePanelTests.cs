@@ -77,10 +77,7 @@ public sealed class SightReadingExercisePanelTests
     [Fact]
     public async Task GuidedChords_Selected_ShowsTheStarterProgression()
     {
-        string html = await RenderAsync(CreatePresentation() with { SelectedKind = PracticeExerciseKind.Chords });
-        int start = html.IndexOf("id=\"guided-chords-heading\"", StringComparison.Ordinal);
-        Assert.True(start >= 0, "The Guided chords section is missing.");
-        string section = html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
+        string section = await RenderChordsSectionAsync(ChordExerciseOptions.Default);
 
         Assert.Equal(("Major cadence", false), GetListControl(section, "Chord pattern"));
         Assert.Contains("C major → F major → G major → C major", section, StringComparison.Ordinal);
@@ -88,21 +85,26 @@ public sealed class SightReadingExercisePanelTests
     }
 
     [Fact]
-    public async Task GuidedChords_BothHands_ShowsBothHandsAndItsInputInstructions()
+    public async Task GuidedChords_BothHands_ShowsBothHandsWithoutTheOneOctaveChoice()
     {
-        string html = await RenderAsync(CreatePresentation() with
-        {
-            SelectedKind = PracticeExerciseKind.Chords,
-            SelectedChordExercise = ChordExerciseOptions.Default with
-            {
-                Hands = ChordExerciseHands.Both,
-                FitsOneOctave = true,
-            },
-        });
+        string section = await RenderChordsSectionAsync(
+            ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both, FitsOneOctave = true });
 
-        Assert.Equal(("Both hands", false), GetListControl(html, "Chord hands"));
-        Assert.Contains("bass note with your left hand", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Fit within one octave for computer keys", html, StringComparison.Ordinal);
+        Assert.Equal(("Both hands", false), GetListControl(section, "Chord hands"));
+        Assert.DoesNotContain("Fit within one octave for computer keys", section, StringComparison.Ordinal);
+    }
+
+    /// <summary>How to play the chords is in the user guide.</summary>
+    [Theory]
+    [InlineData(ChordExerciseHands.Right)]
+    [InlineData(ChordExerciseHands.Both)]
+    public async Task GuidedChords_AnyHands_EndsWithItsStartButton(ChordExerciseHands hands)
+    {
+        string section = await RenderChordsSectionAsync(ChordExerciseOptions.Default with { Hands = hands });
+
+        Assert.Equal(
+            "Start chords",
+            GetButtonText(section[section.IndexOf("<button type=\"button\" class=\"button-primary\"", StringComparison.Ordinal)..]));
     }
 
     [Theory]
@@ -528,6 +530,18 @@ public sealed class SightReadingExercisePanelTests
     {
         string html = await RenderAsync(presentation with { SelectedKind = PracticeExerciseKind.Scales });
         int start = html.IndexOf($"id=\"{ScalesHeadingId}\"", StringComparison.Ordinal);
+        Assert.InRange(start, 0, int.MaxValue);
+        return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
+    }
+
+    private static async Task<string> RenderChordsSectionAsync(ChordExerciseOptions exercise)
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedKind = PracticeExerciseKind.Chords,
+            SelectedChordExercise = exercise,
+        });
+        int start = html.IndexOf("id=\"guided-chords-heading\"", StringComparison.Ordinal);
         Assert.InRange(start, 0, int.MaxValue);
         return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
     }

@@ -5,8 +5,8 @@ using PianoMapper.Web.Rendering;
 namespace PianoMapper.Web.Components;
 
 /// <summary>
-/// Engraves the example of an exercise (<see cref="SightReadingExerciseComposer.ComposeExample"/>) for its
-/// <see cref="LevelPicture"/>. The clefs and signatures stand at the left. A note stands at a share of the width after them,
+/// Engraves the example of an exercise (<see cref="SightReadingExerciseComposer.ComposeExample"/>) or of a level
+/// (<see cref="ExerciseLevel.ComposeExample"/>) for its <see cref="LevelPicture"/>. Barlines are left out. The clefs and signatures stand at the left. A note stands at a share of the width after them,
 /// and its parts at a distance from the middle of its head. Everything is in pixels, unless it says staff spaces.
 /// </summary>
 internal sealed class LevelPictureLayout
@@ -30,6 +30,9 @@ internal sealed class LevelPictureLayout
     /// <summary>The part of the room that would follow the last note which is kept, so that it does not end the staff.</summary>
     private const double RoomAfterLastNote = 0.4;
 
+    /// <summary>The extra room, as a part of a quarter note's, a sign gets in front of it where the notes stand close together.</summary>
+    private const double RoomBeforeSign = 0.5;
+
     /// <summary>With more notes than this every pixel goes between them.</summary>
     private const int MostNotesWithAir = 5;
 
@@ -39,13 +42,20 @@ internal sealed class LevelPictureLayout
     private readonly List<Beam> beams = [];
 
     internal LevelPictureLayout(SightReadingExerciseOptions exercise)
+        : this(SightReadingExerciseComposer.ComposeExample(exercise), exercise.Mode.IsTimingGraded())
     {
-        Score example = SightReadingExerciseComposer.ComposeExample(exercise);
-        IReadOnlyList<ScoreNote> exampleNotes = example.Measures[0].Notes;
-        bool isTimed = exercise.Mode.IsTimingGraded();
-        staves = exercise.IsGrandStaff ? [Staff.Treble, Staff.Bass] : [exercise.Staff];
-        Space = exercise.IsGrandStaff ? 4 : 6;
-        StaffLeft = exercise.IsGrandStaff ? 6 : 0;
+    }
+
+    internal LevelPictureLayout(Score example, bool isTimed)
+    {
+        // One row of notes, so a note's offset counts from the first measure instead of its own.
+        ScoreNote[] exampleNotes = example.Measures
+            .SelectMany(measure => measure.Notes)
+            .Select(note => note with { BeatOffset = note.MeasureIndex * example.TimeSignature.Numerator + note.BeatOffset })
+            .ToArray();
+        staves = exampleNotes.Select(note => note.Staff).Distinct().Order().ToArray();
+        Space = IsGrandStaff ? 4 : 6;
+        StaffLeft = IsGrandStaff ? 6 : 0;
         StaffLines = staves.SelectMany(staff => Enumerable.Range(0, 5).Select(line => GetY(8 - 2 * line, staff))).ToArray();
 
         Dictionary<double, double> positions = SpreadOut(exampleNotes, example.TimeSignature);
@@ -92,6 +102,8 @@ internal sealed class LevelPictureLayout
     /// <summary>A beam from one position to another, <paramref name="Shift"/> away from the middle of the heads there.</summary>
     internal sealed record Beam(double From, double To, double Shift, double FromY, double ToY, double Thickness);
 
+    internal bool IsGrandStaff => staves.Length > 1;
+
     /// <summary>The distance between two staff lines.</summary>
     internal double Space { get; }
 
@@ -116,14 +128,14 @@ internal sealed class LevelPictureLayout
     /// <summary>The height of a line or space; the half pixels put the middle of every line on a row of pixels.</summary>
     private double GetY(int step, Staff staff)
     {
-        double topLine = staves.Length == 1 ? 20.5 : staff == Staff.Treble ? 8.5 : 40.5;
+        double topLine = !IsGrandStaff ? 20.5 : staff == Staff.Treble ? 8.5 : 40.5;
         return topLine + Space * (4 - step / 2.0);
     }
 
     /// <summary>Stands the brace, clefs, key and time signature side by side and returns where they end.</summary>
     private double PlaceSignatures(int keyFifths, TimeSignature? timeSignature)
     {
-        if (staves.Length > 1)
+        if (IsGrandStaff)
         {
             AddSignature(CanvasOutline.Brace, 0, StaffLines[0], StaffLines[^1] - StaffLines[0]);
         }
@@ -187,6 +199,17 @@ internal sealed class LevelPictureLayout
             .DistinctBy(note => note.BeatOffset)
             .Select(note => (note.BeatOffset, Math.Pow(MusicalTime.GetBeats(note.NoteValue, timeSignature), SpacingExponent)))
             .ToArray();
+        if (beats.Length > MostNotesWithAir)
+        {
+            for (int index = 1; index < beats.Length; index++)
+            {
+                if (exampleNotes.Any(note => note.BeatOffset == beats[index].BeatOffset && note.Accidental is not null))
+                {
+                    beats[index - 1].Room += RoomBeforeSign;
+                }
+            }
+        }
+
         double all = beats.SkipLast(1).Sum(beat => beat.Room) + (beats.Length > MostNotesWithAir ? 0 : RoomAfterLastNote * beats[^1].Room);
         double before = 0;
         var positions = new Dictionary<double, double>();

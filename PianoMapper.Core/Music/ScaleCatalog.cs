@@ -65,8 +65,10 @@ public static class ScaleCatalog
         new(ScaleType.HarmonicMinor, NoteLetter.D, 0, -1, WhiteKeyRightHand, WhiteKeyLeftHand),
     ];
 
+    private static readonly Dictionary<string, Scale> ScalesById = Scales.ToDictionary(scale => scale.Id);
+
     /// <summary>The scale with this <see cref="Scale.Id"/>, or null when there is none.</summary>
-    public static Scale? Find(string id) => Scales.FirstOrDefault(scale => scale.Id == id);
+    public static Scale? Find(string id) => ScalesById.GetValueOrDefault(id);
 
     /// <summary>
     /// The scale of <paramref name="type"/> written with the key signature of <paramref name="scale"/>: its relative

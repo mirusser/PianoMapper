@@ -20,9 +20,9 @@ public sealed class ProgressCardTests
 
         Assert.Equal("No runs yet", card.Summary);
         Assert.False(card.HasRuns);
-        Assert.Equal(1, card.NextStep.Level.Number);
-        Assert.Equal("Level 1 of 23", card.NextStep.Detail);
-        Assert.Empty(card.NextStep.Runs);
+        Assert.Equal(1, card.NextSteps[PracticeExerciseKind.NoteReading].Level.Number);
+        Assert.Equal("Level 1 of 23", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
+        Assert.Empty(card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
         Assert.Empty(card.WeakNotes);
         Assert.All(card.ThenAndNow, row => Assert.Null(row.First));
         Assert.Null(card.OffTheBeat);
@@ -31,7 +31,7 @@ public sealed class ProgressCardTests
     }
 
     [Fact]
-    public void Summary_CountsPassedLevelsAndTheDaysPractisedInTheLastSevenByTheLearnersClock()
+    public void Summary_CountsTheDaysPractisedInTheLastSevenByTheLearnersClock()
     {
         ProgressCardView card = Build(
             Run(DaysAgo(0)),
@@ -41,7 +41,7 @@ public sealed class ProgressCardTests
             Run(new DateTimeOffset(2026, 12, 15, 23, 30, 0, TimeSpan.Zero)),
             Run(new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero)));
 
-        Assert.Equal("1 of 23 levels passed · practised on 3 of the last 7 days", card.Summary);
+        Assert.Equal("Practised on 3 of the last 7 days", card.Summary);
     }
 
     [Fact]
@@ -51,46 +51,105 @@ public sealed class ProgressCardTests
             Run(DaysAgo(3), pitchCorrect: 15, promptCount: 16),
             Run(DaysAgo(1), pitchCorrect: 7));
 
-        Assert.Equal("Five notes · Treble · Pitch only", card.NextStep.Level.Name);
-        Assert.Equal("passes at 90% in all three", card.NextStep.Rule);
+        Assert.Equal("Five notes · Treble · Pitch only", card.NextSteps[PracticeExerciseKind.NoteReading].Level.Name);
+        Assert.Equal("passes at 90% in all three", card.NextSteps[PracticeExerciseKind.NoteReading].Rule);
         Assert.Equal(
             [new NextStepRun(true, "15 of 16", "Sat 19 Dec"), new NextStepRun(false, "7 of 8", "Yesterday")],
-            card.NextStep.Runs);
+            card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
+    }
+
+    [Fact]
+    public void Build_RetryOfTheMissedNotes_CountsForEverythingButTheLevel()
+    {
+        ProgressCardView card = Build(
+            Run(DaysAgo(1), pitchCorrect: 5, attempts: [new NoteAttemptSummary(C4, Staff.Treble, 5, 1, 0, null)]),
+            Run(DaysAgo(0), pitchCorrect: 3, promptCount: 3, attempts: [new NoteAttemptSummary(C4, Staff.Treble, 3, 3, 0, null)]) with
+            {
+                IsMissedNotesRetry = true,
+            });
+
+        Assert.Equal([new NextStepRun(false, "5 of 8", "Yesterday")], card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
+        Assert.Equal("Practised on 2 of the last 7 days", card.Summary);
+        Assert.Equal([new SessionScore(3, 3), new SessionScore(5, 8)], card.Runs.Select(run => run.Pitch!.Value));
+        Assert.Equal("4 of 8 right", Assert.Single(card.WeakNotes).Figure);
+        Assert.Equal(("63%", "100%"), (card.ThenAndNow[0].First, card.ThenAndNow[0].Latest));
+        Assert.Equal(["63%", "100%"], Chart(card, PracticeExerciseKind.NoteReading, "Pitch").Points.Select(point => point.Value));
+    }
+
+    [Fact]
+    public void Build_WeakNoteDrill_CountsForEverythingButTheLevel()
+    {
+        ProgressCardView card = Build(
+            Run(DaysAgo(1), pitchCorrect: 5, attempts: [new NoteAttemptSummary(C4, Staff.Treble, 5, 1, 0, null)]),
+            Run(DaysAgo(0), pitchCorrect: 6, attempts: [new NoteAttemptSummary(C4, Staff.Treble, 6, 4, 0, null)]) with
+            {
+                IsWeakNoteDrill = true,
+            });
+
+        Assert.Equal([new NextStepRun(false, "5 of 8", "Yesterday")], card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
+        Assert.Equal("Practised on 2 of the last 7 days", card.Summary);
+        Assert.Equal([new SessionScore(6, 8), new SessionScore(5, 8)], card.Runs.Select(run => run.Pitch!.Value));
+        Assert.Equal("5 of 11 right", Assert.Single(card.WeakNotes).Figure);
+        Assert.Equal(("63%", "75%"), (card.ThenAndNow[0].First, card.ThenAndNow[0].Latest));
+        Assert.Equal(["63%", "75%"], Chart(card, PracticeExerciseKind.NoteReading, "Pitch").Points.Select(point => point.Value));
     }
 
     [Fact]
     public void NextStep_RhythmOnlyLevel_CountsNotesOnTimeAndNamesTheTempo()
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels[5];
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels[5];
         ProgressCardView card = Build(
         [
-            .. PassingRuns(ExerciseLevelCatalog.Levels.Take(5)),
+            .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(5)),
             RunOf(level, DaysAgo(0)) with { FirstTryCorrectCount = 6, EarlyCount = 1, LateCount = 1 },
         ]);
 
-        Assert.Equal(level, card.NextStep.Level);
-        Assert.StartsWith("Level 6 of 23 · ♩ = ", card.NextStep.Detail);
-        Assert.Equal("passes at 80% on time in all three", card.NextStep.Rule);
-        Assert.Equal([new NextStepRun(false, "6 of 8", "on time · Today")], card.NextStep.Runs);
+        Assert.Equal(level, card.NextSteps[PracticeExerciseKind.NoteReading].Level);
+        Assert.StartsWith("Level 6 of 23 · ♩ = ", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
+        Assert.Equal("passes at 80% on time in all three", card.NextSteps[PracticeExerciseKind.NoteReading].Rule);
+        Assert.Equal([new NextStepRun(false, "6 of 8", "on time · Today")], card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
     }
 
     [Fact]
     public void NextStep_LevelThatAlsoGradesTime_ShowsBothCounts()
     {
-        ExerciseLevel rhythm = ExerciseLevelCatalog.Levels[7];
-        ExerciseLevel hold = ExerciseLevelCatalog.Levels[14];
+        NoteReadingLevel rhythm = ExerciseLevelCatalog.NoteReadingLevels[7];
+        NoteReadingLevel hold = ExerciseLevelCatalog.NoteReadingLevels[14];
 
         ProgressCardView rhythmCard = Build(
         [
-            .. PassingRuns(ExerciseLevelCatalog.Levels.Take(7)),
+            .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(7)),
             RunOf(rhythm, DaysAgo(0)) with { TimingMistakeCount = 1, LateCount = 1 },
         ]);
-        ProgressCardView holdCard = Build(PassingRuns(ExerciseLevelCatalog.Levels.Take(14)));
+        ProgressCardView holdCard = Build(PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(14)));
 
-        Assert.Equal("passes at 90% pitch and 80% on time in all three", rhythmCard.NextStep.Rule);
-        Assert.Equal([new NextStepRun(true, "8 of 8", "7 of 8 on time · Today")], rhythmCard.NextStep.Runs);
-        Assert.Equal(hold, holdCard.NextStep.Level);
-        Assert.Equal("passes at 90% pitch and 80% on time and held in all three", holdCard.NextStep.Rule);
+        Assert.Equal("passes at 90% pitch and 80% on time in all three", rhythmCard.NextSteps[PracticeExerciseKind.NoteReading].Rule);
+        Assert.Equal([new NextStepRun(true, "8 of 8", "7 of 8 on time · Today")], rhythmCard.NextSteps[PracticeExerciseKind.NoteReading].Runs);
+        Assert.Equal(hold, holdCard.NextSteps[PracticeExerciseKind.NoteReading].Level);
+        Assert.Equal("passes at 90% pitch and 80% on time and held in all three", holdCard.NextSteps[PracticeExerciseKind.NoteReading].Rule);
+    }
+
+    [Fact]
+    public void NextStep_ScalesAndChords_HaveTheirOwnLevelRuleAndRuns()
+    {
+        SightReadingSessionSummary scale = Run(DaysAgo(1), pitchCorrect: 14, promptCount: 15) with
+        {
+            PresetId = "CMajorScale",
+            PitchAttempts = [.. "CDEFGAB".Select(letter => Attempts(letter, 4, 2)), Attempts('C', 5, 1)],
+        };
+        ProgressCardView card = Build(scale, Run(DaysAgo(0), pitchCorrect: 3, promptCount: 4) with { PresetId = "C major · I–IV–V–I" });
+
+        NextStepView scales = card.NextSteps[PracticeExerciseKind.Scales];
+        Assert.Equal(("C major · Right hand", "Level 1 of 12 · 1 octave", "passes at 90% in all three"), (scales.Level.Name, scales.Detail, scales.Rule));
+        Assert.Equal([new NextStepRun(true, "14 of 15", "Yesterday")], scales.Runs);
+        NextStepView chords = card.NextSteps[PracticeExerciseKind.Chords];
+        Assert.Equal(
+            ("C major · I–IV–V–I · Right hand", "Level 1 of 8", "passes at 4 of 4 chords in all three"),
+            (chords.Level.Name, chords.Detail, chords.Rule));
+        Assert.Equal([new NextStepRun(false, "3 of 4", "Today")], chords.Runs);
+
+        static PitchAttemptSummary Attempts(char letter, int octave, int count) =>
+            new(new Pitch(Enum.Parse<NoteLetter>($"{letter}"), 0, octave), count, count);
     }
 
     [Fact]
@@ -122,6 +181,24 @@ public sealed class ProgressCardTests
         Assert.Equal("6 of 14 right", note.Figure);
         // The oldest two of the seven runs are left out: 2 misses, 2 misses, then 3 clean runs.
         Assert.Equal("lately 6 of 10", note.Comparison);
+    }
+
+    [Fact]
+    public void WeakNotes_PerfectScaleRunsAfterReadingThemWrong_ChangeNeitherTheListNorItsFigures()
+    {
+        SightReadingSessionSummary[] reading = Enumerable.Range(0, 6)
+            .Select(index => Run(DaysAgo(20 - index), attempts: [new NoteAttemptSummary(C4, Staff.Treble, 2, index % 2, 0, null)]))
+            .ToArray();
+        SightReadingSessionSummary[] scales = Enumerable.Range(0, 10)
+            .Select(index => Run(DaysAgo(10 - index), attempts: [new NoteAttemptSummary(C4, Staff.Treble, 2, 2, 0, null)]) with
+            {
+                PresetId = "CMajorScale",
+            })
+            .ToArray();
+
+        WeakNoteView note = Assert.Single(Build([.. reading, .. scales]).WeakNotes);
+
+        Assert.Equal(("3 of 12 right", "lately 3 of 10"), (note.Figure, note.Comparison));
     }
 
     [Fact]
@@ -336,6 +413,21 @@ public sealed class ProgressCardTests
             (runs[2].Name, runs[2].Details, runs[2].Pitch, runs[2].OnTime, runs[2].Held));
     }
 
+    /// <summary>A retry of a drill's missed notes is both, and the retry is what the learner chose last.</summary>
+    [Theory]
+    [InlineData(true, false, "Drill")]
+    [InlineData(false, true, "Retry")]
+    [InlineData(true, true, "Retry")]
+    [InlineData(false, false, null)]
+    [InlineData(null, null, null)]
+    public void Runs_OnlyADrillOrARetryOfMissedNotes_HasALabel(bool? isWeakNoteDrill, bool? isMissedNotesRetry, string? expected)
+    {
+        ProgressCardView card = Build(
+            Run(DaysAgo(1)) with { IsWeakNoteDrill = isWeakNoteDrill, IsMissedNotesRetry = isMissedNotesRetry });
+
+        Assert.Equal(expected, Assert.Single(card.Runs).Label);
+    }
+
     [Fact]
     public void Charts_PoolEachDaysRunsAndShareOneTimeAxis()
     {
@@ -423,11 +515,11 @@ public sealed class ProgressCardTests
     private static DateTimeOffset DaysAgo(int days) => Now.AddDays(-days).AddHours(-2);
 
     /// <summary>Three clean, on-time runs for each level, which is what passes it.</summary>
-    private static SightReadingSessionSummary[] PassingRuns(IEnumerable<ExerciseLevel> levels) =>
+    private static SightReadingSessionSummary[] PassingRuns(IEnumerable<NoteReadingLevel> levels) =>
         [.. levels.SelectMany(level => Enumerable.Range(0, 3)
             .Select(repeat => RunOf(level, DaysAgo(40 - level.Number).AddMinutes(repeat))))];
 
-    private static SightReadingSessionSummary RunOf(ExerciseLevel level, DateTimeOffset at) =>
+    private static SightReadingSessionSummary RunOf(NoteReadingLevel level, DateTimeOffset at) =>
         Run(at) with
         {
             PresetId = level.PresetId.ToString(),

@@ -68,6 +68,34 @@ public sealed class SightReadingSessionSerializerTests
             SightReadingSessionSerializer.Serialize(reparsed));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void Serialize_ThenTryParse_KeepsWhetherItIsARetryOfTheMissedNotes(bool? isMissedNotesRetry)
+    {
+        SightReadingSessionSummary run = ParseFixture("sight-reading-history-v3.json")[0] with { IsMissedNotesRetry = isMissedNotesRetry };
+
+        SightReadingSessionSummary? reparsed = SightReadingSessionSerializer.TryParse(SightReadingSessionSerializer.Serialize(run));
+
+        Assert.NotNull(reparsed);
+        Assert.Equal(isMissedNotesRetry, reparsed.IsMissedNotesRetry);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void Serialize_ThenTryParse_KeepsWhetherItIsAWeakNoteDrill(bool? isWeakNoteDrill)
+    {
+        SightReadingSessionSummary run = ParseFixture("sight-reading-history-v3.json")[0] with { IsWeakNoteDrill = isWeakNoteDrill };
+
+        SightReadingSessionSummary? reparsed = SightReadingSessionSerializer.TryParse(SightReadingSessionSerializer.Serialize(run));
+
+        Assert.NotNull(reparsed);
+        Assert.Equal(isWeakNoteDrill, reparsed.IsWeakNoteDrill);
+    }
+
     [Fact]
     public void SerializeAll_NoEntries_IsAnEmptyArray()
     {

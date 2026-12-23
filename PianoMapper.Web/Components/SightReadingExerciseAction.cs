@@ -67,7 +67,10 @@ public abstract record SightReadingExerciseAction
 
     public sealed record DrillWeakNotes : SightReadingExerciseAction;
 
-    public sealed record StartRecommended : SightReadingExerciseAction;
+    /// <summary>Changes the guided path the Progress card and the grand staff's start button follow.</summary>
+    public sealed record SelectGuidedPath(PracticeExerciseKind Value) : SightReadingExerciseAction;
+
+    public sealed record StartRecommended(PracticeExerciseKind Path) : SightReadingExerciseAction;
 
     public sealed record Retry : SightReadingExerciseAction;
 

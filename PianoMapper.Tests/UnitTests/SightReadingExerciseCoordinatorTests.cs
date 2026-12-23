@@ -401,7 +401,7 @@ public sealed class SightReadingExerciseCoordinatorTests
     [Fact]
     public void GenerateRecommended_TimedLevel_AppliesEveryOptionAndGeneratesAtTheRecommendedTempo()
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels.First(candidate => candidate.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.First(candidate => candidate.Mode == NoteReadingMode.PitchAndRhythm);
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, 65));
@@ -420,7 +420,7 @@ public sealed class SightReadingExerciseCoordinatorTests
     [Fact]
     public void GenerateRecommended_GrandStaffLevel_GeneratesAGrandStaffExercise()
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels.First(candidate => candidate.IsGrandStaff);
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.First(candidate => candidate.IsGrandStaff);
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, null));
@@ -433,7 +433,7 @@ public sealed class SightReadingExerciseCoordinatorTests
     [Fact]
     public void GenerateRecommended_CompoundLevel_UsesDottedQuarterPulses()
     {
-        ExerciseLevel level = ExerciseLevelCatalog.Levels.First(candidate => candidate.RhythmPreset == SightReadingRhythmPreset.Compound);
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.First(candidate => candidate.RhythmPreset == SightReadingRhythmPreset.Compound);
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, 45));
@@ -449,7 +449,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetTempoPulsesPerMinute(90);
 
-        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.Levels[0], null));
+        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
 
         Assert.Equal(90, coordinator.TempoPulsesPerMinute);
     }
@@ -463,7 +463,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.SetClickWhilePlaying(false);
         coordinator.SetPacing(ExercisePacing.PlayAlong);
 
-        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.Levels[1], null));
+        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[1], null));
         coordinator.SetStaff(Staff.Treble);
         coordinator.SetPresetId(SightReadingPresetId.Chords);
         coordinator.SetMode(NoteReadingMode.RhythmOnly);
@@ -508,7 +508,7 @@ public sealed class SightReadingExerciseCoordinatorTests
 
         Assert.Equal(2, recommendation.Level.Number);
         Assert.Equal(Staff.Bass, coordinator.Staff);
-        Assert.Equal(recommendation.Level.PresetId, coordinator.PresetId);
+        Assert.Equal(SightReadingPresetId.FiveNote, coordinator.PresetId);
         Assert.All(coordinator.Score!.Measures.SelectMany(measure => measure.Notes), note => Assert.Equal(Staff.Bass, note.Staff));
     }
 
@@ -2179,9 +2179,11 @@ public sealed class SightReadingExerciseCoordinatorTests
 
         LevelProgressionReport report = LevelProgression.Evaluate(SightReadingHistory.Empty.WithCompletedSession(summary));
 
-        LevelProgress quarterNoteRhythm = report.Levels.Single(progress =>
-            progress.Level.Mode == NoteReadingMode.RhythmOnly &&
-            progress.Level.RhythmPreset == SightReadingRhythmPreset.Fixed);
+        LevelProgress quarterNoteRhythm = report.Levels.Single(progress => progress.Level is NoteReadingLevel
+        {
+            Mode: NoteReadingMode.RhythmOnly,
+            RhythmPreset: SightReadingRhythmPreset.Fixed,
+        });
         Assert.Equal(1, quarterNoteRhythm.WindowSessionCount);
     }
 
@@ -2486,7 +2488,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.GenerateRecommended(
             new Random(3),
             Tolerance,
-            new LevelRecommendation(ExerciseLevelCatalog.Levels[0], null));
+            new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
 
         Assert.Equal(SightReadingMotion.Melodic, coordinator.Motion);
     }

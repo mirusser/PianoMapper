@@ -242,7 +242,7 @@
 
     private Task GenerateAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.Generate());
 
-    private Task StartRecommendedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartRecommended());
+    private Task StartRecommendedAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.StartRecommended(PracticeExerciseKind.NoteReading));
 
     private Task DrillWeakNotesAsync() => OnAction.InvokeAsync(new SightReadingExerciseAction.DrillWeakNotes());
 }

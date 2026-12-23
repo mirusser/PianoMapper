@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
+using PianoMapper.Practice;
 using PianoMapper.Web.Components;
 using PianoMapper.Web.Practice;
 
@@ -60,6 +61,24 @@ public sealed class PianoCanvasTests
         Match button = Assert.Single(Regex.Matches(card.Groups[3].Value, "<button([^>]*)>\\s*(.*?)\\s*</button>", RegexOptions.Singleline));
         Assert.Contains("panel-hide-button", button.Groups[1].Value, StringComparison.Ordinal);
         Assert.Equal("Hide", button.Groups[2].Value);
+    }
+
+    /// <summary>The graph comes first: its axis labels right under it, then what it shows and the color of its line.</summary>
+    [Theory]
+    [InlineData("waveform", "Waveform")]
+    [InlineData("spectrum", "Frequency spectrum")]
+    public async Task PianoCanvas_SoundPanel_HasOnlyItsNameInTheHeadingAndItsDescriptionUnderTheGraph(string id, string title)
+    {
+        string html = await RenderCanvasAsync(showsWaveform: true, showsFrequencySpectrum: true);
+
+        Match card = Regex.Match(
+            html,
+            $"<details id=\"{id}-analysis-panel\"[^>]*>\\s*<summary[^>]*>(?<heading>.*?)</summary>(?<body>.*?)</details>",
+            RegexOptions.Singleline);
+        Assert.Matches($"^\\s*<h2[^>]*>{title}</h2>\\s*<button[^>]*>\\s*Hide\\s*</button>\\s*$", card.Groups["heading"].Value);
+        Assert.Matches(
+            new Regex($"^\\s*<canvas.*</canvas>\\s*<div class=\"axis-legend\".*</div>\\s*<div class=\"panel-description\">\\s*<p>.*legend-line-{id}", RegexOptions.Singleline),
+            card.Groups["body"].Value);
     }
 
     [Theory]

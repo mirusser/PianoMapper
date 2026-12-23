@@ -4,8 +4,10 @@ using PianoMapper.Music;
 namespace PianoMapper.Practice;
 
 /// <summary>
-/// A pure, bounded, newest-first collection of completed exercise summaries. Has no knowledge of browser storage;
-/// <c>PianoMapper.Web</c> adapts <see cref="FromJson"/>/<see cref="ToJson"/> to local storage. Parsing tolerates
+/// A pure, bounded, newest-first collection of completed exercise summaries: the newest ones of any kind
+/// (<see cref="Entries"/>), and the older ones the learner's passed levels and weak notes rest on
+/// (<see cref="LastingRuns"/>), which no amount of other practice takes away. Has no knowledge of browser storage;
+/// <c>PianoMapper.Web</c> adapts <see cref="FromJson"/>/<see cref="ToJson"/> to it. Parsing tolerates
 /// malformed or unrecognized individual entries (a future schema version, corrupt JSON for one array element) by
 /// skipping just that entry rather than losing the whole history.
 /// </summary>
@@ -19,19 +21,46 @@ public sealed class SightReadingHistory
 
     private const int MaxEntries = 100;
 
-    private readonly List<SightReadingSessionSummary> entries;
+    /// <summary>How many note reading runs are kept when newer runs of other kinds have pushed them out of the newest ones.</summary>
+    private const int MinimumNoteReadingRuns = 30;
 
-    private SightReadingHistory(IEnumerable<SightReadingSessionSummary> entries)
+    private SightReadingHistory(IEnumerable<SightReadingSessionSummary> runs)
     {
-        this.entries = entries
-            .OrderByDescending(entry => entry.CompletedAt)
-            .Take(MaxEntries)
-            .ToList();
+        SightReadingSessionSummary[] newestFirst = runs.OrderByDescending(run => run.CompletedAt).ToArray();
+        Entries = newestFirst.Take(MaxEntries).ToArray();
+        int newestReadingCount = Entries.Count(run => run.ShowsNoteReading());
+        NoteReadingRuns = newestFirst
+            .Where(run => run.ShowsNoteReading())
+            .Take(Math.Max(newestReadingCount, MinimumNoteReadingRuns))
+            .ToArray();
+        LastingRuns = NoteReadingRuns
+            .Union(LevelProgression.SelectDecidingRuns(newestFirst))
+            .OrderByDescending(run => run.CompletedAt)
+            .ToArray();
+        Runs = newestFirst.Length <= MaxEntries
+            ? newestFirst
+            : Entries.Union(LastingRuns).OrderByDescending(run => run.CompletedAt).ToArray();
     }
 
     public static SightReadingHistory Empty { get; } = new([]);
 
-    public IReadOnlyList<SightReadingSessionSummary> Entries => entries;
+    /// <summary>The newest runs of any kind, which the figures and the recent runs are about.</summary>
+    public IReadOnlyList<SightReadingSessionSummary> Entries { get; }
+
+    /// <summary>
+    /// The runs the weak notes come from: those among <see cref="Entries"/> that show which notes the learner can read, and
+    /// older ones when there are only a few.
+    /// </summary>
+    public IReadOnlyList<SightReadingSessionSummary> NoteReadingRuns { get; }
+
+    /// <summary>
+    /// The runs that must still be there when this history is read again, however many newer ones there are by then:
+    /// <see cref="NoteReadingRuns"/> and the runs that decide where the learner stands on a level.
+    /// </summary>
+    public IReadOnlyList<SightReadingSessionSummary> LastingRuns { get; }
+
+    /// <summary><see cref="Entries"/> and the older <see cref="LastingRuns"/>.</summary>
+    public IReadOnlyList<SightReadingSessionSummary> Runs { get; }
 
     public static SightReadingHistory FromJson(string? json)
     {
@@ -68,30 +97,30 @@ public sealed class SightReadingHistory
         return new SightReadingHistory(validEntries);
     }
 
-    public string ToJson() => SightReadingSessionSerializer.SerializeAll(entries);
+    public string ToJson() => SightReadingSessionSerializer.SerializeAll(Runs);
 
     public SightReadingHistory WithCompletedSession(SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return new SightReadingHistory(entries.Prepend(summary));
+        return new SightReadingHistory(Runs.Prepend(summary));
     }
 
     /// <summary>
     /// This history plus the sessions it does not have yet, never the same <see cref="SightReadingSessionSummary.SessionId"/>
-    /// twice (the copy already here wins), then the newest entries up to the cap.
+    /// twice (the copy already here wins).
     /// </summary>
     public SightReadingHistory MergedWith(IEnumerable<SightReadingSessionSummary> sessions)
     {
         ArgumentNullException.ThrowIfNull(sessions);
-        HashSet<Guid> knownIds = entries.Select(entry => entry.SessionId).ToHashSet();
-        return new SightReadingHistory(entries.Concat(sessions.Where(session => knownIds.Add(session.SessionId))));
+        HashSet<Guid> knownIds = Runs.Select(run => run.SessionId).ToHashSet();
+        return new SightReadingHistory(Runs.Concat(sessions.Where(session => knownIds.Add(session.SessionId))));
     }
 
     /// <summary>
     /// Mastery per note and staff. Data recorded without a staff (older entries) forms a staff-agnostic bucket: it is
     /// merged into every staff of the same pitch, and stands alone (a row with a null staff) when that pitch has no
-    /// staff-specific data. Entries that say nothing reliable about pitch stay excluded (see
-    /// <see cref="SightReadingSessionSummaryExtensions.HasReliablePitchCounts"/>).
+    /// staff-specific data. Only runs that show how notes are read count (see
+    /// <see cref="SightReadingSessionSummaryExtensions.ShowsNoteReading"/>).
     /// </summary>
     public IReadOnlyList<NoteMastery> ComputeNoteMastery()
     {
@@ -126,7 +155,7 @@ public sealed class SightReadingHistory
     private Dictionary<(Pitch Pitch, Staff? Staff), NoteBucket> BuildNoteBuckets()
     {
         var buckets = new Dictionary<(Pitch Pitch, Staff? Staff), NoteBucket>();
-        foreach (SightReadingSessionSummary entry in entries.Where(entry => entry.HasReliablePitchCounts()))
+        foreach (SightReadingSessionSummary entry in NoteReadingRuns)
         {
             if (entry.NoteAttempts is { } noteAttempts)
             {

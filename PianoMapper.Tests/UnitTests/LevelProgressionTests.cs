@@ -80,6 +80,127 @@ public sealed class LevelProgressionTests
     }
 
     [Fact]
+    public void Evaluate_BadRunsAfterAPass_KeepTheLevelPassed()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1),
+            Session(2),
+            Session(3),
+            Session(4, pitchCorrect: 2),
+            Session(5, pitchCorrect: 2)));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+        Assert.Equal(2, report.Recommended.Level.Number);
+        Assert.Equal([false, false, true], report.Levels[0].LastRuns.Select(run => run.IsPassed));
+    }
+
+    [Fact]
+    public void Evaluate_MoreThanAHundredScaleRunsAfterAPass_KeepTheLevelPassed()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            [Session(1), Session(2), Session(3), Session(4, pitchCorrect: 2), .. ScaleRuns(firstIndex: 5, count: 120)]));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+        Assert.Equal(2, report.Recommended.Level.Number);
+    }
+
+    /// <summary>What is practised in between does not break a row of three, however much it is.</summary>
+    [Fact]
+    public void Evaluate_ThreePassingRunsWithHundredsOfOtherRunsBetweenThem_PassTheLevel()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+        [
+            Session(0),
+            .. ScaleRuns(firstIndex: 1, count: 110),
+            Session(200),
+            .. ScaleRuns(firstIndex: 201, count: 110),
+            Session(400),
+        ]));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+    }
+
+    [Fact]
+    public void Evaluate_ThreeCleanRetriesOfTheMissedNotes_PassNothing()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1, pitchCorrect: 5),
+            Session(2, promptCount: 3, pitchCorrect: 3) with { IsMissedNotesRetry = true },
+            Session(3, promptCount: 3, pitchCorrect: 3) with { IsMissedNotesRetry = true },
+            Session(4, promptCount: 3, pitchCorrect: 3) with { IsMissedNotesRetry = true }));
+
+        Assert.Equal(LevelStatus.Recommended, report.Levels[0].Status);
+        Assert.False(Assert.Single(report.Levels[0].LastRuns).IsPassed);
+    }
+
+    /// <summary>However it went, a retry of the missed notes says nothing about the whole exercise.</summary>
+    [Fact]
+    public void Evaluate_MissedNotesRetryBetweenPassingRuns_DoesNotBreakTheirRow()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1),
+            Session(2, promptCount: 2, pitchCorrect: 0) with { IsMissedNotesRetry = true },
+            Session(3),
+            Session(4)));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+    }
+
+    /// <summary>Runs stored before retries were marked do not say what they are, so they count as they always did.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public void Evaluate_RunsNotKnownToBeMissedNotesRetries_Count(bool? isMissedNotesRetry)
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1) with { IsMissedNotesRetry = isMissedNotesRetry },
+            Session(2) with { IsMissedNotesRetry = isMissedNotesRetry },
+            Session(3) with { IsMissedNotesRetry = isMissedNotesRetry }));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+    }
+
+    [Fact]
+    public void Evaluate_ThreeCleanWeakNoteDrills_PassNothing()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1, pitchCorrect: 5),
+            Session(2) with { IsWeakNoteDrill = true },
+            Session(3) with { IsWeakNoteDrill = true },
+            Session(4) with { IsWeakNoteDrill = true }));
+
+        Assert.Equal(LevelStatus.Recommended, report.Levels[0].Status);
+        Assert.False(Assert.Single(report.Levels[0].LastRuns).IsPassed);
+    }
+
+    /// <summary>However it went, a drill of the weak notes says nothing about the whole exercise.</summary>
+    [Fact]
+    public void Evaluate_WeakNoteDrillBetweenPassingRuns_DoesNotBreakTheirRow()
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1),
+            Session(2, pitchCorrect: 0) with { IsWeakNoteDrill = true },
+            Session(3),
+            Session(4)));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+    }
+
+    /// <summary>Runs stored before drills were marked do not say what they are, so they count as they always did.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public void Evaluate_RunsNotKnownToBeWeakNoteDrills_Count(bool? isWeakNoteDrill)
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1) with { IsWeakNoteDrill = isWeakNoteDrill },
+            Session(2) with { IsWeakNoteDrill = isWeakNoteDrill },
+            Session(3) with { IsWeakNoteDrill = isWeakNoteDrill }));
+
+        Assert.Equal(LevelStatus.Passed, report.Levels[0].Status);
+    }
+
+    [Fact]
     public void Evaluate_PassThreshold_IsNinetyPercentInclusive()
     {
         // 9 of 10 prompts is exactly 90%.
@@ -149,7 +270,7 @@ public sealed class LevelProgressionTests
             Session(2, pitchCorrect: 8, isGrandStaff: true),
             Session(3, pitchCorrect: 8, isGrandStaff: true)));
 
-        ExerciseLevel grand = ExerciseLevelCatalog.Levels.Single(level => level.IsGrandStaff && level.PresetId == SightReadingPresetId.FiveNote);
+        NoteReadingLevel grand = ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.IsGrandStaff && level.PresetId == SightReadingPresetId.FiveNote);
         Assert.Equal(LevelStatus.Passed, report.Levels.Single(level => level.Level == grand).Status);
         Assert.Equal(1, report.Recommended.Level.Number);
     }
@@ -181,7 +302,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Evaluate_TimedLevel_NeedsEightyPercentTimingCleanAsWellAsPitch()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
         SightReadingSessionSummary[] cleanPitchSloppyTiming = Enumerable.Range(1, 3)
             .Select(index => TimedSession(timed, index, pitchCorrect: 10, timingMistakes: 3, promptCount: 10, tempo: 60))
             .ToArray();
@@ -200,7 +321,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Evaluate_RhythmOnlyLevel_TreatsAnyNonCleanPromptAsATimingMiss()
     {
-        ExerciseLevel rhythmOnly = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.RhythmOnly);
+        NoteReadingLevel rhythmOnly = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.RhythmOnly);
         // Four skipped prompts of ten are not timing "mistakes" in the counts, but they are not clean either.
         SightReadingSessionSummary[] skipping = Enumerable.Range(1, 3)
             .Select(index => TimedSession(rhythmOnly, index, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60, firstTryCorrect: 6))
@@ -216,7 +337,7 @@ public sealed class LevelProgressionTests
     public void Evaluate_RhythmOnlySessionsOnTheBassStaff_CountTowardTheRhythmOnlyLevel()
     {
         // Rhythm only plays every note on the staff's centre line without grading pitch, so the staff is cosmetic.
-        ExerciseLevel rhythmOnly = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.RhythmOnly);
+        NoteReadingLevel rhythmOnly = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.RhythmOnly);
         SightReadingSessionSummary[] onBass = Enumerable.Range(1, 3)
             .Select(index => TimedSession(rhythmOnly, index, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60) with { Staff = Staff.Bass })
             .ToArray();
@@ -230,7 +351,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Evaluate_PitchAndRhythmSessionsOnTheBassStaff_DoNotCountTowardTheTrebleLevel()
     {
-        ExerciseLevel pitchAndRhythm = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel pitchAndRhythm = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
         SightReadingSessionSummary[] onBass = Enumerable.Range(1, 3)
             .Select(index => TimedSession(pitchAndRhythm, index, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60) with { Staff = Staff.Bass })
             .ToArray();
@@ -246,7 +367,7 @@ public sealed class LevelProgressionTests
     {
         var sessions = new List<SightReadingSessionSummary>();
         int index = 0;
-        foreach (ExerciseLevel level in ExerciseLevelCatalog.Levels)
+        foreach (NoteReadingLevel level in ExerciseLevelCatalog.NoteReadingLevels)
         {
             for (int repeat = 0; repeat < 3; repeat++)
             {
@@ -257,7 +378,7 @@ public sealed class LevelProgressionTests
         LevelProgressionReport report = LevelProgression.Evaluate(History([.. sessions]));
 
         Assert.True(report.AllLevelsPassed);
-        Assert.Equal(ExerciseLevelCatalog.Levels[^1], report.Recommended.Level);
+        Assert.Equal(ExerciseLevelCatalog.NoteReadingLevels[^1], report.Recommended.Level);
         Assert.All(report.Levels, level => Assert.Equal(LevelStatus.Passed, level.Status));
     }
 
@@ -270,7 +391,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Tempo_TimedLevelWithoutSessions_StartsAtTheLevelsStartTempo()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.StartTempoPulsesPerMinute is not null);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.StartTempoPulsesPerMinute is not null);
 
         LevelProgress progress = LevelProgression.Evaluate(SightReadingHistory.Empty).Levels.Single(level => level.Level == timed);
 
@@ -280,7 +401,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Tempo_AfterAPassingSession_StepsUpByFive()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
 
         LevelProgress progress = LevelProgression.Evaluate(History(
             TimedSession(timed, 1, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60))).Levels.Single(level => level.Level == timed);
@@ -289,9 +410,35 @@ public sealed class LevelProgressionTests
     }
 
     [Fact]
+    public void Tempo_CleanRetryOfTheMissedNotes_DoesNotStepUp()
+    {
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+
+        LevelProgress progress = LevelProgression.Evaluate(History(
+            TimedSession(timed, 1, pitchCorrect: 7, timingMistakes: 3, promptCount: 10, tempo: 60),
+            TimedSession(timed, 2, pitchCorrect: 3, timingMistakes: 0, promptCount: 3, tempo: 60) with { IsMissedNotesRetry = true }))
+            .Levels.Single(level => level.Level == timed);
+
+        Assert.Equal(60, progress.RecommendedTempoPulsesPerMinute);
+    }
+
+    [Fact]
+    public void Tempo_CleanWeakNoteDrill_DoesNotStepUp()
+    {
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+
+        LevelProgress progress = LevelProgression.Evaluate(History(
+            TimedSession(timed, 1, pitchCorrect: 7, timingMistakes: 3, promptCount: 10, tempo: 60),
+            TimedSession(timed, 2, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60) with { IsWeakNoteDrill = true }))
+            .Levels.Single(level => level.Level == timed);
+
+        Assert.Equal(60, progress.RecommendedTempoPulsesPerMinute);
+    }
+
+    [Fact]
     public void Tempo_StepUp_IsCappedAtTheLevelsMaximum()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
         int maximum = timed.MaximumTempoPulsesPerMinute!.Value;
 
         LevelProgress progress = LevelProgression.Evaluate(History(
@@ -303,7 +450,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Tempo_TwoSessionsBelowSixtyPercent_StepsDownByFiveFromTheLatest()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
 
         LevelProgress progress = LevelProgression.Evaluate(History(
             TimedSession(timed, 1, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60),
@@ -316,7 +463,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Tempo_OnlyOneSessionBelowSixtyPercent_DoesNotStepDown()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
 
         LevelProgress progress = LevelProgression.Evaluate(History(
             TimedSession(timed, 1, pitchCorrect: 10, timingMistakes: 0, promptCount: 10, tempo: 60),
@@ -328,7 +475,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Tempo_StepDown_NeverGoesBelowTheMinimumTempo()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
 
         LevelProgress progress = LevelProgression.Evaluate(History(
             TimedSession(timed, 1, pitchCorrect: 3, timingMistakes: 6, promptCount: 10, tempo: 32, firstTryCorrect: 2),
@@ -340,7 +487,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Tempo_StrugglingWithoutAnyPassOnRecord_StaysNearTheLatestTempoInsteadOfJumpingUp()
     {
-        ExerciseLevel timed = ExerciseLevelCatalog.Levels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
+        NoteReadingLevel timed = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.Mode == NoteReadingMode.PitchAndRhythm);
 
         LevelProgress progress = LevelProgression.Evaluate(History(
             TimedSession(timed, 1, pitchCorrect: 7, timingMistakes: 2, promptCount: 10, tempo: 80, firstTryCorrect: 7))).Levels.Single(level => level.Level == timed);
@@ -351,7 +498,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Catalog_LevelsAreNumberedFromOneInOrderWithDistinctNamesAndOptions()
     {
-        IReadOnlyList<ExerciseLevel> levels = ExerciseLevelCatalog.Levels;
+        IReadOnlyList<NoteReadingLevel> levels = ExerciseLevelCatalog.NoteReadingLevels;
 
         Assert.Equal(Enumerable.Range(1, levels.Count), levels.Select(level => level.Number));
         Assert.Equal(levels.Count, levels.Select(level => level.Name).Distinct().Count());
@@ -364,7 +511,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Catalog_EveryLevelComposesThroughTheComposerAtItsStartAndMaximumTempo()
     {
-        foreach (ExerciseLevel level in ExerciseLevelCatalog.Levels)
+        foreach (NoteReadingLevel level in ExerciseLevelCatalog.NoteReadingLevels)
         {
             foreach (int? tempo in new[] { level.StartTempoPulsesPerMinute, level.MaximumTempoPulsesPerMinute })
             {
@@ -378,7 +525,7 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Catalog_TimedLevelsHaveAStartTempoWithinRangeAndNotAboveTheirMaximum()
     {
-        foreach (ExerciseLevel level in ExerciseLevelCatalog.Levels)
+        foreach (NoteReadingLevel level in ExerciseLevelCatalog.NoteReadingLevels)
         {
             bool graded = level.Mode.GetGradedAxes() != GradedAxes.Pitch && level.Mode != NoteReadingMode.Off;
             Assert.Equal(graded, level.StartTempoPulsesPerMinute is not null);
@@ -401,19 +548,19 @@ public sealed class LevelProgressionTests
 
         Assert.Equal(
             expectedFirstFive,
-            ExerciseLevelCatalog.Levels.Take(5)
+            ExerciseLevelCatalog.NoteReadingLevels.Take(5)
                 .Select(level => $"{level.PresetId}/{(level.IsGrandStaff ? "Grand" : level.Staff.ToString())}"));
-        Assert.All(ExerciseLevelCatalog.Levels.Take(5), level => Assert.Equal(NoteReadingMode.PitchAndOrder, level.Mode));
-        Assert.Equal(NoteReadingMode.RhythmOnly, ExerciseLevelCatalog.Levels[5].Mode);
-        Assert.Equal(SightReadingRhythmPreset.Fixed, ExerciseLevelCatalog.Levels[5].RhythmPreset);
-        Assert.Equal(60, ExerciseLevelCatalog.Levels[5].StartTempoPulsesPerMinute);
-        Assert.Equal(SightReadingRhythmPreset.Basic, ExerciseLevelCatalog.Levels[6].RhythmPreset);
+        Assert.All(ExerciseLevelCatalog.NoteReadingLevels.Take(5), level => Assert.Equal(NoteReadingMode.PitchAndOrder, level.Mode));
+        Assert.Equal(NoteReadingMode.RhythmOnly, ExerciseLevelCatalog.NoteReadingLevels[5].Mode);
+        Assert.Equal(SightReadingRhythmPreset.Fixed, ExerciseLevelCatalog.NoteReadingLevels[5].RhythmPreset);
+        Assert.Equal(60, ExerciseLevelCatalog.NoteReadingLevels[5].StartTempoPulsesPerMinute);
+        Assert.Equal(SightReadingRhythmPreset.Basic, ExerciseLevelCatalog.NoteReadingLevels[6].RhythmPreset);
         Assert.Equal(
             [SightReadingPresetId.GMajor, SightReadingPresetId.FMajor, SightReadingPresetId.LedgerLines, SightReadingPresetId.Chords],
-            ExerciseLevelCatalog.Levels.Skip(8).Take(4).Select(level => level.PresetId));
+            ExerciseLevelCatalog.NoteReadingLevels.Skip(8).Take(4).Select(level => level.PresetId));
         // Level 15 closes the original beginner ladder; levels for presets shipped later are appended after it.
-        Assert.Equal(NoteReadingMode.PitchHoldAndRhythm, ExerciseLevelCatalog.Levels[14].Mode);
-        Assert.Equal(70, ExerciseLevelCatalog.Levels[14].StartTempoPulsesPerMinute);
+        Assert.Equal(NoteReadingMode.PitchHoldAndRhythm, ExerciseLevelCatalog.NoteReadingLevels[14].Mode);
+        Assert.Equal(70, ExerciseLevelCatalog.NoteReadingLevels[14].StartTempoPulsesPerMinute);
     }
 
     [Fact]
@@ -426,9 +573,9 @@ public sealed class LevelProgressionTests
                 SightReadingPresetId.AMinor,
                 SightReadingPresetId.Accidentals,
             ],
-            ExerciseLevelCatalog.Levels.Skip(15).Take(4).Select(level => level.PresetId));
+            ExerciseLevelCatalog.NoteReadingLevels.Skip(15).Take(4).Select(level => level.PresetId));
         Assert.All(
-            ExerciseLevelCatalog.Levels.Skip(15).Take(4),
+            ExerciseLevelCatalog.NoteReadingLevels.Skip(15).Take(4),
             level =>
             {
                 Assert.Equal(Staff.Treble, level.Staff);
@@ -489,8 +636,13 @@ public sealed class LevelProgressionTests
             TimingMistakeCount = 0,
         };
 
+    private static SightReadingSessionSummary[] ScaleRuns(int firstIndex, int count) =>
+        Enumerable.Range(firstIndex, count)
+            .Select(index => Session(index, promptCount: 15, pitchCorrect: 15) with { PresetId = "CMajorScale" })
+            .ToArray();
+
     private static SightReadingSessionSummary TimedSession(
-        ExerciseLevel level,
+        NoteReadingLevel level,
         int index,
         int pitchCorrect,
         int timingMistakes,

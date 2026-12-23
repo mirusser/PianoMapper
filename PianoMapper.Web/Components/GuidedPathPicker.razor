@@ -1,0 +1,30 @@
+@* The switch between the guided paths, with the levels passed on each. *@
+<div class="segmented-picker" role="radiogroup" aria-label="Guided path">
+    @foreach ((PracticeExerciseKind choice, LevelProgressionReport report) in Paths)
+    {
+        string label = $"{SightReadingLabels.GuidedPath(choice)} {report.PassedLevelCount}/{report.Levels.Count}";
+        <label @key="choice">
+            <input type="radio"
+                   name="@Name"
+                   aria-label="@label levels passed"
+                   checked="@(choice == Path)"
+                   @onchange="() => PathChanged.InvokeAsync(choice)" />
+            @label
+        </label>
+    }
+</div>
+
+@code {
+    /// <summary>The radio group's name, which has to differ between two of these on one page.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<PracticeExerciseKind, LevelProgressionReport> Paths { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PracticeExerciseKind Path { get; set; }
+
+    [Parameter]
+    public EventCallback<PracticeExerciseKind> PathChanged { get; set; }
+}

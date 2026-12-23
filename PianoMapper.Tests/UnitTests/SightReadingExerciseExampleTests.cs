@@ -6,7 +6,7 @@ namespace PianoMapper.Tests.UnitTests;
 /// <summary>What <see cref="SightReadingExerciseComposer.ComposeExample"/> shows for each level of the guided path.</summary>
 public sealed class SightReadingExerciseExampleTests
 {
-    public static TheoryData<int> LevelNumbers => [.. ExerciseLevelCatalog.Levels.Select(level => level.Number)];
+    public static TheoryData<int> LevelNumbers => [.. ExerciseLevelCatalog.NoteReadingLevels.Select(level => level.Number)];
 
     /// <summary>At the learner's own pace a level is its notes: the range from low to high, or what the range is about.</summary>
     [Theory]
@@ -89,7 +89,7 @@ public sealed class SightReadingExerciseExampleTests
     public void ComposeExample_EveryLevel_ShowsWhatItsExercisesReallyContain(int number)
     {
         const int MostExercises = 20_000;
-        SightReadingExerciseOptions options = ExerciseLevelCatalog.Levels.Single(level => level.Number == number).CreateOptions();
+        SightReadingExerciseOptions options = ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.Number == number).CreateOptions();
         Score example = ComposeExample(number);
         Func<Score, IEnumerable<string>> split = options.Mode.IsTimingGraded()
             ? score => score.Measures.Select(measure => string.Join(' ', measure.Notes.Select(NameWithLength)))
@@ -108,7 +108,7 @@ public sealed class SightReadingExerciseExampleTests
     }
 
     private static Score ComposeExample(int number) => SightReadingExerciseComposer.ComposeExample(
-        ExerciseLevelCatalog.Levels.Single(level => level.Number == number).CreateOptions());
+        ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.Number == number).CreateOptions());
 
     private static IEnumerable<IGrouping<(int, double), ScoreNote>> GetPrompts(Score score) =>
         score.Measures.SelectMany(measure => measure.Notes).GroupBy(note => (note.MeasureIndex, note.BeatOffset));

@@ -1,166 +1,119 @@
 # 🎹 PianoMapper
 
-**A local-first piano practice studio: read, play, import, and improve at a MIDI piano, the on-screen keyboard, or your computer keyboard.**
+PianoMapper is a local-first piano practice studio for learning to read sheet music and play the pieces you love.
 
-> **Practice, by design:**
->
-> Load MusicXML, a photo, or a PDF of your sheet music.\
-> Play it on a MIDI piano or the on-screen 88 keys.\
-> Watch early, late, and wrong notes appear on a live grand staff.\
-> Drill note reading with exercises built from your own history.
+> Load MusicXML, a photo, or a PDF of your sheet music\
+> Play it on a MIDI piano or the on-screen 88 keys\
+> Read notes on a live grand staff, practice pitch, timing and note length\
+> Work through guided exercises
 
-</br>
+[![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square&logo=dotnet)](PianoMapper.Web/PianoMapper.Web.csproj) [![Blazor](https://img.shields.io/badge/Blazor-WebAssembly%20PWA-512bd4?style=flat-square&logo=blazor)](PianoMapper.Web/) [![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?style=flat-square&logo=docker)](compose.yaml) [![Audiveris](https://img.shields.io/badge/Audiveris-OMR-2e7d32?style=flat-square)](docs/user-guide.md#image-and-pdf-import) [![Web MIDI](https://img.shields.io/badge/Web%20MIDI-USB%20piano-black?style=flat-square)](docs/user-guide.md#browser)
 
-<sub>![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square&logo=dotnet) ![Blazor](https://img.shields.io/badge/Blazor-WebAssembly%20PWA-512bd4?style=flat-square&logo=blazor) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169e1?style=flat-square&logo=postgresql) ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?style=flat-square&logo=docker) ![Audiveris](https://img.shields.io/badge/Audiveris-OMR-2e7d32?style=flat-square) ![Web MIDI](https://img.shields.io/badge/Web%20MIDI-USB%20piano-black?style=flat-square)</sub>
+## 🎓 Practice and play
 
-## 📝 TL;DR
+- **Note reading.** Practice treble, bass or grand staff with ranges, ledger lines, key signatures, accidentals and chord inversions. The guided path recommends the next level from your practice history, and you can drill your weak notes.
+- **Guided scales and chords.** Play major, natural minor and harmonic minor scales with fingering, one or both hands, in similar or contrary motion. Work on triads and chord progressions in different keys.
+- **Practice feedback.** Choose **Pitch only**, **Rhythm only** (note reading), **Pitch + rhythm**, **Pitch + hold**, or **Pitch + hold + rhythm**. **Wait for me** advances when you answer each prompt. In rhythm-graded modes, **Play along** follows the clock and records missed and extra notes. Use the timing gauge, review your results and retry difficult notes.
+- **Score practice.** Play selected measures with a tempo cursor, repeats and endings, or check notes at your own pace with **Pitch + hold with cursor**. Practice either staff while the app accompanies you with the other in timed practice.
+- **Fingering.** Edit and lock fingerings, then regenerate suggestions for the remaining notes using your hand's reach profile.
+- **Input and sound.** Play by MIDI, mouse, touch or computer keys (enable them under **Free play**). Use the built-in piano sounds or compatible Roland MIDI piano output, and a metronome with tap tempo.
 
-**Run `make`, open `https://localhost:5443`, select Enable audio, and load a score.**
+The [user guide](docs/user-guide.md) covers practice modes, timing, notation, keyboard controls and fingering. New to notation? Start with [music basics](docs/music-basics.md).
 
-PianoMapper is a browser app built on `PianoMapper.Core`. The browser keeps your saved scores, progress and settings in IndexedDB. The ASP.NET Core host adds sheet-music recognition.
+## 🎼 Bring your own scores
 
-### Why?
+Import MusicXML (`.mxl`, `.musicxml`, `.xml`) or use the hosted app to recognize JPEG, PNG and PDF sheet music with Audiveris. Drop a file on the picker under **Saved scores**. Saved scores can be downloaded as MusicXML.
 
-Reading music means linking a dot on the staff to a key under your finger, at the right moment, for the right length. PianoMapper checks all three (pitch, timing, hold) on generated exercises and on the scores you want to play.
+Optional [AI review](docs/ai-image-review.md) can help correct recognized scores. See [supported notation](docs/user-guide.md#what-musicxml-import-covers), [image and PDF import](docs/user-guide.md#image-and-pdf-import) and the [boundaries](#-boundaries) before importing.
 
-## ✨ Features
+## ⚡ Quick start
 
-### 🎓 Learn to read
+For the complete browser app on Linux x86_64, you'll need the .NET 11 SDK, Bash, Make, a running Docker installation with the Compose plugin, and the [first-run utilities](docs/make.md#prerequisites). Use a current desktop browser with WebAssembly, Web Audio and Canvas 2D support.
 
-- Note-reading exercises for treble, bass, or grand staff: five-note ranges, octaves, ledger lines, keys, accidentals, triad inversions.
-- Guided scales: all 12 major, natural minor, and harmonic minor scales over one or two octaves, with standard fingering for either hand or both together, in similar or contrary (divergent or convergent) motion.
-- Guided chords: major, minor, diminished, and augmented triads, plus three progressions in 12 keys. Practice one hand, use both hands with a bass root and treble triad, or fit a one-hand chord within one octave for computer keys.
-- Five practice focuses, from pitch only to pitch + hold + rhythm. Pace them with **Wait for me** or **Play along**.
-- A timing gauge during the run, then a review of pitch, timing, and missed notes with a one-click retry.
-- A guided path that picks the next exercise from your progress history.
+> [!IMPORTANT]
+> The development launcher listens on all network interfaces and has no account authentication. Run it on a trusted network. See [remote access](docs/remote-access.md) and [server security guidance](docs/http-api.md#operating-the-score-routes) before making it available remotely.
 
-### 🎼 Play your scores
-
-- Import MusicXML (`.mxl`, `.musicxml`, `.xml`), or JPEG, PNG, and PDF through Audiveris recognition.
-- Opt in to AI review of image and PDF imports (experimental, OpenRouter).
-- Play back with repeats, endings, a tempo cursor, measure ranges, and per-staff practice.
-- Read a grand staff with ties, beams, tuplets, octave shifts, fingering, beat lines, and note-length bars.
-- Edit fingering, lock corrections, and regenerate the rest from your hand's reach profile.
-- Save scores in your browser and download MusicXML files offline.
-
-### 🎹 Plug in
-
-- USB MIDI in the browser with velocity, plus Roland FP-10 output for sound and metronome clicks.
-- An 88-key on-screen piano for mouse and touch, and an optional computer-key layout.
-- A metronome with tap tempo and irregular-meter groupings.
-- An installable PWA with offline scores, history, piano sounds and portable backups.
-
-## ⚡ Quick Start
-
-| I want to… | Run |
-| --- | --- |
-| Use the full browser app **(recommended)** | `make` |
-| Use the full browser app, AOT-compiled | `make run-release` |
-| Try MusicXML in a standalone PWA (no server) | `dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj` |
-
-`make` starts PostgreSQL in Docker, uses Audiveris from `PATH` or installs it into `.tools/` on first use, sets up PDFBox for local screening, and serves the app at `https://localhost:5443`. The first time, run `dotnet dev-certs https --trust` so the browser accepts the local certificate. Targets, HTTPS, environment variables, and publishing: [docs/make.md](docs/make.md).
-
-### Your first session
-
-1. Run `make` for development or `make run-release` for offline use. Open `https://localhost:5443`.
-2. Select **Enable audio**. On a published build, open **Device storage** and wait for **Ready offline** before disconnecting. The development build skips the offline download.
-3. Select **Connect MIDI piano** (optional). On a Roland FP-10, use the square **USB COMPUTER** port and a data-capable cable.
-4. Open one of the starter scores under **Saved scores** and press **Play**, load your own, or start an exercise from **Practice**. The grand staff and **Start recommended** offer the guided path's next level.
-
-Web MIDI needs HTTPS or localhost. The on-screen piano and computer keys work without MIDI.
-
-## 🧠 Practice Modes
-
-| Focus | What PianoMapper checks |
-| --- | --- |
-| **Pitch only** | The right key, no timing pressure |
-| **Rhythm only** | Onset timing; any key answers |
-| **Pitch + rhythm** | The right key on the beat |
-| **Pitch + hold** | The right key for its written length |
-| **Pitch + hold + rhythm** | All three |
-
-For scores, **Pitch + hold with cursor** also shows a moving cursor that pauses until you play each note or chord.
-
-**Wait for me** starts the clock on your first correct key and waits for each right note. **Play along** counts in one measure and keeps going, scoring missed and extra notes. Timing rules, scores, notation, and fingering: [docs/user-guide.md](docs/user-guide.md).
-
-## 🎛️ Controls
-
-| Function | Browser |
-| --- | --- |
-| Play notes | MIDI, on-screen piano, or `Z S X D C V G B H N J M , L .` |
-| Clear / abort practice | `C` |
-| Change octave | On-page controls |
-| Play or restart score | `P` |
-| Previous / next measures | `[` / `]` |
-| Start / retry practice | `T` |
-| Random measure | `M` |
-
-Turn on computer-key playing under **Free play**. While it's on, `C` and `M` play notes; their buttons still work.
-
-## 🧩 Requirements
-
-| Path | Needs |
-| --- | --- |
-| Development | .NET SDK 11.0 |
-| Browser | A current desktop browser with WebAssembly, Web Audio, and Canvas 2D; Web MIDI for a USB piano |
-| `make` | Bash, Make, Docker with the Compose plugin, `curl` and `sha512sum` for PDFBox. PDF import uses Audiveris’s bundled Java or `java` on `PATH`. |
-| Automatic Audiveris install | Linux x86_64 with `curl`, `ar`, `sha256sum`, `tar`, `unzstd` |
-| `make run-release` | Linux x86_64 with `curl`, `gzip`, `sha512sum`, `tar` |
-
-On other platforms, install Audiveris yourself and set `Omr__AudiverisExecutable`. Optional add-ons:
-
-- [AI image review](docs/ai-image-review.md): a vision model set on the server; each learner enters their own OpenRouter key.
-- [Alternate recognizer](docs/make.md#alternate-image-recognizer-oemer): [`uv`](https://docs.astral.sh/uv/) and about 650 MiB of disk.
-
-## 🧪 Running Tests
+From the repository root, trust the local HTTPS development certificate and start the app.
 
 ```bash
-# .NET tests; the database tests start a postgres:17-alpine container, so Docker must run
-dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj
-
-# Without Docker
-dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "Category!=Integration"
-
-# Browser JavaScript tests
-node --test PianoMapper.Tests/JavaScript/*.test.mjs
-
-# Release build
-dotnet build PianoMapper.slnx --configuration Release
+dotnet dev-certs https --trust
+make
 ```
 
-Without Docker, a bare `dotnet test` fails instead of skipping the database tests. Manual browser coverage lives in the [browser test matrix](docs/browser-test-matrix.md).
+The launcher starts PostgreSQL in Docker and sets up Audiveris and PDF screening tools when needed. Open <https://localhost:5443>. If the browser rejects the certificate, see [HTTPS setup](docs/make.md#https).
 
-The live AI evaluation is skipped unless explicitly enabled; running it incurs provider charges. See [AI image review](docs/ai-image-review.md) for its setup.
+1. Select **Enable audio** if audio hasn't started automatically.
+2. Optionally select **Connect MIDI piano** to play using a USB MIDI keyboard. Web MIDI requires a compatible browser and a secure context (HTTPS or localhost).
+3. Open **Ode to Joy (very easy)** under **Saved scores** and select **Play / restart**. You should see the playback cursor move across the grand staff and hear the score.
 
-## 🧭 Project Map
+When you're ready to practice, open **Practice** and select **Start recommended** under **Note reading** to begin the guided path.
+
+See the [make guide](docs/make.md) for installing Audiveris on other platforms, using an existing PostgreSQL instance, and publishing the app.
+
+## 💾 Offline practice and storage
+
+Your score library, practice history and settings are stored in the browser profile. Use **Device storage** to export or restore a portable backup, including when moving to another browser or device. PostgreSQL stores the hosted app's AI import retry records and remembered OpenRouter keys.
+
+For an installable progressive web app (PWA) with offline startup, run the published build on Linux x86_64.
+
+```bash
+make run-release
+```
+
+Open <https://localhost:5443> and wait until **Device storage** shows **Ready offline** before disconnecting. MusicXML import, saved scores, practice and piano sounds work offline. Image and PDF recognition needs the running server. The published launcher binds to localhost by default.
+
+For MusicXML practice without Docker or image recognition, run the standalone browser app locally.
+
+```bash
+dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj --urls http://127.0.0.1:5080
+```
+
+Open <http://localhost:5080>. See [publishing by hand](docs/make.md#publishing-by-hand) for the standalone offline PWA, and [backup and recovery](docs/user-guide.md#backup-and-recovery) for moving your library between site addresses or devices.
+
+## 🧪 Development
 
 | Project | Purpose |
 | --- | --- |
-| `PianoMapper.Core` | Music model, MusicXML import, layout, timing, playback scheduling, grading |
-| `PianoMapper.Web` | Blazor WebAssembly PWA with Web MIDI, Web Audio, canvas UI, local scores and progress |
-| `PianoMapper.Server` | ASP.NET Core host for recognition |
-| `PianoMapper.Tests` | .NET unit and integration tests, plus JavaScript tests |
+| [PianoMapper.Core](PianoMapper.Core/) | Music model, MusicXML import, layout, playback and grading |
+| [PianoMapper.Web](PianoMapper.Web/) | Blazor WebAssembly PWA, MIDI, audio, canvas and browser storage |
+| [PianoMapper.Server](PianoMapper.Server/) | ASP.NET Core host and score recognition APIs |
+| [PianoMapper.Tests](PianoMapper.Tests/) | .NET and browser tests |
 
-- Running, configuration, and publishing: [docs/make.md](docs/make.md)
-- Practice, notation, and fingering in depth: [docs/user-guide.md](docs/user-guide.md)
-- AI image review: [docs/ai-image-review.md](docs/ai-image-review.md) and its [correction contract](docs/ai-score-import-contract.md)
-- Server routes: [docs/http-api.md](docs/http-api.md)
-- Domain glossary: [CONTEXT.md](CONTEXT.md)
-- New to reading music: [docs/music-basics.md](docs/music-basics.md)
-- Running on another machine: [docs/remote-access.md](docs/remote-access.md)
+Run the .NET test suite with Docker running, excluding paid live AI evaluations.
+
+```bash
+dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=LiveApi'
+```
+
+Without Docker, run the non-integration tests.
+
+```bash
+dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+```
+
+Run the JavaScript tests with Node.js and verify a release build.
+
+```bash
+node --test PianoMapper.Tests/JavaScript/*.test.mjs
+dotnet build PianoMapper.slnx --configuration Release
+```
+
+- [Browser test matrix](docs/browser-test-matrix.md)
+- [Server routes and operating guidance](docs/http-api.md)
+- [AI review correction contract](docs/ai-score-import-contract.md)
+- [Domain glossary](CONTEXT.md)
 
 ## ⚖️ Boundaries
 
 > [!IMPORTANT]
-> - MusicXML import takes one two-staff part or two single-staff parts. Meter changes at bar boundaries and numeric tempo changes are retained. Practice uses the opening tempo and metronome meter. Grace notes, mid-measure meter changes, and more than two staves fail with a readable error.
-> - Clef changes and trill lines aren't drawn; import lists them under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
-> - [Image and PDF import](docs/user-guide.md#image-and-pdf-import) screens for printed piano music on every page. The filter can miss inappropriate content or reject valid scores. Recognition is approximate. Check pitches, rhythm, and fingering against the source before you practice.
-> - AI review is experimental, sends your image and score to OpenRouter, and each review costs OpenRouter credit.
-> - Playback ignores segno, coda, D.C., D.S., and Fine.
-> - Timed exercises don't compensate for audio output latency yet, and the sustain pedal is ignored.
-> - Each browser profile and site has its own library and progress. Export backups in **Device storage**. There are no accounts.
-
----
+>
+> - MusicXML import takes one part with one or two staves, or two single-staff parts. Meter changes at measure boundaries and numeric tempo changes are retained. Practice uses the opening tempo and metronome meter. Grace notes, mid-measure meter changes and more than two staves cause readable import errors.
+> - Clef changes and trill lines are omitted from the drawing and listed under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
+> - [Image and PDF import](docs/user-guide.md#image-and-pdf-import) screens for printed piano music on every page. The filter can miss unsuitable content or reject valid scores. Recognition is approximate. Check pitches, rhythm and fingering against the original before practicing.
+> - [AI review](docs/ai-image-review.md) is experimental and off by default. It requires HTTPS, server configuration and your own OpenRouter key. Opting in for an import sends screened page images and recognized MusicXML to OpenRouter and may incur charges.
+> - Playback ignores segno, coda, D.C., D.S. and Fine jumps.
+> - Timed exercises currently grade without audio output latency compensation, and sustain pedal input is ignored.
+> - Each browser profile and site address has its own score library and progress. There are no accounts. Export backups in **Device storage** before clearing browser data or moving to another device.
 
 <p align="center">
   <sub><em>Built with ❤️, ☕ and plenty of wrong notes 🎹✨</em></sub>

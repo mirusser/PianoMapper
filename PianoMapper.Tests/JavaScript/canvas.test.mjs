@@ -3055,6 +3055,31 @@ test("a sound view is not drawn while its card is closed, and catches up when th
     }
 });
 
+// The card around each graph has its name and the axis from left to right, so the graph has only the axis upwards.
+test("the sound graphs draw only their upward axis, with its ends whole", () => {
+    withCanvasMocks(() => {
+        const canvas = new FakeCanvas();
+        const waveformCanvas = new FakeCanvas();
+        const spectrumCanvas = new FakeCanvas();
+
+        try {
+            initialize(canvas, waveformCanvas, spectrumCanvas, { spectrumVisibleBinCount: 32 });
+            render(canvas, createEditableScoreScene([]), true, true);
+
+            const labels = [waveformCanvas, spectrumCanvas].map(({ context }) => context.fillTextCalls);
+            assert.deepEqual(
+                labels.map(calls => calls.map(call => call.args[0])),
+                [["amplitude", "+", "0", "-"], ["magnitude", "max", "0"]]);
+            for (const { args: [text, , y], font } of labels.flat().filter(call => call.args[0].length < 4)) {
+                const halfHeight = Number.parseFloat(font) / 2;
+                assert.ok(y >= halfHeight && y <= waveformCanvas.clientHeight - halfHeight, `"${text}" is cut off at ${y}`);
+            }
+        } finally {
+            dispose(canvas);
+        }
+    });
+});
+
 test("score overlay updates do not repaint the static score layer immediately", () => {
     withCanvasMocks(({ createdCanvases }) => {
         const canvas = new FakeCanvas();

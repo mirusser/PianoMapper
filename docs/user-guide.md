@@ -18,13 +18,13 @@ The grand staff header shows the run's progress, latest grade and a start or end
 
 ### Note reading
 
-Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the guided path's next level. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
+Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the next level of the guided path for reading. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
 
 - **Patterns:** random, melodic, or fixed-interval.
 - **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions). The list shows a picture of each range, in the style of the guided path. The picture of the one you choose stands above **Start** and follows the staff, mode and rhythm you set.
 - **Rhythm:** fixed or varied.
 
-After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional guided path picks the next exercise from your progress history.
+After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional [guided paths](#progress) pick the next exercise from your progress history.
 
 Names, fingering, next-key highlighting, note lengths, and coach hints give answers away, so each one is opt-in during a run. Before generating an exercise, open **Staff view** → **Aids for the next exercise** to choose what the staff will show. Use **Staff view** during the run, **Key options** on the 88-key piano for next-key highlighting, and **Practice feedback** in the exercise panel for coach hints. **Note lengths** draws each note's length as a colored bar, including in review. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
 
@@ -36,7 +36,7 @@ With **Both hands**, the hands play the same notes, each on its own staff. **Han
 
 **Both hands, divergent** and **Both hands, convergent** play the scale in contrary motion: one hand goes up while the other goes down, each with its own fingering. Divergent starts both hands on the same tonic, as ABRSM's contrary-motion scales do, moves them apart over the chosen octaves, and brings them back. Convergent starts them that far apart and brings them together on that tonic, then back out. Where the hands meet they share one key, so one press answers both. **Hands apart** doesn't apply to either.
 
-A scale uses its tab's mode, pacing, and tempo, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise. If you change the scale, the hands, or the octaves first, it plays your new choice instead. Scales don't count toward the guided path's levels. **Rhythm only** is available in **Note reading**.
+A scale uses its tab's mode, pacing, and tempo, and gets the same review, retry, and history as any exercise. Afterwards **Next scale** moves to the next key of the same type, in circle-of-fifths order, and so does the automatic next exercise. If you change the scale, the hands, or the octaves first, it plays your new choice instead. One octave in **Pitch only** counts toward the **Scales** path when the scale and the hands are one of its levels. **Both hands** counts one octave apart. **Rhythm only** is available in **Note reading**.
 
 The scales are built into the app, so they work offline and never appear among your saved scores.
 
@@ -57,7 +57,7 @@ A triad has three notes. For a single C triad, try C–E–G (major), C–E♭�
 
 Choose **Both hands** to add the chord's root in the left hand while the right hand plays the triad. In C major, play C3 in the bass together with C4–E4–G4 on the treble staff. Use a MIDI piano or multitouch on the on-screen **88-key piano** to play all four notes together. [Royal Conservatory keyboard-style chord progressions](https://teacherportal.rcmusic.com/getattachment/ca8bb6d9-8334-4eef-b876-c8e1f17afaea/rcm-musicianship-addendum-2024.pdf#page=25).
 
-For one-hand practice, **Fit within one octave for computer keys** uses inversions where needed, placing all notes between C4 and B4 for the right hand, or C3 and B3 for the left. Set the computer piano's **Octave** to match. The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths.
+For one-hand practice, use a MIDI piano, the computer keys, or multitouch on the on-screen piano. **Fit within one octave for computer keys** uses inversions where needed, placing all notes between C4 and B4 for the right hand, or C3 and B3 for the left. Set the computer piano's **Octave** to match. The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths. A progression in **Pitch only** counts toward the **Chords** path when it is one of its levels, with or without **Fit within one octave for computer keys**.
 
 ## Timing
 
@@ -91,7 +91,7 @@ Drop a file on the box at the bottom of the **Saved scores** card, or click it (
 
 ### What MusicXML import covers
 
-Import takes one two-staff part or two single-staff piano parts. Playback and grading use sounding pitch; the staff shows written position, including supported octave-shift brackets.
+Import takes one part with one or two staves, or two single-staff piano parts. Playback and grading use sounding pitch; the staff shows written position, including supported octave-shift brackets.
 
 The grand staff draws dotted values through 128th notes, tuplets, chords, beam groups, key signatures, time-signature changes, ties, rests, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, turn, mordent, accidental marks, slurs, arpeggios, and glissando/slide.
 
@@ -217,20 +217,21 @@ MIDI, rendering, and audio run in the browser connected to the piano, even when 
 
 ## Progress
 
-The **Progress** card says how many levels you have passed and on how many of the last seven days you practised. From top to bottom it shows:
+The **Progress** card says on how many of the last seven days you practised. From top to bottom it shows:
 
-- **Next step:** the level the guided path recommends, the score it takes to pass it, and your last three runs of that level. A tick marks a run that passed. **Start recommended** starts it.
-- **Weak notes:** up to five notes, each on its staff, with how often you got it right first try. **lately** is the same count over the last five runs that asked for the note, and appears once more runs than that have asked for it. A note can also be weak because you need much longer to find it than your usual time. Rhythm-only runs do not count, because they accept any key. **Drill my weak notes** needs the **Random** pattern and a range in **Practice** that contains one of the notes, and says so when it cannot start.
-- **Then and now:** your first runs against your latest ones, up to ten each, for pitch, on time, held and finding a note. No run is in both groups, so a skill needs two graded runs before it is compared. **Off the beat** counts your early and late notes, and **Wrong keys** names the mistake you make most often.
-- **Recent runs:** the latest five. **Show more** adds ten at a time and **Show less** goes back to five. A dash means the run did not grade that skill.
+- **Next step:** the next level of one guided path, the score it takes to pass it, and your last three runs of that level. A tick marks a run that passed. **Start recommended** starts it, and the automatic next exercise repeats it. There are three paths: **Reading**, **Scales** and **Chords**. The switch changes between them and counts the levels you have passed in each. When you open the page, it shows the path you practised least recently.
+- **Weak notes:** up to five notes, each on its staff, with how often you got it right first try. **lately** is the same count over the last five runs that asked for the note, and appears once more runs than that have asked for it. A note can also be weak because you need much longer to find it than your usual time. Only note reading counts: in a scale or a chord progression you know which keys come next, and rhythm-only runs accept any key. **Drill my weak notes** needs the **Random** pattern and a range in **Practice** that contains one of the notes, and says so when it cannot start.
+- **History:** select it to open these two parts. **History**, **Charts** and **Guided path** are closed each time you open the page.
+  - **Then and now:** your first runs against your latest ones, up to ten each, for pitch, on time, held and finding a note. No run is in both groups, so a skill needs two graded runs before it is compared. **Off the beat** counts your early and late notes, and **Wrong keys** names the mistake you make most often.
+  - **Recent runs:** the latest five. **Show more** adds ten at a time and **Show less** goes back to five. A dash means the run did not grade that skill. **Drill** marks a run from **Drill my weak notes** and **Retry** one from **Retry missed notes**, also when you repeated it with **Retry same notes**. These runs do not count toward a level. Runs from before the app kept track of this have no label.
 - **Charts:** one point for each day you practised, for note reading, guided scales or guided chords. Point at a day, tap it, or select a chart and use the left and right arrow keys to read its figures. The dashed line is the score that passes a level.
-- **Guided path:** every level in the recommended order. Its picture is an example of what the level asks for: clef, key and range, and, when you play on the beat, meter and rhythm. White paper means you have played the level or it is your next step, which also has a cyan ring. Dark paper means the level is still ahead. A tick marks a passed level. The three dots on a level under way stand for its last three runs, and a dot turns green for each run that passed. The order is a suggestion. You can start any exercise from **Practice**.
+- **Guided path:** every level of the path chosen in **Next step**, in the recommended order. Its picture is an example of what the level asks for: clef, key and range, and, when you play on the beat, meter and rhythm. White paper means you have played the level or it is your next step, which also has a cyan ring. Dark paper means the level is still ahead. A tick marks a passed level. The three dots on a level under way stand for its last three runs, and a dot turns green for each run that passed. Three passing runs in a row pass a level for good, whatever you play later. **Retry missed notes** and **Drill my weak notes** do not count toward a level, because they ask for only some of its notes, and neither does **Retry same notes** after either of them. They do count for the rest of the Progress card. The app could not tell such runs apart before, so an older one can still count toward a reading level. The order is a suggestion. You can start any exercise from **Practice**.
 
-Before your first run, the card shows the first level, the notes in it, and the guided path.
+Before your first run, the card shows the first level of the chosen path, the notes in it, and the guided path.
 
-The browser stores every finished session in IndexedDB. The Progress card and guided path use the newest 100. Automatic progress sync has ended. On upgrade, the app copies the old browser history once and reports unreadable entries. Practice can continue in memory when device storage is unavailable.
+The browser stores every finished session in IndexedDB. The Progress card uses the newest 100. Your passed levels stay passed when their runs are older than that, and the weak notes go back to your latest 30 note-reading runs when the newest 100 hold fewer. Automatic progress sync has ended. On upgrade, the app copies the old browser history once and reports unreadable entries. Practice can continue in memory when device storage is unavailable.
 
-**Clear history**, above the recent runs, asks first and then clears the sessions on this device. Existing backup files and shared legacy server records remain. Reconnecting does not restore history automatically.
+**Clear history**, above the recent runs in **History**, asks first and then clears the sessions on this device, and with them your passed levels. Existing backup files and shared legacy server records remain. Reconnecting does not restore history automatically.
 
 ## Backup and recovery
 

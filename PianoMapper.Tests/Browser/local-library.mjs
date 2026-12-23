@@ -111,7 +111,30 @@ try {
         localStorage.setItem("pianomapper-fingering-profile-v1", '{"rightMaximum":8}');
         document.cookie = "pianomapper-sound-source=synth";
     });
-    assert.equal(JSON.parse((await page.evaluate(async () => (await import("/js/local-library.js")).recentSessions())).json).length, 100);
+    const recentSessions = () => page.evaluate(async () => (await import("/js/local-library.js")).recentSessions());
+    const newest = await recentSessions();
+    assert.equal(JSON.parse(newest.json).length, 100);
+    assert.deepEqual([newest.lastingIds, newest.hasOthers], [null, true]);
+    const everySession = JSON.parse(await page.evaluate(async () => (await import("/js/local-library.js")).allSessions()));
+    assert.equal(everySession.length, 125);
+    // The page keeps the runs it still needs: these two are older than the newest hundred, and the third one is among them.
+    const oldestFirst = everySession.sort((left, right) => left.completedAt.localeCompare(right.completedAt)).map(run => run.sessionId);
+    const lastingIds = [oldestFirst[1], oldestFirst[0], oldestFirst[124]];
+    await page.evaluate(async ids => (await import("/js/local-library.js")).keepSessions(ids), lastingIds);
+    await page.reload();
+    const kept = await recentSessions();
+    assert.deepEqual(kept.lastingIds, lastingIds);
+    assert.deepEqual(JSON.parse(kept.json).map(run => run.sessionId),
+        [...oldestFirst.slice(25).reverse(), oldestFirst[1], oldestFirst[0]]);
+    // Choosing them takes every run, without the notes of each.
+    assert.deepEqual(await page.evaluate(async () => {
+        const library = await import("/js/local-library.js");
+        await library.appendSession(JSON.stringify({ sessionId: "00000000-0000-4000-8000-0000000000aa",
+            completedAt: new Date(0).toISOString(), presetId: "FiveNote", pitchAttempts: [1], noteAttempts: [2], confusions: [3],
+            isMissedNotesRetry: true, isWeakNoteDrill: true }));
+        return JSON.parse(await library.allSessions()).find(run => run.presetId);
+    }), { sessionId: "00000000-0000-4000-8000-0000000000aa", completedAt: "1970-01-01T00:00:00.000Z",
+        presetId: "FiveNote", pitchAttempts: [1], isMissedNotesRetry: true, isWeakNoteDrill: true });
     const preferences = await page.evaluate(async () => {
         const library = await import("/js/local-library.js");
         return [await library.readPreference("panels"), await library.readPreference("fingering"), await library.readPreference("sound")];
@@ -126,7 +149,7 @@ try {
     await page.reload();
     assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).readPreference("sound")), "piano");
     assert.equal(await page.evaluate(() => localStorage.getItem("pianomapper-panel-visibility-v1")), '{"Notation":true}');
-    assert.equal(JSON.parse((await page.evaluate(async () => (await import("/js/local-library.js")).recentSessions())).json).length, 0);
+    assert.deepEqual(await recentSessions(), { json: "[]", lastingIds: null, hasOthers: false, unreadableEntries: 0 });
     const writeFailureId = ids[1];
     await assert.rejects(page.evaluate(async id => {
         const library = await import("/js/local-library.js");
@@ -178,9 +201,13 @@ try {
     });
     assert.deepEqual(manuallySaved, { preserved: true, originalTitle: "Manually edited original", improvedTitle: "Server improved" });
 
+    const markedRun = JSON.stringify({ sessionId: "00000000-0000-4000-8000-0000000000bb",
+        completedAt: "2026-01-01T00:00:00Z", isMissedNotesRetry: true, isWeakNoteDrill: true });
+    await page.evaluate(async session => (await import("/js/local-library.js")).appendSession(session), markedRun);
     const download = page.waitForEvent("download");
     await page.evaluate(async () => (await import("/js/local-library.js")).exportBackup());
     const archived = await readFile(await (await download).path());
+    await page.evaluate(async () => (await import("/js/local-library.js")).clearSessions());
     const manifest = JSON.parse(archived.subarray(12, 12 + archived.readInt32LE(8)));
     assert.ok(manifest.imports.some(identity => identity.originalId && !manifest.scores.some(score => score.id === identity.originalId)));
     const archivedScore = manifest.scores[0];
@@ -212,7 +239,10 @@ try {
             IDBObjectStore.prototype.add = add;
         }
     }), /Quota exceeded/);
+    await page.evaluate(async () => (await import("/js/local-library.js")).keepSessions([crypto.randomUUID()]));
     await page.evaluate(async () => (await import("/js/local-library.js")).restoreBackup(false, true));
+    assert.equal((await recentSessions()).lastingIds, null, "Restored runs can pass a level too, so what to keep is chosen again");
+    assert.equal((await recentSessions()).json, `[${markedRun}]`);
     assert.equal(await page.evaluate(async id => (await (await import("/js/local-library.js")).findScore(id)).title, archivedScore.id), "Changed during preview");
     assert.equal((await page.evaluate(async () => (await import("/js/local-library.js")).listScores(1, 100, ""))).totalCount, manifest.scores.length + 1);
 

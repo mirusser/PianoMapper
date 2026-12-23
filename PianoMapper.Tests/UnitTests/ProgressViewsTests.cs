@@ -19,15 +19,15 @@ public sealed class ProgressViewsTests
         Assert.False(views.Card.HasRuns);
         Assert.Empty(views.NoteMasteryWeakestFirst);
         Assert.Empty(views.WeakNotes);
-        Assert.Equal(1, views.Ladder.Recommended.Level.Number);
+        Assert.Equal(1, views.Paths[PracticeExerciseKind.NoteReading].Recommended.Level.Number);
     }
 
     [Fact]
     public void Empty_IsTheViewsOfAnEmptyHistory()
     {
         Assert.False(ProgressViews.Empty.Card.HasRuns);
-        Assert.Equal(1, ProgressViews.Empty.Ladder.Recommended.Level.Number);
-        Assert.Contains(ProgressViews.Empty.Ladder.Recommended.Level.Name, ProgressViews.Empty.RecommendedExerciseDescription);
+        Assert.Equal(1, ProgressViews.Empty.Paths[PracticeExerciseKind.NoteReading].Recommended.Level.Number);
+        Assert.Contains(ProgressViews.Empty.Paths[PracticeExerciseKind.NoteReading].Recommended.Level.Name, ProgressViews.Empty.RecommendedReadingDescription);
     }
 
     [Fact]
@@ -54,16 +54,16 @@ public sealed class ProgressViewsTests
     [InlineData(5)]
     [InlineData(14)]
     [InlineData(int.MaxValue)]
-    public void Build_RecommendedExerciseDescription_NamesTheRecommendedLevelWhicheverPlaceItHasInTheCatalog(int passedLevelCount)
+    public void Build_RecommendedReadingDescription_NamesTheRecommendedLevelWhicheverPlaceItHasInTheCatalog(int passedLevelCount)
     {
         // Passing the first levels moves the recommendation along; passing all of them leaves it on the last level.
-        SightReadingHistory history = History(PassingSessions(ExerciseLevelCatalog.Levels.Take(passedLevelCount)));
+        SightReadingHistory history = History(PassingSessions(ExerciseLevelCatalog.NoteReadingLevels.Take(passedLevelCount)));
 
         ProgressViews views = Build(history);
 
         LevelRecommendation expected = LevelProgression.Evaluate(history).Recommended;
-        Assert.Equal(expected, views.Ladder.Recommended);
-        Assert.Contains(expected.Level.Name, views.RecommendedExerciseDescription);
+        Assert.Equal(expected, views.Paths[PracticeExerciseKind.NoteReading].Recommended);
+        Assert.Contains(expected.Level.Name, views.RecommendedReadingDescription);
     }
 
     [Fact]
@@ -74,7 +74,36 @@ public sealed class ProgressViewsTests
         Assert.Same(views.Card, views.Card);
         Assert.Same(views.NoteMasteryWeakestFirst, views.NoteMasteryWeakestFirst);
         Assert.Same(views.WeakNotes, views.WeakNotes);
-        Assert.Same(views.Ladder, views.Ladder);
+        Assert.Same(views.Paths, views.Paths);
+    }
+
+    /// <summary>From the oldest run to the newest; a path that was never practised comes before any that was.</summary>
+    [Theory]
+    [InlineData("", PracticeExerciseKind.NoteReading)]
+    [InlineData("FiveNote", PracticeExerciseKind.Scales)]
+    [InlineData("FiveNote CMajorScale", PracticeExerciseKind.Chords)]
+    [InlineData("CMajorScale chords", PracticeExerciseKind.NoteReading)]
+    [InlineData("FiveNote CMajorScale chords", PracticeExerciseKind.NoteReading)]
+    [InlineData("FiveNote CMajorScale chords FiveNote", PracticeExerciseKind.Scales)]
+    [InlineData("chords FiveNote CMajorScale chords FiveNote CMajorScale", PracticeExerciseKind.Chords)]
+    public void Build_LeastRecentPath_IsTheOnePractisedLongestAgo(string presetIds, PracticeExerciseKind expected)
+    {
+        SightReadingSessionSummary[] runs = presetIds
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select((presetId, index) => Session(index) with { PresetId = presetId == "chords" ? "C major · I–IV–V–I" : presetId })
+            .ToArray();
+
+        Assert.Equal(expected, Build(History(runs)).LeastRecentPath);
+    }
+
+    [Fact]
+    public void Build_Paths_AreIndependentOfEachOther()
+    {
+        ProgressViews views = Build(History(PassingSessions(ExerciseLevelCatalog.NoteReadingLevels.Take(5))));
+
+        Assert.Equal([5, 0, 0], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].PassedLevelCount));
+        Assert.Equal([23, 12, 8], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].Levels.Count));
+        Assert.Equal([6, 1, 1], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].Recommended.Level.Number));
     }
 
     private static ProgressViews Build(SightReadingHistory history) => ProgressViews.Build(history, TimeProvider.System);
@@ -91,7 +120,7 @@ public sealed class ProgressViewsTests
     }
 
     /// <summary>Three clean, on-time sessions for each level, which is what passes it.</summary>
-    private static SightReadingSessionSummary[] PassingSessions(IEnumerable<ExerciseLevel> levels) =>
+    private static SightReadingSessionSummary[] PassingSessions(IEnumerable<NoteReadingLevel> levels) =>
         [.. levels.SelectMany((level, levelIndex) => Enumerable.Range(0, 3).Select(repeat =>
             Session(levelIndex * 3 + repeat) with
             {

@@ -572,6 +572,82 @@ public sealed class SightReadingHistoryTests
         Assert.Equal(3, mastery.CorrectFirstTryCount);
     }
 
+    /// <summary>A scale or a chord pattern is known by its fingers, so playing its notes says little about reading them.</summary>
+    [Theory]
+    [InlineData("CMajorScale")]
+    [InlineData("C major · I–IV–V–I")]
+    public void ComputeNoteMastery_ScaleAndChordRuns_LeaveWeakNotesWeakAndTheUsualTimeAlone(string presetId)
+    {
+        var c4 = new Pitch(NoteLetter.C, 0, 4);
+        static SightReadingSessionSummary Run(string presetId, int minute, int correct, int totalMs) =>
+            CreateSummary(DateTimeOffset.UnixEpoch.AddMinutes(minute), [new PitchAttemptSummary(new Pitch(NoteLetter.C, 0, 4), correct, 6)]) with
+            {
+                PresetId = presetId,
+                NoteAttempts = [new NoteAttemptSummary(new Pitch(NoteLetter.C, 0, 4), Staff.Treble, 6, correct, 6, totalMs)],
+            };
+        SightReadingHistory history = SightReadingHistory.Empty.MergedWith(
+        [
+            Run("FiveNote", 0, correct: 2, totalMs: 18_000),
+            .. Enumerable.Range(1, 10).Select(minute => Run(presetId, minute, correct: 6, totalMs: 3_000)),
+        ]);
+
+        NoteMastery mastery = Assert.Single(history.ComputeNoteMasteryWeakestFirst());
+
+        Assert.Equal((c4, 6, 2), (mastery.Pitch, mastery.AttemptCount, mastery.CorrectFirstTryCount));
+        Assert.Equal(TimeSpan.FromSeconds(3), history.GetTypicalResponseTime());
+    }
+
+    [Fact]
+    public void ComputeNoteMastery_MoreThanAHundredChordRunsAfterReading_StillKnowsTheWeakNotes()
+    {
+        SightReadingHistory history = SightReadingHistory.Empty
+            .WithCompletedSession(CreateSummary(
+                DateTimeOffset.UnixEpoch,
+                [new PitchAttemptSummary(new Pitch(NoteLetter.C, 0, 4), 2, 6)]))
+            .MergedWith(Enumerable.Range(1, 120).Select(minute =>
+                CreateSummary(DateTimeOffset.UnixEpoch.AddMinutes(minute)) with { PresetId = "C major · I–IV–V–I" }));
+
+        // Read again from storage, which hands out the newest runs and the lasting ones.
+        SightReadingHistory reopened = SightReadingHistory.FromJson(history.ToJson());
+
+        Assert.Equal(2, Assert.Single(reopened.ComputeNoteMasteryWeakestFirst()).CorrectFirstTryCount);
+    }
+
+    /// <summary>The runs that once passed a level are kept for good, but what they say about the notes is out of date.</summary>
+    [Fact]
+    public void ComputeNoteMastery_MoreThanAHundredReadingRuns_UsesTheNewestHundredOnly()
+    {
+        SightReadingHistory history = SightReadingHistory.Empty.MergedWith(Enumerable.Range(0, 130).Select(minute =>
+            CreateSummary(
+                DateTimeOffset.UnixEpoch.AddMinutes(minute),
+                [new PitchAttemptSummary(new Pitch(NoteLetter.C, 0, 4), 1, 1)]) with
+            {
+                PresetId = minute < 3 ? nameof(SightReadingPresetId.OneOctave) : nameof(SightReadingPresetId.FiveNote),
+                RhythmPreset = "Fixed",
+                IsGrandStaff = false,
+                FirstTryCorrectCount = 8,
+                PitchFirstTryCorrectCount = 8,
+                TimingMistakeCount = 0,
+            }));
+
+        Assert.True(history.Runs.Count > 100);
+        Assert.Equal(100, Assert.Single(history.ComputeNoteMastery()).AttemptCount);
+    }
+
+    /// <summary>"Chords" is a range of note reading too.</summary>
+    [Fact]
+    public void ComputeNoteMastery_NoteReadingWithChords_StillCounts()
+    {
+        SightReadingHistory history = SightReadingHistory.Empty.WithCompletedSession(CreateSummary(
+            DateTimeOffset.UnixEpoch,
+            [new PitchAttemptSummary(new Pitch(NoteLetter.C, 0, 4), 2, 6)]) with
+        {
+            PresetId = nameof(SightReadingPresetId.Chords),
+        });
+
+        Assert.Equal(6, Assert.Single(history.ComputeNoteMastery()).AttemptCount);
+    }
+
     [Fact]
     public void ComputeNoteMastery_ResponseTimes_UseTheMedianOfSessionAveragesAndTheLearnersOwnMedianToRankSlowness()
     {

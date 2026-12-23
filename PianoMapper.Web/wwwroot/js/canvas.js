@@ -258,8 +258,8 @@ const spectrumReleaseClearMilliseconds = 120;
 const scoreNoteHitRadiusPixels = 12;
 const plotLeftMargin = 44;
 const plotRightMargin = 16;
-const plotTopMargin = 26;
-const plotBottomMargin = 34;
+const plotTopMargin = 12;
+const plotBottomMargin = 12;
 
 const darkGrandStaffPalette = {
     activeNote: "#22d3ee",
@@ -1829,10 +1829,10 @@ function drawPlotFrame(context, x0, x1, y0, y1) {
     context.strokeRect(x0, y1, x1 - x0, y0 - y1);
 }
 
-function drawPlotText(context, text, x, y, align = "left") {
+function drawPlotText(context, text, x, y) {
     context.fillStyle = "#cbd5e1";
     context.font = "12px system-ui, sans-serif";
-    context.textAlign = align;
+    context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(text, x, y);
 }
@@ -1841,7 +1841,7 @@ function drawRotatedPlotText(context, text, x, y) {
     context.save();
     context.translate(x, y);
     context.rotate(-Math.PI / 2);
-    drawPlotText(context, text, 0, 0, "center");
+    drawPlotText(context, text, 0, 0);
     context.restore();
 }
 
@@ -1877,12 +1877,10 @@ function drawOscilloscope(state) {
     const centerY = (y0 + y1) / 2;
 
     drawPlotFrame(context, x0, x1, y0, y1);
-    drawPlotText(context, "Waveform", x0, 14);
-    drawPlotText(context, "time", (x0 + x1) / 2, height - 12, "center");
     drawRotatedPlotText(context, "amplitude", 14, centerY);
-    drawPlotText(context, "+", x0 - 12, y1, "center");
-    drawPlotText(context, "0", x0 - 12, centerY, "center");
-    drawPlotText(context, "-", x0 - 12, y0, "center");
+    drawPlotText(context, "+", x0 - 12, y1);
+    drawPlotText(context, "0", x0 - 12, centerY);
+    drawPlotText(context, "-", x0 - 12, y0);
 
     context.strokeStyle = "#334155";
     context.lineWidth = 1;
@@ -1928,12 +1926,9 @@ function drawSpectrum(state) {
     const panelY1 = plotTopMargin;
 
     drawPlotFrame(context, panelX0, panelX1, panelY0, panelY1);
-    drawPlotText(context, "Frequency spectrum", panelX0, 14);
-    drawPlotText(context, "low Hz", panelX0, height - 12);
-    drawPlotText(context, "high Hz", panelX1, height - 12, "right");
     drawRotatedPlotText(context, "magnitude", 14, (panelY0 + panelY1) / 2);
-    drawPlotText(context, "max", panelX0 - 14, panelY1, "center");
-    drawPlotText(context, "0", panelX0 - 14, panelY0, "center");
+    drawPlotText(context, "max", panelX0 - 14, panelY1);
+    drawPlotText(context, "0", panelX0 - 14, panelY0);
 
     const analyser = prepareAnalyser(state);
     if (!analyser) {

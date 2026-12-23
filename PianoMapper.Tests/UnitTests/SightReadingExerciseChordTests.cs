@@ -94,6 +94,32 @@ public sealed class SightReadingExerciseChordTests
         Assert.Null(coordinator.NextScale);
     }
 
+    [Fact]
+    public void NextChordExercise_ChordsStartedAsRecommended_AreTheSameChordsUntilTheLearnerChoosesOthersInPractice()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Chords);
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { FitsOneOctave = true });
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ChordLevels[1], null));
+        Assert.Equal(NoteReadingMode.PitchAndOrder, coordinator.RunMode);
+        for (int run = 0; run < 3; run++)
+        {
+            Finish(coordinator);
+            Assert.NotNull(coordinator.ConsumeCompletionSummary());
+            Assert.NotNull(coordinator.AutoNextRemaining);
+            coordinator.StartChords(Tolerance);
+            Assert.Equal("C major · I–IV–V–I", coordinator.Score!.Title);
+            Assert.Equal((ChordExerciseHands.Left, true), (coordinator.SelectedChordExercise.Hands, coordinator.SelectedChordExercise.FitsOneOctave));
+        }
+
+        coordinator.SetChordExercise(coordinator.SelectedChordExercise with { Hands = ChordExerciseHands.Right });
+        Finish(coordinator);
+        coordinator.StartChords(Tolerance);
+        Finish(coordinator);
+
+        Assert.Equal("G", coordinator.NextChordExercise?.Key.TonicName);
+    }
+
     private static SightReadingExerciseCoordinator CreateCoordinator()
     {
         var time = new FakeTimeProvider();

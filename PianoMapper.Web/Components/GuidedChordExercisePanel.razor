@@ -50,7 +50,6 @@
             <span>@(Next is not null ? $"Next key: {Next.Key.TonicName}" : IsRestart ? "Restart chords" : "Start chords")</span>
         </button>
     </div>
-    <p class="control-note">@InputInstructions Release before playing the next chord.</p>
 </section>
 
 @code {
@@ -94,11 +93,6 @@
         ChordExercisePattern.MinorCadence => "Minor key",
         _ => "Chord root",
     };
-
-    private string InputInstructions => Selection.IsGrandStaff
-        ? "Play the bass note with your left hand and the three chord notes with your right, all together. " +
-            "Use a MIDI piano or the on-screen piano with multitouch."
-        : "Play all three notes together using MIDI, computer keys, or the on-screen piano with multitouch.";
 
     private Task SelectAsync(ChordExerciseOptions options) => OnSelect.InvokeAsync(options);
 

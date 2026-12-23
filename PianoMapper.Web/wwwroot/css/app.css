@@ -2662,6 +2662,15 @@ kbd {
     height: clamp(13rem, 24vw, 16rem);
 }
 
+/* Under the graph and its axis labels, as small as the key to its line. */
+.analysis-card .panel-description {
+    margin: 0.65rem 0 0;
+}
+
+.analysis-card .panel-description p {
+    font-size: 0.75rem;
+}
+
 .legend-line {
     display: inline-flex;
     gap: 0.4rem;
@@ -2844,7 +2853,7 @@ kbd {
     font-variant-numeric: tabular-nums;
 }
 
-/* The Progress card: section boxes in pairs, the narrower one first, then the two folds. */
+/* The Progress card: two section boxes, the narrower one first, then the three folds. */
 .progress-pair {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
@@ -2857,11 +2866,6 @@ kbd {
 
 .progress-pair .button-row {
     margin-top: auto;
-}
-
-/* While more runs are listed, the box beside them keeps its own height. */
-.progress-pair.is-expanded {
-    align-items: start;
 }
 
 /* About the height the boxes have once they are filled, so the card does not jump. */
@@ -2919,7 +2923,7 @@ kbd {
 
 .progress-box-heading button {
     min-height: 0;
-    margin-block: -0.3rem;
+    margin-block: -0.45rem;
     padding: 0.3rem 0.65rem;
     font-size: 0.78rem;
 }
@@ -3137,7 +3141,7 @@ kbd {
     height: 0.7rem;
     border: 2px solid #65e8f0;
     border-radius: 50%;
-    background: #17112f;
+    background: #1a1433;
     transform: translate(-50%, -50%);
 }
 
@@ -3221,6 +3225,18 @@ kbd {
     font-size: 0.75rem;
 }
 
+.progress-run-label {
+    display: inline-block;
+    margin: 0 0.15rem;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: #463264;
+    color: #fff8ff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.45;
+}
+
 .progress-runs .is-day {
     width: 1%;
     padding-right: 1rem;
@@ -3238,6 +3254,21 @@ kbd {
 
 .progress-fold > .practice-picker {
     margin-top: 0.7rem;
+}
+
+.progress-history {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1rem 1.5rem;
+    margin-top: 1rem;
+    line-height: normal;
+}
+
+.progress-history > section {
+    display: grid;
+    gap: 0.8rem;
+    align-content: start;
+    min-width: 0;
 }
 
 .progress-charts {
@@ -3403,6 +3434,12 @@ kbd {
     display: block;
     color: #b9accf;
     font-size: 0.72rem;
+}
+
+/* The switch between the paths again, for where the boxes stand below each other and the first one is far above. */
+.progress-path-switch {
+    display: none;
+    margin-top: 0.7rem;
 }
 
 /* Up to eight levels beside each other, and no column too narrow for a picture. */
@@ -3609,8 +3646,18 @@ kbd {
     .timing-metronome-layout,
     .section-pair,
     .practice-setup,
-    .progress-pair {
+    .progress-pair,
+    .progress-history {
         grid-template-columns: 1fr;
+    }
+
+    .progress-history > section + section {
+        padding-top: 1rem;
+        border-top: 1px solid #51436c;
+    }
+
+    .progress-path-switch {
+        display: block;
     }
 
     .progress-charts {
@@ -3686,11 +3733,6 @@ kbd {
 
     .progress-card > :is(.section-pair, .learning-disclosure) {
         margin-top: 1rem;
-    }
-
-    .progress-card > .section-pair + .section-pair {
-        padding-top: 1rem;
-        border-top: 1px solid #51436c;
     }
 
     .progress-loading > .section-box:last-child {
@@ -3874,12 +3916,16 @@ kbd {
     }
 
     /* After the chevron and Hide, so those two stay on the heading's first line. */
-    .analysis-card > summary span,
     .loaded-score-card > summary span,
     .progress-card > summary span,
     .storage-card > summary span:not(:empty) {
         flex-basis: 100%;
         order: 2;
+    }
+
+    /* The key to the line goes under the text in both cards: only the shorter one fits beside it. */
+    .analysis-card .panel-description p {
+        flex-basis: 100%;
     }
 
     /* Keeps its line while the history is read, so the card below does not move down, and wraps rather than widening the

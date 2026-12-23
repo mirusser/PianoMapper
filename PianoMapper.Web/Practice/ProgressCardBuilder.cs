@@ -19,34 +19,36 @@ internal sealed class ProgressCardBuilder
     private const string Separator = " · ";
 
     private readonly IReadOnlyList<SightReadingSessionSummary> runs;
+    private readonly IReadOnlyList<SightReadingSessionSummary> noteReadingRuns;
     private readonly TimeZoneInfo learnerTimeZone;
     private readonly DateOnly today;
 
     private ProgressCardBuilder(SightReadingHistory history, TimeProvider timeProvider)
     {
         runs = history.Entries;
+        noteReadingRuns = history.NoteReadingRuns;
         learnerTimeZone = timeProvider.LocalTimeZone;
         today = GetDay(timeProvider.GetUtcNow());
     }
 
     internal static ProgressCardView Build(
         SightReadingHistory history,
-        LevelProgressionReport ladder,
+        IReadOnlyDictionary<PracticeExerciseKind, LevelProgressionReport> paths,
         IReadOnlyList<NoteMastery> rankedNotes,
         IReadOnlyList<NoteMastery> weakNotes,
         TimeProvider timeProvider) =>
-        new ProgressCardBuilder(history, timeProvider).Build(ladder, rankedNotes, weakNotes, history.GetTypicalResponseTime());
+        new ProgressCardBuilder(history, timeProvider).Build(paths, rankedNotes, weakNotes, history.GetTypicalResponseTime());
 
     private ProgressCardView Build(
-        LevelProgressionReport ladder,
+        IReadOnlyDictionary<PracticeExerciseKind, LevelProgressionReport> paths,
         IReadOnlyList<NoteMastery> rankedNotes,
         IReadOnlyList<NoteMastery> weakNotes,
         TimeSpan? typicalResponseTime)
     {
         DateOnly[] practiceDays = runs.Select(run => GetDay(run.CompletedAt)).Distinct().Order().ToArray();
         return new ProgressCardView(
-            DescribeSummary(ladder, practiceDays),
-            BuildNextStep(ladder),
+            DescribeSummary(practiceDays),
+            paths.ToDictionary(path => path.Key, path => BuildNextStep(path.Value)),
             weakNotes.Take(MaximumWeakNotes).Select(note => BuildWeakNote(note, typicalResponseTime)).ToArray(),
             rankedNotes.Count > 0,
             BuildThenAndNow(),
@@ -58,37 +60,53 @@ internal sealed class ProgressCardBuilder
             practiceDays.Length < 2 ? null : DescribeAxisDay(practiceDays[^1]));
     }
 
-    private string DescribeSummary(LevelProgressionReport ladder, DateOnly[] practiceDays)
+    private string DescribeSummary(DateOnly[] practiceDays)
     {
         if (runs.Count == 0)
         {
             return "No runs yet";
         }
 
-        int passedCount = ladder.Levels.Count(level => level.Status == LevelStatus.Passed);
         int recentDayCount = practiceDays.Count(day => day > today.AddDays(-PracticeWeekDays));
-        return Invariant(
-            $"{passedCount} of {ladder.Levels.Count} levels passed{Separator}practised on {recentDayCount} of the last {PracticeWeekDays} days");
+        return Invariant($"Practised on {recentDayCount} of the last {PracticeWeekDays} days");
     }
 
-    private NextStepView BuildNextStep(LevelProgressionReport ladder)
+    private NextStepView BuildNextStep(LevelProgressionReport path)
     {
-        (ExerciseLevel level, int? tempo) = ladder.Recommended;
-        string place = Invariant($"Level {level.Number} of {ladder.Levels.Count}");
-        GradedAxes axes = level.Mode.GetGradedAxes();
+        (ExerciseLevel level, int? tempo) = path.Recommended;
+        string place = Invariant($"Level {level.Number} of {path.Levels.Count}");
+        string detail = level switch
+        {
+            NoteReadingLevel reading when tempo is { } pulses => $"{place}{Separator}{SightReadingLabels.Tempo(pulses, reading.RhythmPreset)}",
+            ScaleLevel => $"{place}{Separator}{SightReadingLabels.ScaleOctavesOption(1)}",
+            _ => place,
+        };
+        GradedAxes axes = (level as NoteReadingLevel)?.Mode.GetGradedAxes() ?? GradedAxes.Pitch;
         string timing = axes.HasFlag(GradedAxes.Duration) ? "on time and held" : "on time";
-        LevelProgressionRules rules = LevelProgressionRules.Default;
-        string rule = !level.IsTimed
-            ? Percent(rules.MinimumPitchFirstTryPercent)
-            : axes.HasFlag(GradedAxes.Pitch)
-                ? $"{Percent(rules.MinimumPitchFirstTryPercent)} pitch and {Percent(rules.MinimumTimingCleanPercent)} {timing}"
-                : $"{Percent(rules.MinimumTimingCleanPercent)} {timing}";
-        LevelProgress progress = ladder.Levels.First(candidate => candidate.Level == level);
+        LevelProgress progress = path.Levels.First(candidate => candidate.Level == level);
         return new NextStepView(
             level,
-            tempo is { } pulses ? $"{place}{Separator}{SightReadingLabels.Tempo(pulses, level.RhythmPreset)}" : place,
-            $"passes at {rule} in all three",
+            detail,
+            $"passes at {DescribePassRule(level, axes, timing)} in all three",
             progress.LastRuns.Reverse().Select(run => BuildNextStepRun(run, timing)).ToArray());
+    }
+
+    private static string DescribePassRule(ExerciseLevel level, GradedAxes axes, string timing)
+    {
+        LevelProgressionRules rules = LevelProgressionRules.Default;
+        string pitch = Percent(rules.MinimumPitchFirstTryPercent);
+        if (level is ChordLevel chords)
+        {
+            // Of so few chords, the percentage leaves room for no miss.
+            int needed = (int)Math.Ceiling(chords.ChordCount * rules.MinimumPitchFirstTryPercent / 100);
+            return $"{Describe(new SessionScore(needed, chords.ChordCount))} chords";
+        }
+
+        return !level.IsTimed
+            ? pitch
+            : axes.HasFlag(GradedAxes.Pitch)
+                ? $"{pitch} pitch and {Percent(rules.MinimumTimingCleanPercent)} {timing}"
+                : $"{Percent(rules.MinimumTimingCleanPercent)} {timing}";
     }
 
     private NextStepRun BuildNextStepRun(LevelRun run, string timing)
@@ -130,8 +148,7 @@ internal sealed class ProgressCardBuilder
     /// <summary>The latest few runs that asked for the note, or null when those are all the runs that did.</summary>
     private SessionScore? GetLatelyScore(NoteMastery note)
     {
-        SessionScore[] scores = runs
-            .Where(run => run.HasReliablePitchCounts())
+        SessionScore[] scores = noteReadingRuns
             .Select(run => GetNoteScore(run, note))
             .Where(score => score.Total > 0)
             .ToArray();
@@ -150,7 +167,7 @@ internal sealed class ProgressCardBuilder
 
     private ThenAndNowRow[] BuildThenAndNow()
     {
-        SightReadingSessionSummary[] reading = runs.Where(run => GetKind(run) == PracticeExerciseKind.NoteReading).ToArray();
+        SightReadingSessionSummary[] reading = runs.Where(run => run.GetKind() == PracticeExerciseKind.NoteReading).ToArray();
         return
         [
             CompareScores("Pitch", reading, run => run.GetPitchScore()),
@@ -215,6 +232,7 @@ internal sealed class ProgressCardBuilder
                 day == previousDay ? null : DescribeDay(day),
                 completedAt.ToString("HH:mm", CultureInfo.InvariantCulture),
                 description.Name,
+                SightReadingLabels.RunLabel(run),
                 description.Details,
                 run.GetPitchScore(),
                 run.GetOnTimeScore(),
@@ -231,7 +249,7 @@ internal sealed class ProgressCardBuilder
         double maximumSeconds = GetMaximumSeconds();
         return Enum.GetValues<PracticeExerciseKind>().ToDictionary(
             kind => kind,
-            kind => BuildCharts(kind, runs.Where(run => GetKind(run) == kind).ToArray(), practiceDays, maximumSeconds));
+            kind => BuildCharts(kind, runs.Where(run => run.GetKind() == kind).ToArray(), practiceDays, maximumSeconds));
     }
 
     private IReadOnlyList<ProgressChart> BuildCharts(
@@ -303,7 +321,7 @@ internal sealed class ProgressCardBuilder
     private double GetMaximumSeconds()
     {
         double slowest = runs
-            .GroupBy(run => (Kind: GetKind(run), Day: GetDay(run.CompletedAt)), GetResponseTimes)
+            .GroupBy(run => (Kind: run.GetKind(), Day: GetDay(run.CompletedAt)), GetResponseTimes)
             .Select(day => day.OfType<ResponseTimes>().ToArray())
             .Where(times => times.Length > 0)
             .Select(times => Pool(times).Average / 1000)
@@ -314,14 +332,6 @@ internal sealed class ProgressCardBuilder
 
     private static double GetPosition(DateOnly day, DateOnly first, DateOnly last) =>
         first == last ? 0.5 : (double)(day.DayNumber - first.DayNumber) / (last.DayNumber - first.DayNumber);
-
-    /// <summary>A guided chord run stores the exercise's title where a guided scale stores its id and note reading its range.</summary>
-    private static PracticeExerciseKind GetKind(SightReadingSessionSummary run) =>
-        Enum.TryParse(run.PresetId, out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
-            ? PracticeExerciseKind.NoteReading
-            : ScaleCatalog.Find(run.PresetId) is not null
-                ? PracticeExerciseKind.Scales
-                : PracticeExerciseKind.Chords;
 
     /// <summary>Null when the run timed no note: one graded on the beat is paced by the clock, and an old one never recorded it.</summary>
     private static ResponseTimes? GetResponseTimes(SightReadingSessionSummary run)

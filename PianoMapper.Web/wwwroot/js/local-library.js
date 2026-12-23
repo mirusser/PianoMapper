@@ -306,30 +306,59 @@ export async function appendSession(document) {
     await transact(["sessions"], "readwrite", ({ sessions }) => appendStoredSession(sessions, document));
 }
 
+// The ids of the runs the page still needs once they are older than the newest hundred, such as the ones that passed a
+// level. The page chooses them; without a choice it goes through all of them once.
+const lastingSessions = "lasting-sessions-v1";
+
 export async function recentSessions() {
     return transact(["sessions", "migrations"], "readonly", async ({ sessions, migrations }) => {
-        const documents = [];
+        const recent = new Map();
         await new Promise((resolve, reject) => {
             const request = sessions.index("completedAt").openCursor(null, "prev");
             request.onerror = () => reject(request.error);
             request.onsuccess = () => {
                 const cursor = request.result;
-                if (!cursor || documents.length === 100) {
+                if (!cursor || recent.size === 100) {
                     resolve();
                     return;
                 }
-                documents.push(cursor.value.document);
+                recent.set(cursor.value.sessionId, cursor.value.document);
                 cursor.continue();
             };
         });
+        const hasOthers = await requestResult(sessions.count()) > recent.size;
+        const lastingIds = await requestResult(migrations.get(lastingSessions)) ?? null;
+        const lasting = await Promise.all((lastingIds ?? [])
+            .filter(id => !recent.has(id))
+            .map(id => requestResult(sessions.get(id))));
+        const documents = [...recent.values(), ...lasting.filter(Boolean).map(session => session.document)];
         const migration = await requestResult(migrations.get(historyMigration));
-        return { json: "[" + documents.join(",") + "]", unreadableEntries: migration?.unreadableEntries ?? 0 };
+        return {
+            json: "[" + documents.join(",") + "]",
+            lastingIds,
+            hasOthers,
+            unreadableEntries: migration?.unreadableEntries ?? 0,
+        };
     });
+}
+
+// Every run, without the notes of each: enough to tell what it was and how it went, and much less to read.
+export async function allSessions() {
+    const sessions = await transact(["sessions"], "readonly", ({ sessions }) => requestResult(sessions.getAll()));
+    return JSON.stringify(sessions.map(({ document }) => {
+        const { noteAttempts, confusions, ...session } = JSON.parse(document);
+        return session;
+    }));
+}
+
+export async function keepSessions(ids) {
+    await transact(["migrations"], "readwrite", ({ migrations }) => requestResult(migrations.put(ids, lastingSessions)));
 }
 
 export async function clearSessions() {
     await transact(["sessions", "migrations"], "readwrite", async ({ sessions, migrations }) => {
         await requestResult(sessions.clear());
+        await requestResult(migrations.delete(lastingSessions));
         await requestResult(migrations.put({ unreadableEntries: 0 }, historyMigration));
     });
 }
@@ -611,6 +640,8 @@ export async function restoreBackup(applyPreferences, copyConflicts) {
                 await requestResult(stores[change.store].add(records.find(record => record[key] === change.id)));
             }
         }
+        // A restored run can have passed a level.
+        await requestResult(stores.migrations.delete(lastingSessions));
         if (applyPreferences) {
             for (const [key, value] of Object.entries(backup.manifest.preferences)) {
                 await requestResult(stores.preferences.put(value, key));

@@ -22,6 +22,21 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     private ScaleRun? scaleRun;
     private ChordExerciseOptions? chordRun;
 
+    /// <summary>
+    /// Whether the scale or chords on screen are the guided path's recommendation, which the learner repeats to pass a
+    /// level. Those chosen in Practice move on to the next key instead.
+    /// </summary>
+    private bool isRecommendedRun;
+
+    /// <summary>Whether the exercise on screen holds only the notes missed in an earlier run, however often it is repeated.</summary>
+    private bool isMissedNotesExercise;
+
+    /// <summary>
+    /// Whether the exercise on screen is a drill of the learner's weak notes, or holds only the notes missed in one, however
+    /// often it is repeated.
+    /// </summary>
+    private bool isWeakNoteDrill;
+
     internal Staff Staff { get; private set; } = Staff.Treble;
 
     internal SightReadingPresetId PresetId { get; private set; } = SightReadingPresetId.FiveNote;
@@ -128,9 +143,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal int ScaleOctavesApart { get; private set; } = 1;
 
     /// <summary>
-    /// What follows the scale in review: the next key of its type, or the scale chosen meanwhile when the learner picked
-    /// another scale, hand, number of octaves or spacing of the hands. Null when no finished scale is on screen, so
-    /// ordinary exercises are followed by a generated one.
+    /// What follows the scale in review: the next key of its type, the same scale when the guided path recommended it, or
+    /// the scale chosen meanwhile when the learner picked another scale, hand, number of octaves or spacing of the hands.
+    /// Null when no finished scale is on screen, so ordinary exercises are followed by a generated one.
     /// </summary>
     internal Scale? NextScale
     {
@@ -141,12 +156,13 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 return null;
             }
 
-            return SelectedScale == scaleRun.Scale && ScaleHands == scaleRun.Hands && ScaleOctaves == scaleRun.Octaves &&
-                ScaleOctavesApart == scaleRun.OctavesApart
-                ? ScaleCatalog.GetNext(SelectedScale)
-                : SelectedScale;
+            return IsScaleStillChosen && !isRecommendedRun ? ScaleCatalog.GetNext(SelectedScale) : SelectedScale;
         }
     }
+
+    private bool IsScaleStillChosen =>
+        scaleRun is not null && SelectedScale == scaleRun.Scale && ScaleHands == scaleRun.Hands &&
+        ScaleOctaves == scaleRun.Octaves && ScaleOctavesApart == scaleRun.OctavesApart;
 
     internal ChordExerciseOptions SelectedChordExercise { get; private set; } = ChordExerciseOptions.Default;
 
@@ -161,7 +177,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 return null;
             }
 
-            return SelectedChordExercise == chordRun
+            return SelectedChordExercise == chordRun && !isRecommendedRun
                 ? chordRun with { Key = ScaleCatalog.GetNext(chordRun.Key) }
                 : SelectedChordExercise;
         }
@@ -569,10 +585,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         Generate(random, timingTolerance, mastery, SightReadingGenerationStrategy.CoverageFirst);
 
     /// <summary>
-    /// Applies a ladder recommendation (the level's staff, grand staff, range, mode, rhythm and length, plus its
-    /// recommended tempo for a timed level) and generates that exercise. Only the settings that define a level are
+    /// Applies a guided path's recommendation and starts its exercise. Only the settings that define the level are
     /// changed: pacing, the reveal and hint options, and the click stay as the learner left them, and every setting
-    /// can be changed again afterwards, since the ladder only recommends.
+    /// can be changed again afterwards, since the path only recommends.
     /// </summary>
     internal void GenerateRecommended(
         Random random,
@@ -581,19 +596,39 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         IReadOnlyList<NoteMastery>? mastery = null)
     {
         ArgumentNullException.ThrowIfNull(recommendation);
-        ExerciseLevel level = recommendation.Level;
-        SetStaff(level.Staff);
-        SetIsGrandStaff(level.IsGrandStaff);
-        SetPresetId(level.PresetId);
-        SetPromptCountOption(level.PromptCount);
-        SetMode(level.Mode);
-        SetRhythmPreset(level.RhythmPreset);
-        if (level.IsTimed)
+        switch (recommendation.Level)
         {
-            SetTempoPulsesPerMinute(recommendation.TempoPulsesPerMinute ?? level.StartTempoPulsesPerMinute!.Value);
-        }
+            case NoteReadingLevel level:
+                SetStaff(level.Staff);
+                SetIsGrandStaff(level.IsGrandStaff);
+                SetPresetId(level.PresetId);
+                SetPromptCountOption(level.PromptCount);
+                SetMode(level.Mode);
+                SetRhythmPreset(level.RhythmPreset);
+                if (level.IsTimed)
+                {
+                    SetTempoPulsesPerMinute(recommendation.TempoPulsesPerMinute ?? level.StartTempoPulsesPerMinute!.Value);
+                }
 
-        Generate(random, timingTolerance, mastery);
+                Generate(random, timingTolerance, mastery);
+                break;
+            case ScaleLevel level:
+                SetScale(level.Scale);
+                SetScaleHands(level.Hands);
+                SetScaleOctaves(1);
+                SetScaleOctavesApart(1);
+                SetMode(NoteReadingMode.PitchAndOrder, PracticeExerciseKind.Scales);
+                StartSelectedScale(timingTolerance, isRecommended: true);
+                break;
+            case ChordLevel level:
+                // How the chords are laid out on the keys stays the learner's choice, like the other settings.
+                SetChordExercise(level.Exercise with { FitsOneOctave = SelectedChordExercise.FitsOneOctave });
+                SetMode(NoteReadingMode.PitchAndOrder, PracticeExerciseKind.Chords);
+                StartSelectedChords(timingTolerance, isRecommended: true);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(recommendation), recommendation.Level, "Unsupported level.");
+        }
     }
 
     /// <summary>
@@ -615,22 +650,42 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// </summary>
     internal void StartScale(TimeSpan timingTolerance)
     {
+        bool isRecommended = isRecommendedRun && Phase == SightReadingExercisePhase.Review && IsScaleStillChosen;
         SelectedScale = NextScale ?? SelectedScale;
+        StartSelectedScale(timingTolerance, isRecommended);
+    }
+
+    private void StartSelectedScale(TimeSpan timingTolerance, bool isRecommended)
+    {
         int tempo = GetTempo(PracticeExerciseKind.Scales);
         Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo, ScaleOctaves, ScaleOctavesApart);
         scaleRun = new ScaleRun(SelectedScale, ScaleHands, ScaleOctaves, ScaleOctavesApart, tempo);
         chordRun = null;
+        isRecommendedRun = isRecommended;
+        isMissedNotesExercise = false;
+        isWeakNoteDrill = false;
         StartRun(timingTolerance);
     }
 
+    /// <summary>
+    /// Starts the <see cref="NextChordExercise"/> if a chord exercise was just finished, else the
+    /// <see cref="SelectedChordExercise"/>.
+    /// </summary>
     internal void StartChords(TimeSpan timingTolerance)
     {
-        ChordExerciseOptions options = NextChordExercise ?? SelectedChordExercise;
-        int tempo = GetTempo(PracticeExerciseKind.Chords);
-        Score = ChordExerciseComposer.Compose(options, tempo);
-        SelectedChordExercise = options;
-        chordRun = options;
+        bool isRecommended = isRecommendedRun && Phase == SightReadingExercisePhase.Review && SelectedChordExercise == chordRun;
+        SelectedChordExercise = NextChordExercise ?? SelectedChordExercise;
+        StartSelectedChords(timingTolerance, isRecommended);
+    }
+
+    private void StartSelectedChords(TimeSpan timingTolerance, bool isRecommended)
+    {
+        Score = ChordExerciseComposer.Compose(SelectedChordExercise, GetTempo(PracticeExerciseKind.Chords));
+        chordRun = SelectedChordExercise;
         scaleRun = null;
+        isRecommendedRun = isRecommended;
+        isMissedNotesExercise = false;
+        isWeakNoteDrill = false;
         StartRun(timingTolerance);
     }
 
@@ -706,6 +761,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             new ScoreFingeringGenerationOptions(fingeringProfile));
         scaleRun = null;
         chordRun = null;
+        isMissedNotesExercise = false;
+        isWeakNoteDrill = strategy == SightReadingGenerationStrategy.WeaknessFirst;
         StartRun(timingTolerance);
     }
 
@@ -809,6 +866,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         Score = scaleRun is null && !IsGuidedChordRun
             ? ScoreFingeringGenerator.Generate(missedScore, new ScoreFingeringGenerationOptions(fingeringProfile))
             : missedScore;
+        isMissedNotesExercise = true;
         StartRun(timingTolerance);
         return true;
     }
@@ -912,6 +970,8 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             TempoBeatsPerMinute = SightReadingLabels.IsTimingGraded(RunMode) ? runTempo : null,
             Pacing = RunPacing == ExercisePacing.PlayAlong ? PlayAlongPacingName : null,
             Motion = isGuided ? null : EffectiveMotion.ToString(),
+            IsMissedNotesRetry = isMissedNotesExercise,
+            IsWeakNoteDrill = isWeakNoteDrill,
         };
     }
 

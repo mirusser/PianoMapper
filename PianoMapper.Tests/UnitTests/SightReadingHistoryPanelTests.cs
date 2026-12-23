@@ -1,6 +1,8 @@
 using System.Net;
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -49,17 +51,67 @@ public sealed class SightReadingHistoryPanelTests
     }
 
     [Fact]
-    public async Task WithRuns_ShowsEveryBoxAndTheTwoClosedFoldsInOrder()
+    public async Task WithRuns_ShowsTheTwoBoxesAndTheThreeClosedFoldsInOrder()
     {
         string html = await RenderAsync(History(8));
 
-        Assert.Equal(["Next step", "Weak notes", "Then and now", "Recent runs"], Kickers(html));
-        Assert.Equal(["Charts", "Guided path"], Folds(html));
+        Assert.Equal(["Next step", "Weak notes"], Kickers(AboveHistory(html)));
+        Assert.Equal(["History", "Charts", "Guided path"], Folds(html));
         Assert.DoesNotMatch("<details class=\"learning-disclosure[^>]*open", html);
-        Assert.Equal(5, Regex.Count(html, "class=\"is-day\""));
-        Assert.Contains("Show more", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Show less", html, StringComparison.Ordinal);
-        Assert.Matches("<button[^>]*>\\s*Clear history\\s*</button>", html);
+    }
+
+    [Fact]
+    public async Task HistoryFold_HoldsThenAndNowAndTheRecentRunsWithTheirButtons()
+    {
+        string history = HistoryFold(await RenderAsync(History(8)));
+
+        Assert.Equal(["Then and now", "Recent runs"], Kickers(history));
+        Assert.Equal(5, Regex.Count(history, "class=\"is-day\""));
+        Assert.Contains("Show more", history, StringComparison.Ordinal);
+        Assert.DoesNotContain("Show less", history, StringComparison.Ordinal);
+        Assert.Matches("<button[^>]*>\\s*Clear history\\s*</button>", history);
+        // Like the charts, its parts are not boxes in a box.
+        Assert.DoesNotMatch("class=\"[^\"]*section-box[\\s\"]", history);
+    }
+
+    /// <summary>Each path is one choice of a radio group that says how many of its levels are passed.</summary>
+    /// <summary>The label is text in the exercise's own cell, so a screen reader reads it out right after the name.</summary>
+    [Fact]
+    public async Task RecentRuns_DrillAndRetryOfMissedNotes_AreLabelledAfterTheirName()
+    {
+        SightReadingSessionSummary[] runs = [.. History(3).Entries];
+        string html = await RenderAsync(SightReadingHistory.Empty.MergedWith(
+            [runs[0], runs[1] with { IsMissedNotesRetry = true }, runs[2] with { IsWeakNoteDrill = true }]));
+
+        Assert.Equal(
+            ["Five notes · Treble Pitch only", "Five notes · Treble Retry Pitch only", "Five notes · Treble Drill Pitch only"],
+            Matches(html, "<td class=\"is-name\">(.*?)</td>")
+                .Select(cell => Regex.Replace(Regex.Replace(cell, "<[^>]+>", string.Empty), @"\s+", " ")));
+    }
+
+    [Fact]
+    public async Task NextStep_SwitchesBetweenTheThreePathsAndShowsTheChosenOne()
+    {
+        string html = await RenderAsync(History(3), path: PracticeExerciseKind.Scales);
+
+        Match picker = Regex.Match(html, "<div[^>]*role=\"radiogroup\" aria-label=\"Guided path\">(.*?)</div>", RegexOptions.Singleline);
+        Assert.True(picker.Success);
+        Assert.Equal(["Reading 1/23", "Scales 0/12", "Chords 0/8"], Matches(picker.Value, "<input[^>]*>\\s*(.*?)\\s*</label>"));
+        Assert.Equal(
+            ["Reading 1/23 levels passed", "Scales 0/12 levels passed", "Chords 0/8 levels passed"],
+            Matches(picker.Value, "aria-label=\"([^\"]*passed)\""));
+        Assert.Equal(["Scales 0/12 levels passed"], Matches(picker.Value, "aria-label=\"([^\"]*passed)\"[^>]*checked"));
+        Assert.Contains("C major · Right hand<small>Level 1 of 12 · 1 octave</small>", html, StringComparison.Ordinal);
+        Assert.Equal(1, Regex.Count(html, "Start recommended"));
+        Assert.DoesNotContain("levels passed", Regex.Match(html, "<summary.*?</summary>", RegexOptions.Singleline).Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PracticeExerciseKind.Scales, "C4, D4, E4, F4, G4, A4, B4, C5 on the treble staff")]
+    [InlineData(PracticeExerciseKind.Chords, "C4, E4, F4, G4, A4, B4, C5, D5 on the treble staff")]
+    public async Task FirstVisit_OtherPath_ShowsTheNotesOfItsFirstLevel(PracticeExerciseKind path, string expected)
+    {
+        Assert.Contains($"aria-label=\"{expected}\"", await RenderAsync(path: path), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,7 +177,7 @@ public sealed class SightReadingHistoryPanelTests
         Assert.Matches("Held\\s*</dt>\\s*<dd[^>]*>\\s*<span>Not enough runs", html);
     }
 
-    /// <summary>Its 23 pictures would slow down a page that mostly keeps the section closed.</summary>
+    /// <summary>Its pictures would slow down a page that mostly keeps the section closed.</summary>
     [Fact]
     public async Task GuidedPath_IsNotDrawnBeforeItIsFirstOpened()
     {
@@ -165,9 +217,8 @@ public sealed class SightReadingHistoryPanelTests
     {
         string html = await RenderAsync(History(8), status: new ProgressStatus(IsCacheAvailable: false));
 
-        Assert.Matches("<p class=\"inline-alert\" role=\"alert\">[^<]*not being saved", html);
-        Assert.Matches("<button[^>]*>\\s*Retry\\s*</button>", html);
-        Assert.Contains("Recent runs", Kickers(html));
+        Assert.Matches("<p class=\"inline-alert\" role=\"alert\">[^<]*not being saved", AboveHistory(html));
+        Assert.Matches("<button[^>]*>\\s*Retry\\s*</button>", AboveHistory(html));
     }
 
     [Fact]
@@ -177,7 +228,9 @@ public sealed class SightReadingHistoryPanelTests
 
         string alert = Assert.Single(Matches(html, "role=\"alert\">(.*?)</p>"));
         Assert.Contains("Select Clear history", alert, StringComparison.Ordinal);
-        Assert.True(html.IndexOf(alert, StringComparison.Ordinal) > html.IndexOf("Recent runs", StringComparison.Ordinal));
+        Assert.Matches(
+            "Clear history\\s*</button>\\s*</div>\\s*<p class=\"inline-alert\" role=\"alert\">",
+            HistoryFold(html));
         Assert.DoesNotContain("Retry", html, StringComparison.Ordinal);
     }
 
@@ -186,7 +239,7 @@ public sealed class SightReadingHistoryPanelTests
     {
         string html = await RenderAsync(History(8), status: new ProgressStatus(IsCacheAvailable: true, UnreadableEntries: 2));
 
-        Assert.Contains("2 older runs could not be read", html, StringComparison.Ordinal);
+        Assert.Contains("2 older runs could not be read", AboveHistory(html), StringComparison.Ordinal);
         Assert.DoesNotContain("role=\"alert\"", html, StringComparison.Ordinal);
     }
 
@@ -203,6 +256,12 @@ public sealed class SightReadingHistoryPanelTests
 
     private static string[] Folds(string html) =>
         Matches(html, "<details class=\"learning-disclosure[^>]*>\\s*<summary>(.*?)</summary>");
+
+    private static string HistoryFold(string html) =>
+        Assert.Single(Regex.Matches(html, "<details[^>]*>\\s*<summary>History</summary>.*?</details>", RegexOptions.Singleline)).Value;
+
+    /// <summary>What is on the card however its folds are.</summary>
+    private static string AboveHistory(string html) => html[..html.IndexOf(HistoryFold(html), StringComparison.Ordinal)];
 
     private static string[] Matches(string html, string pattern) =>
         Regex.Matches(html, pattern, RegexOptions.Singleline).Select(match => match.Groups[1].Value.Trim()).ToArray();
@@ -229,27 +288,67 @@ public sealed class SightReadingHistoryPanelTests
             Confusions = [],
         }));
 
+    /// <summary>
+    /// A focused button that is taken away leaves the focus on nothing in Chromium, which stops a timed run. So the focus
+    /// has to leave each of these while it is still drawn.
+    /// </summary>
+    [Theory]
+    [InlineData("Show more", "Show less")]
+    [InlineData("Show less", "Show more")]
+    [InlineData("Clear history", "Start recommended")]
+    public async Task RunButton_TakenAwayByItsOwnClick_IsStillDrawnWhenTheFocusLeavesIt(string button, string focusedAfter)
+    {
+        var page = new FocusLog();
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime>(page).BuildServiceProvider();
+        await using var card = new ClickableCard(services, page);
+        await card.ShowAsync(History(15));
+        if (button != "Show more")
+        {
+            await card.ClickAsync("Show more");
+        }
+
+        page.DrawnAtEachFocus.Clear();
+        await card.ClickAsync(button);
+
+        Assert.DoesNotContain(button, card.Buttons.Keys);
+        Assert.Contains(button, page.DrawnAtEachFocus[0]);
+        Assert.Equal(focusedAfter, card.ButtonNames[page.FocusedId!]);
+    }
+
+    private static Dictionary<string, object?> Parameters(
+        SightReadingHistory history,
+        bool isLoaded = true,
+        ProgressStatus? status = null,
+        string? drillUnavailableReason = null,
+        PracticeExerciseKind path = PracticeExerciseKind.NoteReading)
+    {
+        ProgressViews views = ProgressViews.Build(history, TimeProvider.System);
+        return new Dictionary<string, object?>
+        {
+            [nameof(SightReadingHistoryPanel.Card)] = views.Card,
+            [nameof(SightReadingHistoryPanel.Paths)] = views.Paths,
+            [nameof(SightReadingHistoryPanel.Path)] = path,
+            [nameof(SightReadingHistoryPanel.IsLoaded)] = isLoaded,
+            [nameof(SightReadingHistoryPanel.Status)] = status ?? new ProgressStatus(IsCacheAvailable: true),
+            [nameof(SightReadingHistoryPanel.DrillUnavailableReason)] = drillUnavailableReason,
+            [nameof(SightReadingHistoryPanel.Hide)] = EventCallback.Empty,
+        };
+    }
+
     private static async Task<string> RenderAsync(
         SightReadingHistory? history = null,
         bool isLoaded = true,
         ProgressStatus? status = null,
-        string? drillUnavailableReason = null)
+        string? drillUnavailableReason = null,
+        PracticeExerciseKind path = PracticeExerciseKind.NoteReading)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        ProgressViews views = ProgressViews.Build(history ?? SightReadingHistory.Empty, TimeProvider.System);
-        var parameters = new Dictionary<string, object?>
-        {
-            [nameof(SightReadingHistoryPanel.Card)] = views.Card,
-            [nameof(SightReadingHistoryPanel.Ladder)] = views.Ladder,
-            [nameof(SightReadingHistoryPanel.IsLoaded)] = isLoaded,
-            [nameof(SightReadingHistoryPanel.Status)] = status ?? new ProgressStatus(IsCacheAvailable: true),
-            [nameof(SightReadingHistoryPanel.DrillUnavailableReason)] = drillUnavailableReason,
-            [nameof(SightReadingHistoryPanel.Hide)] = EventCallback.Empty,
-        };
+        Dictionary<string, object?> parameters = Parameters(
+            history ?? SightReadingHistory.Empty, isLoaded, status, drillUnavailableReason, path);
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<SightReadingHistoryPanel>(
                 ParameterView.FromDictionary(parameters))).ToHtmlString());
@@ -263,5 +362,106 @@ public sealed class SightReadingHistoryPanelTests
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             throw new InvalidOperationException("JavaScript should not run during static rendering.");
+    }
+
+#pragma warning disable BL0006 // Reading the rendered frames is the only way to click a button without a browser.
+    /// <summary>The card as the page draws it: its buttons can be clicked, and Clear history empties it.</summary>
+    private sealed class ClickableCard : Renderer
+    {
+        private readonly int cardId;
+
+        internal ClickableCard(IServiceProvider services, FocusLog page)
+            : base(services, services.GetRequiredService<ILoggerFactory>())
+        {
+            ElementReferenceContext = new WebElementReferenceContext(page);
+            page.GetDrawnButtons = () => [.. Buttons.Keys];
+            cardId = AssignRootComponentId(InstantiateComponent(typeof(SightReadingHistoryPanel)));
+        }
+
+        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
+
+        /// <summary>What the button with each element reference reads. Only the render that first draws it tells its reference.</summary>
+        internal Dictionary<string, string> ButtonNames { get; } = [];
+
+        /// <summary>The card's own buttons now, by what they read, with their click handler and element reference.</summary>
+        internal IReadOnlyDictionary<string, (ulong OnClick, string? ReferenceId)> Buttons
+        {
+            get
+            {
+                ArrayRange<RenderTreeFrame> frames = GetCurrentRenderTreeFrames(cardId);
+                return Enumerable.Range(0, frames.Count)
+                    .Where(index => frames.Array[index] is { FrameType: RenderTreeFrameType.Element, ElementName: "button" })
+                    .Select(index => frames.Array[index..(index + frames.Array[index].ElementSubtreeLength)])
+                    .ToDictionary(
+                        button => Regex.Replace(string.Concat(button.Select(frame => frame.FrameType switch
+                        {
+                            RenderTreeFrameType.Text => frame.TextContent,
+                            RenderTreeFrameType.Markup => frame.MarkupContent,
+                            _ => null,
+                        })), "<[^>]+>", string.Empty).Trim(),
+                        button => (
+                            button.Single(frame => frame is { FrameType: RenderTreeFrameType.Attribute, AttributeName: "onclick" }).AttributeEventHandlerId,
+                            (string?)button.SingleOrDefault(frame => frame.FrameType == RenderTreeFrameType.ElementReferenceCapture).ElementReferenceCaptureId));
+            }
+        }
+
+        internal Task ShowAsync(SightReadingHistory history)
+        {
+            Dictionary<string, object?> parameters = Parameters(history);
+            parameters[nameof(SightReadingHistoryPanel.ClearHistory)] = EventCallback.Factory.Create(this, ClearAsync);
+            return Dispatcher.InvokeAsync(() => RenderRootComponentAsync(cardId, ParameterView.FromDictionary(parameters)));
+        }
+
+        // Like the page's, it waits for the stored runs to go, so the empty card is drawn before the click is handled.
+        private async Task ClearAsync()
+        {
+            await Task.Yield();
+            await ShowAsync(SightReadingHistory.Empty);
+        }
+
+        internal Task ClickAsync(string button) =>
+            Dispatcher.InvokeAsync(() => DispatchEventAsync(Buttons[button].OnClick, null, new MouseEventArgs()));
+
+        protected override void HandleException(Exception exception) => ExceptionDispatchInfo.Throw(exception);
+
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch)
+        {
+            foreach ((string name, (_, string? referenceId)) in Buttons)
+            {
+                if (referenceId is not null)
+                {
+                    ButtonNames[referenceId] = name;
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+#pragma warning restore BL0006
+
+    /// <summary>The page's script side: what was focused last, and which buttons were drawn each time.</summary>
+    private sealed class FocusLog : IJSRuntime, IJSObjectReference
+    {
+        internal Func<IReadOnlyList<string>> GetDrawnButtons { get; set; } = () => [];
+
+        internal List<IReadOnlyList<string>> DrawnAtEachFocus { get; } = [];
+
+        internal string? FocusedId { get; private set; }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            if (identifier == "Blazor._internal.domWrapper.focus")
+            {
+                FocusedId = ((ElementReference)args![0]!).Id;
+                DrawnAtEachFocus.Add(GetDrawnButtons());
+            }
+
+            return ValueTask.FromResult(identifier == "import" ? (TValue)(object)this : default!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

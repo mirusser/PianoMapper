@@ -3,19 +3,23 @@ using PianoMapper.Music;
 namespace PianoMapper.Practice;
 
 /// <summary>
-/// The guided path as a pure function of the history and the static catalog: which levels are passed, which is next,
+/// A guided path as a pure function of the history and the static catalog: which levels are passed, which is next,
 /// and at what tempo. It only recommends (it never locks a level) and has no UI or storage dependency.
 /// </summary>
 public static class LevelProgression
 {
     private const double PercentTolerance = 1e-9;
 
-    public static LevelProgressionReport Evaluate(SightReadingHistory history, LevelProgressionRules? rules = null)
+    public static LevelProgressionReport Evaluate(
+        SightReadingHistory history,
+        PracticeExerciseKind path = PracticeExerciseKind.NoteReading,
+        LevelProgressionRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(history);
         rules ??= LevelProgressionRules.Default;
-        IReadOnlyList<ExerciseLevel> catalog = ExerciseLevelCatalog.Levels;
-        var evaluations = catalog.Select(level => Evaluate(history, level, rules)).ToArray();
+        IReadOnlyList<ExerciseLevel> catalog = ExerciseLevelCatalog.GetLevels(path);
+        ILookup<ExerciseLevel?, SightReadingSessionSummary> runsByLevel = history.Runs.ToLookup(FindLevel);
+        var evaluations = catalog.Select(level => Evaluate(runsByLevel[level].ToArray(), level, rules)).ToArray();
 
         int firstUnpassed = Array.FindIndex(evaluations, evaluation => !evaluation.IsPassed);
         bool allPassed = firstUnpassed < 0;
@@ -45,36 +49,63 @@ public static class LevelProgression
             allPassed);
     }
 
-    private static LevelEvaluation Evaluate(SightReadingHistory history, ExerciseLevel level, LevelProgressionRules rules)
+    /// <summary>
+    /// The runs that decide where the learner stands on every level, whatever was practised since: its latest ones, and the
+    /// ones that passed it. Evaluating these alone gives the same levels passed as evaluating every run.
+    /// </summary>
+    internal static IEnumerable<SightReadingSessionSummary> SelectDecidingRuns(IEnumerable<SightReadingSessionSummary> newestFirst)
     {
-        SightReadingSessionSummary[] matching = history.Entries.Where(entry => Matches(entry, level)).ToArray();
+        LevelProgressionRules rules = LevelProgressionRules.Default;
+        return newestFirst
+            .ToLookup(FindLevel)
+            .Where(level => level.Key is not null)
+            .SelectMany(level =>
+            {
+                SightReadingSessionSummary[] matching = level.ToArray();
+                return matching.Take(rules.RequiredSessions).Union(FindPassingRow(matching, level.Key!, rules));
+            });
+    }
+
+    /// <summary>The latest <see cref="LevelProgressionRules.RequiredSessions"/> runs in a row that all pass, or none.</summary>
+    private static SightReadingSessionSummary[] FindPassingRow(
+        SightReadingSessionSummary[] matchingNewestFirst,
+        ExerciseLevel level,
+        LevelProgressionRules rules)
+    {
+        int inARow = 0;
+        for (int index = 0; index < matchingNewestFirst.Length; index++)
+        {
+            inARow = Passes(matchingNewestFirst[index], level, rules) ? inARow + 1 : 0;
+            if (inARow == rules.RequiredSessions)
+            {
+                return matchingNewestFirst[(index + 1 - inARow)..(index + 1)];
+            }
+        }
+
+        return [];
+    }
+
+    private static LevelEvaluation Evaluate(
+        SightReadingSessionSummary[] matching,
+        ExerciseLevel level,
+        LevelProgressionRules rules)
+    {
         LevelRun[] window = matching
             .Take(rules.RequiredSessions)
             .Select(entry => new LevelRun(entry, Passes(entry, level, rules)))
             .ToArray();
-        bool isPassed = window.Length == rules.RequiredSessions && window.All(run => run.IsPassed);
         return new LevelEvaluation(
             matching.Length,
             window,
-            isPassed,
+            FindPassingRow(matching, level, rules).Length > 0,
             window.Length == 0 ? null : window.Average(run => PitchPercent(run.Session)),
             window.Length == 0 || !level.IsTimed ? null : window.Average(run => TimingCleanPercent(run.Session)),
-            level.IsTimed ? RecommendTempo(matching, level, rules) : null);
+            level is NoteReadingLevel { IsTimed: true } timed ? RecommendTempo(matching, timed, rules) : null);
     }
 
-    /// <summary>
-    /// A session counts toward a level when it was recorded with the details needed to tell levels apart (see
-    /// <see cref="SightReadingSessionSummaryExtensions.CanBeMatchedToLevel"/>) and its range, staff or grand staff, mode
-    /// and rhythm all equal the level's. A rhythm-only level ignores the staff: it plays every note on the staff's centre
-    /// line and grades no pitch, so a bass run is the same exercise as a treble one.
-    /// </summary>
-    private static bool Matches(SightReadingSessionSummary entry, ExerciseLevel level) =>
-        entry.CanBeMatchedToLevel() &&
-        entry.PresetId == level.PresetId.ToString() &&
-        entry.IsGrandStaff == level.IsGrandStaff &&
-        (level.IsGrandStaff || level.Mode == NoteReadingMode.RhythmOnly || entry.Staff == level.Staff) &&
-        entry.Mode == level.Mode &&
-        entry.RhythmPreset == level.RhythmPreset.ToString();
+    /// <summary>The level the run is an attempt at, or null when it is not one of any.</summary>
+    private static ExerciseLevel? FindLevel(SightReadingSessionSummary run) =>
+        ExerciseLevelCatalog.GetLevels(run.GetKind()).FirstOrDefault(level => level.Matches(run));
 
     private static bool Passes(SightReadingSessionSummary entry, ExerciseLevel level, LevelProgressionRules rules) =>
         PitchPercent(entry) >= rules.MinimumPitchFirstTryPercent - PercentTolerance &&
@@ -95,7 +126,7 @@ public static class LevelProgression
     /// </summary>
     private static int RecommendTempo(
         SightReadingSessionSummary[] matchingNewestFirst,
-        ExerciseLevel level,
+        NoteReadingLevel level,
         LevelProgressionRules rules)
     {
         int maximum = level.MaximumTempoPulsesPerMinute!.Value;

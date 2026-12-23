@@ -725,7 +725,8 @@
                 {
                     <div id="sight-reading-progress-panel">
                         <SightReadingHistoryPanel Card="@progressViews.Card"
-                                                  Ladder="@progressViews.Ladder"
+                                                  Paths="@progressViews.Paths"
+                                                  Path="@guidedPath"
                                                   IsLoaded="@isProgressLoaded"
                                                   Status="@ProgressStore.Status"
                                                   DrillUnavailableReason="@drillAvailability.Reason"
@@ -846,6 +847,12 @@
     private ProgressViews progressViews = ProgressViews.Empty;
     private DrillAvailability drillAvailability;
     private bool isProgressLoaded;
+
+    /// <summary>
+    /// The guided path the Progress card shows and Start recommended follows: the one practised longest ago when the page
+    /// opens, then the learner's choice.
+    /// </summary>
+    private PracticeExerciseKind guidedPath;
     private readonly ShownWrongKeys shownWrongKeys = new();
     // The grade of the latest key note checking judged (an attack, or a release when holds count), for the run bar.
     private Verdict? lastNoteCheckGrade;
@@ -1014,8 +1021,8 @@
         PlayAlongVerdictCounts = sightReadingExerciseCoordinator.PlayAlongVerdictCounts,
         IsComplete = sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review,
         HasMissedPrompts = sightReadingExerciseCoordinator.HasMissedPrompts,
-        RecommendedExerciseDescription = progressViews.RecommendedExerciseDescription,
-        RecommendedLevelName = progressViews.Ladder.Recommended.Level.Name,
+        RecommendedExerciseDescription = progressViews.RecommendedReadingDescription,
+        RecommendedLevelName = progressViews.Paths[PracticeExerciseKind.NoteReading].Recommended.Level.Name,
         HasProgressToLose = sightReadingExerciseCoordinator.HasProgressToLose,
         CanDrillWeakNotes = drillAvailability.IsAvailable,
         DrillUnavailableReason = drillAvailability.Reason,
@@ -1475,6 +1482,7 @@
         panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
         await (initialFingeringProfile ?? Task.CompletedTask);
         await ReloadProgressAsync();
+        guidedPath = progressViews.LeastRecentPath;
         isProgressLoaded = true;
         StateHasChanged();
         await TryAutoConnectMidiAsync();
@@ -1867,7 +1875,7 @@
         NoteCheckingPromptCount = noteReadingSession.PromptCount,
         HasScore = selectedScore is not null,
         IsAudioReady = AudioSession.IsInitialized,
-        RecommendedLevelName = progressViews.Ladder.Recommended.Level.Name,
+        RecommendedLevelName = SightReadingLabels.LevelExercise(progressViews.Paths[guidedPath].Recommended.Level),
         // A timed run (score practice or a play-along exercise) grades by the clock; the rest by note checking.
         LastGrade = practiceCoordinator.State == PracticeSessionState.Idle
             ? lastNoteCheckGrade
@@ -1878,7 +1886,7 @@
     private Task HandleRunBarCommandAsync(GrandStaffRunBarCommand command) => command switch
     {
         GrandStaffRunBarCommand.StartExercise =>
-            HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.StartRecommended()),
+            HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.StartRecommended(guidedPath)),
         GrandStaffRunBarCommand.EndExercise => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.End()),
         GrandStaffRunBarCommand.StartPractice => StartPracticeAsync(),
         GrandStaffRunBarCommand.EndPractice => AbortPracticeFromControlAsync(),
@@ -2506,8 +2514,11 @@
             case SightReadingExerciseAction.DrillWeakNotes:
                 await DrillWeakSightReadingNotesAsync();
                 break;
-            case SightReadingExerciseAction.StartRecommended:
-                await StartRecommendedSightReadingExerciseAsync();
+            case SightReadingExerciseAction.SelectGuidedPath selectPath:
+                guidedPath = selectPath.Value;
+                break;
+            case SightReadingExerciseAction.StartRecommended startRecommended:
+                await StartRecommendedSightReadingExerciseAsync(startRecommended.Path);
                 break;
             case SightReadingExerciseAction.Retry:
                 await RetrySightReadingExerciseAsync();
@@ -2598,28 +2609,30 @@
     }
 
     /// <summary>
-    /// Applies the ladder's recommendation to the exercise settings and generates it. The ladder only recommends: the
+    /// Applies a guided path's recommendation to the exercise settings and starts it. The path only recommends: the
     /// settings it sets are ordinary ones the learner can change right back.
     /// </summary>
-    private async Task StartRecommendedSightReadingExerciseAsync()
+    private async Task StartRecommendedSightReadingExerciseAsync(PracticeExerciseKind path)
     {
+        LevelRecommendation recommended = progressViews.Paths[path].Recommended;
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();
         if (!TryGenerateSightReadingExercise(() => sightReadingExerciseCoordinator.GenerateRecommended(
             Random.Shared,
             onTimeTolerance,
-            progressViews.Ladder.Recommended,
+            recommended,
             progressViews.NoteMasteryWeakestFirst)))
         {
             return;
         }
 
         ResetScoreWindowPair();
+        string whatToPlay = path == PracticeExerciseKind.Chords ? "the highlighted notes together" : "the highlighted note";
         await FinishSightReadingTransitionAsync(
             currentTime,
-            $"Recommended exercise ready: {progressViews.Ladder.Recommended.Level.Name}. Play the highlighted note.");
+            $"Recommended exercise ready: {SightReadingLabels.LevelExercise(recommended.Level)}. Play {whatToPlay}.");
     }
 
-    /// <summary>Starts the chosen guided scale, or the one after it when a scale was just finished.</summary>
+    /// <summary>Starts the chosen guided scale, or what follows it when a scale was just finished.</summary>
     private async Task StartScaleExerciseAsync()
     {
         TimeSpan currentTime = await PrepareSightReadingExerciseTransitionAsync();

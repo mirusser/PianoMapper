@@ -1,10 +1,10 @@
-@* An exercise, such as a level of the guided path, as the opening of a printed piece. The notes share the width after the
+@* An exercise, or a level of a guided path, as the opening of a printed piece. The notes share the width after the
    signatures, so a wider picture spreads them out instead of enlarging them. Where a picture would get too narrow for its
    notes the stylesheet shrinks all of it. *@
 <div class="progress-paper level-picture" aria-hidden="true">
     <div>
         <svg height="@LevelPictureLayout.Height" focusable="false">
-            @if (Exercise.IsGrandStaff)
+            @if (layout.IsGrandStaff)
             {
                 <rect x="@Number(layout.StaffLeft)" y="@Number(layout.StaffLines[0])" width="1" height="@Number(layout.StaffLines[^1] - layout.StaffLines[0])" />
             }
@@ -55,19 +55,24 @@
 
 @code {
     private LevelPictureLayout layout = null!;
-    private SightReadingExerciseOptions? drawnExercise;
+    private object? drawn;
     private bool isNew;
 
-    [Parameter, EditorRequired]
-    public SightReadingExerciseOptions Exercise { get; set; } = null!;
+    /// <summary>The exercise to picture when it is not a <see cref="Level"/>.</summary>
+    [Parameter]
+    public SightReadingExerciseOptions? Exercise { get; set; }
+
+    [Parameter]
+    public ExerciseLevel? Level { get; set; }
 
     protected override void OnParametersSet()
     {
-        isNew = Exercise != drawnExercise;
+        object shown = (object?)Level ?? Exercise ?? throw new InvalidOperationException("A picture needs a level or an exercise.");
+        isNew = !shown.Equals(drawn);
         if (isNew)
         {
-            layout = new LevelPictureLayout(Exercise);
-            drawnExercise = Exercise;
+            layout = Level is null ? new LevelPictureLayout(Exercise!) : new LevelPictureLayout(Level.ComposeExample(), Level.IsTimed);
+            drawn = shown;
         }
     }
 

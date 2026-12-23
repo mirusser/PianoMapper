@@ -3,7 +3,8 @@ using PianoMapper.Practice;
 namespace PianoMapper.Web.Practice;
 
 /// <summary>Every figure on the Progress card, in the words and numbers it shows them in.</summary>
-/// <param name="Summary">The heading's line: levels passed and days practised, or that there are no runs yet.</param>
+/// <param name="Summary">The heading's line: the days practised, or that there are no runs yet.</param>
+/// <param name="NextSteps">The next step on each guided path.</param>
 /// <param name="WeakNotes">The first notes of the weak-note drill, worst first.</param>
 /// <param name="HasRankedNotes">Whether any note was asked often enough to tell weak from strong.</param>
 /// <param name="OffTheBeat">Null when no run was graded on the beat.</param>
@@ -13,7 +14,7 @@ namespace PianoMapper.Web.Practice;
 /// <param name="ChartsTo">The last practice day, which ends every chart; null when it is the first one too.</param>
 public sealed record ProgressCardView(
     string Summary,
-    NextStepView NextStep,
+    IReadOnlyDictionary<PracticeExerciseKind, NextStepView> NextSteps,
     IReadOnlyList<WeakNoteView> WeakNotes,
     bool HasRankedNotes,
     IReadOnlyList<ThenAndNowRow> ThenAndNow,

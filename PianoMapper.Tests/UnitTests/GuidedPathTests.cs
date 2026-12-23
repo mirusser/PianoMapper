@@ -32,9 +32,9 @@ public sealed class GuidedPathTests
 
         Assert.Matches("^\\s*<ol[^>]*>.*</ol>\\s*$", html.ReplaceLineEndings(" "));
         string[] items = Items(html);
-        Assert.Equal(ExerciseLevelCatalog.Levels.Count, items.Length);
+        Assert.Equal(ExerciseLevelCatalog.NoteReadingLevels.Count, items.Length);
         Assert.All(items, item => Assert.Equal(1, Regex.Count(item, "class=\"[^\"]*level-picture\"")));
-        Assert.Equal(ExerciseLevelCatalog.Levels.Select(level => $"{level.Number}"), items.Select(item => Text(item, "progress-path-number")));
+        Assert.Equal(ExerciseLevelCatalog.NoteReadingLevels.Select(level => $"{level.Number}"), items.Select(item => Text(item, "progress-path-number")));
         Assert.DoesNotMatch("<(button|a|input)\\b", html);
     }
 
@@ -56,6 +56,19 @@ public sealed class GuidedPathTests
             ],
             items.Take(4).Select(item => Text(item, "progress-path-spoken")));
         Assert.All(items, item => Assert.Matches("class=\"progress-path-label\" aria-hidden=\"true\"", item));
+    }
+
+    [Fact]
+    public async Task ScaleAndChordLevels_AreNamedByTheirKeyWithTheHandsBelow()
+    {
+        string scale = Items(await RenderAsync(ExerciseLevelCatalog.ScaleLevels, (LevelStatus.Passed, [true, true, true])))[2];
+        string chords = Items(await RenderAsync(ExerciseLevelCatalog.ChordLevels))[4];
+
+        Assert.Equal("3. C major · Both hands, divergent. Not tried yet.", Text(scale, "progress-path-spoken"));
+        Assert.Contains("<strong>C major</strong>", scale, StringComparison.Ordinal);
+        Assert.Contains("<small>Both\u00a0hands, divergent</small>", scale, StringComparison.Ordinal);
+        Assert.Contains("<strong>A minor</strong>", chords, StringComparison.Ordinal);
+        Assert.Contains("<small>i–iv–V–i · Both\u00a0hands</small>", chords, StringComparison.Ordinal);
     }
 
     /// <summary>Neither the paper nor a color is the only sign of a status.</summary>
@@ -90,11 +103,14 @@ public sealed class GuidedPathTests
         Regex.Match(html, $"class=\"{cssClass}\"[^>]*>([^<]*)<").Groups[1].Value;
 
     /// <summary>The path with these levels first; the rest have not been tried.</summary>
-    private static async Task<string> RenderAsync(params (LevelStatus Status, bool[] Runs)[] first)
+    private static Task<string> RenderAsync(params (LevelStatus Status, bool[] Runs)[] first) =>
+        RenderAsync(ExerciseLevelCatalog.NoteReadingLevels, first);
+
+    private static async Task<string> RenderAsync(IReadOnlyList<ExerciseLevel> path, params (LevelStatus Status, bool[] Runs)[] first)
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        LevelProgress[] levels = ExerciseLevelCatalog.Levels
+        LevelProgress[] levels = path
             .Select((level, index) =>
             {
                 (LevelStatus status, bool[] runs) = index < first.Length ? first[index] : (LevelStatus.NotTried, []);

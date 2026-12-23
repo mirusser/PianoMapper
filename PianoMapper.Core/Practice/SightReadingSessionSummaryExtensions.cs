@@ -1,3 +1,5 @@
+using PianoMapper.Music;
+
 namespace PianoMapper.Practice;
 
 /// <summary>
@@ -15,6 +17,17 @@ public static class SightReadingSessionSummaryExtensions
         return summary.SchemaVersion < SightReadingSessionSummary.DetailedSchemaVersion;
     }
 
+    /// <summary>A guided chord run stores the exercise's title where a guided scale stores its id and note reading its range.</summary>
+    public static PracticeExerciseKind GetKind(this SightReadingSessionSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        return Enum.TryParse(summary.PresetId, out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
+            ? PracticeExerciseKind.NoteReading
+            : ScaleCatalog.Find(summary.PresetId) is not null
+                ? PracticeExerciseKind.Scales
+                : PracticeExerciseKind.Chords;
+    }
+
     /// <summary>
     /// Whether the per-pitch counts can be read as pitch accuracy. A legacy entry recorded in a timed mode fused
     /// wrong-key and early/late/short/long outcomes into one first-try flag, so its counts cannot be trusted. A
@@ -29,14 +42,25 @@ public static class SightReadingSessionSummaryExtensions
     }
 
     /// <summary>
+    /// Whether the run shows which notes the learner can read. Someone who plays a scale or a chord pattern knows which
+    /// keys come next, so those runs say nothing about reading the notes they pass.
+    /// </summary>
+    public static bool ShowsNoteReading(this SightReadingSessionSummary summary) =>
+        summary.GetKind() == PracticeExerciseKind.NoteReading && summary.HasReliablePitchCounts();
+
+    /// <summary>
     /// Whether the entry was recorded with the details needed to tell ladder levels apart: schema version 2 or later
     /// (layout and rhythm known, pitch outcome separated) and at least one prompt. Older entries cannot be matched
-    /// safely (a grand-staff session stored an arbitrary staff), so they are ignored rather than guessed at.
+    /// safely (a grand-staff session stored an arbitrary staff), so they are ignored rather than guessed at. A retry of
+    /// only the missed notes and a drill of the weak ones are no attempt at a level; an entry that cannot say whether it is
+    /// one counts.
     /// </summary>
     public static bool CanBeMatchedToLevel(this SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
         return summary is { PromptCount: > 0, IsGrandStaff: not null, RhythmPreset: not null, PitchFirstTryCorrectCount: not null } &&
+            summary.IsMissedNotesRetry != true &&
+            summary.IsWeakNoteDrill != true &&
             !summary.IsLegacy();
     }
 
