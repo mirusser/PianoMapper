@@ -18,7 +18,18 @@ internal sealed class ScoreStoreStub(SavedScorePage? listed = null) : ISavedScor
 
     internal List<(Guid Id, string Title)> Renames { get; } = [];
 
+    /// <summary>What adding the starter scores to a new library does; unset, the library already has its scores.</summary>
+    internal Func<Task<SavedScorePage>>? AddStarters { get; set; }
+
     private readonly Dictionary<Guid, SavedScoreDetails> imports = [];
+
+    public async Task AddStarterScoresAsync(CancellationToken cancellationToken = default)
+    {
+        if (AddStarters is not null)
+        {
+            listed = await AddStarters();
+        }
+    }
 
     public Task<SavedScorePage> ListAsync(int page, string? title, CancellationToken cancellationToken = default) =>
         Task.FromResult(listed ?? new SavedScorePage([], 0));

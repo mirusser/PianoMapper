@@ -188,6 +188,43 @@ export async function saveScore(record, revision, source) {
     return transact(["scores", "documents", "sources"], "readwrite", stores => writeScore(stores, record, revision, source));
 }
 
+const starterMarker = "starter-scores-v1";
+const starterScoresUrl = new URL("../scores/starter-scores.json", import.meta.url);
+
+// The marker settles it for good, so starter scores the learner deletes never come back.
+async function lacksStarterScores({ scores, migrations }) {
+    if (await requestResult(migrations.get(starterMarker))) {
+        return false;
+    }
+    if (await requestResult(scores.count()) === 0) {
+        return true;
+    }
+    await requestResult(migrations.put(true, starterMarker));
+    return false;
+}
+
+// The file holds the scores as they are saved, because importing MusicXML in the browser would hold up the first visit.
+export async function addStarterScores() {
+    if (!await transact(["scores", "migrations"], "readwrite", lacksStarterScores)) {
+        return;
+    }
+    const response = await fetch(starterScoresUrl);
+    if (!response.ok) {
+        throw new Error("HTTP " + response.status);
+    }
+    const starters = await response.json();
+    await transact(["scores", "documents", "sources", "migrations"], "readwrite", async stores => {
+        // Another tab may have added them in the meantime.
+        if (!await lacksStarterScores(stores)) {
+            return;
+        }
+        for (const starter of starters) {
+            await writeScore(stores, { ...starter, document: JSON.stringify(starter.document) }, 0, null);
+        }
+        await requestResult(stores.migrations.put(true, starterMarker));
+    });
+}
+
 export async function renameScore(id, title, revision) {
     return transact(["scores"], "readwrite", async ({ scores }) => {
         const score = await requestResult(scores.get(id));

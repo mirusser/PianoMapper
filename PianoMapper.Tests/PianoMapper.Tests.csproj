@@ -46,6 +46,7 @@
         <Content Include="Fixtures\complex-score-import\*.omr" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\complex-score-import\*.ly" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Fixtures\complex-score-import\*.facts.txt" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="..\PianoMapper.Web\wwwroot\scores\starter-scores.json" Link="Fixtures\starter-scores.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
 </Project>

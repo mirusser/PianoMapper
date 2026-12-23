@@ -6,6 +6,8 @@ namespace PianoMapper.Web.Scores;
 
 internal interface ISavedScoreStore
 {
+    /// <summary>Gives a library that never held a score a few to start with, from very easy to very hard.</summary>
+    Task AddStarterScoresAsync(CancellationToken cancellationToken = default);
     Task<SavedScorePage> ListAsync(int page, string? title, CancellationToken cancellationToken = default);
     Task<SavedScoreDetails> FindAsync(Guid id, CancellationToken cancellationToken = default);
     Task<SavedScoreDetails> CreateAsync(Score score, byte[]? source = null, CancellationToken cancellationToken = default);

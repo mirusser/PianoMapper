@@ -197,7 +197,21 @@
     [Parameter]
     public EventCallback<SavedScoreSummary> ScoreRenamed { get; set; }
 
-    protected override Task OnInitializedAsync() => LoadPageAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        string? failure = null;
+        try
+        {
+            await Client.AddStarterScoresAsync();
+        }
+        catch (Exception exception) when (exception is JSException or InvalidDataException)
+        {
+            failure = $"Could not add the starter scores: {exception.Message}";
+        }
+
+        await LoadPageAsync();
+        status ??= failure;
+    }
 
     internal Task RefreshAsync() => LoadPageAsync();
 

@@ -16,6 +16,8 @@ const temporary = await mkdtemp(join(tmpdir(), "pianomapper-offline-"));
 const music = new URL("../Fixtures/ai-score-import/clean-audiveris.mxl", import.meta.url);
 const legacy = JSON.parse(await readFile(new URL("../Fixtures/sight-reading-history-v1.json", import.meta.url), "utf8"));
 const current = JSON.parse(await readFile(new URL("../Fixtures/sight-reading-history-v3.json", import.meta.url), "utf8"));
+// A new library starts with these below everything saved later.
+const starterCount = 5;
 const storageHeading = page => page.getByRole("heading", { name: "Device storage", exact: true });
 try {
     const context = await browser.newContext({ acceptDownloads: true });
@@ -54,6 +56,7 @@ try {
     await readiness.waitFor({ state: "attached", timeout: 120000 });
     assert.equal(await page.locator('body > aside[aria-label="Offline availability"]').count(), 0);
     assert.equal(await readiness.isVisible(), false);
+    await page.waitForFunction(count => document.querySelectorAll(".saved-score-row").length === count, starterCount);
     await page.waitForFunction(() => window.firstNotationHelpHidden !== undefined);
     assert.equal(await page.evaluate(() => window.firstNotationHelpHidden), true);
     await page.waitForFunction(async () => {
@@ -88,7 +91,7 @@ try {
     await storageHeading(page).waitFor();
     await page.locator("#score-file").setInputFiles(music.pathname);
     await page.getByRole("button", { name: "Save score", exact: true }).click();
-    await page.locator(".saved-score-row").first().waitFor();
+    await page.getByRole("button", { name: "Save changes" }).waitFor();
     const beforeEdit = await page.evaluate(async () => {
         const library = await import("/js/local-library.js");
         return (await library.findScore((await library.listScores(1, 1, "")).scores[0].id)).document;
@@ -150,7 +153,8 @@ try {
     const bytes = await readFile(path);
     const manifest = JSON.parse(bytes.subarray(12, 12 + bytes.readInt32LE(8)));
     assert.equal(manifest.sessions.length, 128);
-    assert.equal(manifest.scores[0].document, document.document);
+    assert.equal(manifest.scores.length, 1 + starterCount);
+    assert.equal(manifest.scores.find(score => score.id === document.id).document, document.document);
 
     const restored = await browser.newContext({ acceptDownloads: true });
     restored.on("request", request => {
@@ -167,9 +171,9 @@ try {
     await recovery.getByRole("button", { name: "Confirm restore" }).waitFor();
     await recovery.getByText("Apply backed-up preferences").check();
     await recovery.getByRole("button", { name: "Confirm restore" }).click();
-    await recovery.locator(".saved-score-row").first().waitFor();
+    await recovery.getByRole("button", { name: "Load " + document.title, exact: true }).waitFor();
     await recovery.locator('input[accept=".pmb"]').setInputFiles(path);
-    await recovery.getByText("0 additions · 129 identical · 0 conflicts").waitFor();
+    await recovery.getByText(`0 additions · ${129 + starterCount} identical · 0 conflicts`).waitFor();
     await recovery.getByRole("button", { name: "Confirm restore" }).click();
     await recovery.reload();
     await recovery.locator(".saved-score-row").first().click();
@@ -178,7 +182,7 @@ try {
         const library = await import("/js/local-library.js");
         const first = (await library.listScores(1, 10, "")).scores[0];
         const record = await library.findScore(first.id);
-        for (let index = 0; index < 10; index++) {
+        for (let index = 0; index < 5; index++) {
             await library.saveScore({ ...record, id: crypto.randomUUID(), title: "Paged copy " + index }, 0, null);
         }
     });

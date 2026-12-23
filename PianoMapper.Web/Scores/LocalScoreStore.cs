@@ -7,6 +7,9 @@ namespace PianoMapper.Web.Scores;
 
 internal sealed class LocalScoreStore(LocalLibrary library, TimeProvider timeProvider) : ISavedScoreStore
 {
+    public async Task AddStarterScoresAsync(CancellationToken cancellationToken = default) =>
+        await library.InvokeAsync<object?>("addStarterScores", cancellationToken);
+
     public async Task<SavedScorePage> ListAsync(int page, string? title, CancellationToken cancellationToken = default) =>
         await library.InvokeAsync<SavedScorePage>("listScores", cancellationToken, page, SavedScorePage.DefaultPageSize, title);
 

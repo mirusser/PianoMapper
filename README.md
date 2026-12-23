@@ -65,7 +65,7 @@ Reading music means linking a dot on the staff to a key under your finger, at th
 1. Run `make` for development or `make run-release` for offline use. Open `https://localhost:5443`.
 2. Select **Enable audio**. On a published build, open **Device storage** and wait for **Ready offline** before disconnecting. The development build skips the offline download.
 3. Select **Connect MIDI piano** (optional). On a Roland FP-10, use the square **USB COMPUTER** port and a data-capable cable.
-4. Load a score and press **Play**, or start an exercise from **Practice**. The grand staff and **Start recommended** offer the guided path's next level.
+4. Open one of the starter scores under **Saved scores** and press **Play**, load your own, or start an exercise from **Practice**. The grand staff and **Start recommended** offer the guided path's next level.
 
 Web MIDI needs HTTPS or localhost. The on-screen piano and computer keys work without MIDI.
 

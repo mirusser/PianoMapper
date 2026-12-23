@@ -55,6 +55,30 @@ public sealed class SavedScoreLibraryTests
     }
 
     [Fact]
+    public async Task SavedScoreLibrary_FirstVisit_ListsTheStarterScores()
+    {
+        string html = await RenderCardAsync(new ScoreStoreStub
+        {
+            AddStarters = () => Task.FromResult(new SavedScorePage([original, second], 2)),
+        });
+
+        Assert.Contains("Load Original", html, StringComparison.Ordinal);
+        Assert.Contains("Load Second", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SavedScoreLibrary_StarterScoresCannotBeStored_StillListsTheSavedScores()
+    {
+        string html = await RenderCardAsync(new ScoreStoreStub(new SavedScorePage([original], 1))
+        {
+            AddStarters = () => Task.FromException<SavedScorePage>(new InvalidDataException("Quota exceeded")),
+        });
+
+        Assert.Contains("Load Original", html, StringComparison.Ordinal);
+        Assert.Contains("Quota exceeded", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RenameAsync_NewTitleEntered_RenamesTheScoreAndTellsThePage()
     {
         var rename = await RenameAsync("  Minuet in G  ");
@@ -211,11 +235,14 @@ public sealed class SavedScoreLibraryTests
         });
     }
 
-    private static async Task<string> RenderCardAsync(SavedScorePage scores, bool isVisible = true)
+    private static Task<string> RenderCardAsync(SavedScorePage scores, bool isVisible = true) =>
+        RenderCardAsync(new ScoreStoreStub(scores), isVisible);
+
+    private static async Task<string> RenderCardAsync(ScoreStoreStub store, bool isVisible = true)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<ISavedScoreStore>(new ScoreStoreStub(scores))
+            .AddSingleton<ISavedScoreStore>(store)
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());

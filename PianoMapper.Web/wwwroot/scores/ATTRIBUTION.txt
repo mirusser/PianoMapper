@@ -1,0 +1,27 @@
+Starter scores
+
+starter-scores.json holds the five scores a new library starts with, as the app
+saves them. They were imported from MusicXML transcriptions. The music is in the
+public domain, and the transcriptions are released under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
+Ode to Joy, Ludwig van Beethoven, arranged by the OpenTiles contributors
+https://github.com/KunalGehlot/OpenTiles/tree/main/catalogue/pieces/ode-to-joy
+
+The other four are MuseScore uploads marked CC0 in the PDMX dataset
+(https://zenodo.org/records/15571083):
+
+Vorschule im Klavierspiel, Op. 101, No. 38, Ferdinand Beyer
+https://musescore.com/score/5965808
+
+25 Easy and Progressive Studies, Op. 100, No. 2: Arabesque, Friedrich Burgmueller
+https://musescore.com/score/5849868
+Changed: the first repeat sign moved from the second ending to the first one.
+
+The School of Velocity, Op. 299, No. 1, Carl Czerny
+https://musescore.com/score/5982316
+
+Etude in C minor, Op. 10, No. 12 (Revolutionary), Frederic Chopin
+https://musescore.com/score/5807005
+Changed: six notes in measures 1, 6, 25, 46, 60 and 81 corrected to match the
+first German edition (Kistner).

@@ -336,6 +336,55 @@ try {
     await old.close();
     await upgradeContext.close();
 
+    // Only a library that never held a score gets the starter scores, and only once.
+    const starters = JSON.parse(await readFile(
+        new URL("../../PianoMapper.Web/wwwroot/scores/starter-scores.json", import.meta.url), "utf8"));
+    const addStarters = target => target.evaluate(async () => (await import("/js/local-library.js")).addStarterScores());
+    const titles = target => target.evaluate(async () =>
+        (await (await import("/js/local-library.js")).listScores(1, 10, "")).scores.map(score => score.title));
+    const deleteScores = (target, ids) => target.evaluate(async scoreIds => {
+        const library = await import("/js/local-library.js");
+        for (const id of scoreIds) {
+            await library.deleteScore(id);
+        }
+    }, ids);
+
+    const firstVisit = await browser.newContext();
+    const firstTab = await firstVisit.newPage();
+    const secondTab = await firstVisit.newPage();
+    await firstTab.goto(url);
+    await secondTab.goto(url);
+    await firstTab.evaluate(initialize);
+    await firstVisit.setOffline(true);
+    await assert.rejects(addStarters(firstTab));
+    await firstVisit.setOffline(false);
+    await Promise.all([addStarters(firstTab), addStarters(secondTab)]);
+    assert.deepEqual(await titles(firstTab), starters.map(score => score.title));
+    const stored = await firstTab.evaluate(async id => (await import("/js/local-library.js")).findScore(id), starters[0].id);
+    assert.deepEqual({ ...starters[0], document: JSON.stringify(starters[0].document) },
+        Object.fromEntries(Object.keys(starters[0]).map(key => [key, stored[key]])));
+    await deleteScores(firstTab, starters.map(score => score.id));
+    await firstTab.reload();
+    await addStarters(firstTab);
+    assert.deepEqual(await titles(firstTab), [], "Deleted starter scores must not come back");
+    await firstVisit.close();
+
+    const existingLibrary = await browser.newContext();
+    const ownScores = await existingLibrary.newPage();
+    await ownScores.goto(url);
+    const ownId = await ownScores.evaluate(async () => {
+        const id = crypto.randomUUID();
+        await (await import("/js/local-library.js")).saveScore({ id, title: "My score", measureCount: 1,
+            createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", documentVersion: 1, document: "{}" }, 0, null);
+        return id;
+    });
+    await addStarters(ownScores);
+    assert.deepEqual(await titles(ownScores), ["My score"]);
+    await deleteScores(ownScores, [ownId]);
+    await addStarters(ownScores);
+    assert.deepEqual(await titles(ownScores), [], "A library that held a score keeps its own content");
+    await existingLibrary.close();
+
     await page.evaluate(() => Object.defineProperty(navigator.storage, "persist", { value: async () => false }));
     assert.equal((await page.evaluate(async () => (await import("/js/local-library.js")).requestPersistence())).isAvailable, true);
 

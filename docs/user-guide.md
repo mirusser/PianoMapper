@@ -127,6 +127,8 @@ Open **Staff view** next to **Color key** above the Grand staff. It holds the ap
 
 ### Saved scores
 
+A new library starts with five scores, from very easy to very hard: *Ode to Joy*, Beyer's Op. 101 No. 38, Burgmüller's *Arabesque*, Czerny's Op. 299 No. 1 and Chopin's *Revolutionary Étude*. They behave like scores you saved yourself. Any you delete stay deleted. A library that already holds scores doesn't get them. [ATTRIBUTION.txt](../PianoMapper.Web/wwwroot/scores/ATTRIBUTION.txt) lists their sources.
+
 The browser keeps a local library in IndexedDB. Save, update, load, rename and delete work offline. Renaming keeps the saved time. If another tab changed a score, reopen it before saving.
 
 The icons on each score download, rename and delete it. Hover over an icon to see its name, or press and hold it on a touch screen.
