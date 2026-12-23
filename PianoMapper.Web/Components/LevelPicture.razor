@@ -1,10 +1,10 @@
-@* A level of the guided path as the opening of a printed piece. The notes share the width after the signatures, so a wider
-   picture spreads them out instead of enlarging them. Where a picture would get too narrow for its notes the stylesheet
-   shrinks all of it. *@
+@* An exercise, such as a level of the guided path, as the opening of a printed piece. The notes share the width after the
+   signatures, so a wider picture spreads them out instead of enlarging them. Where a picture would get too narrow for its
+   notes the stylesheet shrinks all of it. *@
 <div class="progress-paper level-picture" aria-hidden="true">
     <div>
         <svg height="@LevelPictureLayout.Height" focusable="false">
-            @if (Level.IsGrandStaff)
+            @if (Exercise.IsGrandStaff)
             {
                 <rect x="@Number(layout.StaffLeft)" y="@Number(layout.StaffLines[0])" width="1" height="@Number(layout.StaffLines[^1] - layout.StaffLines[0])" />
             }
@@ -55,14 +55,24 @@
 
 @code {
     private LevelPictureLayout layout = null!;
+    private SightReadingExerciseOptions? drawnExercise;
+    private bool isNew;
 
     [Parameter, EditorRequired]
-    public ExerciseLevel Level { get; set; } = null!;
+    public SightReadingExerciseOptions Exercise { get; set; } = null!;
 
-    protected override void OnInitialized() => layout = new LevelPictureLayout(Level);
+    protected override void OnParametersSet()
+    {
+        isNew = Exercise != drawnExercise;
+        if (isNew)
+        {
+            layout = new LevelPictureLayout(Exercise);
+            drawnExercise = Exercise;
+        }
+    }
 
-    /// <summary>A level's picture never changes, while the card around it draws again whenever the history does.</summary>
-    protected override bool ShouldRender() => false;
+    /// <summary>An exercise's picture never changes, while the cards around it draw again with every note and run.</summary>
+    protected override bool ShouldRender() => isNew;
 
     private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 

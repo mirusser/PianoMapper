@@ -21,7 +21,7 @@ The grand staff header shows the run's progress, latest grade and a start or end
 Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the guided path's next level. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
 
 - **Patterns:** random, melodic, or fixed-interval.
-- **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions).
+- **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions). The list shows a picture of each range, in the style of the guided path. The picture of the one you choose stands above **Start** and follows the staff, mode and rhythm you set.
 - **Rhythm:** fixed or varied.
 
 After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional guided path picks the next exercise from your progress history.

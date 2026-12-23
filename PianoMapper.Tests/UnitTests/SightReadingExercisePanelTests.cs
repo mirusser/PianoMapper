@@ -18,6 +18,49 @@ public sealed class SightReadingExercisePanelTests
     private const string RecommendedLevel = "Five notes · Bass · Pitch only";
     private const string DefaultExercise = "Five notes · Treble · Pitch only · 8 notes · Melodic · Fixed quarter notes";
 
+    private const string PicturePattern = "<div class=\"[^\"]*level-picture\".*?</svg>\\s*</div>\\s*</div>";
+
+    public static TheoryData<SightReadingExercisePresentation, SightReadingExerciseOptions> Setups
+    {
+        get
+        {
+            SightReadingExercisePresentation setup = CreatePresentation();
+            var fiveNotes = new SightReadingExerciseOptions(
+                Staff.Treble,
+                SightReadingPresetId.FiveNote,
+                setup.PromptCountOption,
+                NoteReadingMode.PitchAndOrder);
+            return new()
+            {
+                { setup, fiveNotes },
+                { setup with { PresetId = SightReadingPresetId.DMajor }, fiveNotes with { PresetId = SightReadingPresetId.DMajor } },
+                { setup with { SelectedStaff = Staff.Bass }, fiveNotes with { Staff = Staff.Bass } },
+                { setup with { IsGrandStaff = true }, fiveNotes with { IsGrandStaff = true } },
+                // Chords are read on one staff, also with the grand staff ticked.
+                {
+                    setup with { IsGrandStaff = true, PresetId = SightReadingPresetId.Chords },
+                    fiveNotes with { PresetId = SightReadingPresetId.Chords }
+                },
+                {
+                    setup with { Mode = NoteReadingMode.PitchAndRhythm, ChosenRhythmPreset = SightReadingRhythmPreset.Compound },
+                    fiveNotes with { Mode = NoteReadingMode.PitchAndRhythm, RhythmPreset = SightReadingRhythmPreset.Compound }
+                },
+                // The range and the grand staff do not apply to rhythm only.
+                {
+                    setup with
+                    {
+                        Mode = NoteReadingMode.RhythmOnly,
+                        IsPitchSetupIgnored = true,
+                        IsGrandStaff = true,
+                        PresetId = SightReadingPresetId.Chords,
+                        ChosenRhythmPreset = SightReadingRhythmPreset.ThreeFour,
+                    },
+                    fiveNotes with { Mode = NoteReadingMode.RhythmOnly, RhythmPreset = SightReadingRhythmPreset.ThreeFour }
+                },
+            };
+        }
+    }
+
     [Fact]
     public async Task Practice_DefaultSelection_OnlyShowsNoteReadingSetup()
     {
@@ -354,6 +397,56 @@ public sealed class SightReadingExercisePanelTests
         Assert.Equal(expected, GetListControl(html, label).Text);
     }
 
+    /// <summary>Above Start stands the picture of what it starts, whichever setting it follows from.</summary>
+    [Theory]
+    [MemberData(nameof(Setups))]
+    public async Task Picture_StandsAboveStart_AndShowsTheExerciseItStarts(
+        SightReadingExercisePresentation changes,
+        SightReadingExerciseOptions expected)
+    {
+        string html = await RenderAsync(changes);
+
+        Match picture = Assert.Single(Regex.Matches(html, PicturePattern, RegexOptions.Singleline));
+        Assert.Equal(await RenderPictureAsync(expected), picture.Value);
+        int start = html.IndexOf("class=\"button-primary\"", StringComparison.Ordinal);
+        Assert.InRange(picture.Index, html.LastIndexOf("type=\"checkbox\"", start, StringComparison.Ordinal), start);
+    }
+
+    /// <summary>
+    /// Also from chords, which lock the rhythm to quarter notes: any other range brings back the rhythm the learner chose.
+    /// </summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder, SightReadingPresetId.FiveNote)]
+    [InlineData(NoteReadingMode.PitchAndRhythm, SightReadingPresetId.Chords)]
+    public async Task RangeList_Open_ShowsForEachRangeThePictureThatStandsAboveStartOnceItIsChosen(
+        NoteReadingMode mode,
+        SightReadingPresetId chosen)
+    {
+        SightReadingExercisePresentation Choose(SightReadingPresetId range) => CreatePresentation() with
+        {
+            PresetId = range,
+            Mode = mode,
+            ChosenRhythmPreset = SightReadingRhythmPreset.Basic,
+            RhythmPreset = range == SightReadingPresetId.Chords ? SightReadingRhythmPreset.Fixed : SightReadingRhythmPreset.Basic,
+        };
+
+        string html = await RenderAsync<PracticeExercisePanel>(
+            nameof(PracticeExercisePanel.Presentation),
+            Choose(chosen),
+            openList: "Range");
+
+        string[] pictures = Regex.Matches(html, $"role=\"option\".*?({PicturePattern})", RegexOptions.Singleline)
+            .Select(option => option.Groups[1].Value)
+            .ToArray();
+        SightReadingPresetId[] ranges = Enum.GetValues<SightReadingPresetId>();
+        Assert.Equal(ranges.Length, pictures.Distinct().Count());
+        foreach ((SightReadingPresetId range, string picture) in ranges.Zip(pictures))
+        {
+            string aboveStart = Regex.Match(await RenderAsync(Choose(range)), PicturePattern, RegexOptions.Singleline).Value;
+            Assert.Equal(aboveStart, picture);
+        }
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -439,20 +532,34 @@ public sealed class SightReadingExercisePanelTests
         return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
     }
 
-    private static async Task<string> RenderAsync(SightReadingExercisePresentation presentation)
+    private static Task<string> RenderPictureAsync(SightReadingExerciseOptions exercise) =>
+        RenderAsync<LevelPicture>(nameof(LevelPicture.Exercise), exercise);
+
+    private static Task<string> RenderAsync(SightReadingExercisePresentation presentation) =>
+        RenderAsync<PracticeExercisePanel>(nameof(PracticeExercisePanel.Presentation), presentation);
+
+    private static async Task<string> RenderAsync<TComponent>(string parameter, object value, string? openList = null)
+        where TComponent : IComponent
     {
+        var activator = new DropdownCollectingActivator();
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .AddSingleton<IComponentActivator>(activator)
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        var parameters = new Dictionary<string, object?>
-        {
-            [nameof(PracticeExercisePanel.Presentation)] = presentation,
-        };
+        var parameters = new Dictionary<string, object?> { [parameter] = value };
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<PracticeExercisePanel>(
-                ParameterView.FromDictionary(parameters))).ToHtmlString());
+        {
+            var root = await renderer.RenderComponentAsync<TComponent>(ParameterView.FromDictionary(parameters));
+            if (openList is not null)
+            {
+                DropdownSelect list = activator.Dropdowns.Single(dropdown => dropdown.Label == openList);
+                await ((IHandleEvent)list).HandleEventAsync(new EventCallbackWorkItem((Func<Task>)list.ToggleAsync), null);
+            }
+
+            return root.ToHtmlString();
+        });
         return WebUtility.HtmlDecode(html);
     }
 
@@ -473,6 +580,7 @@ public sealed class SightReadingExercisePanelTests
         ScaleOctavesApart = 1,
         NextScale = null,
         RhythmPreset = SightReadingRhythmPreset.Fixed,
+        ChosenRhythmPreset = SightReadingRhythmPreset.Fixed,
         Mode = NoteReadingMode.PitchAndOrder,
         RunMode = NoteReadingMode.PitchAndOrder,
         TempoPulsesPerMinute = 60,
@@ -505,6 +613,23 @@ public sealed class SightReadingExercisePanelTests
         FirstTryAccuracyPercent = 0,
         ElapsedTime = TimeSpan.Zero,
     };
+
+    /// <summary>Keeps the list controls of a rendered panel, so that a test can open one as a click does.</summary>
+    private sealed class DropdownCollectingActivator : IComponentActivator
+    {
+        internal List<DropdownSelect> Dropdowns { get; } = [];
+
+        public IComponent CreateInstance(Type componentType)
+        {
+            var component = (IComponent)Activator.CreateInstance(componentType)!;
+            if (component is DropdownSelect dropdown)
+            {
+                Dropdowns.Add(dropdown);
+            }
+
+            return component;
+        }
+    }
 
     private sealed class UnusedJsRuntime : IJSRuntime
     {

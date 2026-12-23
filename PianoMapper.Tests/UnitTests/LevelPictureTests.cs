@@ -2,12 +2,14 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PianoMapper.Music;
 using PianoMapper.Practice;
 using PianoMapper.Web.Components;
+using PianoMapper.Web.Practice;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -26,6 +28,8 @@ public sealed class LevelPictureTests
     private const double ShortestStaff = 118.8;
 
     public static TheoryData<int> LevelNumbers => [.. ExerciseLevelCatalog.Levels.Select(level => level.Number)];
+
+    public static TheoryData<SightReadingPresetId> Ranges => [.. Enum.GetValues<SightReadingPresetId>()];
 
     [Theory]
     [InlineData(1, "50.5 47.5 44.5 41.5 38.5")]
@@ -188,29 +192,34 @@ public sealed class LevelPictureTests
     [MemberData(nameof(LevelNumbers))]
     public async Task NarrowestPicture_NothingTouchesOrRunsOff(int number)
     {
-        const double Air = 0.75;
-        XElement picture = await RenderAsync(number);
-        double signaturesEnd = Signatures(picture).Max(path => GetBox(path).Right);
-        XElement[] prompts = Prompts(picture);
+        AssertNothingTouchesOrRunsOff(await RenderAsync(number), GetLevel(number).IsGrandStaff, ShortestStaff, margin: 0);
+    }
 
-        Assert.All(Signatures(picture).Concat(picture.Descendants("path")).Select(GetBox), box => Assert.InRange(box.Top, 0, 64));
-        Assert.All(prompts.SelectMany(prompt => prompt.Elements()).Select(GetBox), box =>
-        {
-            Assert.InRange(box.Top, 1, 63);
-            Assert.InRange(box.Bottom, 1, 63);
-        });
-        foreach (IGrouping<bool, XElement> staff in prompts.GroupBy(prompt => GetLevel(number).IsGrandStaff && Heads(prompt)[0].Y > 34))
-        {
-            double end = signaturesEnd;
-            foreach (XElement prompt in staff)
-            {
-                double x = GetX(picture, prompt);
-                Box[] boxes = prompt.Elements().Select(GetBox).ToArray();
-                Assert.True(x + boxes.Min(box => box.Left) >= end + Air, $"{x + boxes.Min(box => box.Left)} runs into {end}.");
-                end = x + boxes.Max(box => box.Right);
-            }
+    /// <summary>
+    /// Practice combines any range with any rhythm and staff, such as two sharps with a syncopated measure, so its pictures are
+    /// wider and have a margin of 5 px above and below for notes far off a grand staff.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Ranges))]
+    public async Task NarrowestPictureInPractice_NothingTouchesOrRunsOff(SightReadingPresetId range)
+    {
+        const double ShortestStaffInPractice = 136;
+        const double Margin = 5;
+        SightReadingExerciseOptions[] exercises =
+        [
+            .. from rhythm in Enum.GetValues<SightReadingRhythmPreset>()
+               from mode in SightReadingLabels.LadderModes
+               from staff in Enum.GetValues<Staff>()
+               from isGrandStaff in new[] { false, true }
+               where !isGrandStaff || (range != SightReadingPresetId.Chords && mode != NoteReadingMode.RhythmOnly)
+               where mode != NoteReadingMode.RhythmOnly || range == SightReadingPresetId.FiveNote
+               select new SightReadingExerciseOptions(staff, range, 8, mode, isGrandStaff, rhythm),
+        ];
 
-            Assert.True(end <= ShortestStaff, $"{end} runs off the staff.");
+        Assert.NotEmpty(exercises);
+        foreach (SightReadingExerciseOptions exercise in exercises)
+        {
+            AssertNothingTouchesOrRunsOff(await RenderAsync(exercise), exercise.IsGrandStaff, ShortestStaffInPractice, Margin);
         }
     }
 
@@ -252,7 +261,7 @@ public sealed class LevelPictureTests
         Assert.NotEmpty(levels);
         Assert.All(levels, level =>
         {
-            LevelPictureLayout layout = new(level);
+            LevelPictureLayout layout = new(level.CreateOptions());
             Assert.NotEmpty(layout.Signatures);
             Assert.NotEmpty(layout.Notes);
             Assert.All(layout.Notes, note => Assert.InRange(note.Position, 0, 1));
@@ -275,6 +284,27 @@ public sealed class LevelPictureTests
         }
     }
 
+    /// <summary>In Practice the exercise under a picture changes with every setting.</summary>
+    [Fact]
+    public async Task Picture_OtherExercise_IsDrawnAnew()
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            PictureHost? host = null;
+            var root = await renderer.RenderComponentAsync<PictureHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(PictureHost.Captured)] = (Action<PictureHost>)(captured => host = captured),
+            }));
+            Assert.Equal(await RenderAsync(GetLevel(1).CreateOptions()), XElement.Parse(root.ToHtmlString()), XNode.EqualityComparer);
+
+            host!.Show(GetLevel(3).CreateOptions());
+
+            Assert.Equal(await RenderAsync(GetLevel(3).CreateOptions()), XElement.Parse(root.ToHtmlString()), XNode.EqualityComparer);
+        });
+    }
+
     /// <summary>The words beside it say what the level is.</summary>
     [Fact]
     public async Task Picture_IsDecorationForScreenReaders()
@@ -288,6 +318,34 @@ public sealed class LevelPictureTests
     /// <summary>Half the width of the tilted ellipse that is a notehead.</summary>
     private static readonly double HeadHalfWidth = Space * Math.Sqrt(
         Math.Pow(0.62 * Math.Cos(Math.PI / 8), 2) + Math.Pow(0.42 * Math.Sin(Math.PI / 8), 2));
+
+    private static void AssertNothingTouchesOrRunsOff(XElement picture, bool isGrandStaff, double shortestStaff, double margin)
+    {
+        const double Air = 0.75;
+        double signaturesEnd = Signatures(picture).Max(path => GetBox(path).Right);
+        XElement[] prompts = Prompts(picture);
+
+        Assert.All(Signatures(picture).Concat(picture.Descendants("path")).Select(GetBox), box => Assert.InRange(box.Top, -margin, 64 + margin));
+        Assert.All(prompts.SelectMany(prompt => prompt.Elements()).Select(GetBox), box =>
+        {
+            Assert.InRange(box.Top, 1 - margin, 63 + margin);
+            Assert.InRange(box.Bottom, 1 - margin, 63 + margin);
+        });
+        // The notes of the upper staff come first, and both staves have a note on every beat.
+        foreach (XElement[] staff in prompts.Chunk(isGrandStaff ? prompts.Length / 2 : prompts.Length))
+        {
+            double end = signaturesEnd;
+            foreach (XElement prompt in staff)
+            {
+                double x = GetX(picture, prompt, shortestStaff);
+                Box[] boxes = prompt.Elements().Select(GetBox).ToArray();
+                Assert.True(x + boxes.Min(box => box.Left) >= end + Air, $"{x + boxes.Min(box => box.Left)} runs into {end}.");
+                end = x + boxes.Max(box => box.Right);
+            }
+
+            Assert.True(end <= shortestStaff, $"{end} runs off the staff.");
+        }
+    }
 
     private readonly record struct Box(double Left, double Top, double Right, double Bottom);
 
@@ -315,12 +373,12 @@ public sealed class LevelPictureTests
     private static double GetAccidentalY(XElement sign) =>
         GetBox(sign).Top + Space * (sign.Attribute("d")!.Value == StaffGlyph.Sharp.Outline ? 1.3 : 1.75);
 
-    /// <summary>Where a note's middle is on the shortest staff.</summary>
-    private static double GetX(XElement picture, XElement prompt)
+    /// <summary>Where a note's middle is on a staff of this width.</summary>
+    private static double GetX(XElement picture, XElement prompt, double staffWidth)
     {
         Match place = Regex.Match(Notes(picture).Attribute("style")!.Value, @"^left:([\d.]+)px;width:calc\(100% - ([\d.]+)px\)$");
         Assert.True(place.Success, Notes(picture).Attribute("style")!.Value);
-        return Parse(place.Groups[1].Value) + Percent(prompt, "x") / 100 * (ShortestStaff - Parse(place.Groups[2].Value));
+        return Parse(place.Groups[1].Value) + Percent(prompt, "x") / 100 * (staffWidth - Parse(place.Groups[2].Value));
     }
 
     private static Box GetBox(XElement element)
@@ -359,12 +417,36 @@ public sealed class LevelPictureTests
 
     private static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static async Task<XElement> RenderAsync(int number)
+    private static Task<XElement> RenderAsync(int number) => RenderAsync(GetLevel(number).CreateOptions());
+
+    private static async Task<XElement> RenderAsync(SightReadingExerciseOptions exercise)
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        var parameters = new Dictionary<string, object?> { [nameof(LevelPicture.Level)] = GetLevel(number) };
+        var parameters = new Dictionary<string, object?> { [nameof(LevelPicture.Exercise)] = exercise };
         return XElement.Parse(await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<LevelPicture>(ParameterView.FromDictionary(parameters))).ToHtmlString()));
+    }
+
+    private sealed class PictureHost : ComponentBase
+    {
+        private SightReadingExerciseOptions exercise = GetLevel(1).CreateOptions();
+
+        [Parameter]
+        public Action<PictureHost>? Captured { get; set; }
+
+        internal void Show(SightReadingExerciseOptions other)
+        {
+            exercise = other;
+            StateHasChanged();
+        }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            Captured?.Invoke(this);
+            builder.OpenComponent<LevelPicture>(0);
+            builder.AddComponentParameter(1, nameof(LevelPicture.Exercise), exercise);
+            builder.CloseComponent();
+        }
     }
 }

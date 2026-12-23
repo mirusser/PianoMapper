@@ -4,7 +4,7 @@
         SessionDescription label = SightReadingLabels.DescribeLevel(progress.Level);
         <li @key="progress.Level.Number" data-status="@progress.Status" aria-current="@(progress.Status == LevelStatus.Recommended ? "step" : null)">
             <span class="progress-path-spoken">@progress.Level.Number. @progress.Level.Name. @SightReadingLabels.DescribeLevelStatus(progress).</span>
-            <LevelPicture Level="progress.Level" />
+            <LevelPicture Exercise="progress.Level.CreateOptions()" />
             <div class="progress-path-label" aria-hidden="true">
                 <span class="progress-path-number">@progress.Level.Number</span>
                 <div>

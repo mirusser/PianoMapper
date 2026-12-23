@@ -22,11 +22,11 @@
     </div>
     <div @ref="listbox"
          id="@ListboxId"
-         class="dropdown-select-list"
+         class="@(OptionPicture is null ? "dropdown-select-list" : "dropdown-select-list dropdown-select-pictures")"
          role="listbox"
          aria-label="@Label"
          popover="manual"
-         style="@($"position-anchor: --{id}")"
+         style="@($"position-anchor: --{id}; --dropdown-select-rows: {(Options.Count + 1) / 2}")"
          @onmousedown:preventDefault>
         @if (state.IsOpen)
         {
@@ -45,6 +45,7 @@
                     {
                         <span class="dropdown-select-hint">@option.Hint</span>
                     }
+                    @OptionPicture?.Invoke(option)
                 </div>
             }
         }
@@ -72,6 +73,10 @@
     /// <summary>The <see cref="DropdownOption.Value"/> of the chosen option.</summary>
     [Parameter]
     public string? Value { get; set; }
+
+    /// <summary>What an option looks like, drawn beside its text in the open list; null for a list of text only.</summary>
+    [Parameter]
+    public RenderFragment<DropdownOption>? OptionPicture { get; set; }
 
     [Parameter]
     public bool Disabled { get; set; }

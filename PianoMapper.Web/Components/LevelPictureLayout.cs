@@ -5,7 +5,7 @@ using PianoMapper.Web.Rendering;
 namespace PianoMapper.Web.Components;
 
 /// <summary>
-/// Engraves the example of a level (<see cref="SightReadingExerciseComposer.ComposeExample"/>) for its
+/// Engraves the example of an exercise (<see cref="SightReadingExerciseComposer.ComposeExample"/>) for its
 /// <see cref="LevelPicture"/>. The clefs and signatures stand at the left. A note stands at a share of the width after them,
 /// and its parts at a distance from the middle of its head. Everything is in pixels, unless it says staff spaces.
 /// </summary>
@@ -38,14 +38,14 @@ internal sealed class LevelPictureLayout
     private readonly List<Note> notes = [];
     private readonly List<Beam> beams = [];
 
-    internal LevelPictureLayout(ExerciseLevel level)
+    internal LevelPictureLayout(SightReadingExerciseOptions exercise)
     {
-        Score example = SightReadingExerciseComposer.ComposeExample(level.CreateOptions());
+        Score example = SightReadingExerciseComposer.ComposeExample(exercise);
         IReadOnlyList<ScoreNote> exampleNotes = example.Measures[0].Notes;
-        bool isTimed = level.Mode.IsTimingGraded();
-        staves = level.IsGrandStaff ? [Staff.Treble, Staff.Bass] : [level.Staff];
-        Space = level.IsGrandStaff ? 4 : 6;
-        StaffLeft = level.IsGrandStaff ? 6 : 0;
+        bool isTimed = exercise.Mode.IsTimingGraded();
+        staves = exercise.IsGrandStaff ? [Staff.Treble, Staff.Bass] : [exercise.Staff];
+        Space = exercise.IsGrandStaff ? 4 : 6;
+        StaffLeft = exercise.IsGrandStaff ? 6 : 0;
         StaffLines = staves.SelectMany(staff => Enumerable.Range(0, 5).Select(line => GetY(8 - 2 * line, staff))).ToArray();
 
         Dictionary<double, double> positions = SpreadOut(exampleNotes, example.TimeSignature);

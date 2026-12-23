@@ -51,6 +51,9 @@ public sealed record SightReadingExercisePresentation
 
     public required SightReadingRhythmPreset RhythmPreset { get; init; }
 
+    /// <summary>The rhythm the learner chose, also while a grand staff or chords lock <see cref="RhythmPreset"/>.</summary>
+    public required SightReadingRhythmPreset ChosenRhythmPreset { get; init; }
+
     /// <summary>What the Mode select chooses for the next exercise.</summary>
     public required NoteReadingMode Mode { get; init; }
 

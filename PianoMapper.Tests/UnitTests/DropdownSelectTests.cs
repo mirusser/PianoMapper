@@ -75,6 +75,24 @@ public sealed class DropdownSelectTests
         });
     }
 
+    /// <summary>The closed control stays one line of text; what an option looks like is for the open list.</summary>
+    [Fact]
+    public async Task OptionPicture_ListOpen_StandsInEachOptionBesideItsText()
+    {
+        await RenderAsync("PlayAlong", isDisabled: false, async (host, html) =>
+        {
+            Assert.DoesNotContain("<svg", html(), StringComparison.Ordinal);
+
+            await host.Dropdown.ToggleAsync();
+            host.Render();
+
+            Assert.DoesNotContain("<svg", GetControlHtml(html()), StringComparison.Ordinal);
+            IReadOnlyList<Option> options = GetOptions(html());
+            Assert.Equal(["Wait for me", "Play along", "Later"], options.Select(option => option.Label));
+            Assert.Equal(["WaitForMe", "PlayAlong", "Later"], options.Select(option => option.Picture));
+        }, hasPictures: true);
+    }
+
     [Theory]
     [InlineData("Enter")]
     [InlineData(" ")]
@@ -159,7 +177,11 @@ public sealed class DropdownSelectTests
         });
     }
 
-    private static async Task RenderAsync(string value, bool isDisabled, Func<DropdownHost, Func<string>, Task> test)
+    private static async Task RenderAsync(
+        string value,
+        bool isDisabled,
+        Func<DropdownHost, Func<string>, Task> test,
+        bool hasPictures = false)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -174,6 +196,7 @@ public sealed class DropdownSelectTests
             {
                 [nameof(DropdownHost.Value)] = value,
                 [nameof(DropdownHost.IsDisabled)] = isDisabled,
+                [nameof(DropdownHost.HasPictures)] = hasPictures,
                 [nameof(DropdownHost.Captured)] = (Action<DropdownHost>)(captured => host = captured),
             }));
             await test(host!, () => WebUtility.HtmlDecode(root.ToHtmlString()));
@@ -182,8 +205,10 @@ public sealed class DropdownSelectTests
 
     private static string GetControl(string html) => Regex.Match(html, "<div[^>]*role=\"combobox\"[^>]*>").Value;
 
-    private static string GetControlText(string html) =>
-        Regex.Replace(Regex.Match(html, "role=\"combobox\"[^>]*>(.*?)</div>", RegexOptions.Singleline).Groups[1].Value, "<[^>]+>", string.Empty).Trim();
+    private static string GetControlHtml(string html) =>
+        Regex.Match(html, "role=\"combobox\"[^>]*>(.*?)</div>", RegexOptions.Singleline).Groups[1].Value;
+
+    private static string GetControlText(string html) => Regex.Replace(GetControlHtml(html), "<[^>]+>", string.Empty).Trim();
 
     private static string GetListboxId(string html) =>
         Regex.Match(Regex.Match(html, "<div[^>]*role=\"listbox\"[^>]*>").Value, "id=\"([^\"]+)\"").Groups[1].Value;
@@ -199,11 +224,12 @@ public sealed class DropdownSelectTests
                     Regex.Match(match.Groups[1].Value, "id=\"([^\"]+)\"").Groups[1].Value,
                     lines[0],
                     lines.Length > 1 ? lines[1] : null,
-                    match.Groups[1].Value.Contains("aria-selected=\"true\"", StringComparison.Ordinal));
+                    match.Groups[1].Value.Contains("aria-selected=\"true\"", StringComparison.Ordinal),
+                    Regex.Match(match.Groups[2].Value, "<svg data-of=\"([^\"]+)\"").Groups[1].Value);
             })
             .ToArray();
 
-    private sealed record Option(string Id, string Label, string? Hint, bool IsSelected);
+    private sealed record Option(string Id, string Label, string? Hint, bool IsSelected, string Picture);
 
     private sealed class DropdownHost : ComponentBase
     {
@@ -212,6 +238,9 @@ public sealed class DropdownSelectTests
 
         [Parameter]
         public bool IsDisabled { get; set; }
+
+        [Parameter]
+        public bool HasPictures { get; set; }
 
         [Parameter]
         public Action<DropdownHost>? Captured { get; set; }
@@ -234,7 +263,13 @@ public sealed class DropdownSelectTests
                 5,
                 nameof(DropdownSelect.OnChange),
                 EventCallback.Factory.Create<ChangeEventArgs>(this, args => Changes.Add(args.Value?.ToString())));
-            builder.AddComponentReferenceCapture(6, dropdown => Dropdown = (DropdownSelect)dropdown);
+            if (HasPictures)
+            {
+                builder.AddComponentParameter(6, nameof(DropdownSelect.OptionPicture), (RenderFragment<DropdownOption>)(option =>
+                    picture => picture.AddMarkupContent(0, $"<svg data-of=\"{option.Value}\"></svg>")));
+            }
+
+            builder.AddComponentReferenceCapture(7, dropdown => Dropdown = (DropdownSelect)dropdown);
             builder.CloseComponent();
         }
     }

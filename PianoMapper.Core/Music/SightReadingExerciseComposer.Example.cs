@@ -9,8 +9,9 @@ public static partial class SightReadingExerciseComposer
 
     /// <summary>
     /// A short sample of what an exercise with these options asks for, always the same one. For a mode that grades timing it
-    /// is one measure of the rhythm, on the lowest notes of the range. At the learner's own pace lengths and barlines mean
-    /// nothing, so it is the notes themselves, low to high, as one row of quarter notes on each staff.
+    /// is one measure of the rhythm, on the lowest notes of the range or, for one octave, on its highest. At the learner's own
+    /// pace lengths and barlines mean nothing, so it is the notes themselves, low to high, as one row of quarter notes on each
+    /// staff.
     /// </summary>
     public static Score ComposeExample(SightReadingExerciseOptions options)
     {
@@ -68,6 +69,8 @@ public static partial class SightReadingExerciseComposer
             SightReadingPresetId.LedgerLines when !isTimed =>
                 palette.Pitches.Where(pitch => IsOnLine(pitch) && CountLedgerLines(pitch, staff) > 0),
             SightReadingPresetId.Accidentals when !isTimed => palette.Pitches.Where(pitch => pitch.Alter != 0),
+            // From the bottom, one measure of it would be the five notes.
+            SightReadingPresetId.OneOctave when isTimed => palette.Pitches.Reverse(),
             _ => palette.Pitches,
         };
         return pitches.Select(pitch => new[] { pitch }).ToArray();

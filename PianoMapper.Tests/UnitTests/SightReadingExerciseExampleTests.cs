@@ -48,6 +48,25 @@ public sealed class SightReadingExerciseExampleTests
         Assert.Equal(expected, string.Join(' ', Assert.Single(example.Measures).Notes.Select(NameWithLength)));
     }
 
+    /// <summary>
+    /// No level asks for these, but Practice shows them. A measure has too few notes for an octave, so on the beat it comes
+    /// down from the top: from the bottom it would look like the five notes there.
+    /// </summary>
+    [Theory]
+    [InlineData(Staff.Treble, NoteReadingMode.PitchAndRhythm, "C5:8[ B4:8] A4:4 G4:4 F4:4")]
+    [InlineData(Staff.Bass, NoteReadingMode.PitchHoldAndRhythm, "C4:2 B3:4 A3:4")]
+    public void ComposeExample_OneOctaveOnTheBeat_ComesDownFromTheTop(Staff staff, NoteReadingMode mode, string expected)
+    {
+        Score example = SightReadingExerciseComposer.ComposeExample(new SightReadingExerciseOptions(
+            staff,
+            SightReadingPresetId.OneOctave,
+            PromptCount: 8,
+            mode,
+            RhythmPreset: SightReadingRhythmPreset.Basic));
+
+        Assert.Equal(expected, string.Join(' ', Assert.Single(example.Measures).Notes.Select(NameWithLength)));
+    }
+
     [Theory]
     [InlineData(1, 0)]
     [InlineData(9, 1)]

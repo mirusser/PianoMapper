@@ -574,6 +574,63 @@ kbd {
     font-weight: 500;
 }
 
+/* A list with a picture of each option. Without anchor positioning it is centred on the screen, like any list. */
+.dropdown-select-pictures {
+    width: min(24rem, calc(100vw - 1rem));
+    max-width: none;
+    max-height: 80vh;
+    overscroll-behavior: contain;
+    scrollbar-color: #65547e #1b1534;
+}
+
+@supports (anchor-name: --dropdown-select) {
+    /* As tall as the room under its control, or above it when there is hardly any below. */
+    .dropdown-select-pictures {
+        inset: auto;
+        position-area: block-end span-inline-end;
+        min-height: min(20rem, 45vh);
+        max-height: calc(100% - 0.7rem);
+    }
+}
+
+.dropdown-select-pictures .dropdown-select-option {
+    grid-template-columns: minmax(0, 5.5rem) minmax(148px, 1fr);
+    column-gap: 0.5rem;
+    padding: 0.2rem 0.3rem 0.2rem 2rem;
+}
+
+/* The label over its hint, or alone in the middle, and the picture beside them. */
+.dropdown-select-pictures .dropdown-select-option > span {
+    align-self: end;
+}
+
+.dropdown-select-pictures .dropdown-select-option > span:only-of-type {
+    grid-row: span 2;
+    align-self: center;
+}
+
+.dropdown-select-pictures .dropdown-select-option > .dropdown-select-hint {
+    grid-row: 2;
+    align-self: start;
+}
+
+.dropdown-select-pictures .dropdown-select-option > div {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+}
+
+/* Wide enough for all options at once: the first half of them on the left, so the arrow keys still go down the list. */
+@media (width > 75rem) {
+    .dropdown-select-pictures:popover-open {
+        display: grid;
+        grid-template-rows: repeat(var(--dropdown-select-rows), auto);
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        gap: 0 0.35rem;
+        width: 46rem;
+    }
+}
+
 .control-note {
     margin: 0.75rem 0 0;
     color: #b9accf;
@@ -1051,6 +1108,11 @@ kbd {
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: 0.45rem;
+}
+
+/* The picture of what Start starts, close over its button and as wide. */
+.section-box > .level-picture {
+    margin-bottom: -0.35rem;
 }
 
 .note-reading-start-actions {
@@ -3397,6 +3459,12 @@ kbd {
     shape-rendering: crispEdges;
 }
 
+/* Practice has every range on a grand staff too, where the outer notes need more paper above and below. */
+.section-box > .level-picture,
+.dropdown-select-pictures .level-picture {
+    padding-block: 5px;
+}
+
 /* A beam, which may slope. */
 .level-picture g line {
     shape-rendering: auto;
@@ -3871,6 +3939,11 @@ kbd {
 
     .note-reading-start-actions {
         grid-template-columns: 1fr;
+    }
+
+    /* Its control takes the whole width here. */
+    .dropdown-select-pictures {
+        width: anchor-size(width);
     }
 
     .control-card-groups {

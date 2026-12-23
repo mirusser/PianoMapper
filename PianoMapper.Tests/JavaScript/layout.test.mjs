@@ -117,6 +117,26 @@ test("a guided path picture gets no narrower than its notes allow", async () => 
     assert.match(narrowPicture, new RegExp(`width: calc\\(${Math.round(100 / scale)}% - ${margins}px\\);`));
 });
 
+// LevelPictureTests proves the same for every setup of Practice, with a staff of 136 px and 5 px more paper above and below.
+test("a picture in Practice has the paper its notes need", async () => {
+    const rules = await readRules();
+    const margins = 2 * Number(declarationsOf(rules, ".level-picture > div").match(/margin-inline:\s*(\d+)px;/)?.[1]);
+    const narrowestInList = Number(declarationsOf(rules, ".dropdown-select-pictures .dropdown-select-option")
+        .match(/grid-template-columns:.*minmax\((\d+)px, 1fr\);/)?.[1]);
+
+    assert.ok(narrowestInList - margins >= 136, `${narrowestInList} px in the list`);
+    for (const picture of [".section-box > .level-picture", ".dropdown-select-pictures .level-picture"]) {
+        assert.match(declarationsOf(rules, picture), /padding-block:\s*5px;/, picture);
+    }
+});
+
+test("the picture above Start is as wide as its box, like the button", async () => {
+    const picture = declarationsOf(await readRules(), ".section-box > .level-picture");
+
+    assert.doesNotMatch(picture, /(?<![\w-])(?:max-)?width:/);
+    assert.doesNotMatch(picture, /justify-self:|margin-inline:/);
+});
+
 test("long file names and term columns do not widen a narrow page", async () => {
     const rules = await readRules();
 

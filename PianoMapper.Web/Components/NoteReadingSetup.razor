@@ -15,7 +15,11 @@
                             Options="PresetOptions"
                             Value="@Presentation.PresetId.ToString()"
                             Disabled="@Presentation.IsPitchSetupIgnored"
-                            OnChange="SelectPresetIdAsync" />
+                            OnChange="SelectPresetIdAsync">
+                <OptionPicture Context="range">
+                    <LevelPicture Exercise="GetExercise(Enum.Parse<SightReadingPresetId>(range.Value))" />
+                </OptionPicture>
+            </DropdownSelect>
         </div>
         <div class="timing-field">
             <span>Pattern</span>
@@ -73,6 +77,7 @@
             <span> Hands together plays both hands at once and is not available for chords.</span>
         }
     </p>
+    <LevelPicture Exercise="GetExercise(Presentation.IsPitchSetupIgnored ? SightReadingPresetId.FiveNote : Presentation.PresetId)" />
     <div class="button-row note-reading-start-actions" role="group" aria-label="Start an exercise">
         <button class="button-primary" type="button"
                 @onclick="GenerateAsync">
@@ -191,6 +196,16 @@
             return string.Join(" · ", parts);
         }
     }
+
+    /// <summary>What Start would start with this range, for its picture. The parts a picture does not show are left out.</summary>
+    private SightReadingExerciseOptions GetExercise(SightReadingPresetId range) => new(
+        Presentation.SelectedStaff,
+        range,
+        Presentation.PromptCountOption,
+        Presentation.Mode,
+        // Chords stay on one staff.
+        Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored && range != SightReadingPresetId.Chords,
+        Presentation.ChosenRhythmPreset);
 
     private Task SelectStaffAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
