@@ -42,7 +42,7 @@ public sealed class PanelMenuTests
         string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: false);
 
         Assert.False(FindItem(html, "Loaded score").Success);
-        Assert.True(IsChecked(html, "Device storage"));
+        Assert.False(IsChecked(html, "Device storage"));
         Assert.True(FindItem(html, "Saved scores").Success);
         Assert.Equal(PanelsInPageOrder.Length - 1, CountCheckboxes(html));
     }
@@ -51,14 +51,14 @@ public sealed class PanelMenuTests
     public async Task PanelMenu_ChangedVisibility_ChecksOnlyTheShownPanels()
     {
         var visibility = new PagePanelVisibility();
-        visibility.Hide(PagePanel.Notation);
-        visibility.Toggle(PagePanel.Waveform);
+        visibility.Hide(PagePanel.TimingAndMetronome);
+        visibility.Toggle(PagePanel.Notation);
 
         string html = await RenderMenuAsync(visibility, hasLoadedScore: true);
 
         Assert.True(IsChecked(html, "Saved scores"));
-        Assert.False(IsChecked(html, "Fingering tools"));
-        Assert.True(IsChecked(html, "Waveform"));
+        Assert.False(IsChecked(html, "Timing &amp; metronome"));
+        Assert.True(IsChecked(html, "Fingering tools"));
         Assert.False(IsChecked(html, "Frequency spectrum"));
     }
 

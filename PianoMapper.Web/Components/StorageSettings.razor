@@ -4,6 +4,7 @@
 
 <details class="control-card control-card-wide settings-card storage-card"
          aria-labelledby="device-storage-heading"
+         open="@hasStorageFailed"
          hidden="@(!IsVisible)">
     <summary class="control-card-heading">
         <h2 id="device-storage-heading">Device storage</h2>
@@ -129,6 +130,10 @@
     [Parameter]
     public EventCallback<bool> Restored { get; set; }
 
+    /// <summary>Raised when a check finds that the browser cannot store data, so the page can show this card.</summary>
+    [Parameter]
+    public EventCallback StorageFailed { get; set; }
+
     private BackupPreview? preview;
     private string? backupMessage;
     private string? backupError;
@@ -198,6 +203,7 @@
     }
 
     private LocalStorageStatus? storage;
+    private bool hasStorageFailed; // Stays set when a retry works, so the card does not fold under the learner's hand.
     private string StatusText => storage is { IsAvailable: false } ? "Unavailable" : string.Empty;
 
     protected override Task OnInitializedAsync() => RefreshAsync();
@@ -224,6 +230,12 @@
         catch (Exception exception) when (exception is JSException or InvalidDataException)
         {
             storage = new(false, false, null, null, exception.Message);
+        }
+
+        if (!storage.IsAvailable)
+        {
+            hasStorageFailed = true;
+            await StorageFailed.InvokeAsync();
         }
     }
 

@@ -2020,6 +2020,11 @@ kbd {
     font-weight: 800;
 }
 
+/* The staff's own buttons keep their width, and so their place at the right edge, whatever the run bar shows. */
+.grand-staff-header > .controls {
+    flex: none;
+}
+
 /* The heading and, beside it, the run bar: the run on the staff at a glance. */
 .visualization-panel-title {
     display: flex;
@@ -2039,7 +2044,14 @@ kbd {
     font-weight: 700;
 }
 
+/* "Start practice", "End practice" and "Practice again" are one width, so the figures after the button do not move. */
+.run-bar-command {
+    min-width: 9.75rem;
+}
+
+/* As wide as "100 of 200", so the grade after it does not move as the count grows. */
 .run-bar-progress {
+    min-width: 4.25rem;
     color: #fff8ff;
     font-variant-numeric: tabular-nums;
 }
@@ -2160,6 +2172,24 @@ kbd {
 .score-page-navigation {
     justify-content: flex-end;
     margin-top: 0.75rem;
+}
+
+/* On a phone, upright or on its side, the two share the panel's width and leave out the keyboard's keys. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .score-page-navigation {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+    }
+
+    .score-page-navigation button {
+        min-height: 2.75rem;
+        padding-inline: 0.25rem;
+    }
+
+    .score-page-navigation kbd {
+        display: none;
+    }
 }
 
 .color-key-section {
@@ -3634,6 +3664,40 @@ kbd {
     }
 }
 
+/* One row does not hold it all, so the header has two at any point of a run: the staff's name, the run's figures and what
+   is on the staff, then the buttons. Nothing wraps when a run starts, so nothing moves. */
+@media (32rem < width <= 68rem) {
+    .grand-staff-header {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 0 0.85rem;
+    }
+
+    .grand-staff-header > .visualization-panel-title,
+    .grand-staff-header .run-bar,
+    .grand-staff-header > .controls {
+        display: contents;
+    }
+
+    /* Ends the first row. */
+    .grand-staff-header::after {
+        flex-basis: 100%;
+        order: 1;
+        content: "";
+    }
+
+    .grand-staff-header .run-bar-command,
+    .grand-staff-header > .controls > .controls {
+        order: 2;
+        margin-top: 0.45rem;
+    }
+
+    .grand-staff-header .panel-context,
+    .grand-staff-header > .controls > .controls {
+        margin-left: auto;
+    }
+}
+
 @media (max-width: 56rem) {
     .control-dashboard {
         grid-template-columns: 1fr;
@@ -4035,6 +4099,7 @@ kbd {
     .grand-staff-header .run-bar-grade {
         grid-column: 2;
         justify-self: end;
+        min-width: 0;
     }
 
     .grand-staff-header .run-bar-command {

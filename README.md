@@ -16,7 +16,7 @@ PianoMapper is a local-first piano practice studio for learning to read sheet mu
 - **Practice feedback.** Choose **Pitch only**, **Rhythm only** (note reading), **Pitch + rhythm**, **Pitch + hold**, or **Pitch + hold + rhythm**. **Wait for me** advances when you answer each prompt. In rhythm-graded modes, **Play along** follows the clock and records missed and extra notes. Use the timing gauge, review your results and retry difficult notes.
 - **Score practice.** Play selected measures with a tempo cursor, repeats and endings, or check notes at your own pace with **Pitch + hold with cursor**. Practice either staff while the app accompanies you with the other in timed practice.
 - **Fingering.** Edit and lock fingerings, then regenerate suggestions for the remaining notes using your hand's reach profile.
-- **Input and sound.** Play by MIDI, mouse, touch or computer keys (enable them under **Free play**). Use the built-in piano sounds or compatible Roland MIDI piano output, and a metronome with tap tempo.
+- **Input and sound.** Play by MIDI, mouse, touch or computer keys (show **Free play** from the ☰ menu to enable them). Use the built-in piano sounds or compatible Roland MIDI piano output, and a metronome with tap tempo.
 
 The [user guide](docs/user-guide.md) covers practice modes, timing, notation, keyboard controls and fingering. New to notation? Start with [music basics](docs/music-basics.md).
 
@@ -60,7 +60,7 @@ For an installable progressive web app (PWA) with offline startup, run the publi
 make run-release
 ```
 
-Open <https://localhost:5443> and wait until **Device storage** shows **Ready offline** before disconnecting. MusicXML import, saved scores, practice and piano sounds work offline. Image and PDF recognition needs the running server. The published launcher binds to localhost by default.
+Open <https://localhost:5443>, show **Device storage** from the ☰ menu, and wait until it shows **Ready offline** before disconnecting. MusicXML import, saved scores, practice and piano sounds work offline. Image and PDF recognition needs the running server. The published launcher binds to localhost by default.
 
 For MusicXML practice without Docker or image recognition, run the standalone browser app locally.
 

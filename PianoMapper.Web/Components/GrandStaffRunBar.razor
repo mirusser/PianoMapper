@@ -1,6 +1,15 @@
 @* The run on the staff at a glance, beside the staff's heading: how far it got, its latest grade, and its start or end,
-   so a learner whose eyes are on the staff never has to look for the page's status or scroll to a card. *@
+   so a learner whose eyes are on the staff never has to look for the page's status or scroll to a card. The button comes
+   first, so it stays where it is while the figures after it come and go. *@
 <div class="run-bar" role="group" aria-label="Run">
+    <button class="button-quiet run-bar-command"
+            type="button"
+            disabled="@(!State.CanRunCommand)"
+            @onclick="() => OnCommand.InvokeAsync(State.Command)">
+        <ActionIcon Kind="@(State.Command is GrandStaffRunBarCommand.EndExercise or GrandStaffRunBarCommand.EndPractice
+            ? ActionIconKind.Stop : ActionIconKind.Play)" />
+        <span>@State.CommandLabel</span>
+    </button>
     @if (State.Progress is { } progress)
     {
         <span class="run-bar-progress">@progress</span>
@@ -11,14 +20,6 @@
             <GradeMark Verdict="grade" />@SightReadingLabels.Verdict(grade)
         </span>
     }
-    <button class="button-quiet run-bar-command"
-            type="button"
-            disabled="@(!State.CanRunCommand)"
-            @onclick="() => OnCommand.InvokeAsync(State.Command)">
-        <ActionIcon Kind="@(State.Command is GrandStaffRunBarCommand.EndExercise or GrandStaffRunBarCommand.EndPractice
-            ? ActionIconKind.Stop : ActionIconKind.Play)" />
-        <span>@State.CommandLabel</span>
-    </button>
 </div>
 
 @code {

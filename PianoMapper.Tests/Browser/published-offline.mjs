@@ -31,7 +31,7 @@ try {
         const firstPaint = new MutationObserver(() => {
             const panel = document.querySelector(".visualization-help");
             if (panel) {
-                window.firstNotationHelpHidden = panel.hidden;
+                window.firstNotationHelpHidden = panel.hidden; // Hidden without the stored choice.
                 firstPaint.disconnect();
             }
         });
@@ -44,7 +44,7 @@ try {
             ...current[0], sessionId: crypto.randomUUID(), completedAt: new Date(1700000000000 + index * 1000).toISOString(),
         }));
         localStorage.setItem("pianomapper-sight-reading-history-v1", JSON.stringify([...legacy, ...sessions, sessions[0], {}]));
-        localStorage.setItem("pianomapper-panel-visibility-v1", '{"NotationHelp":false}');
+        localStorage.setItem("pianomapper-panel-visibility-v1", '{"NotationHelp":true,"DeviceStorage":true,"Notation":true}');
         document.cookie = "pianomapper-sound-source=synth";
         localStorage.setItem("pianomapper-fingering-profile-v1", '{"rightComfortable":6,"rightMaximum":8,"leftComfortable":6,"leftMaximum":8}');
         localStorage.setItem("test-seeded", "true");
@@ -58,7 +58,7 @@ try {
     assert.equal(await readiness.isVisible(), false);
     await page.waitForFunction(count => document.querySelectorAll(".saved-score-row").length === count, starterCount);
     await page.waitForFunction(() => window.firstNotationHelpHidden !== undefined);
-    assert.equal(await page.evaluate(() => window.firstNotationHelpHidden), true);
+    assert.equal(await page.evaluate(() => window.firstNotationHelpHidden), false);
     await page.waitForFunction(async () => {
         const library = await import("/js/local-library.js");
         return (await library.readLegacyHistory()).isMigrated;
@@ -164,6 +164,10 @@ try {
     });
     const recovery = await restored.newPage();
     await recovery.goto(url);
+    // A first visit hides the panel.
+    await recovery.getByRole("button", { name: "Panels" }).click();
+    await recovery.getByRole("checkbox", { name: "Device storage" }).check();
+    await recovery.keyboard.press("Escape");
     await storageHeading(recovery).click();
     await recovery.getByText("Ready offline", { exact: true }).waitFor({ timeout: 120000 });
     await restored.setOffline(true);

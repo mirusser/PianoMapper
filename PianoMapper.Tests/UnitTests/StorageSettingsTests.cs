@@ -67,6 +67,21 @@ public sealed class StorageSettingsTests
         Assert.False(HasButton(html, "Request persistent storage"));
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public async Task StorageSettings_StorageChecked_OpensAndReportsAFailureOnlyWhenItFails(bool isAvailable, int expectedReports)
+    {
+        int reports = 0;
+
+        string html = await RenderAsync(
+            new() { ["storageStatus"] = available with { IsAvailable = isAvailable } },
+            storageFailed: () => reports++);
+
+        Assert.Equal(expectedReports, reports);
+        Assert.Equal(!isAvailable, Regex.IsMatch(html, "<details[^>]* open[ >]"));
+    }
+
     [Fact]
     public async Task StorageSettings_Rendered_OffersFileBackupsOnly()
     {
@@ -172,7 +187,8 @@ public sealed class StorageSettingsTests
     private static async Task<string> RenderAsync(
         Dictionary<string, object> answers,
         Func<StorageSettings, Task>? operation = null,
-        bool waits = true)
+        bool waits = true,
+        Action? storageFailed = null)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         answers.TryAdd("storageStatus", available);
@@ -190,6 +206,7 @@ public sealed class StorageSettingsTests
             var root = renderer.BeginRenderingComponent<StorageHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
                 [nameof(StorageHost.Captured)] = (Action<StorageSettings>)(captured => component = captured),
+                [nameof(StorageHost.StorageFailed)] = storageFailed,
             }));
             if (waits)
             {
@@ -216,10 +233,14 @@ public sealed class StorageSettingsTests
         [Parameter]
         public Action<StorageSettings>? Captured { get; set; }
 
+        [Parameter]
+        public Action? StorageFailed { get; set; }
+
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenComponent<StorageSettings>(0);
-            builder.AddComponentReferenceCapture(1, component => Captured?.Invoke((StorageSettings)component));
+            builder.AddComponentParameter(1, nameof(StorageSettings.StorageFailed), EventCallback.Factory.Create(this, () => StorageFailed?.Invoke()));
+            builder.AddComponentReferenceCapture(2, component => Captured?.Invoke((StorageSettings)component));
             builder.CloseComponent();
         }
     }

@@ -21,10 +21,10 @@ public sealed class BrowserPanelVisibilityStoreTests
     {
         var runtime = new FakeStorageRuntime();
         var saved = new PagePanelVisibility();
-        saved.Hide(PagePanel.DeviceStorage);
-        saved.Hide(PagePanel.Notation);
-        saved.Hide(PagePanel.NotationHelp);
-        saved.SetVisible(PagePanel.Waveform, isVisible: true);
+        saved.Hide(PagePanel.TimingAndMetronome);
+        saved.SetVisible(PagePanel.DeviceStorage, isVisible: true);
+        saved.SetVisible(PagePanel.Notation, isVisible: true);
+        saved.SetVisible(PagePanel.NotationHelp, isVisible: true);
 
         new BrowserPanelVisibilityStore(runtime).Save(saved);
 
@@ -59,17 +59,30 @@ public sealed class BrowserPanelVisibilityStoreTests
         Assert.False(loaded.IsVisible(PagePanel.PianoKeyboard));
     }
 
+    [Theory]
+    [InlineData(PagePanel.DeviceStorage)]
+    [InlineData(PagePanel.FreePlay)]
+    [InlineData(PagePanel.Notation)]
+    [InlineData(PagePanel.NotationHelp)]
+    public void Load_StoredChoiceShowingAPanelHiddenOnTheFirstVisit_KeepsItShown(PagePanel panel)
+    {
+        var runtime = new FakeStorageRuntime();
+        runtime.Items[StorageKey] = $$"""{"{{panel}}":true}""";
+
+        Assert.True(new BrowserPanelVisibilityStore(runtime).Load().IsVisible(panel));
+    }
+
     [Fact]
     public void Load_StoredPanels_AppliesThemAndKeepsTheDefaultsForTheRest()
     {
         var runtime = new FakeStorageRuntime();
-        runtime.Items[StorageKey] = """{"Waveform":true,"Notation":false,"Unknown":true}""";
+        runtime.Items[StorageKey] = """{"Waveform":true,"TimingAndMetronome":false,"Unknown":true}""";
 
         PagePanelVisibility loaded = new BrowserPanelVisibilityStore(runtime).Load();
 
         Assert.True(loaded.IsVisible(PagePanel.Waveform));
-        Assert.False(loaded.IsVisible(PagePanel.Notation));
-        Assert.True(loaded.IsVisible(PagePanel.DeviceStorage));
+        Assert.False(loaded.IsVisible(PagePanel.TimingAndMetronome));
+        Assert.False(loaded.IsVisible(PagePanel.DeviceStorage));
         Assert.True(loaded.IsVisible(PagePanel.ImportedScore));
         Assert.False(loaded.IsVisible(PagePanel.Progress));
     }

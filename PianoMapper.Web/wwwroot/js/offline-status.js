@@ -5,7 +5,12 @@ let database;
 let active;
 let downloading;
 let failure;
+let isCertificateUntrusted = false;
 let lastCheck = 0;
+
+// Chromium opens a site through its certificate warning but refuses every worker of that site, so a retry cannot help. It
+// tells this from other security errors only in the message. Firefox registers the worker.
+const isCertificateRefusal = error => error.name === "SecurityError" && error.message.includes("SSL certificate error");
 
 function render() {
     // Offline setup starts before Blazor renders the Device storage panel.
@@ -27,6 +32,10 @@ function render() {
     }
     if (registration?.waiting) {
         messages.push("Update ready after closing all tabs");
+    }
+    if (isCertificateUntrusted) {
+        messages.push("This page cannot open offline, because the browser does not trust its certificate. " +
+            "While it stays open, you can keep practicing without a connection.");
     }
     if (error) {
         messages.push("Offline download failed: " + error);
@@ -64,6 +73,7 @@ async function inspect() {
 
 async function start() {
     failure = undefined;
+    isCertificateUntrusted = false;
     try {
         if (navigator.serviceWorker) {
             registration = await navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" });
@@ -75,7 +85,8 @@ async function start() {
         }
     } catch (error) {
         if (!navigator.serviceWorker?.controller) {
-            failure = error.message;
+            isCertificateUntrusted = isCertificateRefusal(error);
+            failure = isCertificateUntrusted ? undefined : error.message;
         }
     }
     await inspect();

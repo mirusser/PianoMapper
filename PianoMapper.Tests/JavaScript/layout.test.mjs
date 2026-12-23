@@ -172,6 +172,24 @@ test("on a phone the staff header keeps the grade's row at one height, with or w
     }
 });
 
+// Browser/staff-controls.mjs measures both of these in a browser.
+test("the staff's own buttons keep their place whatever the run bar shows", async () => {
+    const rules = await readRules();
+    const twoRows = "@media (32rem < width <= 68rem)";
+
+    assert.match(declarationsOf(rules, ".grand-staff-header > .controls"), /flex:\s*none;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header::after", twoRows), /flex-basis:\s*100%;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", twoRows), /margin-left:\s*auto;/);
+});
+
+test("on a phone the measure buttons share the panel's width, without the keyboard's keys", async () => {
+    const rules = await readRules();
+    const touchOrNarrow = "@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse)";
+
+    assert.match(declarationsOf(rules, ".score-page-navigation", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".score-page-navigation kbd", touchOrNarrow), /display:\s*none;/);
+});
+
 test("a closed sound view beside an open one is as tall as its heading", async () => {
     const closed = declarationsOf(await readRules(), ".analysis-card:not([open])");
 

@@ -39,6 +39,7 @@
 
             <StorageSettings IsVisible="@panelVisibility.IsVisible(PagePanel.DeviceStorage)"
                              Hide="() => HidePanel(PagePanel.DeviceStorage)"
+                             StorageFailed="ShowStorageFailure"
                              Restored="RefreshAfterRestoreAsync" />
 
             <SavedScoreLibrary @ref="savedScoreLibrary"
@@ -939,6 +940,7 @@
     private bool testNoteIsActive;
     private BrowserPanelVisibilityStore panelVisibilityStore = null!;
     private PagePanelVisibility panelVisibility = new();
+    private bool hasStorageFailed;
     private bool showNoteLabels = true;
     private bool showBeatLines = true;
     private bool showFingerings = true;
@@ -1480,6 +1482,11 @@
         }
 
         panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
+        if (hasStorageFailed)
+        {
+            ShowStorageFailure();
+        }
+
         await (initialFingeringProfile ?? Task.CompletedTask);
         await ReloadProgressAsync();
         guidedPath = progressViews.LeastRecentPath;
@@ -3411,6 +3418,15 @@
     {
         panelVisibility.Toggle(panel);
         await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
+    }
+
+    /// <summary>
+    /// Shows Device storage with its warning, also to a learner who keeps it hidden. It is not saved as their choice.
+    /// </summary>
+    private void ShowStorageFailure()
+    {
+        hasStorageFailed = true;
+        panelVisibility.SetVisible(PagePanel.DeviceStorage, isVisible: true);
     }
 
     private async Task HidePanel(PagePanel panel)

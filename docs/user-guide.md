@@ -4,7 +4,7 @@ The details behind the [README](../README.md): how exercises judge timing, what 
 
 ## Panels
 
-The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. Practice and the piano are visible on a first visit. Each panel's **Hide** button hides it too, and selecting a panel's heading closes or opens it. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
+The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. On a first visit, **Device storage**, **Free play**, **Fingering tools**, Progress, the sound views and **Notation & sound help** are hidden. Each panel's **Hide** button hides it too, and selecting a panel's heading closes or opens it. Audio and the grand staff always stay. The browser remembers your panel choices for your next visit.
 
 ## On-screen piano
 
@@ -172,7 +172,7 @@ Each hand's fingering stands above its own staff. When the left hand climbs over
 
 ### Editing
 
-Turn on **Edit fingering** under **Fingering tools** to change single notes.
+Turn on **Edit fingering** under **Fingering tools** (show it from the ☰ menu) to change single notes.
 
 - **Regenerate all fingerings** writes deterministic, ergonomic suggestions for every note, keeps the score's right- and left-hand assignments, and clears your locks.
 - **Lock fingering** keeps a corrected number for the loaded score; the note list marks locked notes. Loading another score drops the locks.
@@ -200,7 +200,7 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 
 - **Audio** holds **Connect MIDI piano** and device status. MIDI input reads velocity and note-on/note-off.
 - Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only.
-- **Free play** turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
+- **Free play** (show it from the ☰ menu) turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
 - In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 
 The browser listener belongs to the focused play surface and leaves form editing and browser navigation keys alone.
@@ -209,9 +209,9 @@ The metronome has tap tempo, several sounds, and groupings for common irregular 
 
 ### Offline and remote use
 
-Install the published browser client as a PWA, or bookmark its address. On the first online visit, open **Device storage** to follow the app and piano sound downloads. Wait for **Ready offline** before disconnecting. If you hid the panel, select **Device storage** in the ☰ menu to show it again. Close and reopen the same site offline. MusicXML import, editing, saving, playback, exercises and downloads run locally. Image and PDF recognition and AI review require the server. The development worker does not download the application.
+Install the published browser client as a PWA, or bookmark its address. On the first online visit, select **Device storage** in the ☰ menu and open the panel to follow the app and piano sound downloads. Wait for **Ready offline** before disconnecting. Close and reopen the same site offline. MusicXML import, editing, saving, playback, exercises and downloads run locally. Image and PDF recognition and AI review require the server. The development worker does not download the application.
 
-A page that is already open keeps its scripts and piano sounds, so you can enable audio and play after the connection drops, also with `make`. The sounds (about 21 MB) download in the background once the page is up. Opening or reloading the page offline still needs the published client.
+A page that is already open keeps its scripts and piano sounds, so you can enable audio and play after the connection drops, also with `make`. The sounds (about 21 MB) download in the background once the page is up. Opening or reloading the page offline still needs the published client, on an address whose certificate the browser trusts. If you opened the site through a certificate warning, **Device storage** says that the page cannot open offline.
 
 MIDI, rendering, and audio run in the browser connected to the piano, even when the server runs on another machine. See [remote access](remote-access.md).
 
@@ -235,7 +235,7 @@ The browser stores every finished session in IndexedDB. The Progress card uses t
 
 ## Backup and recovery
 
-Open **Device storage** to check browser storage and request persistence. Export a `.pmb` backup of all committed scores, their sources, import identities, exercise summaries and preferences. Keep the backup somewhere you can access if browser data is cleared. Unsaved score edits are excluded.
+Open **Device storage** (show it from the ☰ menu) to check browser storage and request persistence. Export a `.pmb` backup of all committed scores, their sources, import identities, exercise summaries and preferences. Keep the backup somewhere you can access if browser data is cleared. Unsaved score edits are excluded. If the browser cannot store data, the panel appears by itself with a warning and **Retry storage**.
 
 **Restore backup** previews additions, identical records and conflicts. Confirm to add the missing records together and keep this device's version of each conflict. You can also restore conflicting scores as separate copies. Choose whether to apply the backup's preferences. If another tab changes a record or setting you want to restore, preview the backup again.
 
