@@ -2,11 +2,11 @@
     <div class="controls">
         <button type="button" @onclick="Start" disabled="@(!CanStart)">
             <ActionIcon Kind="@(State == PracticeSessionState.Idle ? ActionIconKind.Play : ActionIconKind.Restart)" />
-            <span>Start / retry timed practice (T)</span>
+            <span>Start / retry timed practice<span class="shortcut-hint"> (T)</span></span>
         </button>
         <button type="button" @onclick="Abort" disabled="@(!IsActive)">
             <ActionIcon Kind="ActionIconKind.Stop" />
-            <span>Abort practice (C)</span>
+            <span>Abort practice<span class="shortcut-hint"> (C)</span></span>
         </button>
     </div>
     <div class="control-grid">

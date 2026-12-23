@@ -191,7 +191,7 @@ try {
         }
     });
     await recovery.getByRole("button", { name: "Refresh", exact: true }).click();
-    await recovery.getByRole("button", { name: "Next", exact: true }).click();
+    await recovery.getByRole("button", { name: "Next page", exact: true }).click();
     await recovery.getByText("Page 2 of 2").waitFor();
     const toDelete = recovery.locator(".saved-score-list").getByRole("button", { name: /^Delete / }).first();
     recovery.once("dialog", dialog => dialog.dismiss());

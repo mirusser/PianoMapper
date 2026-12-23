@@ -15,7 +15,7 @@ public static class SightReadingInsights
     /// <summary>A wrong-key pattern must have happened this many times before it is called a habit.</summary>
     public const int MinimumHabitCount = 3;
 
-    /// <summary>The weak notes the range can drill: weakness at least <see cref="WeakNoteThreshold"/>, worst first.</summary>
+    /// <summary>The weak notes, which a drill can practise: weakness at least <see cref="WeakNoteThreshold"/>, worst first.</summary>
     public static IReadOnlyList<NoteMastery> GetWeakNotes(IEnumerable<NoteMastery> weakestFirst) =>
         weakestFirst
             .Where(note => note.WeaknessScore >= WeakNoteThreshold)

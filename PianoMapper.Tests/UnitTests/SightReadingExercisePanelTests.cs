@@ -74,6 +74,20 @@ public sealed class SightReadingExercisePanelTests
         Assert.DoesNotContain("id=\"guided-chords-heading\"", html, StringComparison.Ordinal);
     }
 
+    /// <summary>The drill chooses the settings it needs, so its button never points at the range that is chosen now.</summary>
+    [Fact]
+    public async Task DrillMyWeakNotes_EnabledAndDisabled_SaysWhatItDoesOrWhyItCannot()
+    {
+        const string reason = "No weak notes yet. Play a few more exercises first.";
+        string enabled = await RenderAsync(CreatePresentation() with { CanDrillWeakNotes = true });
+        string disabled = await RenderAsync(CreatePresentation() with { DrillUnavailableReason = reason });
+
+        Assert.Matches("<button type=\"button\" title=\"Practice the notes you miss most\">\\s*Drill my weak notes", enabled);
+        Assert.DoesNotContain("Drill my weak notes:", enabled, StringComparison.Ordinal);
+        Assert.Matches($"<button type=\"button\" disabled title=\"{reason}\">\\s*Drill my weak notes", disabled);
+        Assert.Contains($"Drill my weak notes: {reason}</p>", disabled, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task GuidedChords_Selected_ShowsTheStarterProgression()
     {
@@ -616,8 +630,6 @@ public sealed class SightReadingExercisePanelTests
         RecommendedExerciseDescription = "Next: Five notes",
         RecommendedLevelName = RecommendedLevel,
         DrillUnavailableReason = null,
-        IsMidiInputConnected = false,
-        IsComputerPianoEnabled = false,
         PromptCount = 0,
         CompletedPromptCount = 0,
         FirstTryCorrectCount = 0,

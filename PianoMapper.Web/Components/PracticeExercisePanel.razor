@@ -196,7 +196,6 @@
                 Start the next exercise after @AutoNextSeconds seconds
             </label>
         </div>
-        <p class="control-note" role="status">@InputReadinessMessage</p>
     </details>
 </details>
 
@@ -261,22 +260,6 @@
         Presentation.PitchFirstTryCorrectCount,
         Presentation.CompletedPromptCount,
         Presentation.TimingMistakeCount);
-
-    // Always names the on-screen 88-key piano as a fallback, regardless of MIDI connection state, so this never
-    // reads as "you must have MIDI" — MIDI is simply the first-listed, not required, input method.
-    private string InputReadinessMessage
-    {
-        get
-        {
-            string fallback = Presentation.IsComputerPianoEnabled
-                ? "the on-screen 88-key piano or your computer keyboard"
-                : "the on-screen 88-key piano";
-
-            return Presentation.IsMidiInputConnected
-                ? $"MIDI piano connected. Play each highlighted note on it, or on {fallback}."
-                : $"No MIDI piano connected. Play each highlighted note on {fallback}.";
-        }
-    }
 
     private static int AutoNextSeconds => (int)SightReadingExerciseCoordinator.AutoNextDelay.TotalSeconds;
 

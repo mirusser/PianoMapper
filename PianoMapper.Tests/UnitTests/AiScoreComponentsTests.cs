@@ -31,7 +31,6 @@ public sealed class AiScoreComponentsTests
 
         Assert.Contains("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
         Assert.Contains("OpenRouter key", html, StringComparison.Ordinal);
-        Assert.Contains("Sends pages and recognized music to OpenRouter and uses your credit.", html);
         Assert.Contains("type=\"password\"", html, StringComparison.Ordinal);
         Assert.Contains("Remember on this device", html, StringComparison.Ordinal);
         Assert.Contains("Use for one hour", html, StringComparison.Ordinal);

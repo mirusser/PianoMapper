@@ -8,7 +8,7 @@ The menu button at the top left (☰) shows or hides each panel, including **Pra
 
 ## On-screen piano
 
-Open **Key options** on the 88-key piano to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
+Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
 
 ## Practice
 
@@ -183,9 +183,9 @@ The generator doesn't move notes between hands, roll chords, assume pedal, or ma
 
 ### Reach profile
 
-**Fingering reach profile** (under **Fingering tools**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings.
+**Fingering reach profile** (under **Fingering tools**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings: count the white keys from the one under your thumb to the one under your little finger, without the first. The comfortable span can be at most the maximum.
 
-- The default for both hands is 6.5 comfortable and 9 maximum (a tenth, C4–E5). C4–D5 is eight spacings and shows as an upper-reach reference, not a measured comfort value.
+- The default for both hands is 6.5 comfortable and 9 maximum (a tenth, C4–E5). C4–D5 is eight spacings, an upper-reach reference that may not be comfortable for you.
 - Other finger pairs keep generic limits of 5 comfortable and 7 maximum (an octave) and never exceed your 1–5 span.
 - The maximum is a hard limit for keys held together, including notes sustained from earlier. Going past the comfortable span only adds cost. Leaps with a released hand stay possible.
 - A key struck again while still held keeps the finger already on it.
@@ -201,7 +201,7 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 - **Audio** holds **Connect MIDI piano** and device status. MIDI input reads velocity and note-on/note-off.
 - Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only.
 - **Free play** (show it from the ☰ menu) turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
-- In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
+- In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. The arrows next to it go one octave down or up. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 
 The browser listener belongs to the focused play surface and leaves form editing and browser navigation keys alone.
 
@@ -220,7 +220,7 @@ MIDI, rendering, and audio run in the browser connected to the piano, even when 
 The **Progress** card says on how many of the last seven days you practised. From top to bottom it shows:
 
 - **Next step:** the next level of one guided path, the score it takes to pass it, and your last three runs of that level. A tick marks a run that passed. **Start recommended** starts it, and the automatic next exercise repeats it. There are three paths: **Reading**, **Scales** and **Chords**. The switch changes between them and counts the levels you have passed in each. When you open the page, it shows the path you practised least recently.
-- **Weak notes:** up to five notes, each on its staff, with how often you got it right first try. **lately** is the same count over the last five runs that asked for the note, and appears once more runs than that have asked for it. A note can also be weak because you need much longer to find it than your usual time. Only note reading counts: in a scale or a chord progression you know which keys come next, and rhythm-only runs accept any key. **Drill my weak notes** needs the **Random** pattern and a range in **Practice** that contains one of the notes, and says so when it cannot start.
+- **Weak notes:** up to five notes, each on its staff, with how often you got it right first try. **lately** is the same count over the last five runs that asked for the note, and appears once more runs than that have asked for it. A note can also be weak because you need much longer to find it than your usual time. Only note reading counts: in a scale or a chord progression you know which keys come next, and rhythm-only runs accept any key. **Drill my weak notes** starts at once and changes only the **Practice** settings it cannot run with: the pattern becomes **Random notes**, rhythm only becomes **Pitch only**, and the staff or range changes when it has none of your weak notes. It then picks the easiest range that has the weakest ones. **Practice** shows the new settings, and they stay after the drill.
 - **History:** select it to open these two parts. **History**, **Charts** and **Guided path** are closed each time you open the page.
   - **Then and now:** your first runs against your latest ones, up to ten each, for pitch, on time, held and finding a note. No run is in both groups, so a skill needs two graded runs before it is compared. **Off the beat** counts your early and late notes, and **Wrong keys** names the mistake you make most often.
   - **Recent runs:** the latest five. **Show more** adds ten at a time and **Show less** goes back to five. A dash means the run did not grade that skill. **Drill** marks a run from **Drill my weak notes** and **Retry** one from **Retry missed notes**, also when you repeated it with **Retry same notes**. These runs do not count toward a level. Runs from before the app kept track of this have no label.

@@ -284,7 +284,6 @@
                         <details class="learning-disclosure">
                             <summary>Fingering reach profile</summary>
                             <div class="fingering-editor">
-                                <p class="control-note">Set the 1–5 span for each hand in white-key centre spacings. C4–D5 is 8 spacings, an upper-reach reference that may not be comfortable for you. The comfortable span can be at most the maximum, which is the widest stretch the fingering will use for keys held together.</p>
                                 <label class="timing-field">
                                     <span>Right hand comfortable 1–5 span</span>
                                     <input type="number" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: false, text: text)" @bind:event="onchange" />
@@ -336,18 +335,20 @@
                                 </div>
                                 <div>
                                     <span class="control-group-label" id="fingering-number-heading">Finger</span>
-                                    <div class="controls" role="group" aria-labelledby="fingering-number-heading">
-                                        @for (int number = 1; number <= 5; number++)
-                                        {
-                                            int fingerNumber = number;
-                                            <button class="@(SelectedFingeringNumber == fingerNumber ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(SelectedFingeringNumber == fingerNumber ? "true" : "false")"
-                                                    disabled="@(selectedScoreNoteAddress is null)"
-                                                    @onclick="() => SetSelectedFingeringAsync(fingerNumber)">
-                                                @fingerNumber
-                                            </button>
-                                        }
+                                    <div class="controls fingering-number-controls" role="group" aria-labelledby="fingering-number-heading">
+                                        <div class="controls">
+                                            @for (int number = 1; number <= 5; number++)
+                                            {
+                                                int fingerNumber = number;
+                                                <button class="@(SelectedFingeringNumber == fingerNumber ? "button-primary" : null)"
+                                                        type="button"
+                                                        aria-pressed="@(SelectedFingeringNumber == fingerNumber ? "true" : "false")"
+                                                        disabled="@(selectedScoreNoteAddress is null)"
+                                                        @onclick="() => SetSelectedFingeringAsync(fingerNumber)">
+                                                    @fingerNumber
+                                                </button>
+                                            }
+                                        </div>
                                         <button type="button"
                                                 disabled="@(SelectedFingeringNumber is null)"
                                                 @onclick="() => SetSelectedFingeringAsync(null)">
@@ -402,10 +403,7 @@
             </summary>
             <div class="timing-metronome-layout">
                 <section class="timing-section timing-grid-section" aria-label="Time grid">
-                    <div class="timing-section-heading">
-                        <span class="timing-section-kicker">Time grid</span>
-                        <p>Choose the written meter, tempo, and how close is counted as on time.</p>
-                    </div>
+                    <span class="timing-section-kicker">Time grid</span>
                     <div class="timing-controls">
                         <label class="timing-field">
                             <span>Beats per measure</span>
@@ -451,10 +449,7 @@
                 </section>
 
                 <section class="timing-section manual-metronome-section" aria-label="Manual metronome">
-                    <div class="timing-section-heading">
-                        <span class="timing-section-kicker">Manual metronome</span>
-                        <p>Start a click, then follow the pulse and count.</p>
-                    </div>
+                    <span class="timing-section-kicker">Manual metronome</span>
                     <MetronomeControls IsRunning="@Metronome.IsRunning"
                                         CanToggle="@CanToggleManualMetronome"
                                         Feedback="@tempoFeedbackTracker"
@@ -657,20 +652,12 @@
                 }
             </StaffViewOptions>
             <StaffViewDetails>
-                @if (isFingeringEditing)
-                {
-                    <p class="control-note">Fingering stays visible while editing.</p>
-                }
                 @if (IsSightReadingExerciseActive && AreNoteLengthsChosen)
                 {
                     <p class="control-note">In Play along, note lengths fill behind the red cursor. In Wait for me, hold the key until its bar fills.</p>
                 }
                 @if (!IsSightReadingExerciseInProgress)
                 {
-                    if (IsSightReadingExerciseActive)
-                    {
-                        <p class="control-note">Review uses your regular note name and fingering settings.</p>
-                    }
                     <details class="learning-disclosure staff-exercise-options">
                         <summary>Aids for the next exercise</summary>
                         <div class="controls view-option-controls">
@@ -730,7 +717,7 @@
                                                   Path="@guidedPath"
                                                   IsLoaded="@isProgressLoaded"
                                                   Status="@ProgressStore.Status"
-                                                  DrillUnavailableReason="@drillAvailability.Reason"
+                                                  DrillUnavailableReason="@progressViews.DrillAvailability.Reason"
                                                   OnAction="HandleSightReadingExerciseActionAsync"
                                                   Retry="ReloadProgressAsync"
                                                   ClearHistory="ClearSightReadingHistoryAsync"
@@ -742,9 +729,10 @@
         <ConfirmDialog @ref="confirmDialog" />
     </section>
 </main>
+<PageFooter />
 
 @code {
-    private RenderFragment OctaveControls => @<div class="controls" role="group" aria-label="Keyboard octave">
+    private RenderFragment OctaveControls => @<div class="controls octave-controls" role="group" aria-label="Keyboard octave">
         <div class="octave-picker">
             <span>Octave</span>
             <DropdownSelect Label="Octave"
@@ -752,12 +740,16 @@
                             Value="@keyboardState.CurrentOctave.ToString(CultureInfo.InvariantCulture)"
                             OnChange="SelectOctaveAsync" />
         </div>
-        <button type="button" @onclick="OctaveDownAsync"
+        <button class="button-quiet" type="button" @onclick="OctaveDownAsync"
                 disabled="@(keyboardState.CurrentOctave == 1)"
-                aria-label="Select the previous octave">Down</button>
-        <button type="button" @onclick="OctaveUpAsync"
+                aria-label="Octave down" title="Octave down">
+            <ActionIcon Kind="ActionIconKind.ArrowDown" />
+        </button>
+        <button class="button-quiet" type="button" @onclick="OctaveUpAsync"
                 disabled="@(keyboardState.CurrentOctave == 8)"
-                aria-label="Select the next octave">Up</button>
+                aria-label="Octave up" title="Octave up">
+            <ActionIcon Kind="ActionIconKind.ArrowUp" />
+        </button>
     </div>;
 
     private const string TestNoteId = "test-note";
@@ -846,7 +838,6 @@
     private readonly NoteReadingSession noteReadingSession = new();
     private readonly SightReadingExerciseCoordinator sightReadingExerciseCoordinator;
     private ProgressViews progressViews = ProgressViews.Empty;
-    private DrillAvailability drillAvailability;
     private bool isProgressLoaded;
 
     /// <summary>
@@ -1026,10 +1017,8 @@
         RecommendedExerciseDescription = progressViews.RecommendedReadingDescription,
         RecommendedLevelName = progressViews.Paths[PracticeExerciseKind.NoteReading].Recommended.Level.Name,
         HasProgressToLose = sightReadingExerciseCoordinator.HasProgressToLose,
-        CanDrillWeakNotes = drillAvailability.IsAvailable,
-        DrillUnavailableReason = drillAvailability.Reason,
-        IsMidiInputConnected = midiInputNames.Count > 0,
-        IsComputerPianoEnabled = computerPianoState.IsEnabled,
+        CanDrillWeakNotes = progressViews.DrillAvailability.IsAvailable,
+        DrillUnavailableReason = progressViews.DrillAvailability.Reason,
         PromptCount = sightReadingExerciseCoordinator.PromptCount,
         CompletedPromptCount = sightReadingExerciseCoordinator.CompletedPromptCount,
         FirstTryCorrectCount = sightReadingExerciseCoordinator.FirstTryCorrectCount,
@@ -1447,7 +1436,6 @@
         midiInputState = new BrowserMidiInputState(noteInputState);
         computerPianoState = new BrowserComputerPianoState(noteInputState);
         sightReadingExerciseCoordinator = new SightReadingExerciseCoordinator(noteReadingSession);
-        drillAvailability = sightReadingExerciseCoordinator.GetDrillAvailability(progressViews.WeakNotes);
     }
 
     protected override void OnInitialized()
@@ -1540,18 +1528,8 @@
         }
     }
 
-    private void RefreshProgressViews()
-    {
+    private void RefreshProgressViews() =>
         progressViews = ProgressViews.Build(ProgressStore.History, TimeProvider);
-        RefreshDrillAvailability();
-    }
-
-    /// <summary>
-    /// Whether a weak-note drill can start depends on the exercise setup and the weak notes, which only change when an
-    /// exercise setting is chosen or the history changes, so it is worked out then and not on every render.
-    /// </summary>
-    private void RefreshDrillAvailability() =>
-        drillAvailability = sightReadingExerciseCoordinator.GetDrillAvailability(progressViews.WeakNotes);
 
     private async Task StopExerciseClickAsync()
     {
@@ -2392,23 +2370,7 @@
         AudioStatus = $"Playing a random measure at {TimingLabel}.";
     }
 
-    /// <summary>
-    /// Every exercise setting changes through here, so this is where the drill availability that depends on them is
-    /// worked out again.
-    /// </summary>
     private async Task HandleSightReadingExerciseActionAsync(SightReadingExerciseAction action)
-    {
-        try
-        {
-            await ApplySightReadingExerciseActionAsync(action);
-        }
-        finally
-        {
-            RefreshDrillAvailability();
-        }
-    }
-
-    private async Task ApplySightReadingExerciseActionAsync(SightReadingExerciseAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
         // Every start replaces the exercise on the staff; a running one with keys played asks first.
@@ -2660,10 +2622,13 @@
             $"{sightReadingExerciseCoordinator.Score!.Title} ready. Play the highlighted notes together.");
     }
 
-    /// <summary>An explicit drill on the weak notes of the current range; ordinary generation is untouched.</summary>
+    /// <summary>
+    /// An explicit drill on the weak notes, which sets up what it needs; ordinary generation is untouched. Practice turns to
+    /// Note reading, where the settings the drill chose are, because the Progress card can start it from any exercise type.
+    /// </summary>
     private async Task DrillWeakSightReadingNotesAsync()
     {
-        if (!drillAvailability.IsAvailable)
+        if (!progressViews.DrillAvailability.IsAvailable)
         {
             return;
         }
@@ -2675,6 +2640,7 @@
             return;
         }
 
+        selectedPracticeKind = PracticeExerciseKind.NoteReading;
         ResetScoreWindowPair();
         await FinishSightReadingTransitionAsync(
             currentTime,

@@ -137,10 +137,10 @@ public sealed class SightReadingHistoryPanelTests
     {
         string html = await RenderAsync(
             History(8, new NoteAttemptSummary(C4, Staff.Bass, 2, 1, 0, null)),
-            drillUnavailableReason: "Chord exercises cannot be drilled note by note.");
+            drillUnavailableReason: "Your weak notes are not in any range that can be drilled.");
 
         Assert.Matches("<button[^>]*disabled[^>]*>\\s*Drill my weak notes", html);
-        Assert.Contains("Chord exercises cannot be drilled note by note.</p>", html, StringComparison.Ordinal);
+        Assert.Contains("Your weak notes are not in any range that can be drilled.</p>", html, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -150,11 +150,11 @@ public sealed class SightReadingHistoryPanelTests
     {
         string html = await RenderAsync(
             History(1, new NoteAttemptSummary(C4, Staff.Treble, tries, tries, 0, null)),
-            drillUnavailableReason: "No weak notes in this range yet.");
+            drillUnavailableReason: "No weak notes yet. Play a few more exercises first.");
 
         Assert.Contains(expected, html, StringComparison.Ordinal);
         // One message is enough for one missing thing.
-        Assert.DoesNotContain("in this range yet.</p>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Play a few more exercises first.</p>", html, StringComparison.Ordinal);
     }
 
     [Fact]

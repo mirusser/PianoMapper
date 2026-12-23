@@ -33,9 +33,7 @@
     }
     <label class="control-checkbox ai-import-choice">
         <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
-        <span>Improve image and PDF imports with AI (experimental)
-            <span class="control-note">Sends pages and recognized music to OpenRouter and uses your credit.</span>
-        </span>
+        Improve image and PDF imports with AI (experimental)
     </label>
     @if (!Importer.HasSecureServer)
     {

@@ -1,0 +1,21 @@
+@inject IJSRuntime JS
+
+@* The empty end of the page, so that the last panels can be scrolled up to the middle of the window. A press on it must
+   not take the focus from the play surface: losing it stops a timed run. *@
+<footer class="page-footer" @onmousedown:preventDefault>
+    <div class="footer-staff" aria-hidden="true"><span class="footer-bar"></span></div>
+    <button @ref="button" class="back-to-top" type="button" @onclick="ScrollToTopAsync">
+        <ActionIcon Kind="ActionIconKind.ArrowUp" />
+        Back to top
+    </button>
+</footer>
+
+@code {
+    private ElementReference button;
+
+    private async Task ScrollToTopAsync()
+    {
+        await using IJSObjectReference module = await JS.ImportModuleAsync("./js/scroll-into-view.js");
+        await module.InvokeModuleVoidAsync("scrollToTop", button);
+    }
+}

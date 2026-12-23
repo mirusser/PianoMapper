@@ -117,10 +117,6 @@ public sealed record SightReadingExercisePresentation
     /// <summary>Why the weak-note drill is unavailable; null when it is available.</summary>
     public required string? DrillUnavailableReason { get; init; }
 
-    public required bool IsMidiInputConnected { get; init; }
-
-    public required bool IsComputerPianoEnabled { get; init; }
-
     public required int PromptCount { get; init; }
 
     public required int CompletedPromptCount { get; init; }

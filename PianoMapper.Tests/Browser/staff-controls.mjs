@@ -58,6 +58,7 @@ const measure = (page, text) => page.evaluate(text => {
 const run = async (sizes, options, check) => {
     const context = await browser.newContext({ ...options, viewport: { width: 1000, height: 700 }, ignoreHTTPSErrors: true });
     await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
+    await context.addInitScript(`window.measureRows = ${measureRows}`);
     const page = await context.newPage();
     const resize = async ([width, height]) => {
         await page.setViewportSize({ width, height });
@@ -116,7 +117,511 @@ const navigation = page => page.evaluate(() => {
     return { buttons, keys: [...document.querySelectorAll(".score-page-navigation kbd")].map(key => key.checkVisibility()) };
 });
 
+// The rows that the parts of a container stand on, for the page to call: their names, how far a row ends from both edges of
+// what the container holds, the space between its parts, their widths and heights, and the parts whose label takes a second
+// line or is cut off.
+const measureRows = (parts, container) => {
+    const edges = container.getBoundingClientRect();
+    const style = getComputedStyle(container);
+    const left = edges.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const right = edges.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    const measured = parts.map(part => {
+        const texts = [...(part.querySelector(":scope > span") ?? part).childNodes].filter(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
+        const lines = new Set(texts.flatMap(text => {
+            const label = document.createRange();
+            label.selectNodeContents(text);
+            return [...label.getClientRects()].map(line => Math.round(line.top));
+        })).size;
+        return {
+            name: part.getAttribute("aria-label") ?? part.innerText.trim(), lines,
+            isCut: part.scrollWidth > part.clientWidth || part.scrollHeight > part.clientHeight,
+            box: part.getBoundingClientRect(),
+        };
+    });
+    // Parts of one row can differ in height, so a row starts where a part is wholly under the one before it.
+    const starts = measured.flatMap((part, index) => index === 0 || part.box.top >= measured[index - 1].box.bottom ? [index] : []);
+    return starts.map((start, row) => measured.slice(start, starts[row + 1])).map(row => ({
+        texts: row.map(part => part.name),
+        gaps: [row[0].box.left - left, right - row.at(-1).box.right],
+        spaces: row.slice(1).map((part, index) => part.box.left - row[index].box.right),
+        widths: row.map(part => part.box.width),
+        heights: row.map(part => part.box.height),
+        wrapped: row.filter(part => part.lines > 1).map(part => part.name),
+        cut: row.filter(part => part.isCut).map(part => part.name),
+        top: row[0].box.top,
+        bottom: row[0].box.bottom,
+    }));
+};
+
+// The rows of the Loaded score card, with Pause's button also as Resume.
+const loadedScore = page => page.evaluate(() => {
+    const card = document.querySelector(".loaded-score-card");
+    const measure = selector => [...card.querySelectorAll(selector)]
+        .flatMap(controls => measureRows([...controls.children], controls));
+    const buttons = measure(".loaded-score-top, .controls");
+    const pause = [...card.querySelectorAll("button > span")].find(label => label.textContent === "Pause").firstChild;
+    pause.data = "Resume";
+    const paused = measure(".controls");
+    pause.data = "Pause";
+    return {
+        buttons, paused, fields: measure(".control-grid"),
+        key: card.querySelector("kbd").checkVisibility(),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+});
+
+const checkLoadedScoreOnPhone = async (page, width) => {
+    const { buttons, paused, fields, key, overflow } = await loadedScore(page);
+    const at = `at ${width} px`;
+    // Two boxes stand side by side above 896 px, so each is as narrow as an upright phone.
+    const isOneBoxAcross = width > 512 && width <= 896;
+    assert.deepEqual(buttons.map(row => row.texts), isOneBoxAcross
+        ? [["Unload score"], ["Play / restart", "Pause", "Stop"], ["Start / retry timed practice", "Abort practice"]]
+        : [["Unload score"], ["Play / restart"], ["Pause", "Stop"], ["Start / retry timed practice"], ["Abort practice"]],
+    `No button of Loaded score is left over on a row ${at}.`);
+    for (const row of [...buttons, ...paused, ...fields]) {
+        assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `Loaded score's rows fill the card ${at}: ${JSON.stringify(row)}`);
+    }
+    assert.deepEqual([...buttons, ...paused].flatMap(row => row.wrapped), [], `Loaded score's button labels take one line ${at}.`);
+    assert.ok(buttons[1].top - buttons[0].bottom >= 36, `Unload score keeps its distance from Play ${at}.`);
+    assert.equal(key, false, `A touch screen shows no keyboard key on Play ${at}.`);
+    assert.ok(overflow <= 0, `Loaded score does not widen the page ${at}.`);
+};
+
+// The buttons under the saved scores and the list's pages.
+const savedScoreBar = page => page.evaluate(() => {
+    const bar = document.querySelector(".saved-score-bar");
+    return {
+        rows: measureRows([...bar.querySelectorAll("button, .saved-score-pagination > span")], bar),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+});
+
+const checkSavedScores = async page => {
+    const checkBar = async (state, save, pages) => {
+        for (const [width, height] of [...portrait, ...landscape]) {
+            await page.setViewportSize({ width, height });
+            const { rows, overflow } = await savedScoreBar(page);
+            const at = `with ${state} at ${width} px: ${JSON.stringify(rows)}`;
+            const [saving, paging] = [[save, "Refresh"], pages ? ["Previous page", pages, "Next page"] : []];
+            assert.deepEqual(rows.map(row => row.texts), width > 512 || !pages ? [[...saving, ...paging]] : [saving, paging],
+                `The saved scores' buttons keep their rows ${at}`);
+            assert.ok(rows.every(row => row.gaps.every(gap => Math.abs(gap) < 1)), `The saved scores' buttons fill the card ${at}`);
+            assert.ok(Math.abs(rows[0].widths[0] - rows[0].widths[1]) < 1, `Save and Refresh are equally wide ${at}`);
+            assert.ok(rows[0].spaces.every(space => space < 9), `No part of the first row is left empty ${at}`);
+            assert.deepEqual(rows.flatMap(row => [...row.wrapped, ...row.cut]), [], `No label is cut off or takes a second line ${at}`);
+            assert.ok(overflow <= 0, `Saved scores does not widen the page ${at}`);
+        }
+    };
+    const [previous, next] = ["Previous page", "Next page"].map(name => page.getByRole("button", { name, exact: true }));
+    const checkArrows = async (hasPrevious, hasNext) => {
+        // The arrows are off while a page is read.
+        await page.waitForFunction(() => !document.querySelector(".saved-score-row").disabled);
+        assert.deepEqual([await previous.isEnabled(), await next.isEnabled()], [hasPrevious, hasNext], "An arrow is off where there is no page.");
+        for (const arrow of [previous, next]) {
+            const { title, text, width, height } = await arrow.evaluate(button => ({
+                title: button.title, text: button.innerText.trim(), width: button.offsetWidth, height: button.offsetHeight,
+            }));
+            assert.equal(text, "", "The page buttons are icons.");
+            assert.equal(title, await arrow.getAttribute("aria-label"));
+            assert.ok(width >= 40 && height >= 40, "The page buttons are easy to hit.");
+        }
+    };
+
+    await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
+    await checkBar("nothing loaded", "Save score", "Page 1 of 1");
+    await checkArrows(false, false);
+    await page.getByRole("searchbox", { name: "Find a score" }).fill("no such title");
+    await page.getByText("No scores match that title.").waitFor();
+    await checkBar("no scores found", "Save score", null);
+    await page.getByRole("searchbox", { name: "Find a score" }).fill("");
+    await page.evaluate(async () => {
+        const library = await import("/js/local-library.js");
+        const record = await library.findScore((await library.listScores(1, 1, "")).scores[0].id);
+        for (let index = 0; index < 20; index++) {
+            await library.saveScore({ ...record, id: crypto.randomUUID(), title: `Paged copy ${index}` }, 0, null);
+        }
+    });
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.getByText("Page 1 of 3").waitFor();
+    await checkArrows(false, true);
+    await next.click();
+    await page.getByText("Page 2 of 3").waitFor();
+    await checkArrows(true, true);
+    await next.click();
+    await page.getByText("Page 3 of 3").waitFor();
+    await checkArrows(true, false);
+    await page.locator(".saved-score-row").first().click();
+    await page.getByRole("button", { name: "Save changes" }).waitFor();
+    await checkArrows(true, false);
+    await checkBar("a saved score loaded", "Save changes", "Page 3 of 3");
+};
+
+// The rows of Fingering tools, group by group.
+const fingeringTools = page => page.evaluate(() => {
+    const card = document.querySelector(".fingering-tools-card");
+    const editor = card.querySelector("[aria-label='Fingering editor']");
+    const groupOf = heading => card.querySelector(`[role="group"][aria-labelledby="${heading}"]`);
+    const measure = (container, parts) => container ? measureRows([...container.querySelectorAll(parts)], container) : [];
+    return {
+        actions: measure(card.querySelector(".section-box"), ":scope > .control-grid > *"),
+        reach: measure(card.querySelector(".learning-disclosure .fingering-editor"), ".timing-field"),
+        alternatives: measure(groupOf("fingering-alternatives-heading")?.closest(".fingering-editor"), "button"),
+        note: measure(editor, ".dropdown-select-control"),
+        columns: measure(editor, ":scope > div:has(> .control-group-label)"),
+        fingers: measure(groupOf("fingering-number-heading"), "button"),
+        hands: measure(groupOf("fingering-hand-heading"), "button"),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+});
+
+const checkFingeringTools = async page => {
+    const heights = new Map();
+    let alternativeNames;
+    const checkCard = async (state, lock, regenerate = "Regenerate all fingerings") => {
+        for (const [width, height] of [...portrait, [568, 320], ...landscape]) {
+            await page.setViewportSize({ width, height });
+            const { overflow, ...groups } = await fingeringTools(page);
+            const at = `with ${state} at ${width} px`;
+            const { actions, reach, alternatives, note, fingers, hands } = groups;
+            assert.deepEqual(actions.map(row => row.texts), width > 512
+                ? [["Edit fingering", regenerate], ["Regenerate preserving locked fingerings"]]
+                : [["Edit fingering"], [regenerate], ["Regenerate preserving locked fingerings"]], `No button is left over ${at}.`);
+            assert.deepEqual(fingers.map(row => row.texts), [["1", "2", "3", "4", "5"], ["Remove", lock]], `The five fingers share a row ${at}.`);
+            assert.deepEqual(hands.map(row => row.texts), [["Right hand", "Left hand"]], `The hands share a row ${at}.`);
+            assert.equal(note.length, 1);
+            assert.equal(reach.flatMap(row => row.texts).length, 4);
+            assert.deepEqual(alternatives.map(row => row.texts), alternativeNames ? [alternativeNames] : [], `The alternatives share a row ${at}.`);
+            for (const row of Object.values(groups).flat()) {
+                assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `Fingering tools' rows fill their column ${at}: ${JSON.stringify(row)}`);
+                assert.deepEqual(row.cut, [], `Nothing is cut off ${at}.`);
+            }
+            for (const row of [...actions, ...fingers, ...hands, ...alternatives]) {
+                assert.ok(Math.max(...row.widths) - Math.min(...row.widths) < 1, `The buttons of a row are equally wide ${at}: ${JSON.stringify(row)}`);
+            }
+            // At 320 px the longest button and "Alternative 2" take two lines.
+            assert.deepEqual([...fingers, ...hands, ...width > 320 ? [...actions, ...alternatives] : []].flatMap(row => row.wrapped), [],
+                `The labels take one line ${at}.`);
+            const rowHeights = [...actions, ...fingers, ...hands].flatMap(row => row.heights).map(Math.round);
+            assert.deepEqual(rowHeights, heights.get(width) ?? rowHeights, `The rows keep their height ${at}.`);
+            heights.set(width, rowHeights);
+            assert.ok(overflow <= 0, `Fingering tools does not widen the page ${at}.`);
+        }
+    };
+
+    page.on("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Panels" }).click();
+    await page.locator("#panel-menu").getByRole("checkbox", { name: "Fingering tools", exact: true }).check();
+    await page.keyboard.press("Escape");
+    await page.locator("#fingering-tools-heading").click();
+    await page.getByText("Fingering reach profile").click();
+    await page.getByLabel("Edit fingering").check();
+    await checkCard("no note chosen", "Lock fingering");
+    await page.getByRole("button", { name: "Regenerate all fingerings" }).click();
+    await page.getByRole("button", { name: "Alternative 3" }).waitFor({ timeout: 30000 });
+    alternativeNames = ["Preferred", "Alternative 2", "Alternative 3"];
+    await checkCard("three alternatives", "Lock fingering");
+    // Blazor keeps its nodes, so a third alternative and the text shown while it works are changed in place and put back.
+    const setAlternative3 = display => page.getByRole("button", { name: "Alternative 3", includeHidden: true })
+        .evaluate((button, display) => { button.style.display = display; }, display);
+    await setAlternative3("none");
+    const { alternatives: [two] } = await fingeringTools(page);
+    assert.ok(two.gaps[0] < 1 && Math.abs(two.widths[0] - two.widths[1]) < 1, `Two alternatives share the row: ${JSON.stringify(two)}`);
+    await setAlternative3("");
+    const setRegenerate = (from, to) => page.getByRole("button", { name: from }).evaluate((button, to) => { button.firstChild.data = to; }, to);
+    await setRegenerate("Regenerate all fingerings", "Generating fingerings…");
+    await checkCard("fingerings on their way", "Lock fingering", "Generating fingerings…");
+    await setRegenerate("Generating fingerings…", "Regenerate all fingerings");
+    await page.getByRole("combobox", { name: "Note", exact: true }).click();
+    await page.getByRole("option").nth(1).click();
+    await page.getByRole("button", { name: "3", exact: true }).click();
+    await page.getByRole("button", { name: "Alternative 3" }).waitFor({ state: "detached" });
+    alternativeNames = undefined;
+    await checkCard("a note chosen", "Lock fingering");
+    await page.getByRole("button", { name: "Lock fingering", exact: true }).click();
+    await page.getByRole("button", { name: "Unlock fingering" }).waitFor();
+    await checkCard("a locked fingering", "Unlock fingering");
+};
+
+// The rows of every container that the selector finds, with only the parts that are seen.
+const rowsIn = (page, container, parts = ":scope > *") => page.evaluate(([container, parts]) => ({
+    rows: [...document.querySelectorAll(container)].flatMap(element => measureRows(
+        [...element.querySelectorAll(parts)].filter(part => part.checkVisibility({ visibilityProperty: true })), element)),
+    overflow: document.documentElement.scrollWidth - innerWidth,
+}), [container, parts]);
+
+const assertRowsFill = ({ rows, overflow }, at) => {
+    for (const row of rows) {
+        assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `A row ends at both edges ${at}: ${JSON.stringify(row)}`);
+        assert.ok(row.spaces.every(space => space < 17), `No part of a row is left empty ${at}: ${JSON.stringify(row)}`);
+    }
+    assert.ok(overflow <= 0, `The page is not wider than the window ${at}.`);
+};
+
+const phoneSizes = [...portrait, [568, 320], ...landscape];
+
+// The hint beside Key options only shows while keys are highlighted.
+const showNextKeyHint = (page, isShown) => page.locator(".panel-description:has(.disclosure-toggle) > p")
+    .evaluate((hint, isShown) => { hint.hidden = !isShown; }, isShown);
+
+const checkPiano = async page => {
+    await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
+    for (const names of ["Off", "All notes", "All notes with octaves", "C notes with octaves"]) {
+        await page.getByRole("combobox", { name: "Show note names" }).click();
+        await page.getByRole("option", { name: names, exact: true }).click();
+        for (const [width, height] of phoneSizes) {
+            await page.setViewportSize({ width, height });
+            const at = `with note names "${names}" at ${width} px`;
+            for (const [isShown, expected] of [[true, width > 512 ? [2] : [1, 1]], [false, [1]]]) {
+                await showNextKeyHint(page, isShown);
+                const description = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
+                assertRowsFill(description, at);
+                assert.deepEqual(description.rows.map(row => row.texts.length), expected,
+                    `Key options stands beside the hint or takes the row under it, and has the row to itself without it ${at}.`);
+            }
+            const options = await rowsIn(page, "#piano-key-options .view-option-controls");
+            assertRowsFill(options, at);
+            assert.equal(options.rows.flatMap(row => row.texts).length, 3);
+            assert.equal(await page.locator("#piano-key-options .dropdown-select-label").evaluate(label => label.scrollWidth > label.clientWidth),
+                false, `The chosen note names are not cut off ${at}.`);
+        }
+    }
+};
+
+// Plays the exercise on the 88 keys by its own hints.
+const playToTheEnd = async page => {
+    for (let count = 0; count < 60 && !await page.getByText("Complete:").count(); count++) {
+        await page.evaluate(async () => {
+            const key = document.querySelector(".piano-key-next");
+            const press = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, buttons: 1 };
+            key?.dispatchEvent(new PointerEvent("pointerdown", press));
+            await new Promise(resolve => setTimeout(resolve, 40));
+            key?.dispatchEvent(new PointerEvent("pointerup", { ...press, buttons: 0 }));
+        });
+        await page.waitForTimeout(80);
+    }
+    await page.getByText("Complete:").first().waitFor({ timeout: 5000 });
+};
+
+const startExercise = async page => {
+    await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
+    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.getByRole("combobox", { name: "Length", exact: true }).click();
+    await page.getByRole("option", { name: "8 notes" }).first().click();
+    await page.locator(".note-reading-start-actions .button-primary").click();
+    await page.locator(".exercise-progress").waitFor();
+};
+
+const runButtons = page => rowsIn(page, ".exercise-progress > .controls");
+
+const checkRunButtons = async page => {
+    const retries = ["Retry same notes", "Retry missed notes"];
+    const places = new Map();
+    const checkButtons = async (state, next, isCountingDown) => {
+        for (const [width, height] of phoneSizes) {
+            await page.setViewportSize({ width, height });
+            const measured = await runButtons(page);
+            const { rows } = measured;
+            const at = `with ${state} at ${width} px: ${JSON.stringify(rows)}`;
+            const upright = [retries, ...next ? [[next]] : [], ["End exercise"]];
+            const onItsSide = next ? [retries, [next, "End exercise"]] : [[...retries, "End exercise"]];
+            assert.deepEqual(rows.map(row => row.texts), [...width > 512 ? onItsSide : upright, ...isCountingDown ? [["Stay here"]] : []],
+                `No button of a run is left over ${at}`);
+            assertRowsFill(measured, at);
+            assert.ok(rows.every(row => Math.max(...row.widths) - Math.min(...row.widths) < 1), `The buttons of a row are equally wide ${at}`);
+            assert.deepEqual(rows.flatMap(row => row.cut), [], `No label is cut off ${at}`);
+            // Half of 320 px is too narrow for the two longest labels.
+            assert.deepEqual(width > 320 ? rows.flatMap(row => row.wrapped) : [], [], `The labels take one line ${at}`);
+            // Stay here comes and goes by itself, when a finger may be on its way to another button.
+            const others = JSON.stringify(rows.filter(row => row.texts[0] !== "Stay here")
+                .map(row => [row.texts, row.widths, row.heights, row.top - rows[0].top].flat().map(value => value.toFixed?.(1) ?? value)));
+            assert.equal(others, places.get(`${width} ${next}`) ?? others, `Stay here moves no other button ${at}`);
+            places.set(`${width} ${next}`, others);
+        }
+    };
+
+    await page.locator("#piano-key-options label", { hasText: "during exercises" }).click();
+    await startExercise(page);
+    await checkButtons("a run in progress", null, false);
+    await playToTheEnd(page);
+    await checkButtons("the next exercise counting down", null, true);
+    await page.getByRole("button", { name: "Stay here" }).click();
+    await checkButtons("a finished run", null, false);
+    await page.getByRole("button", { name: "Retry same notes" }).click();
+    await page.getByText("Progress: 0 of 8").waitFor();
+    await page.locator(".practice-picker label", { hasText: "scales" }).click();
+    await playToTheEnd(page);
+    await checkButtons("another exercise chosen, counting down", "Next exercise", true);
+    await page.getByRole("button", { name: "Stay here" }).click();
+    await checkButtons("another exercise chosen", "Next exercise", false);
+    // Blazor keeps its nodes, so the longest label is written in place and put back.
+    const setNext = text => page.locator(".exercise-progress .button-primary > span").evaluate((label, text) => { label.firstChild.data = text; }, text);
+    await setNext("Next scale: F♯ harmonic minor");
+    await checkButtons("a long scale name", "Next scale: F♯ harmonic minor", false);
+    await setNext("Next exercise");
+};
+
+const checkDeviceStorage = async page => {
+    const checkCard = async (state, container, parts, expectedRows) => {
+        for (const [width, height] of phoneSizes) {
+            await page.setViewportSize({ width, height });
+            const at = `with ${state} at ${width} px`;
+            const measured = await rowsIn(page, container, parts);
+            assert.deepEqual(measured.rows.map(row => row.texts), expectedRows(width), `Device storage's buttons keep their rows ${at}.`);
+            assertRowsFill(measured, at);
+            assert.deepEqual(measured.rows.flatMap(row => row.wrapped), [], `Device storage's labels take one line ${at}.`);
+        }
+    };
+
+    await page.getByRole("button", { name: "Panels" }).click();
+    await page.locator("#panel-menu").getByRole("checkbox", { name: "Device storage", exact: true }).check();
+    await page.keyboard.press("Escape");
+    await page.locator("#device-storage-heading").click();
+    // offline-status.js shows this one when the offline download fails. It sets the button again every 3 seconds, so its
+    // changes are ignored while the rows are measured.
+    const offlineRetry = page.locator("#offline-retry");
+    await offlineRetry.evaluate(button => {
+        button.hidden = false;
+        Object.defineProperty(button, "hidden", { configurable: true, get: () => false, set: () => {} });
+    });
+    await checkCard("nothing chosen", ".storage-card .section-box", ":scope > button, .button-row > *", width => [
+        ["Retry offline setup"], ["Request persistent storage"],
+        ...width > 512 ? [["Export backup", "Restore backup"]] : [["Export backup"], ["Restore backup"]]]);
+    await offlineRetry.evaluate(button => {
+        delete button.hidden;
+        button.hidden = true;
+    });
+
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export backup" }).click()]);
+    // A score changed since then makes the preview offer both of its choices.
+    await page.evaluate(async () => {
+        const library = await import("/js/local-library.js");
+        const record = await library.findScore((await library.listScores(1, 1, "")).scores[0].id);
+        await library.saveScore({ ...record, title: `${record.title} (changed)` }, record.revision, null);
+    });
+    await page.locator(".storage-card input[type=file]").setInputFiles(await download.path());
+    await page.getByRole("button", { name: "Confirm restore" }).waitFor({ timeout: 30000 });
+    for (const [width, height] of phoneSizes) {
+        await page.setViewportSize({ width, height });
+        const choices = await rowsIn(page, ".restore-preview > .view-option-controls");
+        assertRowsFill(choices, `with a restore to confirm at ${width} px`);
+        assert.equal(choices.rows.flatMap(row => row.texts).length, 2);
+    }
+    const buttons = ".restore-preview > .controls:not(.view-option-controls)";
+    await checkCard("a restore to confirm", buttons, ":scope > *", () => [["Confirm restore", "Cancel"]]);
+
+    // A write that does not finish keeps the restore waiting.
+    await page.evaluate(() => new Promise(resolve => {
+        indexedDB.open("pianomapper-library").onsuccess = ({ target: { result: database } }) => {
+            const store = database.transaction("migrations", "readwrite").objectStore("migrations");
+            const hold = () => {
+                if (window.isRestoreHeld) {
+                    store.get("none").onsuccess = hold;
+                } else {
+                    database.close();
+                }
+            };
+            window.isRestoreHeld = true;
+            hold();
+            resolve();
+        };
+    }));
+    const height = await page.locator(".restore-preview").evaluate(preview => preview.offsetHeight);
+    await page.getByRole("button", { name: "Confirm restore" }).click();
+    await page.getByText("Restoring backup…").waitFor();
+    assert.equal(await page.locator(".restore-preview").evaluate(preview => preview.offsetHeight), height, "The restore's progress moves nothing.");
+    await checkCard("a restore on its way", buttons, ":scope > *", () => [["Confirm restore", "Restoring backup…"]]);
+    await page.evaluate(() => { window.isRestoreHeld = false; });
+    await page.getByText("Restore complete.").waitFor();
+};
+
+const inOnePage = async (options, ...checks) => {
+    const context = await browser.newContext({ ...options, ignoreHTTPSErrors: true });
+    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
+    await context.addInitScript(`window.measureRows = ${measureRows}`);
+    const page = await context.newPage();
+    await page.goto(url);
+    for (const check of checks) {
+        await check(page);
+    }
+    await context.close();
+};
+const phone = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true };
+
+// A computer keeps the buttons of these cards as wide as their texts.
+const checkCardsOnComputer = async page => {
+    await startExercise(page);
+    const { rows } = await runButtons(page);
+    assert.deepEqual(rows.map(row => row.texts), [["Retry same notes", "Retry missed notes", "End exercise"]]);
+    assert.ok(rows[0].gaps[1] > 300, "The buttons of a run are as wide as their texts on a computer.");
+    for (const isShown of [false, true]) {
+        await showNextKeyHint(page, isShown);
+        const { rows: [description, ...more] } = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
+        assert.equal(more.length, 0, "Key options stands beside the hint on a computer.");
+        assert.ok(description.widths.at(-1) < 200, "Key options is as wide as its text on a computer.");
+        assert.ok(Math.abs(description.gaps[1]) < 1, "Key options stays at the right, with and without the hint.");
+    }
+};
+
+// Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows.
+const checkStaffView = async state => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByRole("button", { name: "Staff view", exact: true }).click({ timeout: 60000 });
+    await page.getByText("Aids for the next exercise").click();
+    if (state === "loaded score") {
+        await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+        await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    }
+
+    for (const [width, height] of [...portrait, ...landscape.filter(([width]) => width <= 768)]) {
+        await page.setViewportSize({ width, height });
+        const { rows, buttons, overflow } = await page.evaluate(() => {
+            const panel = document.querySelector("#grand-staff-view-options").getBoundingClientRect();
+            const rows = [...document.querySelectorAll("#grand-staff-view-options .view-option-controls")].flatMap(controls => {
+                const parts = [...controls.children].map(part => part.getBoundingClientRect());
+                return [...new Set(parts.map(part => Math.round(part.bottom)))]
+                    .map(bottom => parts.filter(part => Math.round(part.bottom) === bottom))
+                    .map(row => [Math.min(...row.map(part => part.left)) - panel.left, panel.right - Math.max(...row.map(part => part.right))]);
+            });
+            const buttons = [...document.querySelectorAll(".octave-controls button")].map(button => {
+                const { width, height } = button.getBoundingClientRect();
+                return { width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
+            });
+            return { rows, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
+        });
+        const at = `with a ${state} at ${width} px`;
+        assert.ok(rows.length >= 3 && rows.flat().every(gap => Math.abs(gap) < 1), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
+        assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
+        if (state === "free staff") {
+            assert.deepEqual(buttons.map(({ name, title, text }) => [name, title, text]),
+                [["Octave down", "Octave down", ""], ["Octave up", "Octave up", ""]], `The octave buttons are icons with names ${at}.`);
+            assert.ok(buttons.every(button => button.width >= 40 && button.height >= 40), `The octave buttons are easy to hit ${at}.`);
+        }
+    }
+
+    if (state === "free staff") {
+        const [down, up] = [page.getByRole("button", { name: "Octave down" }), page.getByRole("button", { name: "Octave up" })];
+        for (let octave = 4; octave > 1; octave--) {
+            await down.click();
+        }
+        assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [true, false], "Octave 1 is the lowest.");
+        for (let octave = 1; octave < 8; octave++) {
+            await up.click();
+        }
+        assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [false, true], "Octave 8 is the highest.");
+    }
+
+    await context.close();
+};
+
 try {
+    await checkStaffView("free staff");
+    await checkStaffView("loaded score");
+    await inOnePage(phone, checkSavedScores, checkFingeringTools);
+    await inOnePage(phone, checkPiano, checkRunButtons, checkDeviceStorage);
+    await inOnePage({ viewport: { width: 1280, height: 900 } }, checkCardsOnComputer);
     await run([...portrait, ...landscape], { isMobile: true, hasTouch: true }, async (page, [width]) => {
         const { buttons: [previous, next], keys } = await navigation(page);
         assert.ok(Math.abs(previous.top - next.top) < 0.5, `The measure buttons share a row at ${width} px.`);
@@ -125,14 +630,25 @@ try {
         assert.deepEqual([previous.lines, next.lines], [1, 1], `The measure buttons' labels take one line at ${width} px.`);
         assert.ok(previous.height >= 44, `The measure buttons are tall enough for a finger at ${width} px.`);
         assert.deepEqual(keys, [false, false], "A touch screen shows no keyboard keys.");
+        await checkLoadedScoreOnPhone(page, width);
     });
     await run(desktop, {}, async (page, [width]) => {
         const { buttons: [previous, next], keys } = await navigation(page);
         assert.ok(previous.left > 100 && Math.abs(next.right) < 0.5, `The measure buttons stand at the right at ${width} px.`);
         assert.deepEqual(keys, [true, true], "A computer shows the keyboard keys.");
+        const { buttons, key } = await loadedScore(page);
+        assert.deepEqual(buttons.map(row => row.texts.length), [1, 3, 2], `Loaded score has one row of buttons per box at ${width} px.`);
+        assert.ok(buttons[1].gaps[1] > 20, `The playback buttons are as wide as their texts at ${width} px.`);
+        assert.equal(key, true, "A computer shows the key that plays.");
+        assert.deepEqual(buttons[2].texts, ["Start / retry timed practice (T)", "Abort practice (C)"], "A computer shows the practice shortcuts.");
+        const { rows: [bar, ...more] } = await savedScoreBar(page);
+        assert.deepEqual(bar.texts, ["Save changes", "Refresh", "Previous page", "Page 1 of 1", "Next page"]);
+        assert.equal(more.length, 0, `The saved scores' buttons share a row at ${width} px.`);
+        assert.ok(bar.widths[0] < 160 && bar.spaces[1] > 100, `Save and Refresh are as wide as their texts at ${width} px.`);
+        assert.ok(Math.abs(bar.gaps[1]) < 1, `The list's pages stand at the right at ${width} px.`);
     });
 
-    console.log("The staff header stands still through a run and the measure buttons fill a phone's panel.");
+    console.log("The staff header stands still through a run and the measure buttons, Staff view, Loaded score, Saved scores, Fingering tools, a run's buttons, Device storage and the piano's options fill a phone's panel.");
 } finally {
     await browser.close();
 }

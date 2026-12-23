@@ -179,6 +179,31 @@ public sealed class SavedScoreLibraryTests
         Assert.Equal(3, buttons.Select(button => button.Groups["content"].Value.Trim()).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData(1, "Page 1 of 1", false)]
+    [InlineData(21, "Page 1 of 3", true)]
+    public async Task SavedScoreLibrary_FirstPage_NamesItsArrowsAndOffersOnlyAPageThatExists(int totalCount, string pages, bool hasNextPage)
+    {
+        string html = await RenderCardAsync(new SavedScorePage([original], totalCount));
+
+        Match pagination = Regex.Match(
+            html,
+            "<div class=\"saved-score-pagination\" role=\"group\" aria-label=\"Saved-score pages\"[^>]*>(?<content>.*?)</div>",
+            RegexOptions.Singleline);
+        Assert.True(pagination.Success, html);
+        string content = pagination.Groups["content"].Value;
+        Match[] buttons = Regex.Matches(content, "<button(?<attributes>[^>]*)>(?<content>.*?)</button>", RegexOptions.Singleline).ToArray();
+        Assert.Equal(
+            [("Previous page", "Previous page", false), ("Next page", "Next page", hasNextPage)],
+            buttons.Select(button => (
+                Regex.Match(button.Groups["attributes"].Value, "aria-label=\"([^\"]*)\"").Groups[1].Value,
+                Regex.Match(button.Groups["attributes"].Value, "title=\"([^\"]*)\"").Groups[1].Value,
+                !button.Groups["attributes"].Value.Contains(" disabled", StringComparison.Ordinal))));
+        Assert.All(buttons, button => Assert.Matches("^\\s*<svg.*</svg>\\s*$", button.Groups["content"].Value.ReplaceLineEndings(" ")));
+        Assert.Equal(2, buttons.Select(button => button.Groups["content"].Value.Trim()).Distinct().Count());
+        Assert.InRange(content.IndexOf(pages, StringComparison.Ordinal), buttons[0].Index, buttons[1].Index);
+    }
+
     [Fact]
     public async Task LoadAsync_ScoreStillLoading_ShowsProgressInItsRowAndKeepsTheListDisabled()
     {

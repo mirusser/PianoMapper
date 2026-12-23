@@ -3,6 +3,8 @@
     --page-inset: clamp(0.25rem, 0.75vw, 0.75rem);
     --card-inset: 0.75rem;
     --box-inset: 0.75rem;
+    /* Not dvh: the page would change its height while a phone's address bar slides in and out. */
+    --page-footer-height: 75vh;
     color-scheme: dark;
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;
     background: #100c21;
@@ -15,12 +17,13 @@
     box-sizing: border-box;
 }
 
+/* The cyan light stands at 8% of the page's height without its footer. */
 body {
     min-width: 20rem;
     margin: 0;
     background:
         radial-gradient(circle at 10% 0%, rgb(225 82 189 / 15%), transparent 34rem),
-        radial-gradient(circle at 92% 8%, rgb(81 221 238 / 10%), transparent 32rem),
+        radial-gradient(circle at 92% calc(8% - 0.08 * var(--page-footer-height)), rgb(81 221 238 / 10%), transparent 32rem),
         #100c21;
 }
 
@@ -300,6 +303,20 @@ p {
     align-items: center;
 }
 
+/* On a phone, upright or on its side, these groups of buttons are as wide as their panel, two to a row. Which button takes
+   a whole row is set with each panel. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .exercise-progress > .controls,
+    .loaded-score-card .controls,
+    .restore-preview > .controls:not(.view-option-controls),
+    .saved-score-bar > .controls,
+    .score-page-navigation {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+    }
+}
+
 /* Every button of the Audio card is one width; the picker holds two of them inside its 1px border. */
 .audio-buttons {
     --audio-button-width: 13rem;
@@ -460,6 +477,13 @@ kbd {
     color: #ded1eb;
     font-size: 0.82rem;
     font-weight: 700;
+}
+
+/* Icon only, so wider than they are tall to stay easy to hit. */
+.octave-controls > button,
+.saved-score-pagination > button {
+    width: 3rem;
+    padding-inline: 0;
 }
 
 /* DropdownSelect, the app's own select list. Closed it keeps the "Filled" select look. */
@@ -727,6 +751,53 @@ kbd {
     margin: 0;
 }
 
+/* On a phone, upright or on its side, each group of buttons is as wide as its column: the five fingers on one row, with
+   Remove and Lock sharing the next, and the hands and the alternatives on a row each, however many there are. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .fingering-editor > .control-group-label,
+    .fingering-editor > .controls {
+        grid-column: 1 / -1;
+    }
+
+    /* As close to its buttons as the other two headings. */
+    .fingering-editor > .control-group-label {
+        margin-bottom: -0.4rem;
+    }
+
+    .fingering-editor .controls {
+        display: grid;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        align-items: stretch;
+    }
+
+    .fingering-editor .fingering-number-controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-flow: row;
+    }
+
+    .fingering-number-controls > .controls {
+        grid-column: 1 / -1;
+    }
+
+    .fingering-editor .controls > button {
+        padding-inline: 0.25rem;
+    }
+}
+
+/* On its side everything stands in the same two columns, as wide as the card: a third one would stay empty. */
+@media (32rem < width <= 60rem) and (pointer: coarse) {
+    .fingering-editor {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 0.75rem;
+    }
+
+    .fingering-tools-card .section-box > .control-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-width: none;
+    }
+}
+
 .timing-controls {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
@@ -776,7 +847,8 @@ kbd {
     margin-top: 0;
 }
 
-.practice-card .practice-feedback .controls {
+.practice-card .practice-feedback .controls,
+.staff-exercise-options .controls {
     margin-top: 0.55rem;
 }
 
@@ -941,11 +1013,6 @@ kbd {
     color: #fff8ff;
 }
 
-.timing-section-heading {
-    display: grid;
-    gap: 0.2rem;
-}
-
 .timing-section-kicker,
 .section-box-kicker {
     color: #65e8f0;
@@ -955,7 +1022,6 @@ kbd {
     text-transform: uppercase;
 }
 
-.timing-section-heading p,
 .timing-section-note,
 .metronome-actions p {
     margin: 0;
@@ -1120,8 +1186,10 @@ kbd {
     grid-auto-flow: row;
 }
 
+/* Start belongs to the setup above it. The two under it are other exercises to start, a group's gap (1.5rem) away. */
 .note-reading-start-actions .button-primary {
     grid-column: 1 / -1;
+    margin-bottom: 1.05rem;
 }
 
 .exercise-progress {
@@ -1167,6 +1235,26 @@ kbd {
 
 .exercise-progress > .controls {
     margin-top: 0.6rem;
+}
+
+/* On a phone Stay here, the quiet button after End exercise, has the last row to itself. It comes and goes with the
+   countdown, and sharing a row would put another button under a finger that is on its way. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .exercise-progress > .controls > .button-quiet + .button-quiet {
+        grid-column: 1 / -1;
+    }
+
+    /* Only a minimum, for Retry missed notes, which just fits half of a 360px screen. */
+    .exercise-progress > .controls > button {
+        padding-inline: 0.1rem;
+    }
+}
+
+/* On its side the retries and End exercise share one row. With the next exercise between them, they are two to a row. */
+@media (32rem < width <= 60rem) and (pointer: coarse) {
+    .exercise-progress > .controls:not(:has(> .button-primary)) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 .metronome-controls {
@@ -1722,6 +1810,42 @@ kbd {
     margin-top: 0.8rem;
 }
 
+/* On a phone, upright or on its side, every row of buttons is as wide as the card. Play and the practice buttons take a
+   row each, with Pause and Stop sharing the one under Play, and none of them shows its keyboard shortcut. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .loaded-score-top > button {
+        flex: 1;
+    }
+
+    /* Unload belongs to the heading, so it stands further from Playback than from that. */
+    .loaded-score-card > .section-pair {
+        margin-top: 1rem;
+    }
+
+    .loaded-score-card .controls > .button-primary,
+    .practice-panel > .controls > button {
+        grid-column: span 2;
+    }
+
+    .loaded-score-card kbd,
+    .practice-panel .shortcut-hint {
+        display: none;
+    }
+}
+
+/* On its side each group fits one row, as wide as the two columns of fields under it: a third column would leave a tile
+   alone on a row. Wider than this, two boxes side by side are each as narrow as an upright phone. */
+@media (32rem < width <= 56rem) and (pointer: coarse) {
+    .loaded-score-card .controls {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        column-gap: 0.75rem;
+    }
+
+    .loaded-score-card .control-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 .control-card-heading .saved-score-count {
     flex: none;
     min-width: 1.5rem;
@@ -1970,6 +2094,17 @@ kbd {
     font-size: 0.78rem;
 }
 
+/* On a phone, upright or on its side, the two buttons share what the pages leave of the row: all of it when upright. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .saved-score-bar > .controls {
+        flex: 1;
+    }
+
+    .saved-score-bar > .controls > button {
+        padding-inline: 0.35rem;
+    }
+}
+
 .storage-card > .section-box,
 .storage-card > .inline-alert {
     margin-top: 0.75rem;
@@ -1977,6 +2112,26 @@ kbd {
 
 .storage-card .section-box > button {
     justify-self: start;
+}
+
+/* On a phone, upright or on its side, every button is as wide as its box, or shares it with the one beside it. */
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .storage-card .section-box > button {
+        justify-self: stretch;
+    }
+
+    /* A restore cannot be cancelled once it runs, so its progress takes the place of Cancel and nothing moves. */
+    .restore-preview > .controls:not(.view-option-controls) > :not(.button-primary) {
+        grid-area: 1 / 2;
+    }
+
+    .restore-preview button:has(+ .score-loading-indicator) {
+        visibility: hidden;
+    }
+
+    .restore-preview > .controls > .score-loading-indicator {
+        justify-content: center;
+    }
 }
 
 .storage-list {
@@ -2116,6 +2271,25 @@ kbd {
     line-height: 1.5;
 }
 
+/* The piano's Key options stands at the right, whether or not the hint about the next keys is there. On a phone it fills
+   what the hint leaves of the row. */
+.panel-description > .disclosure-toggle {
+    margin-left: auto;
+}
+
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .panel-description > .disclosure-toggle {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}
+
+@media (32rem < width <= 60rem) and (pointer: coarse) {
+    .panel-description > p:has(+ .disclosure-toggle) {
+        flex: 0 1 auto;
+    }
+}
+
 .legend {
     display: flex;
     flex-wrap: wrap;
@@ -2165,6 +2339,14 @@ kbd {
     flex: 0 1 auto;
 }
 
+/* Up to 48rem every row of these tiles fills its panel; on a wider phone on its side these two do as well. */
+@media (max-width: 60rem) and (pointer: coarse) {
+    .panel-description + .view-options > .view-option-controls > *,
+    .restore-preview > .view-option-controls > .control-checkbox {
+        flex: 1 1 auto;
+    }
+}
+
 .measures-per-page {
     width: 8rem;
 }
@@ -2176,12 +2358,6 @@ kbd {
 
 /* On a phone, upright or on its side, the two share the panel's width and leave out the keyboard's keys. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    .score-page-navigation {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: stretch;
-    }
-
     .score-page-navigation button {
         min-height: 2.75rem;
         padding-inline: 0.25rem;
@@ -3649,6 +3825,80 @@ kbd {
     }
 }
 
+/* The empty end of the page. Its light mirrors the light at the top and reaches no higher than the footer, so it has no
+   edge under the last panel. */
+.page-footer {
+    --light-reach: min(34rem, var(--page-footer-height), 85vw);
+    --staff-space: 0.875rem;
+    --bar-width: min(68%, 30rem);
+    display: grid;
+    gap: 1.5rem;
+    align-content: end;
+    min-height: var(--page-footer-height);
+    padding: 0 calc(var(--page-inset) + 0.25rem) 1rem;
+    background:
+        radial-gradient(circle at 90% 100%, rgb(225 82 189 / 15%), transparent var(--light-reach)),
+        radial-gradient(circle at 8% 100%, rgb(81 221 238 / 10%), transparent var(--light-reach));
+}
+
+/* The end of a piece: a staff that fades in from the screen's edge, a bar with a whole-bar rest and the final barline. */
+.footer-staff {
+    position: relative;
+    height: calc(4 * var(--staff-space) + 1px);
+    margin-left: calc(-1 * var(--page-inset) - 0.25rem);
+}
+
+.footer-staff::before {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to bottom, #65547e 0 1px, transparent 1px var(--staff-space));
+    content: "";
+    mask-image: linear-gradient(to left, #000 var(--bar-width), transparent min(100%, 2.2 * var(--bar-width)));
+}
+
+.footer-bar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: var(--bar-width);
+    border-left: 1px solid #65547e;
+}
+
+/* The rest hangs from the second line. */
+.footer-bar::before {
+    position: absolute;
+    top: calc(var(--staff-space) + 1px);
+    left: 50%;
+    width: calc(1.2 * var(--staff-space));
+    height: calc(0.5 * var(--staff-space));
+    background: #7a679b;
+    content: "";
+    transform: translateX(-50%);
+}
+
+/* In staff spaces, as on the grand staff: a thin line, a gap of 0.4 and a thick line of 0.5. */
+.footer-bar::after {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: calc(0.4 * var(--staff-space));
+    border: solid #65547e;
+    border-width: 0 calc(0.5 * var(--staff-space)) 0 2px;
+    content: "";
+}
+
+.back-to-top {
+    justify-self: center;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    background: transparent;
+    color: #b9accf;
+    font-size: 0.82rem;
+}
+
+.back-to-top:hover:not(:disabled) {
+    background: transparent;
+    color: #fff8ff;
+}
+
 #blazor-error-ui {
     display: none;
     position: fixed;
@@ -3782,6 +4032,44 @@ kbd {
     .timing-metronome-layout,
     .section-pair {
         gap: 1rem;
+    }
+
+    /* A row of option tiles and fields fills its panel, however long their texts are. */
+    .view-option-controls > :is(.control-checkbox, .timing-field) {
+        flex: 1 1 auto;
+    }
+
+    /* Staff view has short texts, so its tiles make columns: three here, two on an upright phone. */
+    .staff-view-options {
+        align-items: stretch;
+    }
+
+    .staff-view-options > :is(.control-checkbox, .timing-field) {
+        flex-basis: 30%;
+    }
+
+    .staff-view-options > .octave-controls {
+        flex-basis: 100%;
+    }
+
+    /* The label stands beside its field, which takes the rest of the width. */
+    .measures-per-page {
+        grid-template-columns: auto minmax(4rem, 1fr);
+        align-items: center;
+    }
+
+    .octave-controls {
+        flex-wrap: nowrap;
+    }
+
+    .octave-picker,
+    .octave-picker > .dropdown-select {
+        flex: 1;
+    }
+
+    /* The panel's gap comes on top, which makes the space above the line the one under it. */
+    .view-options > .learning-disclosure {
+        margin-top: 0.45rem;
     }
 
     .section-box + .section-box,
@@ -3992,6 +4280,21 @@ kbd {
         flex-basis: 100%;
     }
 
+    /* The piano's Key options takes the row under the hint. */
+    .panel-description > .disclosure-toggle {
+        flex-basis: 100%;
+    }
+
+    /* Under the two retries, the next exercise and End exercise have a row each. */
+    .exercise-progress > .controls > :is(.button-primary, .button-quiet) {
+        grid-column: 1 / -1;
+    }
+
+    /* Leaves Retry missed notes some space at the sides of its half. */
+    .exercise-progress > .controls > button {
+        gap: 0.25rem;
+    }
+
     /* Keeps its line while the history is read, so the card below does not move down, and wraps rather than widening the
        page on the narrowest phones. */
     .progress-card > summary span {
@@ -4049,6 +4352,14 @@ kbd {
 
     .note-reading-start-actions {
         grid-template-columns: 1fr;
+    }
+
+    .staff-view-options > :is(.control-checkbox, .timing-field) {
+        flex-basis: 40%;
+    }
+
+    .staff-view-options > .measures-per-page {
+        flex-basis: 100%;
     }
 
     /* Its control takes the whole width here. */

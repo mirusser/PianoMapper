@@ -92,7 +92,7 @@
         <button type="button"
                 @onclick="DrillWeakNotesAsync"
                 disabled="@(!Presentation.CanDrillWeakNotes)"
-                title="@(Presentation.CanDrillWeakNotes ? "Practice the notes you miss most in this range" : Presentation.DrillUnavailableReason)">
+                title="@(Presentation.CanDrillWeakNotes ? "Practice the notes you miss most" : Presentation.DrillUnavailableReason)">
             Drill my weak notes
         </button>
     </div>

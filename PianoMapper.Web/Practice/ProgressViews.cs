@@ -14,6 +14,7 @@ internal sealed class ProgressViews
     {
         NoteMasteryWeakestFirst = history.ComputeNoteMasteryWeakestFirst();
         WeakNotes = SightReadingInsights.GetWeakNotes(NoteMasteryWeakestFirst);
+        DrillAvailability = WeakNoteDrill.GetAvailability(WeakNotes);
         Paths = Enum.GetValues<PracticeExerciseKind>().ToDictionary(path => path, path => LevelProgression.Evaluate(history, path));
         LeastRecentPath = Paths.Keys.MinBy(path => GetLastPractised(history, path));
         LevelProgressionReport reading = Paths[PracticeExerciseKind.NoteReading];
@@ -33,6 +34,9 @@ internal sealed class ProgressViews
 
     /// <summary>The weak notes a drill can practise, worst first. The Progress card shows the first of them.</summary>
     internal IReadOnlyList<NoteMastery> WeakNotes { get; }
+
+    /// <summary>Whether <see cref="WeakNotes"/> can be drilled. A drill sets up what it needs, so only the notes decide.</summary>
+    internal DrillAvailability DrillAvailability { get; }
 
     /// <summary>Where the learner stands on every guided path.</summary>
     internal IReadOnlyDictionary<PracticeExerciseKind, LevelProgressionReport> Paths { get; }

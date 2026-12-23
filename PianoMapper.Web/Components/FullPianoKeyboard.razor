@@ -8,10 +8,7 @@
         <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
     </summary>
     <div class="panel-description">
-        <p>
-            Tap, click, or use your MIDI/computer keyboard to play. Keys light up while notes sound.
-            <span @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</span>
-        </p>
+        <p @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</p>
         <button class="button-quiet disclosure-toggle" type="button"
                 aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
                 aria-controls="piano-key-options"

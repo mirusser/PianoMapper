@@ -111,19 +111,23 @@
             </div>
             @if (savedScores is { Scores.Count: > 0 })
             {
-                <div class="saved-score-pagination" aria-label="Saved-score pages">
+                <div class="saved-score-pagination" role="group" aria-label="Saved-score pages">
                     <button class="button-quiet"
                             type="button"
                             @onclick="() => ChangePageAsync(currentPage - 1)"
-                            disabled="@(isBusy || currentPage == 1)">
-                        Previous
+                            disabled="@(isBusy || currentPage == 1)"
+                            aria-label="Previous page"
+                            title="Previous page">
+                        <ActionIcon Kind="ActionIconKind.ArrowLeft" />
                     </button>
                     <span>Page @currentPage of @PageCount</span>
                     <button class="button-quiet"
                             type="button"
                             @onclick="() => ChangePageAsync(currentPage + 1)"
-                            disabled="@(isBusy || currentPage == PageCount)">
-                        Next
+                            disabled="@(isBusy || currentPage == PageCount)"
+                            aria-label="Next page"
+                            title="Next page">
+                        <ActionIcon Kind="ActionIconKind.ArrowRight" />
                     </button>
                 </div>
             }

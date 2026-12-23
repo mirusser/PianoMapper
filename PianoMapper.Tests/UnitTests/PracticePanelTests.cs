@@ -32,6 +32,20 @@ public sealed class PracticePanelTests
         Assert.Equal(label, System.Net.WebUtility.HtmlDecode(GetListControl(html, "Note checking").Text));
     }
 
+    /// <summary>
+    /// A phone hides the shortcut's own element. The space before it belongs to that element, so the label that is left
+    /// stays centred.
+    /// </summary>
+    [Theory]
+    [InlineData("Start / retry timed practice", " (T)")]
+    [InlineData("Abort practice", " (C)")]
+    public async Task PracticePanel_PracticeButtons_KeepTheirShortcutAndItsSpaceInAnElementOfTheirOwn(string label, string shortcut)
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>());
+
+        Assert.Contains($"<span>{label}<span class=\"shortcut-hint\">{shortcut}</span></span>", html, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(Staff.Treble, true, true)]
     [InlineData(Staff.Bass, true, true)]

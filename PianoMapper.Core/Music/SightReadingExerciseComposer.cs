@@ -280,11 +280,12 @@ public static partial class SightReadingExerciseComposer
                 noteWeights,
                 Staff.Bass,
                 options,
-                handMeasureSizes);
+                handMeasureSizes,
+                otherHand: trebleHand);
             Pitch[] bassHand = ComposeBassHand();
             // The two hands cannot both play one key, and the ranges that overlap around middle C could ask them to.
-            // The bass hand is drawn again until it never needs the treble hand's key; where the palettes are apart
-            // (five notes) the first draw always stands, so nothing changes there.
+            // Random picks leave the treble hand's keys alone as they go. The other patterns are drawn again until the
+            // bass hand never needs one; where the palettes are apart (five notes) the first draw always stands.
             for (int attempt = 1; HasSharedKey(trebleHand, bassHand); attempt++)
             {
                 if (attempt == MaximumHandsTogetherAttempts)
@@ -958,6 +959,8 @@ public static partial class SightReadingExerciseComposer
     /// range; see <see cref="SupportsMotion"/>. <paramref name="measureSizes"/> is how many of the returned
     /// pitches fall in each measure of this staff and <paramref name="measuresStartingWithTie"/> which measures begin
     /// with the continuation of a tie (only the accidentals preset needs the measure boundaries).
+    /// <paramref name="otherHand"/> is what the other hand plays on each prompt when both play at once; random picks keep
+    /// off those keys.
     /// </summary>
     private static Pitch[] ComposePitches(
         PresetPalette presetPalette,
@@ -967,7 +970,8 @@ public static partial class SightReadingExerciseComposer
         Staff staff,
         SightReadingExerciseOptions options,
         IReadOnlyList<int> measureSizes,
-        IReadOnlyList<bool>? measuresStartingWithTie = null)
+        IReadOnlyList<bool>? measuresStartingWithTie = null,
+        IReadOnlyList<Pitch>? otherHand = null)
     {
         if (presetPalette.AlteredPitches is not null)
         {
@@ -1002,7 +1006,7 @@ public static partial class SightReadingExerciseComposer
                         starts));
         }
 
-        return ComposeRandomPitches(presetPalette, pitchCount, random, noteWeights, staff, options.Strategy);
+        return ComposeRandomPitches(presetPalette, pitchCount, random, noteWeights, staff, otherHand, options.Strategy);
     }
 
     /// <summary>
@@ -1151,11 +1155,12 @@ public static partial class SightReadingExerciseComposer
         Random random,
         IReadOnlyDictionary<(Pitch Pitch, Staff Staff), double>? noteWeights,
         Staff staff,
+        IReadOnlyList<Pitch>? otherHand,
         SightReadingGenerationStrategy strategy = SightReadingGenerationStrategy.CoverageFirst)
     {
         if (strategy == SightReadingGenerationStrategy.WeaknessFirst)
         {
-            return ComposeWeaknessFirstPitches(presetPalette, pitchCount, random, noteWeights, staff);
+            return ComposeWeaknessFirstPitches(presetPalette, pitchCount, random, noteWeights, staff, otherHand);
         }
 
         IReadOnlyList<Pitch> palette = presetPalette.Pitches;
@@ -1167,7 +1172,7 @@ public static partial class SightReadingExerciseComposer
         for (int index = 0; index < pitchCount; index++)
         {
             int remainingSlotsAfterThis = pitchCount - index - 1;
-            Pitch[] candidates = GetLeapConstrainedCandidates(palette, previous, presetPalette.MaxDiatonicLeap);
+            Pitch[] candidates = GetLeapConstrainedCandidates(palette, previous, presetPalette.MaxDiatonicLeap, otherHand?[index]);
             Pitch chosen = unmetGroups.Count > 0 && remainingSlotsAfterThis < unmetGroups.Count
                 ? ChooseForcedRequiredPitch(unmetGroups[0], candidates, random)
                 : noteWeights is null
@@ -1201,7 +1206,7 @@ public static partial class SightReadingExerciseComposer
     /// a staff position, the range's leap limit) and the measure-spelling rule of
     /// <see cref="MeasureSpelling"/>, and is kept only if it holds at least two sharps and two flats (one of each when
     /// there are fewer than eight notes). Selection is the coverage-first least-used pick, weighted by mastery where
-    /// weights are given; the weak-note drill does not apply to this preset (the coordinator says so).
+    /// weights are given, also in a weak-note drill, which plays this preset only for notes no other range has.
     /// </summary>
     private static Pitch[] ComposeAccidentalPitches(
         PresetPalette presetPalette,
@@ -1311,15 +1316,14 @@ public static partial class SightReadingExerciseComposer
         public void StartMeasure() => alteredLetters.Clear();
     }
 
-    private static Pitch[] GetLeapConstrainedCandidates(IReadOnlyList<Pitch> palette, Pitch? previous, int maxLeap)
+    /// <param name="taken">The key the other hand plays at the same time, or null.</param>
+    private static Pitch[] GetLeapConstrainedCandidates(IReadOnlyList<Pitch> palette, Pitch? previous, int maxLeap, Pitch? taken)
     {
-        Pitch[] candidates = palette
-            .Where(pitch => previous is null ||
-                (pitch != previous.Value && Math.Abs(pitch.DiatonicIndex - previous.Value.DiatonicIndex) <= maxLeap))
+        Pitch[] free = palette.Where(pitch => pitch != previous && pitch != taken).ToArray();
+        Pitch[] candidates = free
+            .Where(pitch => previous is null || Math.Abs(pitch.DiatonicIndex - previous.Value.DiatonicIndex) <= maxLeap)
             .ToArray();
-        return candidates.Length > 0
-            ? candidates
-            : palette.Where(pitch => previous is null || pitch != previous.Value).ToArray();
+        return candidates.Length > 0 ? candidates : free;
     }
 
     private static Pitch ChooseForcedRequiredPitch(IReadOnlyList<Pitch> group, Pitch[] candidates, Random random)
@@ -1384,7 +1388,7 @@ public static partial class SightReadingExerciseComposer
     private const double DrillWeightEmphasis = 2.0;
 
     /// <summary>The weakest this many notes of the range are guaranteed to be drilled.</summary>
-    private const int DrilledWeakNoteCount = 3;
+    public const int DrilledWeakNoteCount = 3;
 
     /// <summary>How many times each drilled weak note appears at least, when the exercise is long enough.</summary>
     private const int MinimumDrilledAppearances = 2;
@@ -1408,7 +1412,8 @@ public static partial class SightReadingExerciseComposer
         int pitchCount,
         Random random,
         IReadOnlyDictionary<(Pitch Pitch, Staff Staff), double>? noteWeights,
-        Staff staff)
+        Staff staff,
+        IReadOnlyList<Pitch>? otherHand)
     {
         IReadOnlyList<Pitch> palette = presetPalette.Pitches;
         double WeightOf(Pitch pitch) =>
@@ -1429,14 +1434,14 @@ public static partial class SightReadingExerciseComposer
             Pitch? previous = null;
             for (int index = 0; index < pitchCount; index++)
             {
-                Pitch[] candidates = GetLeapConstrainedCandidates(palette, previous, presetPalette.MaxDiatonicLeap);
+                Pitch[] candidates = GetLeapConstrainedCandidates(palette, previous, presetPalette.MaxDiatonicLeap, otherHand?[index]);
                 sequence[index] = ChooseByWeight(candidates, SamplingWeightOf, random);
                 previous = sequence[index];
             }
 
             foreach (Pitch weak in drilled)
             {
-                RaiseAppearances(sequence, weak, drilled, presetPalette.MaxDiatonicLeap, random);
+                RaiseAppearances(sequence, weak, drilled, presetPalette.MaxDiatonicLeap, random, otherHand);
             }
 
             if (drilled.All(weak => sequence.Count(pitch => pitch == weak) >= MinimumDrilledAppearances) &&
@@ -1446,7 +1451,7 @@ public static partial class SightReadingExerciseComposer
             }
         }
 
-        return ComposeRandomPitches(presetPalette, pitchCount, random, noteWeights, staff);
+        return ComposeRandomPitches(presetPalette, pitchCount, random, noteWeights, staff, otherHand);
     }
 
     private static Pitch ChooseByWeight(Pitch[] candidates, Func<Pitch, double> weightOf, Random random)
@@ -1467,14 +1472,16 @@ public static partial class SightReadingExerciseComposer
 
     /// <summary>
     /// Swaps prompts for <paramref name="weak"/> until it has the minimum appearances, only where the new pitch is a
-    /// legal neighbour on both sides and the pitch it replaces is not itself a drilled note at its minimum.
+    /// legal neighbour on both sides, the other hand does not play it at the same time, and the pitch it replaces is not
+    /// itself a drilled note at its minimum.
     /// </summary>
     private static void RaiseAppearances(
         Pitch[] sequence,
         Pitch weak,
         Pitch[] drilled,
         int maxLeap,
-        Random random)
+        Random random,
+        IReadOnlyList<Pitch>? otherHand)
     {
         int[] positions = [.. Enumerable.Range(0, sequence.Length).OrderBy(_ => random.Next())];
         foreach (int position in positions)
@@ -1490,6 +1497,7 @@ public static partial class SightReadingExerciseComposer
                 sequence.Count(pitch => pitch == replaced) <= MinimumDrilledAppearances;
             if (replaced == weak ||
                 replacedIsProtected ||
+                otherHand?[position] == weak ||
                 (position > 0 && !IsLegalStep(sequence[position - 1], weak, maxLeap)) ||
                 (position < sequence.Length - 1 && !IsLegalStep(weak, sequence[position + 1], maxLeap)))
             {

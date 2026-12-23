@@ -304,101 +304,6 @@ public sealed class SightReadingExerciseCoordinatorTests
     }
 
     [Fact]
-    public void GetDrillAvailability_WeakNoteInTheCurrentRange_IsAvailable()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetMotion(SightReadingMotion.Random);
-
-        DrillAvailability availability = coordinator.GetDrillAvailability(
-            [WeakNote(new Pitch(NoteLetter.G, 0, 4), Staff.Treble)]);
-
-        Assert.True(availability.IsAvailable);
-        Assert.Null(availability.Reason);
-    }
-
-    [Theory]
-    [InlineData(NoteLetter.A, 6, Staff.Treble)]
-    [InlineData(NoteLetter.G, 4, Staff.Bass)]
-    public void GetDrillAvailability_WeakNotesOutsideTheRangeOrOnTheOtherStaff_IsUnavailableWithAReason(
-        NoteLetter letter,
-        int octave,
-        Staff staff)
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetStaff(Staff.Treble);
-
-        DrillAvailability availability = coordinator.GetDrillAvailability([WeakNote(new Pitch(letter, 0, octave), staff)]);
-
-        Assert.False(availability.IsAvailable);
-        Assert.False(string.IsNullOrWhiteSpace(availability.Reason));
-    }
-
-    /// <summary>
-    /// The Progress card lists every weak note beside the drill button, so the reason has to say why those do not count and
-    /// where to change it, not that there are none.
-    /// </summary>
-    [Theory]
-    [InlineData(false, "Your weak notes are not in the chosen range, Five notes on the treble staff. Choose another range or staff in Practice.")]
-    [InlineData(true, "Your weak notes are not in the chosen range, Five notes on the grand staff. Choose another range or staff in Practice.")]
-    public void GetDrillAvailability_WeakNotesOutsideTheRange_NamesTheRangeAndWhereToChangeIt(bool isGrandStaff, string expected)
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetStaff(Staff.Treble);
-        coordinator.SetIsGrandStaff(isGrandStaff);
-        coordinator.SetPresetId(SightReadingPresetId.FiveNote);
-        coordinator.SetMotion(SightReadingMotion.Random);
-
-        DrillAvailability availability = coordinator.GetDrillAvailability([WeakNote(new Pitch(NoteLetter.B, 0, 4), Staff.Treble)]);
-
-        Assert.Equal(expected, availability.Reason);
-    }
-
-    [Fact]
-    public void GetDrillAvailability_StaffLessWeakNote_CountsOnEitherStaff()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetStaff(Staff.Bass);
-        coordinator.SetMotion(SightReadingMotion.Random);
-
-        Assert.True(coordinator.GetDrillAvailability([WeakNote(new Pitch(NoteLetter.E, 0, 3), staff: null)]).IsAvailable);
-    }
-
-    [Fact]
-    public void GetDrillAvailability_GrandStaff_AcceptsAWeakNoteOnEitherStavesRange()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetIsGrandStaff(true);
-        coordinator.SetMotion(SightReadingMotion.Random);
-
-        Assert.True(coordinator.GetDrillAvailability([WeakNote(new Pitch(NoteLetter.E, 0, 3), Staff.Bass)]).IsAvailable);
-        Assert.True(coordinator.GetDrillAvailability([WeakNote(new Pitch(NoteLetter.E, 0, 4), Staff.Treble)]).IsAvailable);
-    }
-
-    [Fact]
-    public void GetDrillAvailability_NothingWeak_SaysSo()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-
-        DrillAvailability availability = coordinator.GetDrillAvailability([]);
-
-        Assert.False(availability.IsAvailable);
-        Assert.False(string.IsNullOrWhiteSpace(availability.Reason));
-    }
-
-    [Fact]
-    public void GetDrillAvailability_ChordsAndRhythmOnly_CannotBeDrilledNoteByNote()
-    {
-        var chords = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        chords.SetPresetId(SightReadingPresetId.Chords);
-        var rhythmOnly = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        rhythmOnly.SetMode(NoteReadingMode.RhythmOnly);
-        NoteMastery[] weak = [WeakNote(new Pitch(NoteLetter.G, 0, 4), Staff.Treble)];
-
-        Assert.False(chords.GetDrillAvailability(weak).IsAvailable);
-        Assert.False(rhythmOnly.GetDrillAvailability(weak).IsAvailable);
-    }
-
-    [Fact]
     public void GenerateRecommended_TimedLevel_AppliesEveryOptionAndGeneratesAtTheRecommendedTempo()
     {
         NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.First(candidate => candidate.Mode == NoteReadingMode.PitchAndRhythm);
@@ -519,6 +424,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         NoteMastery[] mastery = [WeakNote(weakPitch, Staff.Treble)];
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         var reference = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        reference.SetMotion(SightReadingMotion.Random);
 
         coordinator.GenerateWeaknessDrill(new Random(5), Tolerance, mastery);
         coordinator.Generate(new Random(21), Tolerance, mastery);
@@ -2464,21 +2370,6 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.Equal(expected, summary.Motion);
     }
 
-    [Theory]
-    [InlineData(SightReadingMotion.Melodic)]
-    [InlineData(SightReadingMotion.Intervallic)]
-    public void GetDrillAvailability_NonRandomMotion_IsUnavailableBecauseADrillFollowsMissRates(SightReadingMotion motion)
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetMotion(motion);
-
-        DrillAvailability availability = coordinator.GetDrillAvailability(
-            [WeakNote(new Pitch(NoteLetter.G, 0, 4), Staff.Treble)]);
-
-        Assert.False(availability.IsAvailable);
-        Assert.False(string.IsNullOrWhiteSpace(availability.Reason));
-    }
-
     [Fact]
     public void GenerateRecommended_LeavesTheChosenMotionAsTheLearnerSetIt()
     {
@@ -2491,19 +2382,6 @@ public sealed class SightReadingExerciseCoordinatorTests
             new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
 
         Assert.Equal(SightReadingMotion.Melodic, coordinator.Motion);
-    }
-
-    [Fact]
-    public void GetDrillAvailability_Accidentals_IsUnavailableBecauseItPicksItsOwnNotes()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetPresetId(SightReadingPresetId.Accidentals);
-
-        DrillAvailability availability = coordinator.GetDrillAvailability(
-            [WeakNote(new Pitch(NoteLetter.F, 1, 4), Staff.Treble)]);
-
-        Assert.False(availability.IsAvailable);
-        Assert.False(string.IsNullOrWhiteSpace(availability.Reason));
     }
 
     [Fact]

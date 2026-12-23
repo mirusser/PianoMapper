@@ -26,4 +26,8 @@ public enum ActionIconKind
     Download,
     Rename,
     Delete,
+    ArrowUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
 }

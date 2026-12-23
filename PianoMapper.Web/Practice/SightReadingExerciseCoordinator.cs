@@ -632,15 +632,32 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     /// <summary>
-    /// Generates a drill on the learner's weak notes: the same options as <see cref="Generate"/> (so the range, staff and
-    /// rhythm are the current ones and no note outside the range is used), but the weak notes in
-    /// <paramref name="mastery"/> drive the picks from the first prompt on. An explicit action, never the default, and
-    /// the next ordinary <see cref="Generate"/> is coverage-first again.
+    /// Generates a drill on the learner's weak notes, worst first in <paramref name="weakNotes"/>, which drive the picks
+    /// from the first prompt on. An explicit action, never the default, and the next ordinary <see cref="Generate"/> is
+    /// coverage-first again. It plays the learner's own settings and changes only those it cannot run with: rhythm only
+    /// becomes pitch only, the pattern becomes random, and <see cref="WeakNoteDrill.Choose"/> decides on the staff and range.
     /// </summary>
-    internal void GenerateWeaknessDrill(Random random, TimeSpan timingTolerance, IReadOnlyList<NoteMastery> mastery)
+    internal void GenerateWeaknessDrill(Random random, TimeSpan timingTolerance, IReadOnlyList<NoteMastery> weakNotes)
     {
-        ArgumentNullException.ThrowIfNull(mastery);
-        Generate(random, timingTolerance, mastery, SightReadingGenerationStrategy.WeaknessFirst);
+        ArgumentNullException.ThrowIfNull(weakNotes);
+        if (WeakNoteDrill.Choose(weakNotes, Staff, IsGrandStaff, PresetId) is not { } drill)
+        {
+            throw new ArgumentException("No exercise range has any of these notes.", nameof(weakNotes));
+        }
+
+        SetStaff(drill.Staff);
+        SetPresetId(drill.PresetId);
+        if (IsPitchSetupIgnored)
+        {
+            SetMode(NoteReadingMode.PitchAndOrder);
+        }
+
+        if (IsMotionAvailable)
+        {
+            SetMotion(SightReadingMotion.Random);
+        }
+
+        Generate(random, timingTolerance, weakNotes, SightReadingGenerationStrategy.WeaknessFirst);
     }
 
     /// <summary>
@@ -687,53 +704,6 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         isMissedNotesExercise = false;
         isWeakNoteDrill = false;
         StartRun(timingTolerance);
-    }
-
-    /// <summary>
-    /// Whether a weak-note drill makes sense right now: the exercise draws single notes (not chords, not rhythm only,
-    /// which repeats one note) and at least one of <paramref name="weakNotes"/> lies in the current range on a staff
-    /// this exercise uses. A weak note recorded without a staff counts on either staff.
-    /// </summary>
-    internal DrillAvailability GetDrillAvailability(IReadOnlyList<NoteMastery> weakNotes)
-    {
-        ArgumentNullException.ThrowIfNull(weakNotes);
-        if (IsPitchSetupIgnored)
-        {
-            return DrillAvailability.Unavailable("Rhythm only repeats one note, so there is no note to drill.");
-        }
-
-        if (PresetId == SightReadingPresetId.Chords)
-        {
-            return DrillAvailability.Unavailable("Chord exercises cannot be drilled note by note.");
-        }
-
-        if (PresetId == SightReadingPresetId.Accidentals)
-        {
-            return DrillAvailability.Unavailable(
-                "Accidental exercises choose their notes by their own spelling rules, so they cannot be drilled yet.");
-        }
-
-        if (EffectiveMotion != SightReadingMotion.Random)
-        {
-            return DrillAvailability.Unavailable(
-                "A drill picks notes by how often you miss them, so it needs the Random pattern.");
-        }
-
-        Staff[] staves = IsGrandStaff ? [Staff.Treble, Staff.Bass] : [Staff];
-        bool hasWeakNoteInRange = staves.Any(staff =>
-        {
-            IReadOnlyList<Pitch> range = SightReadingExerciseComposer.GetRangePitches(staff, PresetId);
-            return weakNotes.Any(note => (note.Staff is null || note.Staff == staff) && range.Contains(note.Pitch));
-        });
-        if (hasWeakNoteInRange)
-        {
-            return DrillAvailability.Available;
-        }
-
-        string staffName = (IsGrandStaff ? "Grand" : SightReadingLabels.StaffName(Staff)).ToLowerInvariant();
-        return DrillAvailability.Unavailable(weakNotes.Count == 0
-            ? "No weak notes yet. Play a few more exercises first."
-            : $"Your weak notes are not in the chosen range, {SightReadingLabels.Preset(PresetId)} on the {staffName} staff. Choose another range or staff in Practice.");
     }
 
     private void Generate(

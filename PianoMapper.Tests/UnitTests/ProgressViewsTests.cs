@@ -48,6 +48,42 @@ public sealed class ProgressViewsTests
         Assert.Equal([C4, D4], views.WeakNotes.Select(mastery => mastery.Pitch));
     }
 
+    /// <summary>The drill sets up the staff, range, pattern and mode it needs, so one weak note is enough.</summary>
+    [Theory]
+    [InlineData(NoteLetter.D, 0, 4, Staff.Treble)]
+    [InlineData(NoteLetter.C, 0, 2, Staff.Bass)]
+    [InlineData(NoteLetter.E, -1, 4, Staff.Treble)]
+    public void Build_AnyWeakNote_CanBeDrilled(NoteLetter letter, int alter, int octave, Staff staff)
+    {
+        ProgressViews views = Build(History(Session(
+            0,
+            noteAttempts: [new NoteAttemptSummary(new Pitch(letter, alter, octave), staff, 10, 2, 0, null)])));
+
+        Assert.True(views.DrillAvailability.IsAvailable);
+        Assert.Null(views.DrillAvailability.Reason);
+    }
+
+    [Fact]
+    public void Build_NoWeakNotes_CannotBeDrilledAndSaysWhy()
+    {
+        ProgressViews views = Build(History(Session(0, noteAttempts: [new NoteAttemptSummary(E4, Staff.Treble, 10, 10, 0, null)])));
+
+        Assert.Equal(DrillAvailability.Unavailable("No weak notes yet. Play a few more exercises first."), views.DrillAvailability);
+        Assert.Equal(views.DrillAvailability, ProgressViews.Empty.DrillAvailability);
+    }
+
+    /// <summary>Only chord exercises ask for F4 on the bass staff, and those are whole chords.</summary>
+    [Fact]
+    public void Build_WeakNoteOnlyChordsHave_CannotBeDrilledAndSaysWhy()
+    {
+        ProgressViews views = Build(History(Session(
+            0,
+            noteAttempts: [new NoteAttemptSummary(new Pitch(NoteLetter.F, 0, 4), Staff.Bass, 10, 2, 0, null)])));
+
+        Assert.Single(views.WeakNotes);
+        Assert.Equal(DrillAvailability.Unavailable("Your weak notes are not in any range that can be drilled."), views.DrillAvailability);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

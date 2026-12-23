@@ -5,6 +5,7 @@ import test from "node:test";
 const stylesheetUrl = new URL("../../PianoMapper.Web/wwwroot/css/app.css", import.meta.url);
 const narrowWindow = "@media (max-width: 48rem)";
 const phone = "@media (max-width: 32rem)";
+const touchOrNarrow = "@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse)";
 
 // Every rule of the stylesheet as { media, selectors, body }; media is undefined outside a media query.
 const readRules = async () => {
@@ -184,10 +185,120 @@ test("the staff's own buttons keep their place whatever the run bar shows", asyn
 
 test("on a phone the measure buttons share the panel's width, without the keyboard's keys", async () => {
     const rules = await readRules();
-    const touchOrNarrow = "@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse)";
 
     assert.match(declarationsOf(rules, ".score-page-navigation", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
     assert.match(declarationsOf(rules, ".score-page-navigation kbd", touchOrNarrow), /display:\s*none;/);
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone every row of Staff view is as wide as the panel", async () => {
+    const rules = await readRules();
+    const tile = ".staff-view-options > :is(.control-checkbox, .timing-field)";
+
+    assert.match(declarationsOf(rules, ".view-option-controls > :is(.control-checkbox, .timing-field)", narrowWindow), /flex:\s*1 1 auto;/);
+    assert.match(declarationsOf(rules, tile, narrowWindow), /flex-basis:\s*30%;/);
+    assert.match(declarationsOf(rules, tile, phone), /flex-basis:\s*40%;/);
+    assert.match(declarationsOf(rules, ".staff-view-options > .octave-controls", narrowWindow), /flex-basis:\s*100%;/);
+    assert.match(declarationsOf(rules, ".octave-picker", narrowWindow), /flex:\s*1;/);
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone every row of Loaded score's buttons is as wide as the card", async () => {
+    const rules = await readRules();
+    const onItsSide = "@media (32rem < width <= 56rem) and (pointer: coarse)";
+
+    assert.match(declarationsOf(rules, ".loaded-score-top > button", touchOrNarrow), /flex:\s*1;/);
+    assert.match(declarationsOf(rules, ".loaded-score-card .controls", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".loaded-score-card .controls", onItsSide), /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
+    for (const button of [".loaded-score-card .controls > .button-primary", ".practice-panel > .controls > button"]) {
+        assert.match(declarationsOf(rules, button, touchOrNarrow), /grid-column:\s*span 2;/, button);
+    }
+    assert.match(declarationsOf(rules, ".loaded-score-card .control-grid", onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+});
+
+test("on a phone the practice buttons leave out their shortcuts, as Play leaves out its key", async () => {
+    const rules = await readRules();
+
+    for (const shortcut of [".loaded-score-card kbd", ".practice-panel .shortcut-hint"]) {
+        assert.match(declarationsOf(rules, shortcut, touchOrNarrow), /display:\s*none;/, shortcut);
+        assert.doesNotMatch(declarationsOf(rules, shortcut), /display:/, shortcut);
+    }
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone Save score and Refresh share the width that the list's pages leave them", async () => {
+    const rules = await readRules();
+    const buttons = declarationsOf(rules, ".saved-score-bar > .controls", touchOrNarrow);
+
+    assert.match(buttons, /flex:\s*1;/);
+    assert.match(buttons, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".saved-score-pagination", phone), /flex-basis:\s*100%;/);
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone every group of buttons in Fingering tools is as wide as its column", async () => {
+    const rules = await readRules();
+    const onItsSide = "@media (32rem < width <= 60rem) and (pointer: coarse)";
+    const group = declarationsOf(rules, ".fingering-editor .controls", touchOrNarrow);
+
+    assert.match(group, /grid-auto-columns:\s*minmax\(0, 1fr\);/);
+    assert.match(group, /grid-auto-flow:\s*column;/);
+    assert.match(declarationsOf(rules, ".fingering-editor .fingering-number-controls", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".fingering-number-controls > .controls", touchOrNarrow), /grid-column:\s*1 \/ -1;/);
+    for (const columns of [".fingering-editor", ".fingering-tools-card .section-box > .control-grid"]) {
+        assert.match(declarationsOf(rules, columns, onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/, columns);
+    }
+    assert.match(declarationsOf(rules, ".fingering-editor", onItsSide), /column-gap:\s*0\.75rem;/, "Its columns line up with the ones above.");
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone every row of a run's buttons is as wide as the card, with Stay here on a row of its own", async () => {
+    const rules = await readRules();
+    const buttons = ".exercise-progress > .controls";
+    const onItsSide = "@media (32rem < width <= 60rem) and (pointer: coarse)";
+    const wholeRow = /grid-column:\s*1 \/ -1;/;
+
+    assert.match(declarationsOf(rules, buttons, touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, `${buttons}:not(:has(> .button-primary))`, onItsSide), /grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, `${buttons} > .button-quiet + .button-quiet`, touchOrNarrow), wholeRow);
+    assert.match(declarationsOf(rules, `${buttons} > :is(.button-primary, .button-quiet)`, phone), wholeRow);
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone every row of Device storage's buttons is as wide as its box", async () => {
+    const rules = await readRules();
+    const buttons = ".restore-preview > .controls:not(.view-option-controls)";
+
+    assert.match(declarationsOf(rules, ".storage-card .section-box > button", touchOrNarrow), /justify-self:\s*stretch;/);
+    assert.match(declarationsOf(rules, buttons, touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    // The progress of a restore takes the place of Cancel, which is off then.
+    assert.match(declarationsOf(rules, `${buttons} > :not(.button-primary)`, touchOrNarrow), /grid-area:\s*1 \/ 2;/);
+    assert.match(declarationsOf(rules, ".restore-preview button:has(+ .score-loading-indicator)", touchOrNarrow), /visibility:\s*hidden;/);
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone Key options fills its row, which it shares with the next-key hint when the phone is on its side", async () => {
+    const rules = await readRules();
+    const toggle = ".panel-description > .disclosure-toggle";
+
+    assert.match(declarationsOf(rules, toggle), /margin-left:\s*auto;/, "At the right on a computer, also without the hint.");
+    assert.match(declarationsOf(rules, toggle, touchOrNarrow), /flex:\s*1 1 auto;/);
+    assert.match(declarationsOf(rules, toggle, touchOrNarrow), /justify-content:\s*center;/);
+    assert.match(declarationsOf(rules, toggle, phone), /flex-basis:\s*100%;/);
+});
+
+test("the tiles under a heading keep clear of it", async () => {
+    const rules = await readRules();
+
+    for (const row of [".practice-card .practice-feedback .controls", ".staff-exercise-options .controls"]) {
+        assert.match(declarationsOf(rules, row), /margin-top:\s*0\.55rem;/, row);
+    }
+});
+
+test("Start stands apart from the recommended level and the drill", async () => {
+    const start = declarationsOf(await readRules(), ".note-reading-start-actions .button-primary");
+
+    assert.match(start, /margin-bottom:\s*1\.05rem;/);
 });
 
 test("a closed sound view beside an open one is as tall as its heading", async () => {
@@ -213,4 +324,21 @@ test("the score drop zone's file input fills it, and touch screens read a tap li
 
 test("a tap on a phone shows no browser flash: every control draws its own pressed and chosen look", async () => {
     assert.match(declarationsOf(await readRules(), ":root"), /-webkit-tap-highlight-color:\s*transparent;/);
+});
+
+// Browser/page-footer.mjs measures the footer in a browser.
+test("the page's end is three quarters of the window, in a unit that a phone's address bar does not change", async () => {
+    const rules = await readRules();
+    const footer = declarationsOf(rules, ".page-footer");
+
+    assert.match(declarationsOf(rules, ":root"), /--page-footer-height:\s*75vh;/);
+    assert.match(footer, /min-height:\s*var\(--page-footer-height\);/);
+    assert.doesNotMatch(footer, /border|box-shadow/, "It is not a card.");
+});
+
+test("the page's end does not move the light at the page's top", async () => {
+    const body = declarationsOf(await readRules(), "body");
+
+    // 8% of the page's height without the footer, as the light stood before there was one.
+    assert.match(body, /circle at 92% calc\(8% - 0\.08 \* var\(--page-footer-height\)\)/);
 });
