@@ -372,12 +372,13 @@ const checkPiano = async page => {
         for (const [width, height] of phoneSizes) {
             await page.setViewportSize({ width, height });
             const at = `with note names "${names}" at ${width} px`;
-            for (const [isShown, expected] of [[true, width > 512 ? [2] : [1, 1]], [false, [1]]]) {
+            // The arrows to the other keys count as one: on a phone the piano is always wider than its card.
+            for (const [isShown, expected] of [[true, width > 512 ? [3] : [1, 2]], [false, [2]]]) {
                 await showNextKeyHint(page, isShown);
                 const description = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
                 assertRowsFill(description, at);
                 assert.deepEqual(description.rows.map(row => row.texts.length), expected,
-                    `Key options stands beside the hint or takes the row under it, and has the row to itself without it ${at}.`);
+                    `The arrows and Key options stand beside the hint or in the row under it, and fill the row without it ${at}.`);
             }
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);

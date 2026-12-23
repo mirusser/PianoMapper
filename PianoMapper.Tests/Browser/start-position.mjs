@@ -1,0 +1,377 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+// Where the page stands after a run starts, and which keys the 88-key piano shows while it is wider than its card.
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+const url = process.env.PIANOMAPPER_URL;
+assert.ok(url, "Set PIANOMAPPER_URL to a running PianoMapper, also the one that make starts.");
+const touch = { isMobile: true, hasTouch: true };
+const windows = [[360, 780, touch], [360, 660, touch], [764, 340, touch], [1400, 900], [1400, 1300]];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+
+// Not by the message, which a page that is still loading can replace.
+const enableAudio = async page => {
+    await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
+    await page.locator(".sound-source-picker button:enabled").first().waitFor({ timeout: 60000 });
+};
+const open = async ([width, height, options], { panels = {}, reducedMotion } = {}) => {
+    const context = await browser.newContext({ ...options, reducedMotion, viewport: { width, height }, ignoreHTTPSErrors: true });
+    await context.addInitScript(panels => {
+        Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" });
+        localStorage.setItem("pianomapper-panel-visibility-v1", panels);
+    }, JSON.stringify({ Progress: true, ...panels }));
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", error => page.errors.push(error.message));
+    page.on("console", message => message.type() === "error" && page.errors.push(message.text()));
+    await page.goto(url);
+    await enableAudio(page);
+    return page;
+};
+const close = async page => {
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+};
+
+// The page's parts in the window, once it stands still.
+const place = page => page.evaluate(async () => {
+    for (let last = -1, still = 0; still < 10; still = scrollY === last ? still + 1 : 0) {
+        last = scrollY;
+        await new Promise(requestAnimationFrame);
+    }
+    const box = selector => {
+        const element = document.querySelector(selector);
+        const { top, bottom } = element?.checkVisibility() ? element.getBoundingClientRect() : {};
+        return { top, bottom };
+    };
+    return {
+        scrollY, windowHeight: innerHeight, panel: box(".visualization-panel"), rows: box(".piano-canvas-stack"),
+        firstRow: box(".score-canvas-layer"), keys: box(".full-piano-keyboard"),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+});
+const isInView = ({ top, bottom }, windowHeight) => top >= -0.5 && bottom <= windowHeight + 0.5;
+const fits = (top, bottom, windowHeight) => bottom - top <= windowHeight;
+const assertAtStaff = (seen, at, isWithoutKeys) => {
+    const { windowHeight, panel, rows, firstRow, keys, overflow } = seen;
+    const details = `${at}: ${JSON.stringify(seen)}`;
+    assert.ok(isInView(firstRow, windowHeight), `The first row is in view ${details}`);
+    if (!isWithoutKeys && keys.bottom !== undefined && fits(firstRow.top, keys.bottom, windowHeight)) {
+        assert.ok(isInView({ top: firstRow.top, bottom: keys.bottom }, windowHeight), `Both rows and the keys are in view ${details}`);
+    } else if (fits(panel.top, panel.bottom, windowHeight)) {
+        assert.ok(isInView(rows, windowHeight), `Both rows are in view ${details}`);
+    }
+    assert.ok(overflow <= 0, `The page is not wider than the window ${details}`);
+};
+
+const keysInView = page => page.locator("#full-piano-keyboard-heading + span").innerText();
+const pianoLeft = page => page.locator(".full-piano-keyboard-scroll").evaluate(scroller => scroller.scrollLeft);
+// Whether the whole width of every key is in the card.
+const areKeysInView = (page, pitches) => page.evaluate(pitches => {
+    const card = document.querySelector(".full-piano-keyboard-scroll").getBoundingClientRect();
+    return pitches.every(pitch => {
+        const key = document.querySelector(`.full-piano-keyboard [data-pitch="${pitch}"]`).getBoundingClientRect();
+        return key.left >= card.left - 1 && key.right <= card.right + 1;
+    });
+}, pitches);
+const pianoStandsStill = page => page.evaluate(async () => {
+    const scroller = document.querySelector(".full-piano-keyboard-scroll");
+    for (let last = -1, still = 0; still < 10; still = scroller.scrollLeft === last ? still + 1 : 0) {
+        last = scroller.scrollLeft;
+        await new Promise(requestAnimationFrame);
+    }
+});
+const choose = async (page, list, option) => {
+    await page.locator(".practice-card").getByRole("combobox", { name: list, exact: true }).click();
+    await page.getByRole("option", { name: option }).first().click();
+};
+const activity = (page, name) => page.getByRole("radiogroup", { name: "Practice activity" }).getByText(name, { exact: true }).click();
+const startButton = page => page.locator(".practice-setup .button-primary");
+const press = (page, pitch) => page.evaluate(async pitch => {
+    const key = document.querySelector(pitch ? `.full-piano-keyboard [data-pitch="${pitch}"]` : ".piano-key-next");
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, buttons: 1 };
+    key?.dispatchEvent(new PointerEvent("pointerdown", pointer));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    key?.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0 }));
+}, pitch);
+const playToTheEnd = async page => {
+    for (let count = 0; count < 30 && !await page.getByText("Complete:").count(); count++) {
+        await press(page);
+        await page.waitForTimeout(80);
+    }
+    await page.getByText("Complete:").first().waitFor({ timeout: 5000 });
+};
+const showNextKeys = async page => {
+    await page.getByRole("button", { name: "Key options" }).click();
+    await page.getByText("Highlight next keys during exercises").click();
+    await page.getByRole("button", { name: "Key options" }).click();
+};
+// A reading run on record in which G4 went wrong, for the drill of weak notes.
+const recordWeakNote = page => page.evaluate(async () => {
+    const pitch = { letter: "g", alter: 0, octave: 4 };
+    const library = await import("/js/local-library.js");
+    await library.appendSession(JSON.stringify({
+        schemaVersion: 3, sessionId: crypto.randomUUID(), completedAt: "2026-12-01T10:00:00.0000000+00:00", presetId: "FiveNote",
+        staff: "treble", mode: "pitchAndOrder", promptCount: 16, elapsedTime: "00:00:41.5000000", firstTryCorrectCount: 8,
+        wrongAttemptCount: 8, pitchAttempts: [{ pitch, correctFirstTryCount: 3, attemptCount: 10 }], rhythmPreset: "Fixed",
+        isGrandStaff: false, motion: "Random", pitchFirstTryCorrectCount: 8, timingMistakeCount: 0,
+        noteAttempts: [{ pitch, staff: "treble", attemptCount: 10, pitchFirstTryCorrectCount: 3, responseSampleCount: 0 }], confusions: [],
+    }));
+});
+
+// Every button that starts a run brings the staff back, from wherever on the page it is.
+const checkStarts = async size => {
+    const [width, height] = size;
+    const page = await open(size);
+    await recordWeakNote(page);
+    await page.reload();
+    await enableAudio(page);
+    const progress = page.locator(".progress-card");
+    const start = async (name, button) => {
+        // The staff is above the button, so it is out of view now.
+        await button.evaluate(button => button.scrollIntoView({ behavior: "instant", block: "start" }));
+        const before = await place(page);
+        await button.click();
+        await page.locator(".exercise-progress").waitFor();
+        await page.waitForTimeout(100);
+        const after = await place(page);
+        const at = `after ${name} at ${width} x ${height}`;
+        assert.ok(before.rows.top < 0 && after.scrollY < before.scrollY, `The page moved up ${at}`);
+        assertAtStaff(after, at);
+    };
+    await showNextKeys(page);
+    await choose(page, "Length", "8 notes");
+    await start("Start", startButton(page));
+    await start("Retry same notes", page.getByRole("button", { name: "Retry same notes" }));
+    await press(page, "C8");
+    await playToTheEnd(page);
+    await start("Retry missed notes", page.getByRole("button", { name: "Retry missed notes" }));
+    await playToTheEnd(page);
+    await activity(page, "Guided scales");
+    await start("Next exercise", page.locator(".exercise-progress .button-primary"));
+    await start("Start of a scale", startButton(page));
+    await activity(page, "Guided chords");
+    await start("Start of chords", startButton(page));
+    await activity(page, "Note reading");
+    await start("Start recommended", page.locator(".note-reading-start-actions button").nth(1));
+    await start("Drill my weak notes", page.locator(".note-reading-start-actions").getByRole("button", { name: "Drill my weak notes" }));
+    await start("Progress's start", progress.locator(".button-row .button-primary"));
+    await start("Progress's drill", progress.getByRole("button", { name: "Drill my weak notes" }));
+
+    // The staff header's own button, with the staff in view.
+    await page.locator(".exercise-progress").getByRole("button", { name: "End exercise" }).click();
+    await page.evaluate(() => {
+        const { top } = document.querySelector(".score-canvas-layer").getBoundingClientRect();
+        scrollBy({ top: top - 20, behavior: "instant" });
+    });
+    await place(page);
+    // Not by comparing places: the staff header and the rows' labels take another line once a run is on.
+    await page.evaluate(() => {
+        window.scrolls = [];
+        const scroll = window.scrollTo;
+        window.scrollTo = options => { window.scrolls.push(options); scroll.call(window, options); };
+    });
+    await page.locator(".run-bar-command").evaluate(button => button.click());
+    await page.locator(".exercise-progress").waitFor();
+    await page.waitForTimeout(100);
+    assert.deepEqual(await page.evaluate(() => window.scrolls), [], `A start with the staff in view does not scroll at ${width} x ${height}`);
+    assertAtStaff(await place(page), `after a start in view at ${width} x ${height}`, true);
+    await close(page);
+};
+
+const loadScore = async page => {
+    await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+    await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+};
+
+// Timed practice of a loaded score, by button and by key. The count-in would stop if the scroll took the focus away.
+const checkLoadedScore = async size => {
+    const [width, height] = size;
+    const page = await open(size);
+    await loadScore(page);
+    const running = page.locator(".run-bar-progress", { hasText: /Count-in/ });
+    const starts = [
+        ["Start", async button => button.click()],
+        ["T", async button => { await button.focus(); await page.keyboard.press("t"); }],
+    ];
+    for (const [name, start] of starts) {
+        await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+        const button = page.getByRole("button", { name: /^Start \/ retry timed practice/ });
+        await start(button);
+        await running.waitFor();
+        assertAtStaff(await place(page), `after ${name} of a loaded score at ${width} x ${height}`);
+        assert.equal(await running.count(), 1, "The count-in goes on.");
+        assert.ok(await button.evaluate(button => button === document.activeElement), "The scroll leaves the focus alone.");
+        await page.keyboard.press("c");
+        await running.waitFor({ state: "detached" });
+    }
+    await close(page);
+};
+
+// The next exercise starts by itself after ten seconds, and a run that plays along counts in through the scroll.
+const checkUnattended = async () => {
+    const page = await open([360, 780, touch]);
+    await showNextKeys(page);
+    await choose(page, "Length", "8 notes");
+    await startButton(page).click();
+    await playToTheEnd(page);
+    await page.locator(".page-footer").scrollIntoViewIfNeeded();
+    const { scrollY } = await place(page);
+    await page.locator(".exercise-progress-summary", { hasText: "Progress: 0 of 8" }).waitFor({ timeout: 15000 });
+    const { scrollY: afterNext } = await place(page);
+    assert.ok(Math.abs(afterNext - scrollY) < 200 && afterNext > 1500, `The next exercise leaves the page where it is: ${scrollY}, ${afterNext}`);
+
+    await choose(page, "Mode", /rhythm/i);
+    await choose(page, "Pacing", /play along/i);
+    await startButton(page).click();
+    await page.waitForTimeout(100);
+    assertAtStaff(await place(page), "after the start of a run that plays along");
+    // Entrances pass by only while the run goes on.
+    await page.locator(".run-bar-progress", { hasText: /^[1-9] of 8/ }).waitFor({ timeout: 15000 });
+    await close(page);
+};
+
+const checkPiano = async size => {
+    const [width] = size;
+    const page = await open(size);
+    const scroller = page.locator(".full-piano-keyboard-scroll");
+    const lower = page.getByRole("button", { name: "Lower keys" });
+    const higher = page.getByRole("button", { name: "Higher keys" });
+    const middleOf = pitch => page.evaluate(pitch => {
+        const card = document.querySelector(".full-piano-keyboard-scroll").getBoundingClientRect();
+        const key = document.querySelector(`.full-piano-keyboard [data-pitch="${pitch}"]`).getBoundingClientRect();
+        return (key.left + key.right) / 2 - (card.left + card.right) / 2;
+    }, pitch);
+    assert.ok(Math.abs(await middleOf("C4")) < 2, `A first visit has middle C in the middle at ${width} px.`);
+    assert.deepEqual([await lower.isVisible(), await lower.getAttribute("title"), await higher.getAttribute("title")], [true, "Lower keys", "Higher keys"]);
+
+    // The range decides, not the notes: every exercise with these settings has the piano at the same place.
+    await showNextKeys(page);
+    await choose(page, "Length", "8 notes");
+    const places = new Set();
+    for (let count = 0; count < 4; count++) {
+        await startButton(page).click();
+        await page.locator(".exercise-progress").waitFor();
+        await place(page);
+        places.add(await pianoLeft(page));
+    }
+    assert.equal(places.size, 1, `The first note does not move the piano: ${[...places]}`);
+    assert.ok(await areKeysInView(page, ["C4", "G4"]), "The five notes are in view.");
+    for (let count = 0; count < 8; count++) {
+        await press(page);
+        assert.ok(places.has(await pianoLeft(page)), "The piano stands still during a run.");
+    }
+
+    // Both hands on ledger lines: C2 to C6, which is more than a phone shows upright.
+    await choose(page, "Range", /Ledger/);
+    await page.getByText("Grand staff (both hands)").click();
+    await startButton(page).click();
+    await pianoStandsStill(page);
+    const cdp = await page.context().newCDPSession(page);
+    await page.evaluate(() => {
+        window.played = [];
+        new MutationObserver(changes => changes.forEach(({ target, oldValue }) => {
+            if (target.classList.contains("piano-key-active") && !oldValue.includes("piano-key-active")) {
+                window.played.push(target.dataset.pitch);
+            }
+        })).observe(document.querySelector(".full-piano-keyboard"), { subtree: true, attributeFilter: ["class"], attributeOldValue: true });
+    });
+    const played = async () => {
+        await page.waitForTimeout(150);
+        return page.evaluate(() => window.played.splice(0));
+    };
+    const finger = (pitch, id) => page.evaluate(([pitch, id]) => {
+        const { left, right, bottom } = document.querySelector(`.full-piano-keyboard [data-pitch="${pitch}"]`).getBoundingClientRect();
+        return { x: (left + right) / 2, y: bottom - 12, id };
+    }, [pitch, id]);
+    const touchPiano = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await scroller.scrollIntoViewIfNeeded();
+    for (const [pitch, arrow] of [["C2", lower], ["C6", higher]]) {
+        for (let count = 0; count < 8 && !await areKeysInView(page, [pitch]); count++) {
+            await arrow.tap();
+            await pianoStandsStill(page);
+        }
+        await touchPiano("touchStart", await finger(pitch, 0));
+        await touchPiano("touchEnd");
+        assert.deepEqual(await played(), [pitch], `${pitch} can be reached and played at ${width} px.`);
+    }
+
+    // Several fingers, and a finger that slides over the keys, play as before and do not move the piano.
+    const [first] = (await keysInView(page)).split("–");
+    const octave = Number(first.at(-1)) + 1;
+    const before = await pianoLeft(page);
+    const [c, e, g] = [await finger(`C${octave}`, 0), await finger(`E${octave}`, 1), await finger(`G${octave}`, 2)];
+    await touchPiano("touchStart", c, e, g);
+    assert.deepEqual((await played()).sort(), [`C${octave}`, `E${octave}`, `G${octave}`]);
+    await touchPiano("touchEnd");
+    await touchPiano("touchStart", c);
+    for (let step = 1; step <= 12; step++) {
+        await touchPiano("touchMove", { ...c, x: c.x + (g.x - c.x) * step / 12 });
+    }
+    await touchPiano("touchEnd");
+    assert.deepEqual(await played(), ["C", "D", "E", "F", "G"].map(letter => letter + octave), "A sliding finger plays each key.");
+    assert.equal(await pianoLeft(page), before);
+
+    // The learner's place holds when the exercise ends. A loaded score brings its own notes into view.
+    await page.locator(".exercise-progress").getByRole("button", { name: "End exercise" }).click();
+    await page.locator(".exercise-progress").waitFor({ state: "detached" });
+    await pianoStandsStill(page);
+    assert.ok(Math.abs(await pianoLeft(page) - before) <= 1, "The end of the exercise leaves the piano alone.");
+    await loadScore(page);
+    await pianoStandsStill(page);
+    assert.ok(await areKeysInView(page, ["E4"]), "The score's notes are in view.");
+    for (let count = 0; count < 8 && await higher.isEnabled(); count++) {
+        await higher.tap();
+        await pianoStandsStill(page);
+    }
+    assert.match(await keysInView(page), /–C8$/);
+    assert.equal(await higher.getAttribute("aria-disabled"), "true");
+    assert.ok(await page.evaluate(() => document.activeElement?.title === "Higher keys"), "The arrow keeps the focus at the end.");
+    await close(page);
+};
+
+// The piano as it was wherever it fits, and the arrows once the key names make it wider than the window.
+const checkPianoOnComputer = async () => {
+    const page = await open([1400, 900]);
+    const lower = page.getByRole("button", { name: "Lower keys" });
+    assert.equal(await lower.isVisible(), false, "No arrows while the whole piano is in view.");
+    assert.equal(await keysInView(page), "A0–C8");
+    await page.getByRole("button", { name: "Key options" }).click();
+    const keyOptions = () => page.getByRole("button", { name: "Key options" }).evaluate(button => button.getBoundingClientRect().left);
+    const left = await keyOptions();
+    await page.getByRole("combobox", { name: "Show note names" }).click();
+    await page.getByRole("option", { name: "All notes with octaves" }).click();
+    await lower.waitFor();
+    assert.equal(await keyOptions(), left, "Key options stays where it is.");
+    assert.ok(await areKeysInView(page, ["C4"]));
+    await page.locator(".full-piano-keyboard-scroll").hover();
+    await page.mouse.wheel(-100, 0);
+    await pianoStandsStill(page);
+    const seen = await keysInView(page);
+    await lower.click();
+    await pianoStandsStill(page);
+    assert.notEqual(await keysInView(page), seen, "The arrow goes on from where the mouse left the piano.");
+    await close(page);
+};
+
+// Without the piano, and with less motion.
+const checkOtherPages = async () => {
+    const page = await open([360, 780, touch], { panels: { PianoKeyboard: false }, reducedMotion: "reduce" });
+    await startButton(page).click();
+    await page.locator(".exercise-progress").waitFor();
+    await page.waitForFunction(() => scrollY < 2000);
+    const seen = await place(page);
+    assert.ok(isInView(seen.panel, seen.windowHeight), `The staff panel is in view without the piano: ${JSON.stringify(seen)}`);
+    assert.equal(await page.title(), "PianoER");
+    await close(page);
+};
+
+try {
+    await Promise.all(windows.map(checkStarts));
+    await Promise.all([...windows.map(checkLoadedScore), checkUnattended()]);
+    await Promise.all([checkPiano([360, 780, touch]), checkPiano([764, 340, touch]), checkPianoOnComputer(), checkOtherPages()]);
+    console.log("Every start brings the staff into view, with the keys where both fit, and the piano shows the keys in use.");
+} finally {
+    await browser.close();
+}

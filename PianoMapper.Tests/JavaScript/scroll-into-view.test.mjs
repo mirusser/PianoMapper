@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { scrollToTop } from "../../PianoMapper.Web/wwwroot/js/scroll-into-view.js";
+import { scrollToStaff, scrollToTop } from "../../PianoMapper.Web/wwwroot/js/scroll-into-view.js";
 
 // Uses the button on a page where it has the keyboard focus or not, and tells what the page did.
 function useButton({ hasFocus, reducesMotion }) {
@@ -37,4 +37,70 @@ test("Back to top takes the keyboard focus along to the page's first control", (
 
 test("Back to top leaves the focus alone when it was clicked, because losing it stops a timed run", () => {
     assert.deepEqual(useButton({ hasFocus: false, reducesMotion: false }).focused, []);
+});
+
+// A page where the staff panel starts at top, in the sizes measured at 360 px: 168 px of header, the first row's label and
+// row, the second row, and the piano's keys. Tells where the page scrolled to, or null when it stayed.
+function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, reducesMotion = false }) {
+    const box = (start, height) => ({ getBoundingClientRect: () => ({ top: top + start, bottom: top + start + height, height }) });
+    const first = 218;
+    const second = first + rowHeight + 38;
+    const panel = box(0, second + rowHeight + 10);
+    const parts = {
+        ".piano-canvas-stack": box(188, second + rowHeight - 188),
+        ".score-canvas-layer": box(first, rowHeight),
+    };
+    const keys = { ...box(second + rowHeight + 121, 128), checkVisibility: () => keysAreShown };
+    Object.assign(panel, {
+        querySelector: selector => parts[selector],
+        parentElement: { querySelector: selector => selector === ".full-piano-keyboard" ? keys : null },
+    });
+    const scrolled = [];
+    const page = {
+        document: { documentElement: { clientHeight: windowHeight } },
+        matchMedia: () => ({ matches: reducesMotion }),
+        scrollY: 2000,
+        scrollTo: options => scrolled.push(options),
+    };
+    const originals = Object.fromEntries(Object.keys(page).map(name => [name, globalThis[name]]));
+    Object.assign(globalThis, page);
+    try {
+        scrollToStaff(panel);
+        assert.ok(scrolled.length < 2);
+        return scrolled.length === 0 ? null : { panelTop: top - (scrolled[0].top - 2000), behavior: scrolled[0].behavior };
+    } finally {
+        Object.assign(globalThis, originals);
+    }
+}
+
+test("a start shows the whole staff panel and the piano's keys in a window that holds both", () => {
+    assert.deepEqual(startRun({ top: -1200, windowHeight: 1200 }), { panelTop: 8, behavior: "smooth" });
+});
+
+test("a start leaves out the staff's header when only the rows fit together with the keys", () => {
+    // Rows and keys take 767 of the 780 px, and what is left is shared above and below.
+    assert.equal(startRun({ top: -1200, windowHeight: 780 }).panelTop, -218 + 6.5);
+});
+
+test("a start puts the staff first when it does not fit together with the keys", () => {
+    assert.equal(startRun({ top: -1200, windowHeight: 760 }).panelTop, 7);
+    assert.equal(startRun({ top: -1200, windowHeight: 640 }).panelTop, 8, "The header and the first row");
+    assert.equal(startRun({ top: -1200, windowHeight: 340 }).panelTop, -188 + 8, "The first row alone");
+    assert.equal(startRun({ top: -1200, windowHeight: 200 }).panelTop, -188, "The top of the first row");
+});
+
+test("a start without the piano on the page shows the staff panel", () => {
+    assert.equal(startRun({ top: -1200, windowHeight: 780, keysAreShown: false }).panelTop, 8);
+});
+
+test("a start leaves the page alone while the rows are in view, or the first one where they do not fit", () => {
+    assert.equal(startRun({ top: -100, windowHeight: 780 }), null);
+    assert.equal(startRun({ top: -218 + 6.5, windowHeight: 780 }), null, "Where an earlier start left it");
+    assert.equal(startRun({ top: -150, windowHeight: 340 }), null);
+    assert.notEqual(startRun({ top: 100, windowHeight: 780 }), null, "The second row is cut off.");
+    assert.notEqual(startRun({ top: -300, windowHeight: 780 }), null, "The first row is cut off.");
+});
+
+test("a start jumps to the staff for people who asked for less motion", () => {
+    assert.equal(startRun({ top: -1200, windowHeight: 780, reducesMotion: true }).behavior, "instant");
 });

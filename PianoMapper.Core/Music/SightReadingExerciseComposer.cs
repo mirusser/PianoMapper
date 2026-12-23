@@ -175,6 +175,25 @@ public static partial class SightReadingExerciseComposer
     public static IReadOnlyList<Pitch> GetRangePitches(Staff staff, SightReadingPresetId presetId) =>
         BuildPresetPalette(staff, presetId).Pitches;
 
+    /// <summary>Every pitch that <see cref="Compose"/> can use for these options, whichever it picks.</summary>
+    public static IReadOnlyList<Pitch> GetPossiblePitches(SightReadingExerciseOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Mode == NoteReadingMode.RhythmOnly)
+        {
+            return [GetCentreLinePitch(options.Staff)];
+        }
+
+        if (options.PresetId == SightReadingPresetId.Chords)
+        {
+            return [.. BuildChordVoicings(options.Staff).SelectMany(voicing => voicing)];
+        }
+
+        return options.IsGrandStaff
+            ? [.. GetRangePitches(Staff.Bass, options.PresetId), .. GetRangePitches(Staff.Treble, options.PresetId)]
+            : GetRangePitches(options.Staff, options.PresetId);
+    }
+
     private static void ValidateRhythmOnly(SightReadingExerciseOptions options)
     {
         if (options.IsGrandStaff)

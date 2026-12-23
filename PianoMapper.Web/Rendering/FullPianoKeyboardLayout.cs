@@ -4,8 +4,8 @@ namespace PianoMapper.Web.Rendering;
 
 internal static class FullPianoKeyboardLayout
 {
-    private const int LowestMidiNumber = 21;
-    private const int HighestMidiNumber = 108;
+    internal const int LowestMidiNumber = 21;
+    internal const int HighestMidiNumber = 108;
     private const int WhiteKeyCount = 52;
     private const double BlackToWhiteWidthRatio = 0.62;
     private static readonly NoteLetter[] LettersByPitchClass =

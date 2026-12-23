@@ -3,7 +3,7 @@
 @inject ILogger<PianoCanvas> Logger
 
 <div class="visualization-stack">
-    <section class="visualization-panel" aria-labelledby="piano-view-heading">
+    <section class="visualization-panel" @ref="staffPanel" aria-labelledby="piano-view-heading">
         <div class="visualization-panel-header grand-staff-header">
             <div class="visualization-panel-title">
                 <h2 id="piano-view-heading">Grand staff</h2>
@@ -135,6 +135,7 @@
         <FullPianoKeyboard @ref="fullPianoKeyboard"
                            ActiveMidiNumbers="@ActiveKeyboardMidiNumbers"
                            NextMidiNumbers="@NextKeyboardMidiNumbers"
+                           ShownKeys="@ShownKeys"
                            HintOptions="@KeyboardHintOptions"
                            ScoreKeyHintsChanged="ScoreKeyHintsChanged"
                            ExerciseKeyHintsChanged="ExerciseKeyHintsChanged"
@@ -322,6 +323,7 @@
 @code {
     private static readonly CanvasAnalysisLayout AnalysisLayout = new(SpectrumLayout.VisibleBinCount);
 
+    private ElementReference staffPanel;
     private ElementReference canvas;
     private ElementReference secondaryCanvas;
     private ElementReference scoreCursorElement;
@@ -368,6 +370,23 @@
         ShowsKeyboard && fullPianoKeyboard is not null
             ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
             : Task.CompletedTask;
+
+    /// <summary>
+    /// Scrolls the page to the staff, with the piano's keys if both fit, unless the staff is in view. It comes with the start
+    /// of a run, which goes on when it fails.
+    /// </summary>
+    internal async Task ShowStaffAsync()
+    {
+        try
+        {
+            await using IJSObjectReference scrolling = await JS.ImportModuleAsync("./js/scroll-into-view.js");
+            await scrolling.InvokeModuleVoidAsync("scrollToStaff", staffPanel);
+        }
+        catch (JSException exception)
+        {
+            Logger.LogWarning(exception, "Could not scroll to the staff");
+        }
+    }
 
     /// <summary>Completes after the first drawing attempt so page startup can continue if drawing fails.</summary>
     internal Task FirstSceneRendered => firstSceneRendered.Task;
@@ -515,6 +534,9 @@
 
     [Parameter]
     public IReadOnlySet<int> NextKeyboardMidiNumbers { get; set; } = new HashSet<int>();
+
+    [Parameter]
+    public PianoKeyRange ShownKeys { get; set; } = PianoKeyRange.MiddleC;
 
     [Parameter]
     public KeyboardHintOptions KeyboardHintOptions { get; set; }

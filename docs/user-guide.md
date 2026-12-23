@@ -8,7 +8,7 @@ The menu button at the top left (☰) shows or hides each panel, including **Pra
 
 ## On-screen piano
 
-Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
+Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. Closing the options keeps the chosen labels visible. When the piano is wider than the screen, as on a phone, it starts around middle C and moves to the keys of each exercise or score you open. The arrows above the keys move it by an octave, and the heading names the keys in view. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
 
 ## Practice
 
@@ -18,7 +18,7 @@ The grand staff header shows the run's progress, latest grade and a start or end
 
 ### Note reading
 
-Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the next level of the guided path for reading. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout.
+Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the next level of the guided path for reading. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout. If the staff is off screen when you start, the page scrolls to it, and to the on-screen piano as well if both fit.
 
 - **Patterns:** random, melodic, or fixed-interval.
 - **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions). The list shows a picture of each range, in the style of the guided path. The picture of the one you choose stands above **Start** and follows the staff, mode and rhythm you set.

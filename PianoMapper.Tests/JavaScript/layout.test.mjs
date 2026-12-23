@@ -277,14 +277,14 @@ test("on a phone every row of Device storage's buttons is as wide as its box", a
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Key options fills its row, which it shares with the next-key hint when the phone is on its side", async () => {
+test("on a phone Key options fills its row, beside the arrows and, when the phone is on its side, the next-key hint", async () => {
     const rules = await readRules();
     const toggle = ".panel-description > .disclosure-toggle";
 
     assert.match(declarationsOf(rules, toggle), /margin-left:\s*auto;/, "At the right on a computer, also without the hint.");
     assert.match(declarationsOf(rules, toggle, touchOrNarrow), /flex:\s*1 1 auto;/);
     assert.match(declarationsOf(rules, toggle, touchOrNarrow), /justify-content:\s*center;/);
-    assert.match(declarationsOf(rules, toggle, phone), /flex-basis:\s*100%;/);
+    assert.match(declarationsOf(rules, ".panel-description > p:has(~ .disclosure-toggle)", phone), /flex-basis:\s*100%;/, "The hint has a row of its own.");
 });
 
 test("the tiles under a heading keep clear of it", async () => {

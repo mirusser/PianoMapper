@@ -1,6 +1,10 @@
 import { toAudioTime } from "./audio-clock.js";
+import { attach as attachKeyboardView } from "./piano-keyboard-view.js";
+
+export { showKeys } from "./piano-keyboard-view.js";
 
 let attachedKeyboard;
+let detachKeyboardView;
 const activePointers = new Map();
 const keyboardNotes = new WeakMap();
 
@@ -105,6 +109,10 @@ export function attach(container, dotNetReference) {
     attachedKeyboard = { container, pointerDown, pointerMove, pointerEnd };
 }
 
+export function attachView(container, arrows, keysInView) {
+    detachKeyboardView = attachKeyboardView(container, { arrows, label: keysInView }, () => activePointers.size > 0);
+}
+
 export function dispose() {
     if (!attachedKeyboard) {
         return;
@@ -118,6 +126,8 @@ export function dispose() {
     container.removeEventListener("lostpointercapture", pointerEnd);
     activePointers.clear();
     attachedKeyboard = undefined;
+    detachKeyboardView?.();
+    detachKeyboardView = undefined;
 }
 
 function startPointerNote(pointerId, keyElement, dotNetReference, timeStamp) {

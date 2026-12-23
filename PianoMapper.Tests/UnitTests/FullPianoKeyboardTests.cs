@@ -8,6 +8,7 @@ using PianoMapper.Music;
 using PianoMapper.Web.Components;
 using PianoMapper.Web.Input;
 using PianoMapper.Web.Pages;
+using PianoMapper.Web.Rendering;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -187,6 +188,64 @@ public sealed class FullPianoKeyboardTests
     }
 
     [Fact]
+    public async Task Keyboard_ShownKeys_AreGivenToTheBrowserOncePerRange()
+    {
+        var runtime = new RecordingJsRuntime();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? capturedHost = null;
+            await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => capturedHost = captured),
+            }));
+            KeyboardHost host = capturedHost!;
+            // The page can render while the browser's side is still being attached.
+            runtime.Module.OnCall = name =>
+            {
+                if (name == "attach")
+                {
+                    host.Shown = new PianoKeyRange(48, 55);
+                    host.Render();
+                }
+            };
+            var afterRender = typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            await (Task)afterRender.Invoke(host.Keyboard, [true])!;
+            string[] names = [.. runtime.Module.Calls.Select(call => call.Name)];
+            Assert.True(Array.IndexOf(names, "attachView") < Array.IndexOf(names, "showKeys"));
+            AssertShown(48, 55, isFreePlay: false);
+
+            // Notes and unrelated renders leave the piano where it is.
+            host.Active.Add(60);
+            host.Next.Add(62);
+            host.Render();
+            Assert.DoesNotContain(runtime.Module.Calls, call => call.Name == "showKeys");
+
+            // The next exercise counts, also when its range is the same.
+            host.Shown = new PianoKeyRange(48, 55);
+            host.Render();
+            AssertShown(48, 55, isFreePlay: false);
+
+            host.Shown = PianoKeyRange.MiddleC;
+            host.Render();
+            AssertShown(60, 60, isFreePlay: true);
+        });
+
+        void AssertShown(int lowest, int highest, bool isFreePlay)
+        {
+            var call = Assert.Single(runtime.Module.Calls, call => call.Name == "showKeys");
+            Assert.Equal([lowest, highest, isFreePlay], call.Args[1..]);
+            runtime.Module.Calls.Clear();
+        }
+    }
+
+    [Fact]
     public async Task Keyboard_NoteAndHintChanges_UpdatesHighlightsAfterUnchangedParameters()
     {
         await using var services = new ServiceCollection()
@@ -281,6 +340,7 @@ public sealed class FullPianoKeyboardTests
         public HashSet<int> Active { get; } = [];
         public HashSet<int> Next { get; } = [];
         public KeyboardHintOptions Hints { get; set; }
+        public PianoKeyRange Shown { get; set; } = PianoKeyRange.MiddleC;
         public FullPianoKeyboard? Keyboard { get; private set; }
         public int RenderCount { get; private set; }
 
@@ -294,7 +354,8 @@ public sealed class FullPianoKeyboardTests
             builder.AddComponentParameter(1, nameof(FullPianoKeyboard.ActiveMidiNumbers), Active);
             builder.AddComponentParameter(2, nameof(FullPianoKeyboard.NextMidiNumbers), Next);
             builder.AddComponentParameter(3, nameof(FullPianoKeyboard.HintOptions), Hints);
-            builder.AddComponentReferenceCapture(4, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
+            builder.AddComponentParameter(4, nameof(FullPianoKeyboard.ShownKeys), Shown);
+            builder.AddComponentReferenceCapture(5, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
             builder.CloseComponent();
         }
     }
@@ -322,10 +383,12 @@ public sealed class FullPianoKeyboardTests
     private sealed class RecordingJsModule : IJSObjectReference
     {
         public List<(string Name, object?[] Args)> Calls { get; } = [];
+        public Action<string>? OnCall { get; set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
             Calls.Add((identifier, args ?? []));
+            OnCall?.Invoke(identifier);
             return ValueTask.FromResult(default(TValue)!);
         }
 

@@ -241,6 +241,12 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal Score? Score { get; private set; }
 
+    /// <summary>
+    /// The keys the exercise on screen can ask for, as it was started: the piano shows them when they do not all fit. Both
+    /// retries keep it, or the piano would point at the notes that were missed.
+    /// </summary>
+    internal PianoKeyRange? KeyRange { get; private set; }
+
     internal PracticeExerciseKind? RunKind => (Score, scaleRun, chordRun) switch
     {
         (null, _, _) => null,
@@ -676,6 +682,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     {
         int tempo = GetTempo(PracticeExerciseKind.Scales);
         Score = ScaleExerciseComposer.Compose(SelectedScale, ScaleHands, tempo, ScaleOctaves, ScaleOctavesApart);
+        KeyRange = PianoKeyRange.ForScore(Score);
         scaleRun = new ScaleRun(SelectedScale, ScaleHands, ScaleOctaves, ScaleOctavesApart, tempo);
         chordRun = null;
         isRecommendedRun = isRecommended;
@@ -698,6 +705,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     private void StartSelectedChords(TimeSpan timingTolerance, bool isRecommended)
     {
         Score = ChordExerciseComposer.Compose(SelectedChordExercise, GetTempo(PracticeExerciseKind.Chords));
+        KeyRange = PianoKeyRange.ForScore(Score);
         chordRun = SelectedChordExercise;
         scaleRun = null;
         isRecommendedRun = isRecommended;
@@ -729,6 +737,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         Score = ScoreFingeringGenerator.Generate(
             composed,
             new ScoreFingeringGenerationOptions(fingeringProfile));
+        KeyRange = PianoKeyRange.ForExercise(options);
         scaleRun = null;
         chordRun = null;
         isMissedNotesExercise = false;
@@ -794,6 +803,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         }
 
         Score = null;
+        KeyRange = null;
         scaleRun = null;
         chordRun = null;
         session.Reset(null);

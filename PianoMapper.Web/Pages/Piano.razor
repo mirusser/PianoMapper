@@ -10,7 +10,7 @@
 @inject PianoMapper.Web.Storage.LocalLibrary LocalLibrary
 @inject ILogger<Piano> Logger
 
-<PageTitle>PianoMapper</PageTitle>
+<PageTitle>PianoER</PageTitle>
 
 <main>
     <header class="page-header">
@@ -595,6 +595,7 @@
                      SecondaryScoreRowStatus="@SecondaryScoreRowStatus"
                      ActiveKeyboardMidiNumbers="@activeKeyboardMidiNumbers"
                      NextKeyboardMidiNumbers="@nextKeyboardMidiNumbers"
+                     ShownKeys="@(sightReadingExerciseCoordinator.KeyRange ?? scoreKeyRange ?? PianoKeyRange.MiddleC)"
                      KeyboardHintOptions="@(new KeyboardHintOptions(
                          showNextKeyHints,
                          sightReadingExerciseCoordinator.RevealKeysWhileActive,
@@ -885,6 +886,11 @@
     private int selectedFirstMeasure;
     private int selectedLastMeasure;
     private Staff? practiceStaff;
+    // The keys of the selected measures, see ShowScoreKeys.
+    private PianoKeyRange? scoreKeyRange;
+    // Set when the learner starts a run, until the page has drawn it. The next exercise that starts by itself leaves the page
+    // where it is, because whoever scrolled away from the staff by then meant to.
+    private bool shouldShowStaff;
     private Staff? playbackStaff;
     private bool repeatPracticePassage;
     private bool playOtherPracticeStaff;
@@ -1458,6 +1464,12 @@
         if (!firstRender)
         {
             StartScorePageWarmUp();
+            if (shouldShowStaff && pianoCanvas is not null)
+            {
+                shouldShowStaff = false;
+                await pianoCanvas.ShowStaffAsync();
+            }
+
             return;
         }
 
@@ -1824,6 +1836,7 @@
         await SetSelectedScoreAsync(score.Measures.Count == 0
             ? score
             : ScoreMeasureRange.Create(score, selectedFirstMeasure, selectedLastMeasure));
+        ShowScoreKeys();
         ResetNoteReadingSession();
         displayTimeSignature = score.TimeSignature;
         displayTempo = score.Tempo;
@@ -1979,6 +1992,7 @@
         importedScore = null;
         loadedScore = null;
         await SetSelectedScoreAsync(null);
+        ShowScoreKeys();
         loadedSavedScoreId = null;
         loadedScoreRevision = 0;
         loadedSource = null;
@@ -2044,6 +2058,7 @@
         selectedLastMeasure = lastMeasure;
         selectedScoreNoteAddress = null;
         await SetSelectedScoreAsync(ScoreMeasureRange.Create(score, firstMeasure, lastMeasure));
+        ShowScoreKeys();
         ResetNoteReadingSession();
         ResetScoreWindowPair();
         TimeSpan currentTime = AudioSession.IsInitialized
@@ -2065,6 +2080,11 @@
             await pianoCanvas.ClearPreparedScorePagesAsync();
         }
     }
+
+    // Only for another score, other measures or another staff: new timing or fingering leaves the piano where it is.
+    private void ShowScoreKeys() => scoreKeyRange = selectedScore is null
+        ? null
+        : PianoKeyRange.ForScore(ScorePracticeSelection.FilterStaff(selectedScore, practiceStaff));
 
     private void RebuildScorePerformance()
     {
@@ -2373,11 +2393,12 @@
     private async Task HandleSightReadingExerciseActionAsync(SightReadingExerciseAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        bool isStart = action is SightReadingExerciseAction.Generate or SightReadingExerciseAction.StartRecommended or
+            SightReadingExerciseAction.DrillWeakNotes or SightReadingExerciseAction.StartScale or
+            SightReadingExerciseAction.StartChords or SightReadingExerciseAction.StartNextExercise or
+            SightReadingExerciseAction.Retry or SightReadingExerciseAction.RetryMissed;
         // Every start replaces the exercise on the staff; a running one with keys played asks first.
-        if ((action is SightReadingExerciseAction.Generate or SightReadingExerciseAction.StartRecommended or
-                SightReadingExerciseAction.DrillWeakNotes or SightReadingExerciseAction.StartScale or
-                SightReadingExerciseAction.StartChords or SightReadingExerciseAction.StartNextExercise or
-                SightReadingExerciseAction.Retry or SightReadingExerciseAction.RetryMissed) &&
+        if (isStart &&
             !await ConfirmRunLossAsync(RunLossQuestions.Restart, sightReadingExerciseCoordinator.HasProgressToLose))
         {
             return;
@@ -2501,6 +2522,8 @@
             default:
                 throw new ArgumentOutOfRangeException(nameof(action), action, "Unsupported exercise action.");
         }
+
+        shouldShowStaff = isStart && IsSightReadingExerciseInProgress;
     }
 
     /// <summary>
@@ -2871,6 +2894,7 @@
         await StartTimedPracticePassAsync(score, playedScore);
         practiceTicker.Start(TickPracticeAsync, CanvasRefreshInterval);
         RefreshCanvasScene(currentTime);
+        shouldShowStaff = true;
         AudioStatus = "Practice count-in started.";
     }
 
@@ -3759,6 +3783,7 @@
     {
         await AbortPracticeAsync(updateStatus: false);
         practiceStaff = staff;
+        ShowScoreKeys();
         ResetNoteReadingSession();
         ResetScoreWindowPair();
         TimeSpan currentTime = AudioSession.IsInitialized

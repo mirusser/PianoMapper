@@ -4,11 +4,15 @@
 <details class="control-card settings-card" aria-labelledby="full-piano-keyboard-heading" open>
     <summary class="control-card-heading">
         <h2 id="full-piano-keyboard-heading">88-key piano</h2>
-        <span>A0–C8</span>
+        <span @ref="keysInView">A0–C8</span>
         <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
     </summary>
     <div class="panel-description">
         <p @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</p>
+        <div class="piano-key-arrows" @ref="keyArrows" role="group" aria-label="Keys in view" hidden>
+            <button class="button-quiet" type="button" aria-label="Lower keys" title="Lower keys"><ActionIcon Kind="ActionIconKind.ArrowLeft" /></button>
+            <button class="button-quiet" type="button" aria-label="Higher keys" title="Higher keys"><ActionIcon Kind="ActionIconKind.ArrowRight" /></button>
+        </div>
         <button class="button-quiet disclosure-toggle" type="button"
                 aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
                 aria-controls="piano-key-options"
@@ -96,6 +100,9 @@
     private string noteLabelMode = "None";
     private ElementReference keyboardSurface;
     private ElementReference nextNoteHint;
+    private ElementReference keyArrows;
+    private ElementReference keysInView;
+    private PianoKeyRange? lastShownKeys;
     private IJSObjectReference? module;
     private DotNetObjectReference<FullPianoKeyboard>? selfReference;
 
@@ -104,6 +111,9 @@
 
     [Parameter]
     public IReadOnlySet<int> NextMidiNumbers { get; set; } = new HashSet<int>();
+
+    [Parameter]
+    public PianoKeyRange ShownKeys { get; set; } = PianoKeyRange.MiddleC;
 
     [Parameter]
     public KeyboardHintOptions HintOptions { get; set; }
@@ -135,11 +145,20 @@
         }
     }
 
-    protected override Task OnParametersSetAsync()
+    protected override async Task OnParametersSetAsync()
     {
         needsOptionsRender |= isKeyOptionsOpen && lastHintOptions != HintOptions;
         lastHintOptions = HintOptions;
-        return SetNotes(ActiveMidiNumbers, NextMidiNumbers) ? PushNotesAsync() : Task.CompletedTask;
+        if (SetNotes(ActiveMidiNumbers, NextMidiNumbers))
+        {
+            await PushNotesAsync();
+        }
+
+        // OnAfterRenderAsync gives the browser the first range, once its side is attached.
+        if (lastShownKeys is not null && !ReferenceEquals(ShownKeys, lastShownKeys))
+        {
+            await PushShownKeysAsync();
+        }
     }
 
     internal async Task UpdateNotesAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
@@ -213,6 +232,17 @@
         }
     }
 
+    private ValueTask PushShownKeysAsync()
+    {
+        lastShownKeys = ShownKeys;
+        return module!.InvokeModuleVoidAsync(
+            "showKeys",
+            keyboardSurface,
+            ShownKeys.LowestMidiNumber,
+            ShownKeys.HighestMidiNumber,
+            ReferenceEquals(ShownKeys, PianoKeyRange.MiddleC));
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         needsOptionsRender = false;
@@ -224,6 +254,8 @@
         module = await JS.ImportModuleAsync("./js/piano-keyboard-input.js");
         selfReference = DotNetObjectReference.Create(this);
         await module.InvokeModuleVoidAsync("attach", keyboardSurface, selfReference);
+        await module.InvokeModuleVoidAsync("attachView", keyboardSurface, keyArrows, keysInView);
+        await PushShownKeysAsync();
         await PushNotesAsync();
     }
 

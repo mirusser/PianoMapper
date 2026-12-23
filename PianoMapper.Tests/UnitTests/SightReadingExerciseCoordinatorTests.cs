@@ -2743,6 +2743,76 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.Equal(ExercisePacing.WaitForMe, coordinator.RunPacing);
     }
 
+    [Fact]
+    public void KeyRange_BeforeAnExerciseAndAfterEnd_IsNull()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        Assert.Null(coordinator.KeyRange);
+
+        coordinator.Generate(new Random(1), Tolerance);
+        Assert.NotNull(coordinator.KeyRange);
+
+        coordinator.End();
+        Assert.Null(coordinator.KeyRange);
+    }
+
+    [Fact]
+    public void KeyRange_NoteReading_IsTheRangeItWasStartedWith()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetPromptCountOption(4);
+        coordinator.Generate(new Random(1), Tolerance);
+        PianoKeyRange range = coordinator.KeyRange!;
+
+        // Settings for the next exercise.
+        coordinator.SetStaff(Staff.Bass);
+        coordinator.SetPresetId(SightReadingPresetId.LedgerLines);
+
+        Assert.Same(range, coordinator.KeyRange);
+        Assert.Equal((60, 67), (range.LowestMidiNumber, range.HighestMidiNumber));
+    }
+
+    [Fact]
+    public void KeyRange_Retries_StayTheSame_SoThatMissedNotesAreNotGivenAway()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetPromptCountOption(4);
+        coordinator.Generate(new Random(11), Tolerance);
+        PianoKeyRange range = coordinator.KeyRange!;
+
+        coordinator.Retry(Tolerance);
+        Assert.Same(range, coordinator.KeyRange);
+
+        CompleteWaitForMeRunWithOneWrongKey(coordinator);
+        Assert.True(coordinator.RetryMissed(Tolerance));
+        Assert.Same(range, coordinator.KeyRange);
+    }
+
+    [Fact]
+    public void KeyRange_NextExerciseWithTheSameRange_IsAnotherOne()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.Generate(new Random(1), Tolerance);
+        PianoKeyRange range = coordinator.KeyRange!;
+
+        coordinator.Generate(new Random(2), Tolerance);
+
+        Assert.NotSame(range, coordinator.KeyRange);
+    }
+
+    [Fact]
+    public void KeyRange_ScaleAndChords_SpanTheirNotes()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetScaleOctaves(2);
+        coordinator.StartScale(Tolerance);
+        Assert.Equal((60, 84), (coordinator.KeyRange!.LowestMidiNumber, coordinator.KeyRange.HighestMidiNumber));
+
+        coordinator.StartChords(Tolerance);
+        int[] played = [.. coordinator.Score!.Measures.SelectMany(measure => measure.Notes).Select(note => note.Pitch.MidiNumber)];
+        Assert.Equal((played.Min(), played.Max()), (coordinator.KeyRange.LowestMidiNumber, coordinator.KeyRange.HighestMidiNumber));
+    }
+
     private static SightReadingSessionSummary CompleteRhythmOnlyRunOnTime(SightReadingPresetId selectedPreset)
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());

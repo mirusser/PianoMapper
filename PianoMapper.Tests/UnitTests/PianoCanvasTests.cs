@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -131,6 +132,28 @@ public sealed class PianoCanvasTests
         Assert.DoesNotContain("Hide 88-key piano", html, StringComparison.Ordinal);
     }
 
+    /// <summary>A start goes on without the scroll to the staff when the browser cannot load it or has an older script.</summary>
+    [Fact]
+    public async Task ShowStaffAsync_ScriptFails_DoesNotThrow()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, FailingJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            PianoCanvas? canvas = null;
+            await renderer.RenderComponentAsync<CanvasHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(CanvasHost.Captured)] = (Action<PianoCanvas>)(captured => canvas = captured),
+            }));
+
+            await canvas!.ShowStaffAsync();
+        });
+    }
+
     private static async Task<string> RenderCanvasAsync(
         bool showsKeyboard = false,
         bool showsWaveform = false,
@@ -154,6 +177,28 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.IsScoreView)] = isScoreView,
                 [nameof(PianoCanvas.ExerciseKind)] = exerciseKind,
             }))).ToHtmlString());
+    }
+
+    private sealed class CanvasHost : ComponentBase
+    {
+        [Parameter]
+        public Action<PianoCanvas>? Captured { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<PianoCanvas>(0);
+            builder.AddComponentReferenceCapture(1, canvas => Captured?.Invoke((PianoCanvas)canvas));
+            builder.CloseComponent();
+        }
+    }
+
+    private sealed class FailingJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            throw new JSException("The script has no such function.");
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
     }
 
     private sealed class UnusedJsRuntime : IJSRuntime

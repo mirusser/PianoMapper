@@ -481,6 +481,7 @@ kbd {
 
 /* Icon only, so wider than they are tall to stay easy to hit. */
 .octave-controls > button,
+.piano-key-arrows > button,
 .saved-score-pagination > button {
     width: 3rem;
     padding-inline: 0;
@@ -2272,9 +2273,26 @@ kbd {
 }
 
 /* The piano's Key options stands at the right, whether or not the hint about the next keys is there. On a phone it fills
-   what the hint leaves of the row. */
+   what the hint and the arrows leave of the row. */
 .panel-description > .disclosure-toggle {
     margin-left: auto;
+}
+
+/* To the keys that are not in view, and only there while the piano is wider than its card (js/piano-keyboard-view.js).
+   Before Key options, so that they do not push it aside when they come with the key names. */
+.piano-key-arrows:not([hidden]) {
+    display: flex;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.piano-key-arrows:not([hidden]) + .disclosure-toggle {
+    margin-left: 0;
+}
+
+.piano-key-arrows > [aria-disabled="true"] {
+    cursor: default;
+    opacity: 0.45;
 }
 
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
@@ -2285,7 +2303,7 @@ kbd {
 }
 
 @media (32rem < width <= 60rem) and (pointer: coarse) {
-    .panel-description > p:has(+ .disclosure-toggle) {
+    .panel-description > p:has(~ .disclosure-toggle) {
         flex: 0 1 auto;
     }
 }
@@ -4280,8 +4298,8 @@ kbd {
         flex-basis: 100%;
     }
 
-    /* The piano's Key options takes the row under the hint. */
-    .panel-description > .disclosure-toggle {
+    /* The piano's arrows and Key options take the row under the hint. */
+    .panel-description > p:has(~ .disclosure-toggle) {
         flex-basis: 100%;
     }
 

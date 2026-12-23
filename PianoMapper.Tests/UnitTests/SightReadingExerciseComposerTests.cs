@@ -783,6 +783,30 @@ public sealed class SightReadingExerciseComposerTests
         Assert.Equal(FiveNoteTreblePalette(), pitches);
     }
 
+    [Theory]
+    [InlineData(false, NoteReadingMode.PitchAndOrder)]
+    [InlineData(true, NoteReadingMode.PitchAndOrder)]
+    [InlineData(false, NoteReadingMode.RhythmOnly)]
+    public void GetPossiblePitches_HoldsEveryPitchThatComposeCanUse(bool isGrandStaff, NoteReadingMode mode)
+    {
+        foreach (SightReadingPresetId preset in Enum.GetValues<SightReadingPresetId>())
+        {
+            if (preset == SightReadingPresetId.Chords && (isGrandStaff || mode == NoteReadingMode.RhythmOnly))
+            {
+                continue;
+            }
+
+            foreach (Staff staff in Enum.GetValues<Staff>())
+            {
+                var options = new SightReadingExerciseOptions(staff, preset, PromptCount: 64, mode, isGrandStaff);
+
+                Assert.Equal(
+                    PitchesOf(SightReadingExerciseComposer.Compose(options, new Random(8))).ToHashSet(),
+                    SightReadingExerciseComposer.GetPossiblePitches(options).ToHashSet());
+            }
+        }
+    }
+
     [Fact]
     public void GetRangePitches_SameRangeAsWhatComposeDrawsFrom()
     {
