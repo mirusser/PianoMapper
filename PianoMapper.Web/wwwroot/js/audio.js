@@ -36,7 +36,8 @@ let scoreInterval;
 const scheduledMetronomeClicks = new Set();
 const schedulingDelaysMilliseconds = [];
 const pianoBuffers = new Map();
-const pianoLayerLoads = new Map();
+const pianoSampleLoads = new Map();
+const warmingPianoLayers = new Set();
 // The MP3 bytes of samples that are downloaded, or on their way, but not decoded yet, by file name.
 const pianoSampleDownloads = new Map();
 let metronomeInterval;
@@ -166,9 +167,15 @@ export async function noteOn(
     velocity = defaultPianoVelocity) {
     ensureReady();
     const pending = beginPendingNote(noteId, startTimeSeconds);
+    let sample;
     try {
         if (soundSource === "piano") {
-            await ensurePianoSamplesLoaded(velocity);
+            // Schedule a warm key in this input callback. A cold key only needs its own sample.
+            sample = selectPianoSample(frequency, velocity);
+            if (!pianoBuffers.has(sample.fileName)) {
+                await loadPianoSample(sample);
+                void warmPianoLayer(velocity, sample);
+            }
         } else if (soundSource === externalMidiSoundSource) {
             ensureMidiOutputAvailable();
         }
@@ -190,7 +197,7 @@ export async function noteOn(
     }
 
     const startTime = Math.max(startTimeSeconds, audioContext.currentTime);
-    const note = createNote(noteId, frequency, velocity, startTime);
+    const note = createNote(noteId, frequency, velocity, startTime, fullVolume, sample);
     if (isLatestNote && pending.releaseTimeSeconds === undefined) {
         activeNotes.set(noteId, note);
         return;
@@ -662,9 +669,9 @@ function getMetronomeBeat(beatIndex) {
 
 // `volume` (0 to 1) scales how loud the note sounds, apart from how hard it is struck: the PC sounds keep the piano sample
 // of their velocity and lower their gain, and the FP-10, whose only loudness is velocity, gets a softer one.
-function createNote(noteId, frequency, velocity, startTime, volume = fullVolume) {
+function createNote(noteId, frequency, velocity, startTime, volume, sample) {
     if (soundSource === "piano") {
-        return createPianoNote(frequency, velocity, startTime, volume);
+        return createPianoNote(sample ?? selectPianoSample(frequency, velocity), startTime, volume);
     }
 
     if (soundSource === externalMidiSoundSource) {
@@ -756,9 +763,8 @@ function createSynthNote(frequency, startTime, volume) {
     };
 }
 
-function createPianoNote(frequency, velocity, startTime, volume) {
-    const sample = selectPianoSample(frequency, velocity);
-    const buffer = pianoBuffers.get(getPianoBufferKey(sample));
+function createPianoNote(sample, startTime, volume) {
+    const buffer = pianoBuffers.get(sample.fileName);
     if (!buffer) {
         throw new Error(`Piano sample ${sample.fileName} is not loaded.`);
     }
@@ -850,7 +856,8 @@ export async function dispose() {
     analyser = undefined;
     soundSource = readSoundSourcePreference(document.cookie);
     pianoBuffers.clear();
-    pianoLayerLoads.clear();
+    pianoSampleLoads.clear();
+    warmingPianoLayers.clear();
     pianoSampleDownloads.clear();
     pendingNotes.clear();
 }
@@ -966,28 +973,50 @@ function ensureMidiOutputAvailable() {
     }
 }
 
-async function ensurePianoSamplesLoaded(velocity) {
-    const samples = getPianoSamplesForVelocity(velocity);
-    const velocityLayer = samples[0].velocityLayer;
-    let load = pianoLayerLoads.get(velocityLayer);
-    if (!load) {
-        load = loadPianoSamples(samples);
-        pianoLayerLoads.set(velocityLayer, load);
+function ensurePianoSamplesLoaded(velocity) {
+    return Promise.all(getPianoSamplesForVelocity(velocity)
+        .filter(sample => !pianoBuffers.has(sample.fileName))
+        .map(loadPianoSample));
+}
+
+// After the first strike at a new dynamic, prepare nearby pitches first. Live keys can
+// still load any sample immediately, including when the browser has no idle callbacks.
+async function warmPianoLayer(velocity, { sampleMidi, velocityLayer }) {
+    if (!window.requestIdleCallback || warmingPianoLayers.has(velocityLayer)) {
+        return;
     }
 
-    try {
-        await load;
-    } catch (error) {
-        pianoLayerLoads.delete(velocityLayer);
-        throw error;
+    warmingPianoLayers.add(velocityLayer);
+    const context = audioContext;
+    const samples = getPianoSamplesForVelocity(velocity)
+        .filter(sample => !pianoBuffers.has(sample.fileName))
+        .sort((a, b) => Math.abs(a.sampleMidi - sampleMidi) - Math.abs(b.sampleMidi - sampleMidi));
+    for (const sample of samples) {
+        await new Promise(resolve => window.requestIdleCallback(resolve));
+        if (audioContext !== context) {
+            return;
+        }
+        if (soundSource !== "piano") {
+            break;
+        }
+        if (pianoBuffers.has(sample.fileName)) {
+            continue;
+        }
+
+        try {
+            await loadPianoSample(sample);
+        } catch {
+            // A live key retries this sample on demand.
+        }
     }
+    warmingPianoLayers.delete(velocityLayer);
 }
 
 async function downloadPianoSamples() {
     for (const samples of getAllPianoSampleLayers()) {
         // A sample that fails here is downloaded again when it is needed.
         await Promise.allSettled(samples
-            .filter(sample => !pianoBuffers.has(getPianoBufferKey(sample)))
+            .filter(sample => !pianoBuffers.has(sample.fileName))
             .map(downloadPianoSample));
     }
 }
@@ -1013,23 +1042,31 @@ async function fetchPianoSample(fileName) {
     return response.arrayBuffer();
 }
 
-async function loadPianoSamples(samples) {
-    await Promise.all(samples.map(async sample => {
-        const key = getPianoBufferKey(sample);
-        if (pianoBuffers.has(key)) {
-            return;
-        }
-
-        const encodedAudio = await downloadPianoSample(sample);
-        // Decoding takes the bytes away, and another load of this layer may be waiting for them too.
-        const buffer = await audioContext.decodeAudioData(encodedAudio.slice(0));
-        pianoBuffers.set(key, buffer);
-        pianoSampleDownloads.delete(sample.fileName);
-    }));
+function loadPianoSample(sample) {
+    const { fileName } = sample;
+    let load = pianoSampleLoads.get(fileName);
+    if (!load) {
+        load = decodePianoSample(sample).finally(() => {
+            if (pianoSampleLoads.get(fileName) === load) {
+                pianoSampleLoads.delete(fileName);
+            }
+        });
+        pianoSampleLoads.set(fileName, load);
+    }
+    return load;
 }
 
-function getPianoBufferKey(sample) {
-    return `${sample.sampleMidi}:${sample.velocityLayer}`;
+async function decodePianoSample(sample) {
+    const context = audioContext;
+    const encodedAudio = await downloadPianoSample(sample);
+    // Decoding detaches the bytes. Keep the download available until decoding succeeds.
+    const buffer = await context.decodeAudioData(encodedAudio.slice(0));
+    if (audioContext !== context) {
+        return;
+    }
+
+    pianoBuffers.set(sample.fileName, buffer);
+    pianoSampleDownloads.delete(sample.fileName);
 }
 
 function getEnvelopeGainAtTime(note, timeSeconds) {

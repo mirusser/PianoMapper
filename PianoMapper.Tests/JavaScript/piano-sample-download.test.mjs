@@ -27,6 +27,62 @@ test("samples downloaded with the page let the piano be enabled and played at ev
     });
 });
 
+test("a key with a decoded sample starts before the input handler yields", async () => {
+    await withSampleServer(async ({ sources }) => {
+        await initialize();
+        const started = noteOn("pointer:1", 440, 2, true);
+        const immediateCount = sources.length;
+        await started;
+        assert.equal(immediateCount, 1);
+    });
+});
+
+test("live keys share just their nearest sample without waiting for the rest of the velocity layer", async () => {
+    await withSampleServer(async ({ server, sources }) => {
+        await initialize();
+        const release = server.hold("C8v15.mp3");
+        const first = noteOn("midi:1", 440, 2, true, 127);
+        const second = noteOn("midi:2", 466, 2, true, 110);
+        await settle();
+        const started = sources.length;
+        release();
+        await Promise.all([first, second]);
+
+        assert.equal(started, 2);
+        assert.deepEqual(server.requests.filter(name => name.endsWith("v15.mp3")), ["A4v15.mp3"]);
+        assert.equal(sources[0].buffer, sources[1].buffer);
+    });
+});
+
+test("after a cold key, nearby samples from its layer decode one at a time when idle", async () => {
+    await withSampleServer(async ({ sources, server }) => {
+        const idle = [];
+        window.requestIdleCallback = callback => idle.push(callback);
+        await initialize();
+        await noteOn("midi:1", 440, 2, true, 127);
+        assert.equal(sources.length, 1);
+        assert.equal(server.requests.length, 31);
+        assert.equal(idle.length, 1);
+
+        idle.shift()();
+        await settle();
+        assert.equal(server.requests.length, 32);
+        assert.equal(idle.length, 1);
+        const nearest = server.requests.at(-1);
+        assert.ok(["Fs4v15.mp3", "C5v15.mp3"].includes(nearest));
+        const pending = noteOn("midi:2", nearest === "Fs4v15.mp3" ? 370 : 523, 2, true, 110);
+        const immediateCount = sources.length;
+        await pending;
+        assert.equal(immediateCount, 2);
+
+        await disposeAudio();
+        idle.shift()();
+        await settle();
+        assert.equal(server.requests.length, 32);
+        assert.equal(idle.length, 0);
+    });
+});
+
 test("the samples that Enable audio needs are downloaded before the other velocity layers", async () => {
     await withSampleServer(async ({ server }) => {
         startPianoSampleDownload();

@@ -16,6 +16,7 @@ import {
     initializeScoreCanvas,
     mapAbsoluteBeatToScoreX,
     mapScoreNotationBeatToX,
+    nextLiveFrameTime,
     octaveShiftLineKind,
     octaveShiftNumeralGlyphKind,
     prepareScorePage,
@@ -1216,6 +1217,23 @@ test("a cursor line drawn on the canvas reaches 8 px past the outer staff lines 
     assert.deepEqual([Math.min(cursor.y, cursor.y1), Math.max(cursor.y, cursor.y1)], [61, 179]);
 });
 
+test("live feedback samples the clock on the next frame and never waits on a hidden tab", async () => {
+    const harness = await createScoreCursorHarness(1);
+    try {
+        const pending = nextLiveFrameTime();
+        harness.audioContext.currentTime = 1.02;
+        harness.animationFrames.shift().callback();
+        assert.equal(await pending, 1.02);
+
+        document.hidden = true;
+        const hidden = nextLiveFrameTime();
+        assert.equal(harness.animationFrames.length, 0);
+        assert.equal(await hidden, 1.02);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("live grand-staff cursor moves the overlay without repainting the canvas", async () => {
     const harness = await createScoreCursorHarness(1);
     const cursorOverlay = { style: {} };
@@ -1312,6 +1330,11 @@ const liveCursorAtSixtyBpm = {
 // Canvas width 640 and height 240 (FakeCanvas defaults) with the 18 px side padding of mapX.
 const mapSceneXToPixels = value => 18 + ((value + 1) / 2) * (640 - 36);
 
+function liveTails(context) {
+    return context.fillRects.filter(rect => rect.args[3] === 2)
+        .map(({ args: [x, y, width, height], fillStyle }) => ({ x, x1: x + width, y: y + height / 2, height, fillStyle }));
+}
+
 test("a held live note's tail grows to the audio clock without redrawing the staff layer", async () => {
     const harness = await createScoreCursorHarness(1);
     const canvas = harness.createCanvas({ style: {} });
@@ -1322,30 +1345,77 @@ test("a held live note's tail grows to the audio clock without redrawing the sta
         startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
         const scoreLayer = harness.scoreLayers.at(-1).context;
         const layerSegments = scoreLayer.lineSegments.length;
-        const mainSegments = canvas.context.lineSegments.length;
+        const mainTails = liveTails(canvas.context).length;
 
         harness.audioContext.currentTime = 2.5;
         harness.animationFrames.shift().callback();
 
-        const tails = canvas.context.lineSegments.slice(mainSegments);
+        const tails = liveTails(canvas.context).slice(mainTails);
         assert.equal(tails.length, 1);
         assert.ok(Math.abs(tails[0].x - mapSceneXToPixels(x)) < 1e-9, "the tail starts at the note head");
         assert.ok(
             Math.abs(tails[0].x1 - mapSceneXToPixels(mapAbsoluteBeatToScoreX(2.5, 4, 0))) < 1e-9,
             "the tail ends where the cursor is");
-        assert.equal(tails[0].y, tails[0].y1);
-        assert.equal(tails[0].strokeStyle, "#22d3ee");
-        assert.equal(tails[0].lineWidth, 2);
+        assert.ok(Math.abs(tails[0].y - (120 - 0.2 * 102)) < 1e-9);
+        assert.equal(tails[0].fillStyle, "#22d3ee");
+        assert.equal(tails[0].height, 2);
         assert.equal(scoreLayer.lineSegments.length, layerSegments, "the staff layer is not redrawn");
 
         harness.audioContext.currentTime = 3.5;
         harness.animationFrames.shift().callback();
 
-        const grown = canvas.context.lineSegments.at(-1);
+        const grown = liveTails(canvas.context).at(-1);
         assert.ok(Math.abs(grown.x1 - mapSceneXToPixels(mapAbsoluteBeatToScoreX(3.5, 4, 0))) < 1e-9);
         assert.equal(scoreLayer.lineSegments.length, layerSegments, "the staff layer is still not redrawn");
 
         stopLiveGrandStaffCursor(canvas);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a held chord repaints only the columns passed by the live cursor, including a clock correction", async () => {
+    const harness = await createScoreCursorHarness(2);
+    window.devicePixelRatio = 1.5;
+    const canvas = harness.createCanvas({ style: {} });
+    const { scene } = createHeldLiveNoteScene();
+    scene.notes.push({ ...scene.notes[0], y: -0.2 });
+    try {
+        render(canvas, scene);
+        startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
+        const context = canvas.context;
+        const fills = context.fillRects.length;
+        const tails = liveTails(context).length;
+        for (const time of [2.04, 2.01]) {
+            harness.audioContext.currentTime = time;
+            harness.animationFrames.shift().callback();
+        }
+
+        assert.equal(liveTails(context).length, tails + 4);
+        const strips = context.fillRects.slice(fills).filter(rect => rect.args[3] === canvas.clientHeight);
+        assert.equal(strips.length, 2);
+        for (const { args: [left, , width] } of strips) {
+            assert.ok(width > 0 && width < 3, `repainted ${width} of 640 pixels`);
+            assert.equal(left * window.devicePixelRatio, Math.floor(left * window.devicePixelRatio));
+        }
+        assert.ok(context.clipCalls >= 2);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("the live cursor and trailing edge move together between audio blocks", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursor = { style: {} };
+    const canvas = harness.createCanvas(cursor);
+    try {
+        render(canvas, createHeldLiveNoteScene({ startBeat: 0 }).scene);
+        startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
+        harness.animationFrames.shift().callback(1000);
+        harness.animationFrames.shift().callback(1016);
+        const expected = mapSceneXToPixels(mapAbsoluteBeatToScoreX(1.016, 4, 0));
+        assert.ok(Math.abs(liveTails(canvas.context).at(-1).x1 - expected) < 1e-6);
+        assert.ok(Math.abs(getCursorOverlayX(cursor) + 1 - expected) < 1e-6);
     } finally {
         await harness.dispose();
     }
@@ -1363,7 +1433,7 @@ test("a held live note's tail stops at the end of its measure until the scene is
         harness.audioContext.currentTime = 4.4;
         harness.animationFrames.shift().callback();
 
-        const tail = canvas.context.lineSegments.at(-1);
+        const tail = liveTails(canvas.context).at(-1);
         assert.ok(Math.abs(tail.x1 - mapSceneXToPixels(mapAbsoluteBeatToScoreX(4, 4, 0))) < 1e-9);
 
         const draws = canvas.context.drawImageCalls;
@@ -1385,11 +1455,11 @@ test("a held live note has no tail before the clock reaches its head", async () 
     try {
         render(canvas, scene, false, false);
         startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
-        const mainSegments = canvas.context.lineSegments.length;
+        const mainTails = liveTails(canvas.context).length;
 
         harness.animationFrames.shift().callback();
 
-        assert.equal(canvas.context.lineSegments.length, mainSegments);
+        assert.equal(liveTails(canvas.context).length, mainTails);
 
         stopLiveGrandStaffCursor(canvas);
     } finally {
@@ -1407,13 +1477,13 @@ test("a live note that is no longer held gets no growing tail", async () => {
         render(canvas, scene, false, false);
         startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
         const drawImageCalls = canvas.context.drawImageCalls;
-        const mainSegments = canvas.context.lineSegments.length;
+        const mainTails = liveTails(canvas.context).length;
 
         harness.audioContext.currentTime = 3;
         harness.animationFrames.shift().callback();
 
         assert.equal(canvas.context.drawImageCalls, drawImageCalls, "a frame without a growing tail repaints nothing");
-        assert.equal(canvas.context.lineSegments.length, mainSegments);
+        assert.equal(liveTails(canvas.context).length, mainTails);
 
         stopLiveGrandStaffCursor(canvas);
     } finally {
@@ -1427,19 +1497,19 @@ test("a held live note's tail follows the clock only while the live cursor runs"
     const { scene } = createHeldLiveNoteScene();
 
     try {
-        const mainSegments = canvas.context.lineSegments.length;
+        const mainTails = liveTails(canvas.context).length;
         render(canvas, scene, false, false);
 
-        assert.equal(canvas.context.lineSegments.length, mainSegments, "no cursor, no clock to grow the tail from");
+        assert.equal(liveTails(canvas.context).length, mainTails, "no cursor, no clock to grow the tail from");
 
         startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
-        const withCursorSegments = canvas.context.lineSegments.length;
+        const withCursorTails = liveTails(canvas.context).length;
 
-        assert.equal(withCursorSegments, mainSegments + 1, "the tail appears as soon as the cursor starts");
+        assert.equal(withCursorTails, mainTails + 1, "the tail appears as soon as the cursor starts");
 
         stopLiveGrandStaffCursor(canvas);
 
-        assert.equal(canvas.context.lineSegments.length, withCursorSegments, "the tail goes with the cursor");
+        assert.equal(liveTails(canvas.context).length, withCursorTails, "the tail goes with the cursor");
     } finally {
         await harness.dispose();
     }
@@ -1457,7 +1527,7 @@ test("a held live note's tail is drawn in the light-mode active color", async ()
         harness.audioContext.currentTime = 2;
         harness.animationFrames.shift().callback();
 
-        assert.equal(canvas.context.lineSegments.at(-1).strokeStyle, "#0369a1");
+        assert.equal(liveTails(canvas.context).at(-1).fillStyle, "#0369a1");
 
         stopLiveGrandStaffCursor(canvas);
     } finally {
@@ -3317,6 +3387,26 @@ test("a key held through a playing note fills the note's length bar over its own
     }
 });
 
+test("practice feedback reuses the score layer's backing store at the same size", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    try {
+        render(canvas, createEditableScoreScene([{ x: 0, y: 0, isFilled: true }]));
+        const layer = harness.scoreLayers[0];
+        let resets = 0;
+        for (const dimension of ["width", "height"]) {
+            const size = layer[dimension];
+            Object.defineProperty(layer, dimension, { get: () => size, set: () => resets++ });
+        }
+        updateScoreOverlay(canvas, { feedback: [{ noteIndex: 0, isActive: true }] });
+        harness.animationFrames.shift().callback();
+        assert.equal(resets, 0);
+        assert.ok(layer.context.ellipseStyles.includes("#22d3ee"));
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("practice feedback recolors the cached score and clears on reset", async () => {
     const harness = await createScoreCursorHarness(0);
     const canvas = harness.createCanvas();
@@ -4130,6 +4220,44 @@ test("grand staff only compares labels in the same row", () => {
     ]));
 
     assert.deepEqual(labelFontSizes(context).map(label => label.size), [16, 16]);
+});
+
+test("live chord names stack high to low within each staff, including slightly staggered MIDI strikes", () => {
+    const scene = labelScene([
+        { x: 0, label: "C4", y: 0.2, isActive: true },
+        { x: 0.005, label: "E4", y: 0.3 },
+        { x: 0.01, label: "G4", y: 0.4, isActive: true },
+        { x: 0, label: "C3", y: -0.5, labelY: -0.8 },
+        { x: 0.01, label: "G3", y: -0.3, labelY: -0.8 },
+        { x: 0.4, label: "D4", y: 0.25 },
+        { x: 0, label: "A4", y: 0.45, labelY: null },
+    ]);
+    scene.shouldClipNotesAtClefs = true;
+    scene.lines.push({ x0: -0.8, y0: -0.4, x1: 0.8, y1: -0.4, kind: 0 });
+    const context = renderGrandStaffScene(scene);
+    const names = Object.fromEntries(context.fillTextCalls.map(({ args: [text, x, y], font }) =>
+        [text, { x, y, size: Number.parseFloat(font) }]));
+
+    assert.equal(names.A4, undefined);
+    assert.equal(names.C4.x, 320, "each name stays under its head");
+    assert.equal(names.G4.y, names.D4.y, "the next onset starts back on the first row");
+    assert.ok(names.G4.y + names.G4.size <= names.E4.y);
+    assert.ok(names.E4.y + names.E4.size <= names.C4.y);
+    assert.ok(names.C4.y + names.C4.size < 161, "treble names stop above the bass staff");
+    assert.ok(names.G3.y + names.G3.size <= names.C3.y);
+    assert.ok(names.C3.y + names.C3.size <= 240);
+});
+
+test("a nearby live note only shrinks the top name of a chord", () => {
+    const scene = labelScene([
+        { x: -0.07, label: "F#4" },
+        { x: 0, label: "C4", y: 0.2 },
+        { x: 0, label: "G#4", y: 0.4 },
+    ]);
+    scene.shouldClipNotesAtClefs = true;
+    const sizes = Object.fromEntries(labelFontSizes(renderGrandStaffScene(scene)).map(({ text, size }) => [text, size]));
+    assert.ok(sizes["G#4"] < 16);
+    assert.equal(sizes.C4, 16);
 });
 
 test("grand staff leaves labels of the same moment at their own size", () => {

@@ -342,6 +342,21 @@
 
     internal bool IsKeyboardVisible => ShowsKeyboard;
 
+    internal bool IsLiveStaffReady => module is not null && !IsScoreView;
+
+    internal async ValueTask<TimeSpan> NextLiveFrameTimeAsync() =>
+        TimeSpan.FromSeconds(await module!.InvokeModuleAsync<double>("nextLiveFrameTime"));
+
+    // Both live rows are already mounted. A key changes only the drawings and cursor positions.
+    internal Task UpdateLiveStaffAsync(LiveGrandStaffRenderState state)
+    {
+        Scene = state.UpperScene;
+        SecondaryScene = state.LowerScene;
+        LiveGrandStaffCursor = state.UpperCursor;
+        SecondaryLiveGrandStaffCursor = state.LowerCursor;
+        return RenderCanvasSafelyAsync();
+    }
+
     internal Task UpdateKeyboardAsync(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
     {
         ActiveKeyboardMidiNumbers = activeMidiNumbers;
@@ -587,7 +602,9 @@
             ? 1
             : grandStaffScene.VerticalFitScale;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender) => RenderCanvasSafelyAsync();
+
+    private async Task RenderCanvasSafelyAsync()
     {
         try
         {

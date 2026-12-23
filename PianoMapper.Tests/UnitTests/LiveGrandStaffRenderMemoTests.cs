@@ -103,10 +103,9 @@ public sealed class LiveGrandStaffRenderMemoTests
     }
 
     [Fact]
-    public void GetOrBuild_HeldNoteWhoseStartTheClockHasNotReached_IsNotRemembered()
+    public void GetOrBuild_ClockCatchesUpToAKeyWithinTheMeasure_ReusesItsHead()
     {
-        // The clock the staff is drawn from can trail the clock a key's time is mapped through, and a note that has not
-        // started yet has no head in the scene.
+        // The head is already at onset and the browser starts its tail as the cursor goes by.
         var memo = new LiveGrandStaffRenderMemo();
         var builder = new CountingBuilder();
         PerformedNote[] notes = [HeldNote(NoteLetter.C, 2.5)];
@@ -116,7 +115,7 @@ public sealed class LiveGrandStaffRenderMemoTests
         Get(memo, builder, notes, AtSeconds(2.516));
         Get(memo, builder, notes, AtSeconds(2.532));
 
-        Assert.Equal(3, builder.Builds);
+        Assert.Equal(1, builder.Builds);
     }
 
     [Fact]

@@ -107,6 +107,7 @@ const cursorOverhangPixels = 8;
 const scoreCursorFrameTimeoutMilliseconds = 100;
 const preparedScoreHeightTolerancePixels = 0.1;
 const canvasPadding = 18;
+const canvasBackground = "#030712";
 const defaultStaffSpace = 11;
 const noteHeadWidthInStaffSpaces = 1.2;
 const noteHeadHeightInStaffSpaces = 0.8;
@@ -562,16 +563,28 @@ export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencyS
     }
 }
 
-// Yield through a paint so the visible rows can hand off the cursor before Blazor builds the next page.
-export function afterScoreCursorFrame() {
-    if (document.hidden) {
-        return;
+// Collect a chord's key changes up to the next paint without delaying any audio callbacks.
+export async function nextLiveFrameTime() {
+    if (!document.hidden) {
+        await waitForFrame();
     }
+    return getCurrentTime();
+}
 
+// Yield through a paint so the visible rows can hand off the cursor before Blazor builds the next page.
+export async function afterScoreCursorFrame() {
+    if (!document.hidden) {
+        await waitForFrame();
+        await new Promise(resolve => setTimeout(resolve, 0));
+    }
+}
+
+// A tab can become hidden between requesting a frame and receiving it.
+function waitForFrame() {
     return new Promise(resolve => {
         const frame = requestAnimationFrame(() => {
             clearTimeout(timeout);
-            setTimeout(resolve, 0);
+            resolve();
         });
         const timeout = setTimeout(() => {
             cancelAnimationFrame(frame);
@@ -1121,12 +1134,14 @@ function matchesPreparedScoreLayer(layer, width, height, pixelRatio, isLightMode
 }
 
 function paintScoreLayer(layer, state, width, height, pixelRatio) {
-    layer.width = Math.round(width * pixelRatio);
-    layer.height = Math.round(height * pixelRatio);
+    // Assigning even the same dimensions clears the bitmap and resets the entire drawing context.
+    sizeCanvas(layer, width, height, pixelRatio);
     const context = layer.getContext("2d");
+    context.clearRect(0, 0, layer.width, layer.height);
+    context.save();
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.clearRect(0, 0, width, height);
     drawGrandStaff(context, state, width, height);
+    context.restore();
 }
 
 function drawGrandStaff(context, state, width, height) {
@@ -1781,6 +1796,17 @@ function getStaffSpace(scene, height) {
         : defaultStaffSpace;
 }
 
+function sizeCanvas(canvas, width, height, pixelRatio) {
+    const pixelWidth = Math.round(width * pixelRatio);
+    const pixelHeight = Math.round(height * pixelRatio);
+    if (canvas.width !== pixelWidth) {
+        canvas.width = pixelWidth;
+    }
+    if (canvas.height !== pixelHeight) {
+        canvas.height = pixelHeight;
+    }
+}
+
 function prepareCanvas(canvas) {
     const bounds = canvas.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) {
@@ -1788,17 +1814,11 @@ function prepareCanvas(canvas) {
     }
 
     const pixelRatio = window.devicePixelRatio || 1;
-    const pixelWidth = Math.round(bounds.width * pixelRatio);
-    const pixelHeight = Math.round(bounds.height * pixelRatio);
-    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-        canvas.width = pixelWidth;
-        canvas.height = pixelHeight;
-    }
-
+    sizeCanvas(canvas, bounds.width, bounds.height, pixelRatio);
     const context = canvas.getContext("2d");
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, bounds.width, bounds.height);
-    context.fillStyle = "#030712";
+    context.fillStyle = canvasBackground;
     context.fillRect(0, 0, bounds.width, bounds.height);
     return { context, width: bounds.width, height: bounds.height, pixelRatio };
 }
@@ -2009,16 +2029,20 @@ function requestAnimationFrameForState(state) {
 
 function drawAnimationFrame(state, frameTimestamp) {
     const scorePlaybackBeats = getScorePlaybackBeats(state, frameTimestamp);
-    const liveGrandStaffPlaybackBeats = getLiveGrandStaffPlaybackBeats(state);
+    const liveGrandStaffPlaybackBeats = getLiveGrandStaffPlaybackBeats(state, frameTimestamp);
+    const durationX = getLiveDurationX(state, liveGrandStaffPlaybackBeats);
     const shouldRedrawCanvas = state.canvasDrawRequested ||
         !state.scoreCursorElement ||
         hasScorePlaybackHighlightsChanged(state, scorePlaybackBeats) ||
-        getLiveDurationX(state, liveGrandStaffPlaybackBeats) !== state.drawnLiveDurationX;
+        (durationX === undefined) !== (state.drawnLiveDurationX === undefined);
     if (shouldRedrawCanvas || !advanceElapsedBars(state, scorePlaybackBeats)) {
         draw(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats, frameTimestamp);
         return;
     }
 
+    if (durationX !== state.drawnLiveDurationX) {
+        updateLiveDurations(state, durationX);
+    }
     advancePressedLengthBars(state, frameTimestamp);
     updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats);
     drawAnalysis(state);
@@ -2090,17 +2114,14 @@ function toWrittenBeats(segments, playedBeats) {
     return playedBeats - segments[index].playedStartBeat + segments[index].writtenStartBeat;
 }
 
-function getLiveGrandStaffPlaybackBeats(state) {
+function getLiveGrandStaffPlaybackBeats(state, frameTimestamp) {
     const cursor = state.liveGrandStaffCursor;
     if (!cursor) {
         return undefined;
     }
 
-    try {
-        return getCurrentTime() / 60 * cursor.beatsPerMinute;
-    } catch {
-        return undefined;
-    }
+    const time = getAudioTime(frameTimestamp);
+    return time === undefined ? undefined : time / 60 * cursor.beatsPerMinute;
 }
 
 // A live note still being held reaches the browser without a durationEndX: its scene carries a durationGrowthLimitX (the
@@ -2138,22 +2159,42 @@ function getLiveDurationX(state, liveGrandStaffPlaybackBeats) {
     return Math.min(clockX, state.growingLiveNotesEndX);
 }
 
+// A key change draws a new scene. Between changes only the columns traced by the tail tips can
+// differ. Restore those columns from the staff, including the fractional tip of the previous frame.
+function updateLiveDurations(state, clockX) {
+    const { scoreCanvasWidth: width, scoreCanvasHeight: height, scoreCanvasPixelRatio: ratio } = state;
+    const previous = mapX(state.drawnLiveDurationX, width);
+    const next = mapX(clockX, width);
+    const left = Math.floor(Math.min(previous, next) * ratio) / ratio;
+    const right = Math.ceil(Math.max(previous, next) * ratio) / ratio;
+    const context = state.canvas.getContext("2d");
+    const palette = getGrandStaffPalette(state);
+    context.save();
+    context.beginPath();
+    context.rect(left, 0, right - left, height);
+    context.clip();
+    context.fillStyle = canvasBackground;
+    context.fillRect(left, 0, right - left, height);
+    context.drawImage(state.scoreLayerCanvas, 0, 0, width, height);
+    drawGrowingLiveNoteDurations(context, state, width, height, clockX, palette);
+    drawLedgerLines(context, state.scene, width, height, getCachedStaffSpace(state, height), palette);
+    context.restore();
+    state.drawnLiveDurationX = clockX;
+}
+
 function drawGrowingLiveNoteDurations(context, state, width, height, clockX, palette) {
     if (clockX === undefined) {
         return;
     }
 
-    context.lineWidth = 2;
     for (const note of getGrowingLiveNotes(state)) {
         const x = mapX(note.x, width);
         const durationEndX = mapX(Math.min(clockX, note.durationGrowthLimitX), width);
         if (durationEndX > x) {
             const y = mapY(note.y, height);
-            context.strokeStyle = getNoteColor(note, undefined, palette);
-            context.beginPath();
-            context.moveTo(x, y);
-            context.lineTo(durationEndX, y);
-            context.stroke();
+            // A rectangle keeps its antialiasing consistent as the clipped trail grows.
+            context.fillStyle = getNoteColor(note, undefined, palette);
+            context.fillRect(x, y - 1, durationEndX - x, 2);
         }
     }
 }
@@ -2468,6 +2509,74 @@ function getTextFits(context, scene, width, height) {
         return cached.fits;
     }
 
+    const fits = scene.shouldClipNotesAtClefs
+        ? getLiveLabelFits(context, scene, width, height)
+        : getScoreTextFits(context, scene, width, height);
+    textFitCache.set(scene.notes, { width, height, lines: scene.lines, fits });
+    return fits;
+}
+
+// Live scenes have one label lane per staff and no score fingerings. Events from one
+// chord can be a few pixels apart. Stack them like score names without moving the heads.
+function getLiveLabelFits(context, scene, width, height) {
+    const fits = new Map();
+    const lanes = new Map();
+    for (const note of scene.notes) {
+        if (note.label && Number.isFinite(note.labelY)) {
+            if (!lanes.has(note.labelY)) {
+                lanes.set(note.labelY, []);
+            }
+            lanes.get(note.labelY).push(note);
+        }
+    }
+
+    for (const [labelY, notes] of lanes) {
+        if (notes.length < 2) {
+            continue;
+        }
+        const top = mapY(labelY, height);
+        let bottom = height - noteLabelMinimumGapPixels;
+        for (const line of scene.lines) {
+            if (line.kind === staffLineKind && line.y0 < labelY) {
+                bottom = Math.min(bottom, mapY(line.y0, height) - noteLabelMinimumGapPixels);
+            }
+        }
+
+        const rows = [[]];
+        notes.sort((a, b) => a.x - b.x);
+        for (let first = 0; first < notes.length;) {
+            const limit = mapX(notes[first].x, width) + noteLabelSameMomentPixels;
+            let end = first + 1;
+            while (end < notes.length && mapX(notes[end].x, width) <= limit) {
+                end++;
+            }
+            if (end === first + 1) {
+                rows[0].push(notes[first]);
+            } else {
+                const chord = notes.slice(first, end).sort((a, b) => b.y - a.y);
+                const step = Math.min(noteLabelFontSizePixels + noteLabelMinimumGapPixels, (bottom - top) / chord.length);
+                const scale = Math.max(noteLabelMinimumFitScale, (step - noteLabelMinimumGapPixels) / noteLabelFontSizePixels);
+                chord.forEach((note, index) => {
+                    (rows[index] ??= []).push(note);
+                    fits.set(note, { labelScale: scale, labelY: top + index * step });
+                });
+            }
+            first = end;
+        }
+        for (const row of rows) {
+            if (row.length < 2) {
+                continue;
+            }
+            for (const [note, scale] of getNoteLabelFitScales(context, row, width)) {
+                const fit = fits.get(note);
+                fits.set(note, { labelScale: Math.min(scale, fit?.labelScale ?? 1), labelY: fit?.labelY });
+            }
+        }
+    }
+    return fits;
+}
+
+function getScoreTextFits(context, scene, width, height) {
     const labelScales = getNoteLabelFitScales(context, scene.notes, width);
     const fingeringScales = getFingeringFitScales(context, scene.notes, width, height);
     const barlines = getAnnotationBarlines(scene, width, height);
@@ -2489,7 +2598,6 @@ function getTextFits(context, scene, width, height) {
         }
     }
 
-    textFitCache.set(scene.notes, { width, height, lines: scene.lines, fits });
     return fits;
 }
 
@@ -2544,7 +2652,11 @@ function getTextFitScales(context, notes, width, { text, rowY, font, sharesRow }
     }));
     for (let index = 0; index < labelled.length; index++) {
         const note = labelled[index];
-        const neighbour = labelled.slice(index + 1).find(candidate => sharesRow(note, candidate));
+        let next = index + 1;
+        while (next < labelled.length && !sharesRow(note, labelled[next])) {
+            next++;
+        }
+        const neighbour = labelled[next];
         if (neighbour === undefined) {
             continue;
         }

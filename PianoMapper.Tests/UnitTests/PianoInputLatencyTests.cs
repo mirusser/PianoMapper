@@ -1,17 +1,75 @@
 using System.Reflection;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using PianoMapper.Music;
 using PianoMapper.Practice;
+using PianoMapper.Web.Async;
 using PianoMapper.Web.Audio;
+using PianoMapper.Web.Components;
 using PianoMapper.Web.Input;
 using PianoMapper.Web.Pages;
 using PianoMapper.Web.Playback;
 using PianoMapper.Web.Practice;
+using PianoMapper.Web.Rendering;
 
 namespace PianoMapper.Tests.UnitTests;
 
 public sealed class PianoInputLatencyTests
 {
+    [Fact]
+    public async Task HandleMidiMessageAsync_ChordWithPointerKey_PaintsBothHeadsOnOneFrameBeforeAudioLoads()
+    {
+        var js = new DelayedAudioRuntime();
+        var audio = new WebAudioSession(js);
+        var page = new Piano();
+        SetProperty(page, "AudioSession", audio);
+        SetProperty(page, "Metronome", new BrowserMetronome(audio));
+        SetProperty(page, "ScorePlaybackSession", new BrowserScorePlayback(audio));
+        SetField(page, "audioClockAnchor", await audio.InitializeAsync());
+        SetField(page, "practiceCoordinator", new BrowserPracticeCoordinator(audio, new NoteTimeline()));
+        var canvas = new PianoCanvas();
+        typeof(PianoCanvas).GetField("module", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(canvas, js);
+        SetField(page, "pianoCanvas", canvas);
+        var ticker = (AsyncTicker)GetField(page, "visualizationTicker");
+        var stopped = new TaskCompletionSource<bool>();
+        ticker.Start(_ => stopped.Task, TimeSpan.Zero);
+        var pointer = (EventCallback<BrowserPointerNoteOnEvent>)GetField(page, "pointerNoteOn");
+
+        Task first = page.HandleMidiMessageAsync(new BrowserMidiEvent
+        {
+            NoteId = "midi:60",
+            MidiNumber = 60,
+            IsNoteOn = true,
+            Velocity = 100,
+            EventAudioTimeSeconds = 1,
+        });
+        Task second = pointer.InvokeAsync(new BrowserPointerNoteOnEvent
+        {
+            PointerId = "1",
+            Pitch = "E4",
+            EventAudioTimeSeconds = 1,
+        });
+        try
+        {
+            Assert.Equal(2, js.StartedNotes);
+            Assert.Equal(1, js.RequestedFrames);
+            Assert.Empty(js.DrawnRows);
+            js.Frame.SetResult(1);
+            Assert.False(first.IsCompleted);
+            Assert.False(second.IsCompleted);
+            var row = Assert.Single(js.DrawnRows, scene => scene.Notes.Count > 0);
+            Assert.Equal(["C4", "E4"], row.Notes.Select(note => note.Label));
+        }
+        finally
+        {
+            js.Frame.TrySetResult(1);
+            stopped.SetResult(false);
+            await ticker.StopAsync();
+            js.AudioReady.SetResult();
+            await Task.WhenAll(first, second);
+        }
+    }
+
     [Fact]
     public async Task HandleNoteOn_SlowAudioLoading_UpdatesScoreFeedbackBeforeAudioCompletes()
     {
@@ -73,21 +131,39 @@ public sealed class PianoInputLatencyTests
     private sealed class DelayedAudioRuntime : IJSRuntime, IJSObjectReference
     {
         public TaskCompletionSource AudioReady { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<double> Frame { get; } = new();
+        public List<GrandStaffScene> DrawnRows { get; } = [];
+        public int RequestedFrames { get; private set; }
+        public int StartedNotes { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            identifier switch
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            if (identifier == "nextLiveFrameTime")
+            {
+                RequestedFrames++;
+                return new ValueTask<TValue>((Task<TValue>)(object)Frame.Task);
+            }
+
+            if (identifier == "render")
+            {
+                DrawnRows.Add((GrandStaffScene)args![1]!);
+            }
+
+            return identifier switch
             {
                 "import" => ValueTask.FromResult((TValue)(object)this),
                 "initialize" => ValueTask.FromResult((TValue)(object)new AudioClockAnchor(0)),
                 "noteOn" => new ValueTask<TValue>(WaitForAudioAsync<TValue>()),
                 _ => ValueTask.FromResult(default(TValue)!),
             };
+        }
 
         private async Task<TValue> WaitForAudioAsync<TValue>()
         {
+            StartedNotes++;
             await AudioReady.Task;
             return default!;
         }

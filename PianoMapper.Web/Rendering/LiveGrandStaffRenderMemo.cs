@@ -13,7 +13,7 @@ namespace PianoMapper.Web.Rendering;
 /// </summary>
 internal sealed class LiveGrandStaffRenderMemo
 {
-    // How far past a barline, and past a held note's start, the clock has to be for a scene built then to hold for the
+    // How far past a barline the clock has to be for a scene built then to hold for the
     // rest of the measure. Far above the comparison tolerance the live layout splits notes at.
     private const double SettledBeats = 0.000001;
 
@@ -54,10 +54,9 @@ internal sealed class LiveGrandStaffRenderMemo
         }
 
         LiveGrandStaffRenderState state = build();
-        // A held note is drawn from the clock only once the clock is strictly inside a measure and past the note's
-        // start: built on a barline, or before the note's start, the scene lacks the note's head in that measure, and
-        // would keep lacking it for the rest of the measure.
-        rememberedInputs = heldNoteMeasure is null || IsSettled(notes, currentTime, timeSignature, tempo)
+        // Exactly on a barline a note held from the previous measure still lacks its continuation.
+        rememberedInputs = heldNoteMeasure is null ||
+            MusicalTime.DurationToBeats(currentTime, tempo) % timeSignature.Numerator > SettledBeats
             ? new Inputs(
                 notes.Select(note => (note.Pitch, note.StartTime, note.ReleaseTime)).ToArray(),
                 firstVisibleMeasure,
@@ -69,23 +68,6 @@ internal sealed class LiveGrandStaffRenderMemo
             : null;
         rememberedState = state;
         return state;
-    }
-
-    private static bool IsSettled(
-        IReadOnlyList<PerformedNote> notes,
-        TimeSpan currentTime,
-        TimeSignature timeSignature,
-        Tempo tempo)
-    {
-        double currentBeat = MusicalTime.DurationToBeats(currentTime, tempo);
-        if (currentBeat % timeSignature.Numerator <= SettledBeats)
-        {
-            return false;
-        }
-
-        return notes.All(note =>
-            note.ReleaseTime is not null ||
-            currentBeat - MusicalTime.DurationToBeats(note.StartTime, tempo) > SettledBeats);
     }
 
     private sealed class Inputs(

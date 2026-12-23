@@ -2889,6 +2889,8 @@ internal static class GrandStaffSceneBuilder
         AddTimeSignatureGlyphs(glyphs, timeSignature, TimeSignatureX);
         AddLiveMeasureGrid(lines, currentTime, timeSignature, tempo, firstVisibleMeasure);
 
+        // All the finished heads in this row compare against the same durations at this tempo.
+        long[]? durationTicks = null;
         var renderedNotes = new List<GrandStaffNote>(notes.Count);
         var tieNoteheads = new List<GrandStaffTieNotehead>(notes.Count);
         var tiedNotes = new List<(GrandStaffTieNotehead? Start, GrandStaffTieNotehead? End, double EdgeX, bool IsActive)>();
@@ -2903,6 +2905,17 @@ internal static class GrandStaffSceneBuilder
                 firstVisibleMeasure,
                 timeSignature,
                 tempo);
+            // The input timestamp can be ahead of the latest audio block. Show the head in its
+            // own row immediately. The browser waits for the cursor to pass it to draw a tail.
+            if (growsActiveNotesInBrowser && note.ReleaseTime is null && currentTime <= note.StartTime &&
+                GrandStaffLayout.GetLiveFirstVisibleMeasure(note.StartTime, timeSignature, tempo) == firstVisibleMeasure)
+            {
+                double beat = MusicalTime.DurationToBeats(note.StartTime, tempo);
+                float x = GrandStaffLayout.MapAbsoluteBeatToScoreX(beat, timeSignature, firstVisibleMeasure);
+                segments = [new LiveNoteSegmentLayout(x, x, beat, beat, GrandStaffLayout.GetLivePosition(note.Pitch),
+                    HasIncomingTie: false, HasOutgoingTie: false)];
+            }
+
             if (segments.Count == 0)
             {
                 continue;
@@ -2938,9 +2951,13 @@ internal static class GrandStaffSceneBuilder
                     && segmentIndex == segments.Count - 1
                     && !segment.HasOutgoingTie;
                 bool growsInBrowser = growsActiveNotesInBrowser && isActiveSegment;
-                NoteValue? noteValue = isActiveSegment
-                    ? null
-                    : GetNearestLiveNoteValue(segmentDuration, timeSignature, tempo);
+                NoteValue? noteValue = null;
+                if (!isActiveSegment)
+                {
+                    durationTicks ??= Array.ConvertAll(supportedLiveNoteValues,
+                        value => MusicalTime.ToDuration(value, timeSignature, tempo).Ticks);
+                    noteValue = GetNearestLiveNoteValue(segmentDuration, durationTicks);
+                }
                 bool isFilled = !noteValue.HasValue || noteValue.Value.Denominator >= 4;
                 bool hasStem = noteValue.HasValue && noteValue.Value.Denominator != 1;
                 int flagCount = noteValue?.Denominator switch
@@ -4141,12 +4158,22 @@ internal static class GrandStaffSceneBuilder
             .ToArray();
     }
 
-    private static NoteValue GetNearestLiveNoteValue(
-        TimeSpan duration,
-        TimeSignature timeSignature,
-        Tempo tempo) =>
-        supportedLiveNoteValues.MinBy(noteValue =>
-            Math.Abs((MusicalTime.ToDuration(noteValue, timeSignature, tempo) - duration).Ticks));
+    private static NoteValue GetNearestLiveNoteValue(TimeSpan duration, long[] durationTicks)
+    {
+        int nearest = 0;
+        long closest = Math.Abs(durationTicks[0] - duration.Ticks);
+        for (int index = 1; index < durationTicks.Length; index++)
+        {
+            long distance = Math.Abs(durationTicks[index] - duration.Ticks);
+            if (distance < closest)
+            {
+                nearest = index;
+                closest = distance;
+            }
+        }
+
+        return supportedLiveNoteValues[nearest];
+    }
 
     internal static string GetAccidentalGlyph(int alter) => alter switch
     {

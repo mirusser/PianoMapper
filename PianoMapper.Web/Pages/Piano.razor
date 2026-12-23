@@ -606,8 +606,8 @@
                          IsSightReadingExerciseInProgress))"
                      ScoreKeyHintsChanged="SetShowNextKeyHintsAsync"
                      ExerciseKeyHintsChanged="value => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealKeys(value))"
-                     PointerNoteOn="HandlePointerNoteOnAsync"
-                     PointerNoteOff="HandlePointerNoteOffAsync"
+                     PointerNoteOn="@pointerNoteOn"
+                     PointerNoteOff="@pointerNoteOff"
                      ShowsKeyboard="@panelVisibility.IsVisible(PagePanel.PianoKeyboard)"
                      ShowsWaveform="@panelVisibility.IsVisible(PagePanel.Waveform)"
                      ShowsFrequencySpectrum="@panelVisibility.IsVisible(PagePanel.FrequencySpectrum)"
@@ -903,6 +903,9 @@
     private ExercisePlayAlongController playAlongController = null!;
     private readonly AsyncTicker practiceTicker = new();
     private readonly AsyncTicker visualizationTicker = new();
+    private bool isLiveFramePending;
+    private readonly EventCallback<BrowserPointerNoteOnEvent> pointerNoteOn;
+    private readonly EventCallback<BrowserPointerNoteOffEvent> pointerNoteOff;
     private readonly LiveGrandStaffRenderMemo liveGrandStaffRenderMemo = new();
     private readonly AsyncTicker autoNextTicker = new();
     private int audioStatusVersion;
@@ -1426,6 +1429,10 @@
 
     public Piano()
     {
+        // These JS callbacks share MIDI's explicit feedback updates. A Blazor event receiver
+        // would also rerender the whole page on dispatch and again when the audio task completes.
+        pointerNoteOn = new(null, HandlePointerNoteOnAsync);
+        pointerNoteOff = new(null, HandlePointerNoteOffAsync);
         keyboardState = new BrowserKeyboardState(initialOctave: 4);
         noteInputState = new BrowserNoteInputState(noteTimeline);
         midiInputState = new BrowserMidiInputState(noteInputState);
@@ -4084,17 +4091,26 @@
                     await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
                 }
 
-                // Publish staff feedback as soon as the input is handled. The sound may still be loading.
-                if (!IsSceneRefreshedByVisualizationTicker(
-                    visualizationTicker.IsRunning,
-                    NotationScore is not null))
+                // Publish feedback before waiting for a cold sample. The live staff can share one
+                // frame across a chord, while score practice also updates the grade and controls.
+                if (IsSceneRefreshedByVisualizationTicker(visualizationTicker.IsRunning, NotationScore is not null)
+                    && pianoCanvas is { IsLiveStaffReady: true })
+                {
+                    if (Metronome.IsRunning && command.Kind == BrowserInputCommandKind.NoteOn)
+                    {
+                        await InvokeAsync(StateHasChanged);
+                    }
+
+                    await RequestLiveFrameAsync(pianoCanvas);
+                }
+                else
                 {
                     TimeSpan feedbackTime = await AudioSession.GetCurrentTimeAsync();
                     RefreshCanvasScene(feedbackTime);
                     EnsureVisualizationRefresh();
+                    await InvokeAsync(StateHasChanged);
                 }
 
-                await InvokeAsync(StateHasChanged);
                 await noteTask;
                 if (hasPendingCompletion)
                 {
@@ -4493,7 +4509,8 @@
         LiveGrandStaffCursorState? previousLiveGrandStaffCursorState = liveGrandStaffCursorState;
         LiveGrandStaffCursorState? previousSecondaryLiveGrandStaffCursorState = secondaryLiveGrandStaffCursorState;
         ScoreCursorPlaybackState? previousSecondaryScoreCursorState = secondaryScoreCursorState;
-        bool keyboardStateChanged = RefreshKeyboardState(currentTime);
+        IReadOnlyList<PerformedNote> liveNotes = noteTimeline.Snapshot(currentTime);
+        bool keyboardStateChanged = RefreshKeyboardState(currentTime, liveNotes);
 
         bool HasCanvasRenderStateChanged() =>
             keyboardStateChanged ||
@@ -4509,7 +4526,6 @@
         Score? notationScore = NotationScore;
         if (notationScore is null)
         {
-            IReadOnlyList<PerformedNote> liveNotes = noteTimeline.Snapshot(currentTime);
             if (AudioSession.IsInitialized)
             {
                 LiveGrandStaffRenderState liveRenderState = liveGrandStaffRenderMemo.GetOrBuild(
@@ -4627,7 +4643,7 @@
         // Note checking marks a right key by its note's own color, and shows a wrong one beside the note it was graded
         // against, in the wrong-pitch style, until the next key; neither needs the held-note marker.
         IReadOnlyList<PerformedNote> performedNotes = playedBarSpans is null && !isIdleNoteCheckingActive
-            ? noteTimeline.Snapshot(currentTime)
+            ? liveNotes
             : [];
         // Fill note-checking length bars from the learner's own keys, including while the cursor is waiting.
         IReadOnlyList<NoteReadingPress>? presses = isIdleNoteCheckingActive && EffectiveShowLengthBars
@@ -4971,7 +4987,7 @@
         return result.IsComplete ? $"{status} Idle note check complete." : status;
     }
 
-    private bool RefreshKeyboardState(TimeSpan currentTime)
+    private bool RefreshKeyboardState(TimeSpan currentTime, IReadOnlyList<PerformedNote>? liveNotes = null)
     {
         if (scheduledKeyboardNotes.Count > 0 && scheduledKeyboardNotes.All(note => note.ReleaseTime <= currentTime))
         {
@@ -4979,7 +4995,7 @@
         }
 
         IReadOnlySet<int> updatedActiveKeyboardMidiNumbers = GetActiveKeyboardMidiNumbers(
-            noteTimeline.Snapshot(currentTime),
+            liveNotes ?? noteTimeline.Snapshot(currentTime),
             ScorePlaybackSession.GetStartedNotes(currentTime).Concat(scheduledKeyboardNotes),
             currentTime,
             testNoteIsActive ? TestPitch : null);
@@ -5099,9 +5115,50 @@
         visualizationTicker.Start(TickVisualizationAsync, CanvasRefreshInterval);
     }
 
+    private async Task RequestLiveFrameAsync(PianoCanvas canvas)
+    {
+        if (isLiveFramePending)
+        {
+            return;
+        }
+
+        TimeSpan currentTime;
+        isLiveFramePending = true;
+        try
+        {
+            currentTime = await canvas.NextLiveFrameTimeAsync();
+        }
+        finally
+        {
+            isLiveFramePending = false;
+        }
+
+        if (visualizationTicker.IsRunning && NotationScore is null && canvas.IsLiveStaffReady)
+        {
+            await RefreshLiveStaffAsync(canvas, currentTime);
+        }
+    }
+
+    private async Task RefreshLiveStaffAsync(PianoCanvas canvas, TimeSpan currentTime)
+    {
+        if (RefreshCanvasScene(currentTime) &&
+            canvasScene is GrandStaffScene upper && secondaryCanvasScene is GrandStaffScene lower)
+        {
+            await canvas.UpdateLiveStaffAsync(new LiveGrandStaffRenderState(
+                upper, liveGrandStaffCursorState, lower, secondaryLiveGrandStaffCursorState));
+            await canvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
+        }
+    }
+
     private async Task<bool> TickVisualizationAsync(CancellationToken cancellationToken)
     {
         TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync(cancellationToken);
+        if (NotationScore is null && pianoCanvas is { IsLiveStaffReady: true })
+        {
+            await RefreshLiveStaffAsync(pianoCanvas, currentTime);
+            return true;
+        }
+
         if (ActiveHoldPracticeCursor is { } cursor && NotationScore is { } score)
         {
             // The browser animates the cursor. Redraw for page changes and scheduled keyboard notes.
@@ -5111,7 +5168,6 @@
             if ((pageChanged || scheduledKeyboardNotes.Count > 0) &&
                 (RefreshCanvasScene(currentTime) || pageChanged))
             {
-                RefreshCanvasScene(currentTime);
                 await InvokeAsync(StateHasChanged);
             }
 

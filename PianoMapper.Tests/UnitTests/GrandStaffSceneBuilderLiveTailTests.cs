@@ -8,6 +8,27 @@ namespace PianoMapper.Tests.UnitTests;
 // instead of the scene carrying a clock-dependent end for every tick.
 public sealed partial class GrandStaffSceneBuilderTests
 {
+    [Theory]
+    [InlineData(0.98, 1)]
+    [InlineData(1, 1)]
+    [InlineData(3.99, 4)]
+    [InlineData(19.99, 20)]
+    public void BuildLivePair_AudioClockStillAtOrBehindKeyPress_ShowsHeadAtOnsetWithoutGrowingEarly(
+        double clockBeat, double startBeat)
+    {
+        PerformedNote held = LiveTailHeldNote(NoteLetter.C, startBeat);
+        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
+            [held], LiveRowsTime(clockBeat), LiveRowsSignature, LiveRowsTempo, growsActiveNotesInBrowser: true);
+        var (laterUpper, laterLower) = GrandStaffSceneBuilder.BuildLivePair(
+            [held], LiveRowsTime(startBeat + 0.1), LiveRowsSignature, LiveRowsTempo, growsActiveNotesInBrowser: true);
+
+        var note = Assert.Single(upper.Notes.Concat(lower.Notes));
+        Assert.True(note.IsActive);
+        Assert.Null(note.DurationEndX);
+        Assert.Equal(laterUpper.Notes, upper.Notes);
+        Assert.Equal(laterLower.Notes, lower.Notes);
+    }
+
     [Fact]
     public void BuildLivePair_TailGrownInBrowser_HeldNoteCarriesTheEndOfItsMeasureInsteadOfAnEndOfItsOwn()
     {
