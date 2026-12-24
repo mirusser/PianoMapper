@@ -1788,22 +1788,29 @@ kbd {
     position: relative;
     display: grid;
     flex-basis: 100%;
-    padding: 1.1rem 1rem;
+    min-height: 4.25rem;
+    padding: 0.7rem 0.85rem;
     border: 1px dashed #65547e;
     border-radius: 0.7rem;
     background: rgb(20 15 42 / 62%);
-    text-align: center;
+    text-align: left;
     transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 /* What to drop and, while a score loads, its progress, one over the other: the zone keeps its size. */
 .score-drop-zone-prompt,
 .score-drop-zone-progress {
-    display: grid;
+    display: flex;
     grid-area: 1 / 1;
-    align-content: center;
-    justify-items: center;
-    gap: 0.45rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.score-drop-zone-copy {
+    display: grid;
+    gap: 0.15rem;
     min-width: 0;
 }
 
@@ -1811,6 +1818,7 @@ kbd {
     width: 1.6rem;
     height: 1.6rem;
     border-width: 3px;
+    flex: none;
 }
 
 .score-drop-zone-progress .control-note {
@@ -1849,22 +1857,20 @@ kbd {
 .score-drop-zone-icon {
     width: 1.6rem;
     height: 1.6rem;
-    color: #ff7bd5;
+    flex: none;
+    color: #b9accf;
 }
 
 .score-drop-zone strong {
     color: #f7eafa;
     font-size: 0.875rem;
+    font-weight: 600;
 }
 
 /* The picker's labels are bold; the note under the drop line is not. */
 .score-drop-zone .control-note {
     margin: 0;
     font-weight: 400;
-}
-
-.score-drop-zone-touch {
-    display: none;
 }
 
 .score-drop-zone:hover:not(:has(input:disabled)) {
@@ -1876,17 +1882,6 @@ kbd {
     border-style: solid;
     border-color: #ff7bd5;
     background: rgb(189 51 143 / 16%);
-}
-
-/* Nothing is dropped on a touch screen. */
-@media (hover: none) {
-    .score-drop-zone-pointer {
-        display: none;
-    }
-
-    .score-drop-zone-touch {
-        display: inline;
-    }
 }
 
 .score-file-picker label {
@@ -2301,33 +2296,85 @@ kbd {
 .saved-score-actions {
     display: flex;
     align-self: stretch;
-    gap: 0.5rem;
     align-items: center;
-    padding: 0.35rem 0.45rem;
-    border-left: 1px solid rgb(255 255 255 / 10%);
-    background: rgb(13 9 28 / 28%);
+    padding: 0.25rem 0.4rem;
 }
 
-.saved-score-actions button {
-    width: 4rem;
+.saved-score-actions-toggle {
+    width: 2.2rem;
     min-height: 2.2rem;
     padding: 0;
     border-radius: 0.45rem;
 }
 
-/* Not on touch screens, where a button keeps its hover look after the finger lifts. */
-@media (hover: hover) {
-    .saved-score-actions .saved-score-delete:hover:not(:disabled) {
-        border-color: #c92a2a;
-        background: #c92a2a;
-        color: #fff8ff;
+.saved-score-actions:has(.saved-score-actions-popover:popover-open) .saved-score-actions-toggle {
+    border-color: #8d79ad;
+    background: #392550;
+    color: #fff8ff;
+}
+
+/* The browser's top layer keeps the score menu clear of the scrolling list. */
+.saved-score-actions-popover {
+    position: fixed;
+    width: min(12rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    padding: 0.35rem;
+    overflow: auto;
+    border: 1px solid #65547e;
+    border-radius: 0.6rem;
+    background: #1d1638;
+    color: #fff8ff;
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 40%);
+}
+
+.saved-score-actions-popover:popover-open {
+    display: grid;
+    gap: 0.15rem;
+}
+
+@supports (position-area: bottom span-left) {
+    .saved-score-actions-popover {
+        inset: auto;
+        position-area: bottom span-left;
+        position-try-fallbacks: flip-block, left, flip-inline, flip-block flip-inline;
+        margin: 0.3rem 0;
     }
 }
 
+.saved-score-actions-heading {
+    padding: 0.4rem 0.55rem 0.25rem;
+    color: #b9accf;
+    font-size: 0.75rem;
+}
+
+.saved-score-actions-popover > button {
+    width: 100%;
+    min-height: 2.25rem;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding: 0.45rem 0.55rem;
+    border-color: transparent;
+    border-radius: 0.4rem;
+    font-weight: 500;
+    text-align: left;
+}
+
+.saved-score-actions-popover > button:hover:not(:disabled) {
+    border-color: transparent;
+}
+
+.saved-score-actions-popover .saved-score-delete {
+    color: #fb7185;
+}
+
 @media (pointer: coarse) {
-    .saved-score-actions button {
-        width: 4.5rem;
-        min-height: 2.75rem;
+    .saved-score-actions-toggle {
+        width: 44px;
+        min-height: 44px;
+    }
+
+    .saved-score-actions-popover > button {
+        min-height: 44px;
     }
 }
 
@@ -5073,21 +5120,6 @@ kbd {
 
     .piano-canvas-stack-score > .score-sheet {
         min-width: 40rem;
-    }
-
-    /* No room for wide buttons beside the title, so they share a row under it. */
-    .saved-score-list li {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0;
-    }
-
-    .saved-score-actions {
-        border-top: 1px solid rgb(255 255 255 / 10%);
-        border-left: 0;
-    }
-
-    .saved-score-actions button {
-        flex: 1;
     }
 
     .saved-score-pagination {

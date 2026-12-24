@@ -381,19 +381,26 @@ public sealed class SavedScoreLibraryTests
     }
 
     [Fact]
-    public async Task SavedScoreLibrary_WithAScore_NamesItsIconButtonsForTheTooltipAndForScreenReaders()
+    public async Task SavedScoreLibrary_WithAScore_OffersOneActionMenuWithNamedCommands()
     {
         string html = await RenderCardAsync(new SavedScorePage([original], 1));
-
+        string menuId = $"saved-score-actions-{original.Id:N}";
         string actions = Regex.Match(html, "<div class=\"saved-score-actions\">.*?</div>", RegexOptions.Singleline).Value;
         Match[] buttons = Regex.Matches(actions, "<button(?<attributes>[^>]*)>(?<content>.*?)</button>", RegexOptions.Singleline).ToArray();
+
+        Assert.Equal(4, buttons.Length);
+        Assert.Contains($"popovertarget=\"{menuId}\"", buttons[0].Groups["attributes"].Value, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Score actions for Original\"", buttons[0].Groups["attributes"].Value, StringComparison.Ordinal);
+        Assert.Matches("^\\s*<svg.*</svg>\\s*$", buttons[0].Groups["content"].Value.ReplaceLineEndings(" "));
+        Assert.Contains($"id=\"{menuId}\"", actions, StringComparison.Ordinal);
+        Assert.Contains("popover=\"auto\"", actions, StringComparison.Ordinal);
         Assert.Equal(
-            [("Download .mxl", "Download MusicXML for Original"), ("Rename", "Rename Original"), ("Delete", "Delete Original")],
-            buttons.Select(button => (
-                Regex.Match(button.Groups["attributes"].Value, "data-tooltip=\"([^\"]*)\"").Groups[1].Value,
-                Regex.Match(button.Groups["attributes"].Value, "aria-label=\"([^\"]*)\"").Groups[1].Value)));
-        Assert.All(buttons, button => Assert.Matches("^\\s*<svg.*</svg>\\s*$", button.Groups["content"].Value.ReplaceLineEndings(" ")));
-        Assert.Equal(3, buttons.Select(button => button.Groups["content"].Value.Trim()).Distinct().Count());
+            ["Download MusicXML for Original", "Rename Original", "Delete Original"],
+            buttons.Skip(1).Select(button => Regex.Match(button.Groups["attributes"].Value, "aria-label=\"([^\"]*)\"").Groups[1].Value));
+        Assert.All(buttons.Skip(1), button => Assert.Contains("popovertargetaction=\"hide\"", button.Groups["attributes"].Value, StringComparison.Ordinal));
+        Assert.Contains("<span>Download .mxl</span>", actions, StringComparison.Ordinal);
+        Assert.Contains("<span>Rename</span>", actions, StringComparison.Ordinal);
+        Assert.Contains("<span>Delete</span>", actions, StringComparison.Ordinal);
     }
 
     [Theory]

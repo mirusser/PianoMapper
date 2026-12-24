@@ -43,6 +43,7 @@
                 <ul class="saved-score-list">
                     @foreach (var savedScore in savedScores.Scores)
                     {
+                        string actionsId = $"saved-score-actions-{savedScore.Id:N}";
                         <li @key="savedScore.Id">
                             <button class="saved-score-row"
                                     type="button"
@@ -62,30 +63,47 @@
                                 <ScoreLoadingIndicator />
                             }
                             <div class="saved-score-actions">
-                                <button class="button-quiet"
+                                <button class="button-quiet saved-score-actions-toggle"
                                         type="button"
-                                        data-tooltip="Download .mxl"
-                                        @onclick="() => DownloadAsync(savedScore)"
-                                        disabled="@isBusy"
-                                        aria-label="@(savedScore.HasSource ? $"Download source MusicXML for {savedScore.Title}" : $"Download MusicXML for {savedScore.Title}")">
-                                    <ActionIcon Kind="ActionIconKind.Download" />
+                                        popovertarget="@actionsId"
+                                        data-tooltip="Score actions"
+                                        aria-label="Score actions for @savedScore.Title"
+                                        disabled="@isBusy">
+                                    <ActionIcon Kind="ActionIconKind.More" />
                                 </button>
-                                <button class="button-quiet"
-                                        type="button"
-                                        data-tooltip="Rename"
-                                        @onclick="() => RenameAsync(savedScore)"
-                                        disabled="@isBusy"
-                                        aria-label="Rename @savedScore.Title">
-                                    <ActionIcon Kind="ActionIconKind.Rename" />
-                                </button>
-                                <button class="button-quiet saved-score-delete"
-                                        type="button"
-                                        data-tooltip="Delete"
-                                        @onclick="() => DeleteAsync(savedScore)"
-                                        disabled="@isBusy"
-                                        aria-label="Delete @savedScore.Title">
-                                    <ActionIcon Kind="ActionIconKind.Delete" />
-                                </button>
+                                <div id="@actionsId" class="saved-score-actions-popover" popover="auto" role="group" aria-label="Score actions for @savedScore.Title">
+                                    <span class="saved-score-actions-heading">Score actions</span>
+                                    <button class="button-quiet"
+                                            type="button"
+                                            popovertarget="@actionsId"
+                                            popovertargetaction="hide"
+                                            @onclick="() => DownloadAsync(savedScore)"
+                                            disabled="@isBusy"
+                                            aria-label="@(savedScore.HasSource ? $"Download source MusicXML for {savedScore.Title}" : $"Download MusicXML for {savedScore.Title}")">
+                                        <ActionIcon Kind="ActionIconKind.Download" />
+                                        <span>Download .mxl</span>
+                                    </button>
+                                    <button class="button-quiet"
+                                            type="button"
+                                            popovertarget="@actionsId"
+                                            popovertargetaction="hide"
+                                            @onclick="() => RenameAsync(savedScore)"
+                                            disabled="@isBusy"
+                                            aria-label="Rename @savedScore.Title">
+                                        <ActionIcon Kind="ActionIconKind.Rename" />
+                                        <span>Rename</span>
+                                    </button>
+                                    <button class="button-quiet saved-score-delete"
+                                            type="button"
+                                            popovertarget="@actionsId"
+                                            popovertargetaction="hide"
+                                            @onclick="() => DeleteAsync(savedScore)"
+                                            disabled="@isBusy"
+                                            aria-label="Delete @savedScore.Title">
+                                        <ActionIcon Kind="ActionIconKind.Delete" />
+                                        <span>Delete</span>
+                                    </button>
+                                </div>
                             </div>
                         </li>
                     }

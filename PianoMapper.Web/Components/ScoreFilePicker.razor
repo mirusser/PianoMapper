@@ -19,14 +19,12 @@
         <span class="score-drop-zone-prompt">
             <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                <path d="M11.5 3H5v14h10V6.5zM11.5 3v3.5H15M10 14V9.5M7.75 11.75 10 9.5l2.25 2.25" />
+                <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
             </svg>
-            @* The line it shows names the input, so voice control can use the words on screen; only the visible one counts. *@
-            <strong id="@DropLineId">
-                <span class="score-drop-zone-pointer">Drop a score here, or click to choose one</span>
-                <span class="score-drop-zone-touch">Tap to choose a score</span>
-            </strong>
-            <span class="control-note" id="@DropNoteId">MusicXML, JPG, PNG or PDF, up to 10 MiB. MusicXML works offline; images and PDFs need the server.</span>
+            <span class="score-drop-zone-copy">
+                <strong id="@DropLineId">Import your score</strong>
+                <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
+            </span>
         </span>
         @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
            from the start, so a screen reader announces what appears in it. *@
@@ -34,8 +32,10 @@
             @if (isLoadingScore)
             {
                 <span class="score-loading-spinner" aria-hidden="true"></span>
-                <strong>Importing score…</strong>
-                <span class="control-note">@loadingNote</span>
+                <span class="score-drop-zone-copy">
+                    <strong>Importing score…</strong>
+                    <span class="control-note">@loadingNote</span>
+                </span>
             }
         </span>
     </label>

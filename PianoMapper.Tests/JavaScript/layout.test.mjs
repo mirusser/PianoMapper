@@ -329,9 +329,8 @@ test("a closed sound view beside an open one is as tall as its heading", async (
     assert.match(closed, /align-self:\s*start;/);
 });
 
-test("the score drop zone's file input fills it, and touch screens read a tap line instead of the drop line", async () => {
+test("the score drop zone's file input fills it and its upload icon stands beside the copy", async () => {
     const rules = await readRules();
-    const touchScreen = "@media (hover: none)";
     const input = declarationsOf(rules, ".score-drop-zone input");
 
     assert.match(declarationsOf(rules, ".score-drop-zone"), /position:\s*relative;/);
@@ -339,9 +338,8 @@ test("the score drop zone's file input fills it, and touch screens read a tap li
     assert.match(input, /inset:\s*0;/);
     assert.match(input, /opacity:\s*0;/);
     assert.match(input, /cursor:\s*pointer;/);
-    assert.match(declarationsOf(rules, ".score-drop-zone-touch"), /display:\s*none;/);
-    assert.match(declarationsOf(rules, ".score-drop-zone-pointer", touchScreen), /display:\s*none;/);
-    assert.match(declarationsOf(rules, ".score-drop-zone-touch", touchScreen), /display:\s*inline;/);
+    assert.match(declarationsOf(rules, ".score-drop-zone-prompt"), /display:\s*flex;/);
+    assert.match(declarationsOf(rules, ".score-drop-zone-copy"), /display:\s*grid;/);
 });
 
 test("an import's progress stands over the drop zone's prompt, which keeps its room, so nothing moves", async () => {

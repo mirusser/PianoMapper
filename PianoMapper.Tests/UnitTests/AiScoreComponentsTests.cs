@@ -264,12 +264,9 @@ public sealed class AiScoreComponentsTests
         Assert.Contains("aria-describedby=\"score-drop-note\"", zone, StringComparison.Ordinal);
         Assert.Contains("<span class=\"control-note\" id=\"score-drop-note\">", zone, StringComparison.Ordinal);
         Assert.Contains("accept=\".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,", zone, StringComparison.Ordinal);
-        Assert.Contains("Drop a score here, or click to choose one", zone, StringComparison.Ordinal);
-        Assert.Contains("Tap to choose a score", zone, StringComparison.Ordinal);
-        Assert.Contains(
-            "MusicXML, JPG, PNG or PDF, up to 10 MiB. MusicXML works offline; images and PDFs need the server.",
-            zone,
-            StringComparison.Ordinal);
+        Assert.Contains("<strong id=\"score-drop-line\">Import your score</strong>", zone, StringComparison.Ordinal);
+        Assert.Contains("MusicXML, image or PDF, up to 10 MiB", zone, StringComparison.Ordinal);
+        Assert.Contains("M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13", zone, StringComparison.Ordinal);
         Assert.Equal(1, CountOf(html, "type=\"file\""));
         Assert.DoesNotContain("for=\"score-file\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Load score (MusicXML", html, StringComparison.Ordinal);

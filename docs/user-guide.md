@@ -139,7 +139,7 @@ Select a score to open it. The page then scrolls up to the staff. A score from a
 
 The browser keeps a local library in IndexedDB. Save, update, load, rename and delete work offline. Renaming keeps the saved time. If another tab changed a score, reopen it before saving.
 
-The icons on each score download, rename and delete it. Hover over an icon to see its name, or press and hold it on a touch screen.
+Select the ellipsis beside a score to open **Score actions**, where you can download, rename or delete it.
 
 Drag the grip under the list to make the list taller or shorter, or focus the grip and press the up and down arrow keys. The browser remembers the height for your next visit.
 

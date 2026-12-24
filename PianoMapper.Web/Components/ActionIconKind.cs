@@ -38,4 +38,5 @@ public enum ActionIconKind
     Sliders,
     Search,
     ColorKey,
+    More,
 }

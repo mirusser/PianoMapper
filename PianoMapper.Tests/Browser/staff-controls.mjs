@@ -290,6 +290,38 @@ const checkSavedScores = async page => {
     };
 
     await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
+    const row = page.locator(".saved-score-list li").first();
+    const actions = row.getByRole("button", { name: /^Score actions for / });
+    const menu = row.locator(".saved-score-actions-popover");
+    for (const [width, height] of [[320, 640], [390, 844], [764, 340], [1280, 900]]) {
+        await page.setViewportSize({ width, height });
+        assert.equal(await row.getByRole("button").count(), 2, `Each score has its load button and one actions button at ${width} px.`);
+        assert.ok(await actions.evaluate(button => button.offsetWidth >= 44 && button.offsetHeight >= 44), "The ellipsis is easy to tap.");
+        await actions.evaluate(button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+        await actions.click();
+        await menu.waitFor();
+        assert.deepEqual(await menu.getByRole("button").allTextContents().then(labels => labels.map(label => label.trim())), ["Download .mxl", "Rename", "Delete"]);
+        const bounds = await menu.boundingBox();
+        assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, `The menu fits the viewport at ${width} px.`);
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "hidden" });
+    }
+    await actions.click();
+    const download = page.waitForEvent("download");
+    await menu.getByRole("button", { name: /^Download / }).click();
+    assert.ok((await download).suggestedFilename().endsWith(".mxl"), "The menu downloads the score.");
+    await menu.waitFor({ state: "hidden" });
+    await actions.click();
+    page.once("dialog", dialog => dialog.dismiss());
+    await menu.getByRole("button", { name: /^Rename / }).click();
+    await menu.waitFor({ state: "hidden" });
+    await actions.click();
+    page.once("dialog", dialog => dialog.dismiss());
+    await menu.getByRole("button", { name: /^Delete / }).click();
+    await menu.waitFor({ state: "hidden" });
+    const zone = page.locator(".score-drop-zone");
+    assert.equal(await zone.getByText("Import your score", { exact: true }).count(), 1);
+    assert.equal(await zone.getByText("MusicXML, image or PDF, up to 10 MiB", { exact: true }).count(), 1);
     await checkBar("nothing loaded", "Save score", "Page 1 of 1");
     await checkArrows(false, false);
     const search = page.getByRole("searchbox", { name: "Search by title", exact: true });

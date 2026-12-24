@@ -143,8 +143,10 @@ try {
             audio.noteOff("offline-smoke-" + index, now + 0.1);
         }
     });
+    const sourceRow = page.locator(".saved-score-list li").filter({ has: page.locator('button[aria-label^="Download source MusicXML"]') }).first();
+    await sourceRow.getByRole("button", { name: /^Score actions for / }).click();
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: /Download source MusicXML/ }).first().click();
+    await sourceRow.getByRole("button", { name: /Download source MusicXML/ }).click();
     assert.deepEqual(await readFile(await (await download).path()), await readFile(music));
 
     await storageHeading(page).click();
@@ -195,10 +197,14 @@ try {
     await recovery.getByRole("button", { name: "Refresh", exact: true }).click();
     await recovery.getByRole("button", { name: "Next page", exact: true }).click();
     await recovery.getByText("Page 2 of 2").waitFor();
-    const toDelete = recovery.locator(".saved-score-list").getByRole("button", { name: /^Delete / }).first();
+    const deleteRow = recovery.locator(".saved-score-list li").first();
+    const deleteActions = deleteRow.getByRole("button", { name: /^Score actions for / });
+    const toDelete = deleteRow.getByRole("button", { name: /^Delete / });
+    await deleteActions.click();
     recovery.once("dialog", dialog => dialog.dismiss());
     await toDelete.click();
     await recovery.getByText("Page 2 of 2").waitFor();
+    await deleteActions.click();
     recovery.once("dialog", dialog => dialog.accept());
     await toDelete.click();
     await recovery.getByText("Page 1 of 1").waitFor();
