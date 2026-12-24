@@ -29,7 +29,7 @@ Every AI import first checks that the server has AI review set up, that it can a
 | OpenRouter did not accept your key. Enter it again. | The key was revoked or mistyped. | Enter it again, then **Retry AI import**. |
 | Your OpenRouter key has no credit left. | Nothing is left of the key's limit or the account's credit. | Add credit or raise the limit at openrouter.ai, then **Retry AI import**. |
 | OpenRouter could not be reached to check your key. | OpenRouter didn't answer within 15 seconds. | **Retry AI import**. |
-| Could not reach the server for AI review. | No connection to the server. | **Retry AI import** or **Import without AI**. |
+| Could not reach the server, so images and PDFs can't be imported right now. | No connection to the server. | Check your connection, then **Retry AI import**. |
 
 The file stays ready either way: **Retry AI import** sends it again under the same import ID, and **Import without AI** reads it with Audiveris alone. A key the server couldn't open or OpenRouter refused is forgotten, so the key field comes back.
 

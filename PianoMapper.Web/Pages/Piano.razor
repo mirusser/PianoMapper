@@ -57,7 +57,8 @@
                                ScoreSaved="HandleSavedScoreSaved"
                                ScoreDeleted="HandleSavedScoreDeleted"
                                ScoreRenamed="HandleSavedScoreRenamed">
-                <ScoreFilePicker ScoreLoaded="HandleImportedScoreLoadedAsync"
+                <ScoreFilePicker @ref="scoreFilePicker"
+                                 ScoreLoaded="HandleScoreLoadedAsync"
                                  AiScoreLoaded="HandleAiScoreLoadedAsync"
                                  HasLoadedScore="@(loadedScore is not null)"
                                  ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync" />
@@ -872,6 +873,7 @@
     private IReadOnlyList<PerformedNote> scheduledKeyboardNotes = [];
     private Score? importedScore;
     private SavedScoreLibrary? savedScoreLibrary;
+    private ScoreFilePicker? scoreFilePicker;
     private ConfirmDialog? confirmDialog;
     private Score? loadedScore;
     private DropdownOption[] measureOptions = [];
@@ -1820,8 +1822,9 @@
             : $"{summary.SampleCount} samples: median {summary.MedianMilliseconds:F1} ms, p95 {summary.P95Milliseconds:F1} ms.";
     }
 
-    private async Task HandleScoreLoadedAsync(Score score)
+    private async Task HandleScoreLoadedAsync(ScoreImportSelection selection)
     {
+        Score score = selection.Score;
         ExitFingeringEditMode();
         await DiscardSightReadingExerciseAsync();
         await AbortPracticeAsync(updateStatus: false);
@@ -1836,6 +1839,12 @@
         fingeringGenerationStatus = null;
         importedScore = score;
         loadedScore = score;
+        // Together with the score: stopping what ran took a while, and in between the library would call the old score
+        // unsaved, or save the new one over the old.
+        loadedSavedScoreId = selection.SavedScoreId;
+        loadedScoreRevision = selection.Revision;
+        loadedSource = selection.Source;
+        receivedScoreIdentity = selection.ReceivedIdentity;
         selectedFirstMeasure = 0;
         selectedLastMeasure = Math.Max(0, score.Measures.Count - 1);
         await SetSelectedScoreAsync(score.Measures.Count == 0
@@ -1917,22 +1926,9 @@
         RunLossQuestions.LoadScore,
         sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active);
 
-    private async Task HandleImportedScoreLoadedAsync(ScoreImportSelection selection)
-    {
-        loadedSavedScoreId = null;
-        loadedScoreRevision = 0;
-        loadedSource = selection.Source;
-        receivedScoreIdentity = selection.ReceivedIdentity;
-        await HandleScoreLoadedAsync(selection.Score);
-    }
-
     private async Task HandleAiScoreLoadedAsync(ScoreImportSelection selection)
     {
-        await HandleScoreLoadedAsync(selection.Score);
-        loadedSavedScoreId = selection.SavedScoreId;
-        loadedScoreRevision = selection.Revision;
-        loadedSource = selection.Source;
-        receivedScoreIdentity = selection.ReceivedIdentity;
+        await HandleScoreLoadedAsync(selection);
         if (savedScoreLibrary is not null)
         {
             await savedScoreLibrary.RefreshAsync();
@@ -1941,11 +1937,8 @@
 
     private async Task HandleSavedScoreLoadedAsync(SavedScoreDetails savedScore)
     {
-        await HandleScoreLoadedAsync(savedScore.Score);
-        loadedSavedScoreId = savedScore.Id;
-        loadedScoreRevision = savedScore.Revision;
-        loadedSource = null;
-        receivedScoreIdentity = null;
+        await HandleScoreLoadedAsync(new ScoreImportSelection(savedScore.Score, savedScore.Id, savedScore.Revision));
+        scoreFilePicker?.HandleSavedScoreOpened(savedScore.Id);
     }
 
     private void HandleSavedScoreSaved(SavedScoreDetails savedScore)
@@ -1955,6 +1948,7 @@
         loadedSource = null;
         receivedScoreIdentity = null;
         fingeringGenerationStatus = null;
+        scoreFilePicker?.ClearImportMessage();
     }
 
     private void HandleSavedScoreDeleted(Guid id)

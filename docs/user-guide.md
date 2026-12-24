@@ -91,6 +91,10 @@ With **MIDI piano** selected in **Audio**, the metronome click goes to the piano
 
 Drop a file on the box at the bottom of the **Saved scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
 
+While a file is being imported, the box shows a spinner with the file's name, and the box, the AI choice and the OpenRouter key can't be used. The result appears under them, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
+
+An imported score is on the staff but not in your library yet. The bar with **Save score** turns amber and says **Not saved yet** until you save it. After each save, the button shows a check mark for two seconds. An import with AI review saves its versions by itself.
+
 ### What MusicXML import covers
 
 Import takes one part with one or two staves, or two single-staff piano parts. Playback and grading use sounding pitch; the staff shows written position, including supported octave-shift brackets.
@@ -137,11 +141,11 @@ The icons on each score download, rename and delete it. Hover over an icon to se
 
 Drag the grip under the list to make the list taller or shorter, or focus the grip and press the up and down arrow keys. The browser remembers the height for your next visit.
 
-Download the original MusicXML source when it is stored, including normalized recognition results. Editing a score preserves that source. Scores without a source are exported as compressed MusicXML from the saved notation. Deleting a score affects this device. Existing backup files and legacy server records remain.
+Download the original MusicXML source when it is stored, including normalized recognition results. Editing a score preserves that source. Scores without a source are exported as compressed MusicXML from the saved notation. Deleting a score affects this device. If it is open, it stays on the staff until you unload or replace it. Existing backup files and legacy server records remain.
 
 ## Image and PDF import
 
-Choose a clear, upright photo or scan of a piano score. Crop out illustrations, shadows and surroundings. Each page needs visible paired staves and barlines. Remove cover sheets and blank pages, and split PDFs longer than 20 pages. The server screens every page before either recognizer runs. If one fails, try a clearer scan or export MusicXML.
+Choose a clear, upright photo or scan of a piano score. Crop out illustrations, shadows and surroundings. Each page needs visible staves with barlines: a grand staff, or a melody on a single staff. Leave some space around a single line, as images less than 80 pixels high are refused. Remove cover sheets and blank pages, and split PDFs longer than 20 pages. The server screens every page before either recognizer runs. If one fails, try a clearer scan or export MusicXML.
 
 The hosted app converts JPEG, PNG and PDF files with Audiveris. The local check looks for printed music and large picture regions. It can miss inappropriate drawings or reject valid music. Only import files from sources you trust.
 

@@ -78,4 +78,23 @@ public sealed class ScorePhotoGeometryTests
 
         return image;
     }
+
+    /// <summary>Lines of a melody the size of a small screenshot. Unlike a grand staff, nothing joins one line to the next.</summary>
+    internal static Image<L8> CreateMelody(int lines)
+    {
+        var image = new Image<L8>(754, 100 * lines, new L8(255));
+        for (int top = 40; top < image.Height; top += 100)
+        {
+            for (int x = 23; x <= 734; x++)
+            {
+                for (int line = 0; line < 5; line++) image[x, top + (line * 8)] = new L8(0);
+                if (new[] { 165, 320, 480, 734 }.Contains(x))
+                {
+                    for (int y = top; y <= top + 32; y++) image[x, y] = new L8(0);
+                }
+            }
+        }
+
+        return image;
+    }
 }

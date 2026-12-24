@@ -1,7 +1,9 @@
+using PianoMapper.Scores;
 using PianoMapper.Server.Omr;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
+using SixLabors.ImageSharp.Processing;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -65,6 +67,37 @@ public sealed class ScoreImagePreprocessorTests
         Assert.Equal("image/png", format.DefaultMimeType);
         Assert.Null(decoded.Metadata.ExifProfile);
         Assert.Equal(-1, page.AsSpan().IndexOf("private description"u8));
+    }
+
+    [Fact]
+    public async Task ScreenPageAsync_LargePrintWithClef_AcceptsPage()
+    {
+        // Two by three staff spaces, about the dense lower half of a treble clef.
+        byte[] page = await CreateLargePrintAsync(new Rectangle(128, 160, 64, 96));
+
+        Assert.NotEmpty(await ScoreImagePreprocessor.ScreenPageAsync(page, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ScreenPageAsync_LargePrintWithPicture_RejectsPage()
+    {
+        byte[] page = await CreateLargePrintAsync(new Rectangle(1400, 40, 320, 320));
+
+        await Assert.ThrowsAsync<ScoreUploadRejectedException>(
+            () => ScoreImagePreprocessor.ScreenPageAsync(page, CancellationToken.None));
+    }
+
+    /// <summary>One line of a melody with 32-pixel staff spaces and one dark area.</summary>
+    private static async Task<byte[]> CreateLargePrintAsync(Rectangle darkArea)
+    {
+        using var image = ScorePhotoGeometryTests.CreateMelody(1);
+        image.Mutate(context => context.Resize(image.Width * 4, image.Height * 4, KnownResamplers.NearestNeighbor));
+        for (int y = darkArea.Top; y < darkArea.Bottom; y++)
+        for (int x = darkArea.Left; x < darkArea.Right; x++) image[x, y] = new L8(0);
+
+        using var buffer = new MemoryStream();
+        await image.SaveAsPngAsync(buffer);
+        return buffer.ToArray();
     }
 
     [Fact]

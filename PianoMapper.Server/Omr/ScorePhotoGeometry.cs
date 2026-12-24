@@ -20,6 +20,7 @@ internal sealed class ScorePhotoGeometry
     private readonly int height;
     private readonly StaffTrace[] traces;
     private readonly int stripWidth;
+    private readonly bool hasBars;
 
     private ScorePhotoGeometry(int width, int height, int stripWidth, double staffSpace, StaffTrace[] traces, Image<L8> image,
         CancellationToken cancellationToken)
@@ -30,15 +31,27 @@ internal sealed class ScorePhotoGeometry
         this.traces = traces;
         StaffSpace = staffSpace;
         MinimumBars = CountBars(image, cancellationToken);
+        hasBars = MinimumBars > 0 || traces.Any(trace => HasOwnBarlines(trace, image, cancellationToken));
     }
 
     internal int StaffCount => traces.Length;
     internal double StaffSpace { get; }
+
+    /// <summary>The bars of paired staves, whose barlines run from one staff to the other. Zero for a melody.</summary>
     internal int MinimumBars { get; }
 
     internal bool HasDistortion => traces.Any(trace => trace.Displacement(width / 2.0) > Math.Max(2, StaffSpace * 0.35));
 
-    internal static ScorePhotoGeometry? Analyze(Image<L8> source, CancellationToken cancellationToken)
+    internal static ScorePhotoGeometry? Analyze(Image<L8> source, CancellationToken cancellationToken) =>
+        TraceStaves(source, cancellationToken) is { StaffCount: > 1 } geometry ? geometry : null;
+
+    /// <summary>The staff space, in pixels, of a page with a staff divided into bars, paired with another or alone like a
+    /// line of a melody. Null when there is no such staff.</summary>
+    internal static double? FindStaffSpace(Image<L8> source, CancellationToken cancellationToken) =>
+        TraceStaves(source, cancellationToken) is { hasBars: true } geometry
+            ? geometry.StaffSpace * source.Height / geometry.height : null;
+
+    private static ScorePhotoGeometry? TraceStaves(Image<L8> source, CancellationToken cancellationToken)
     {
         if (source.Width < 96 || source.Height < 80)
         {
@@ -70,7 +83,7 @@ internal sealed class ScorePhotoGeometry
             (bandsByColumn[index].Length, -Math.Abs(index - (columns.Length / 2))));
         StaffTrace[] traces = [.. bandsByColumn[anchor].Select(band => Trace(band, anchor, bandsByColumn, columns, space, image.Width))
             .OfType<StaffTrace>().OrderBy(trace => trace.At(image.Width / 2.0))];
-        return traces.Length >= 2 ? new ScorePhotoGeometry(image.Width, image.Height, stripWidth, space, traces, image, cancellationToken) : null;
+        return traces.Length > 0 ? new ScorePhotoGeometry(image.Width, image.Height, stripWidth, space, traces, image, cancellationToken) : null;
     }
 
     internal Image<L8> CreateRetry(Image<L8> source, bool straighten, CancellationToken cancellationToken)
@@ -280,23 +293,7 @@ internal sealed class ScorePhotoGeometry
                 int top = (int)Math.Clamp(upper.At(x), 0, height - 1);
                 int bottom = (int)Math.Clamp(lower.At(x), top, height - 1);
                 if (bottom - top < StaffSpace * 7) continue;
-                bool isBarline = false;
-                foreach (double slope in BarlineSlopes)
-                {
-                    int black = 0;
-                    int samples = 0;
-                    for (int y = top; y < bottom; y += 2)
-                    {
-                        int at = (int)Math.Round(x + ((y - top) * slope));
-                        if (at >= 1 && at < width - 1 && (image[at, y].PackedValue < Dark ||
-                            image[at - 1, y].PackedValue < Dark || image[at + 1, y].PackedValue < Dark)) black++;
-                        samples++;
-                    }
-
-                    if (black >= samples * 0.85) { isBarline = true; break; }
-                }
-
-                if (isBarline)
+                if (BarlineSlopes.Any(slope => IsStroke(image, x, top, top, bottom, slope)))
                 {
                     if (x - last > StaffSpace * 1.5) crossings++;
                     last = x;
@@ -318,6 +315,48 @@ internal sealed class ScorePhotoGeometry
         }
 
         return bars;
+    }
+
+    /// <summary>Whether a staff has barlines that stop at its outer lines. The upright rules of a table or of ruled paper
+    /// run on past any five of the lines.</summary>
+    private bool HasOwnBarlines(StaffTrace staff, Image<L8> image, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        int start = Math.Max(2, (int)staff.Start - stripWidth);
+        int end = Math.Min(width - 2, (int)staff.End + stripWidth + 1);
+        int last = -width;
+        var stops = new List<bool>();
+        for (int x = start; x < end; x++)
+        {
+            double top = staff.At(x) - (StaffSpace * 2);
+            double bottom = top + (StaffSpace * 4);
+            if (!BarlineSlopes.Any(slope => IsStroke(image, x, top, top, bottom, slope))) continue;
+            // A stroke covers a few columns, and at its edge a slanted sample can leave a rule that runs on.
+            if (x - last > StaffSpace * 1.5) stops.Add(true);
+            stops[^1] &= !BarlineSlopes.Any(slope =>
+                IsStroke(image, x, top, top - (StaffSpace * 0.75), top - (StaffSpace * 0.25), slope) ||
+                IsStroke(image, x, top, bottom + (StaffSpace * 0.25), bottom + (StaffSpace * 0.75), slope));
+            last = x;
+        }
+
+        return stops.Count(stop => stop) > 1;
+    }
+
+    /// <summary>Whether ink runs from one height to another along a line that crosses <paramref name="top"/> at
+    /// <paramref name="x"/>.</summary>
+    private bool IsStroke(Image<L8> image, int x, double top, double from, double to, double slope)
+    {
+        int black = 0;
+        int samples = 0;
+        for (int y = (int)from; y < to; y += 2)
+        {
+            samples++;
+            int at = (int)Math.Round(x + ((y - top) * slope));
+            if (at >= 1 && at < width - 1 && y >= 0 && y < height && (image[at, y].PackedValue < Dark ||
+                image[at - 1, y].PackedValue < Dark || image[at + 1, y].PackedValue < Dark)) black++;
+        }
+
+        return black >= samples * 0.85;
     }
 
     private static int LowerBound(double[] positions, double value)

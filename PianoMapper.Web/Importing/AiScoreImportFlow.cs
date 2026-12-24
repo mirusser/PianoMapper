@@ -17,8 +17,6 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
 
     private const string RetryFailedStatus = "Could not retry the AI image import. The original image can be tried again.";
 
-    private const string ServerUnreachableStatus = "Could not reach the server for AI review. Retry, or import without AI.";
-
     private PendingImport? retry;
     private AiScoreImportResult? received;
 
@@ -104,7 +102,7 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
         catch (HttpRequestException)
         {
             retry = pending;
-            return Refused(ServerUnreachableStatus, needsKey: false);
+            return Refused(ScoreImportFailure.ServerUnreachableMessage, needsKey: false);
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -115,7 +113,8 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
         retry = result.Status == ScoreImageAiStatus.PersistenceFailed ? pending : null;
         received = null;
         var selected = result.Improved ?? result.Original;
-        string warnings = selected is { Warnings.Count: > 0 } ? " " + ScoreImportStatus.Describe(selected) : string.Empty;
+        string? simplifications = ScoreImportStatus.DescribeSimplifications(selected?.Warnings ?? []);
+        string warnings = simplifications is null ? string.Empty : " " + simplifications;
         ScoreImportSelection? selection = null;
         OriginalScoreId = null;
         if (result.Status == ScoreImageAiStatus.PersistenceFailed)

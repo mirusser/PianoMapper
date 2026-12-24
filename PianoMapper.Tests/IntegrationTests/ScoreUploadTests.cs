@@ -134,6 +134,41 @@ public sealed class ScoreUploadTests : IAsyncLifetime
         Assert.True(runner.Started);
     }
 
+    [Theory]
+    [InlineData(Standard, 1)]
+    [InlineData(Standard, 2)]
+    [InlineData(ScoreImageApi.AlternateConversionRoute, 2)]
+    public async Task Convert_MelodyOnSingleStaves_PassesScreening(string route, int lines)
+    {
+        using var image = ScorePhotoGeometryTests.CreateMelody(lines);
+        using var buffer = new MemoryStream();
+        await image.SaveAsPngAsync(buffer);
+        using var request = Request(route, bytes: buffer.ToArray());
+        using var response = await client.SendAsync(request);
+
+        Assert.True(runner.Started);
+        Assert.False(response.Headers.Contains(ScoreImageApi.UploadRejectedHeader));
+    }
+
+    [Fact]
+    public async Task Convert_Table_RefusesBeforeRecognition()
+    {
+        using var image = new Image<L8>(640, 520, new L8(255));
+        for (int y = 60; y <= 340; y++)
+        for (int x = 50; x <= 590; x++)
+        {
+            if (y % 20 == 0 || (x - 50) % 90 == 0) image[x, y] = new L8(0);
+        }
+
+        using var buffer = new MemoryStream();
+        await image.SaveAsPngAsync(buffer);
+        using var request = Request(Standard, bytes: buffer.ToArray());
+        using var response = await client.SendAsync(request);
+
+        Assert.False(runner.Started);
+        Assert.True(response.Headers.Contains(ScoreImageApi.UploadRejectedHeader));
+    }
+
     [Fact]
     public async Task Convert_TrailingContentAfterPng_RefusesBeforeRecognition()
     {

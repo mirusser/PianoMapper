@@ -322,6 +322,27 @@ test("the score drop zone's file input fills it, and touch screens read a tap li
     assert.match(declarationsOf(rules, ".score-drop-zone-touch", touchScreen), /display:\s*inline;/);
 });
 
+test("an import's progress stands over the drop zone's prompt, which keeps its room, so nothing moves", async () => {
+    const rules = await readRules();
+
+    for (const part of [".score-drop-zone-prompt", ".score-drop-zone-progress"]) {
+        assert.match(declarationsOf(rules, part), /grid-area:\s*1 \/ 1;/, part);
+    }
+    assert.match(declarationsOf(rules, ".score-drop-zone:has(input:disabled) .score-drop-zone-prompt"), /visibility:\s*hidden;/);
+    assert.doesNotMatch(declarationsOf(rules, ".score-drop-zone:has(input:disabled)"), /opacity/, "The progress is not faded.");
+});
+
+test("on a phone and in a narrow window the unsaved import's message takes a row above the buttons, in a box of its own where the bar has none", async () => {
+    const rules = await readRules();
+
+    for (const media of [touchOrNarrow, narrowWindow]) {
+        const row = declarationsOf(rules, ".unsaved-import:not(:empty)", media);
+        assert.match(row, /flex-basis:\s*100%;/, media);
+        assert.match(row, /order:\s*-1;/, media);
+    }
+    assert.match(declarationsOf(rules, ".unsaved-import:not(:empty)", narrowWindow), /border:\s*1px solid/);
+});
+
 test("a tap on a phone shows no browser flash: every control draws its own pressed and chosen look", async () => {
     assert.match(declarationsOf(await readRules(), ":root"), /-webkit-tap-highlight-color:\s*transparent;/);
 });

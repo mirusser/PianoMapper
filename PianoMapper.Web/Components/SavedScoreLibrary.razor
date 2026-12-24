@@ -1,5 +1,7 @@
+@implements IDisposable
 @inject ISavedScoreStore Client
 @inject IJSRuntime JS
+@inject TimeProvider Time
 
 <details class="score-card control-card-wide settings-card"
          aria-labelledby="saved-scores-heading"
@@ -95,13 +97,14 @@
             }
         }
 
-        <div class="saved-score-bar">
+        <div class="saved-score-bar@(IsImportUnsaved ? " saved-score-bar-unsaved" : null)">
             <div class="controls">
                 <button class="button-primary"
                         type="button"
                         @onclick="SaveAsync"
                         disabled="@(CurrentScore is null || isBusy)">
-                    <ActionIcon Kind="ActionIconKind.Save" />
+                    @* The same size as the save icon, so nothing moves. *@
+                    <ActionIcon Kind="@(justSavedScoreId is null ? ActionIconKind.Save : ActionIconKind.Check)" />
                     <span>@(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")</span>
                 </button>
                 <button class="button-quiet" type="button" @onclick="RefreshAsync" disabled="@isBusy">
@@ -109,6 +112,14 @@
                     <span>Refresh</span>
                 </button>
             </div>
+            @* There from the start, so a screen reader announces the text that appears in it. *@
+            <p class="unsaved-import" role="status">
+                @if (IsImportUnsaved)
+                {
+                    <strong>Not saved yet</strong>
+                    <span>@CurrentScore!.Title</span>
+                }
+            </p>
             @if (savedScores is { Scores.Count: > 0 })
             {
                 <div class="saved-score-pagination" role="group" aria-label="Saved-score pages">
@@ -143,12 +154,21 @@
 </details>
 
 @code {
+    /// <summary>How long the save button shows a check after a save.</summary>
+    internal static readonly TimeSpan SavedCheckDuration = TimeSpan.FromSeconds(2);
+
     private SavedScorePage? savedScores;
     private string searchText = string.Empty;
     private string? status;
     private bool isBusy;
     private Guid? loadingScoreId;
     private int currentPage = 1;
+    // The score whose save the button still confirms with a check.
+    private Guid? justSavedScoreId;
+    private ITimer? savedCheckTimer;
+
+    // Only an imported score comes with the bytes it was read from, and its first save stores them with it.
+    private bool IsImportUnsaved => CurrentScore is not null && CurrentSource is not null;
 
     private int PageCount => savedScores is null
         ? 1
@@ -201,6 +221,9 @@
     [Parameter]
     public EventCallback<SavedScoreSummary> ScoreRenamed { get; set; }
 
+    protected override void OnInitialized() => savedCheckTimer = Time.CreateTimer(
+        _ => _ = InvokeAsync(EndSavedCheck), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
     protected override async Task OnInitializedAsync()
     {
         string? failure = null;
@@ -215,6 +238,23 @@
 
         await LoadPageAsync();
         status ??= failure;
+    }
+
+    protected override void OnParametersSet()
+    {
+        // The button belongs to another score now, or to none.
+        if (CurrentSavedScoreId != justSavedScoreId)
+        {
+            justSavedScoreId = null;
+        }
+    }
+
+    public void Dispose() => savedCheckTimer?.Dispose();
+
+    private void EndSavedCheck()
+    {
+        justSavedScoreId = null;
+        StateHasChanged();
     }
 
     internal Task RefreshAsync() => LoadPageAsync();
@@ -274,18 +314,20 @@
                     ? await Client.SaveReceivedAsync(score, received, CurrentSource)
                     : await Client.CreateAsync(score, CurrentSource);
             await ScoreSaved.InvokeAsync(savedScore);
+            justSavedScoreId = savedScore.Id;
+            savedCheckTimer?.Change(SavedCheckDuration, Timeout.InfiniteTimeSpan);
             await LoadPageAsync();
-            if (status is null)
+            // The list shows that it was saved, but not that it was saved in another meter than the staff shows.
+            if (status is null && score.TimeSignature != shownMeter)
             {
-                status = score.TimeSignature == shownMeter
-                    ? $"Saved {savedScore.Score.Title}."
-                    : $"Saved {savedScore.Score.Title} in {FormatMeter(score.TimeSignature)}, " +
-                        $"because its repeats do not fit {FormatMeter(shownMeter)}.";
+                status = $"Saved {savedScore.Score.Title} in {FormatMeter(score.TimeSignature)}, " +
+                    $"because its repeats do not fit {FormatMeter(shownMeter)}.";
             }
         }
         catch (Exception exception) when (
             exception is JSException or InvalidDataException or HttpRequestException or JsonException or NotSupportedException)
         {
+            justSavedScoreId = null;
             status = $"Could not save score: {exception.Message}";
         }
         finally
@@ -377,7 +419,7 @@
         }
     }
 
-    private async Task DeleteAsync(SavedScoreSummary savedScore)
+    internal async Task DeleteAsync(SavedScoreSummary savedScore)
     {
         bool confirmed;
         try
@@ -399,7 +441,6 @@
 
         isBusy = true;
         status = null;
-        bool wasCurrentScore = CurrentSavedScoreId == savedScore.Id;
         try
         {
             await Client.DeleteAsync(savedScore);
@@ -410,12 +451,6 @@
             }
 
             await LoadPageAsync();
-            if (status is null)
-            {
-                status = wasCurrentScore
-                    ? $"Deleted {savedScore.Title} from saved scores. The score remains open until you unload or replace it."
-                    : $"Deleted {savedScore.Title} from saved scores.";
-            }
         }
         catch (Exception exception) when (
             exception is JSException or InvalidDataException or HttpRequestException or NotSupportedException)

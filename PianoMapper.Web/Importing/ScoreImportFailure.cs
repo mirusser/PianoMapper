@@ -14,6 +14,11 @@ internal static class ScoreImportFailure
     internal const string UnreadableMusicXmlMessage =
         "This file isn't readable MusicXML. Export it again as .musicxml or .mxl.";
 
+    /// <summary>What the learner reads when no answer came from the server, whichever way a file was sent to it.</summary>
+    internal const string ServerUnreachableMessage =
+        "Could not reach the server, so images and PDFs can't be imported right now. Check your connection and try again. " +
+        "MusicXML files still work.";
+
     // The browser build trims the framework's messages to resource keys, so the XML parser's and the archive reader's
     // own wording never reaches the learner.
     private const string ArchiveReaderSource = "System.IO.Compression";
@@ -24,13 +29,20 @@ internal static class ScoreImportFailure
 
     /// <summary>
     /// The plain line shown under the file input for an expected failure. A file the parser or the archive reader
-    /// cannot read gets one sentence with its next step; any other failure keeps its own readable reason.
+    /// cannot read, and a server that gave no answer, get their next step; any other failure keeps its own readable
+    /// reason.
     /// </summary>
     internal static string Describe(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        return IsUnreadableFile(exception)
-            ? UnreadableMusicXmlMessage
+        if (IsUnreadableFile(exception))
+        {
+            return UnreadableMusicXmlMessage;
+        }
+
+        // Without a status there was no answer. The message is then the browser's own, and each browser words it differently.
+        return exception is HttpRequestException { StatusCode: null }
+            ? ServerUnreachableMessage
             : $"Could not load score: {exception.Message}";
     }
 

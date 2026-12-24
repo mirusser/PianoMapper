@@ -12,7 +12,7 @@
 
 The server permits two concurrent score requests. Additional requests receive `429`. Browser POSTs must be same-origin. Use HTTPS for remote uploads and for all AI operations. `make` listens on all network interfaces; `make run-release` binds to localhost.
 
-All three conversion routes accept a raw body up to 10 MiB and require a matching media type, file signature and `X-PianoMapper-Source-Name` basename of at most 255 characters. The standard and AI routes accept JPEG, static PNG and PDF. The alternate route accepts JPEG and static PNG. Before recognition, the server decodes the image or renders every PDF page locally. It checks for paired staves, barlines and large picture regions. Each page is limited to 12,000 pixels per side and 24 megapixels. PDFs are limited to 20 pages and 32 MiB of rendered PNGs. Screening failures stop the import. A `422` with `X-PianoMapper-Upload-Rejected: true` tells the picker to discard the file.
+All three conversion routes accept a raw body up to 10 MiB and require a matching media type, file signature and `X-PianoMapper-Source-Name` basename of at most 255 characters. The standard and AI routes accept JPEG, static PNG and PDF. The alternate route accepts JPEG and static PNG. Before recognition, the server decodes the image or renders every PDF page locally. It checks for staves with barlines, paired or single, and large picture regions. Each page is limited to 12,000 pixels per side and 24 megapixels. PDFs are limited to 20 pages and 32 MiB of rendered PNGs. Screening failures stop the import. A `422` with `X-PianoMapper-Upload-Rejected: true` tells the picker to discard the file.
 
 | Route | Behavior |
 | --- | --- |

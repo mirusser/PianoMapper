@@ -30,7 +30,8 @@ internal static class ScoreImagePreprocessor
     {
         using var source = new MemoryStream(bytes, writable: false);
         using var page = await DecodeAsync(source, cancellationToken).ConfigureAwait(false);
-        if (page.Width < 96 || page.Height < 80 || HasPictureRegion(page, cancellationToken) || !HasMusic(page, cancellationToken))
+        if (page.Width < 96 || page.Height < 80 || FindStaffSpace(page, cancellationToken) is not { } staffSpace ||
+            HasPictureRegion(page, staffSpace, cancellationToken))
         {
             throw new ScoreUploadRejectedException();
         }
@@ -45,22 +46,23 @@ internal static class ScoreImagePreprocessor
         return buffer.ToArray();
     }
 
-    private static bool HasMusic(Image<L8> page, CancellationToken cancellationToken)
+    private static double? FindStaffSpace(Image<L8> page, CancellationToken cancellationToken)
     {
-        if (ScorePhotoGeometry.Analyze(page, cancellationToken) is { MinimumBars: > 0 }) return true;
+        if (ScorePhotoGeometry.FindStaffSpace(page, cancellationToken) is { } staffSpace) return staffSpace;
 
         // A second pass at higher contrast recovers faint lines in scans and bars between widely spaced staves.
         using var highContrast = page.Clone(context => context
             .Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(1200, 1800) })
             .BinaryThreshold(0.8f));
-        return ScorePhotoGeometry.Analyze(highContrast, cancellationToken) is { MinimumBars: > 0 };
+        return ScorePhotoGeometry.FindStaffSpace(highContrast, cancellationToken) * page.Height / highContrast.Height;
     }
 
     // Staff lines alone are insufficient on a page that also contains a photograph. Look for large
-    // continuous areas of dark or mid-tone pixels, unlike the sparse ink on a printed page.
-    private static bool HasPictureRegion(Image<L8> page, CancellationToken cancellationToken)
+    // continuous areas of dark or mid-tone pixels, unlike the sparse ink on a printed page. A clef fills
+    // a tile of three staff spaces, so a crop of one line in large print needs larger tiles.
+    private static bool HasPictureRegion(Image<L8> page, double staffSpace, CancellationToken cancellationToken)
     {
-        int tile = Math.Clamp(Math.Min(page.Width, page.Height) / 8, 64, 256);
+        int tile = Math.Clamp(Math.Max(Math.Min(page.Width, page.Height) / 8, (int)(staffSpace * 5)), 64, 256);
         for (int top = 0; top + tile <= page.Height; top += tile / 2)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -30,4 +30,5 @@ public enum ActionIconKind
     ArrowDown,
     ArrowLeft,
     ArrowRight,
+    Check,
 }

@@ -16,16 +16,28 @@
                    accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
                    aria-labelledby="@DropLineId"
                    aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
-        <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M11.5 3H5v14h10V6.5zM11.5 3v3.5H15M10 14V9.5M7.75 11.75 10 9.5l2.25 2.25" />
-        </svg>
-        @* The line it shows names the input, so voice control can use the words on screen; only the visible one counts. *@
-        <strong id="@DropLineId">
-            <span class="score-drop-zone-pointer">Drop a score here, or click to choose one</span>
-            <span class="score-drop-zone-touch">Tap to choose a score</span>
-        </strong>
-        <span class="control-note" id="@DropNoteId">MusicXML, JPG, PNG or PDF, up to 10 MiB. MusicXML works offline; images and PDFs need the server.</span>
+        <span class="score-drop-zone-prompt">
+            <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M11.5 3H5v14h10V6.5zM11.5 3v3.5H15M10 14V9.5M7.75 11.75 10 9.5l2.25 2.25" />
+            </svg>
+            @* The line it shows names the input, so voice control can use the words on screen; only the visible one counts. *@
+            <strong id="@DropLineId">
+                <span class="score-drop-zone-pointer">Drop a score here, or click to choose one</span>
+                <span class="score-drop-zone-touch">Tap to choose a score</span>
+            </strong>
+            <span class="control-note" id="@DropNoteId">MusicXML, JPG, PNG or PDF, up to 10 MiB. MusicXML works offline; images and PDFs need the server.</span>
+        </span>
+        @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
+           from the start, so a screen reader announces what appears in it. *@
+        <span class="score-drop-zone-progress" role="status">
+            @if (isLoadingScore)
+            {
+                <span class="score-loading-spinner" aria-hidden="true"></span>
+                <strong>Importing score…</strong>
+                <span class="control-note">@loadingNote</span>
+            }
+        </span>
     </label>
     @if (error is not null && !isAiRefused)
     {
@@ -50,11 +62,11 @@
                        spellcheck="false"
                        @bind="keyInput"
                        @bind:event="oninput"
-                       disabled="@isSavingKey"
+                       disabled="@(isLoadingScore || isSavingKey)"
                        aria-describedby="@(keyError is null ? null : KeyErrorId)" />
             </label>
             <label class="control-checkbox">
-                <input id="remember-openrouter" type="checkbox" @bind="rememberKey" disabled="@isSavingKey" />
+                <input id="remember-openrouter" type="checkbox" @bind="rememberKey" disabled="@(isLoadingScore || isSavingKey)" />
                 Remember on this device
             </label>
             <button type="submit" disabled="@(isSavingKey || isLoadingScore || string.IsNullOrWhiteSpace(keyInput))">
@@ -62,7 +74,7 @@
             </button>
             @if (isReplacingKey)
             {
-                <button type="button" class="button-quiet" @onclick="CancelReplacement" disabled="@isSavingKey">Cancel</button>
+                <button type="button" class="button-quiet" @onclick="CancelReplacement" disabled="@(isLoadingScore || isSavingKey)">Cancel</button>
             }
         </form>
     }
@@ -98,15 +110,18 @@
             }
         </div>
     }
-    @if (isLoadingScore)
-    {
-        <ScoreLoadingIndicator />
-    }
+    <div class="score-import-result" role="status">
+        @if (result is not null)
+        {
+            <ActionIcon Kind="ActionIconKind.Check" />
+            <strong>@result</strong>
+        }
+        @if (resultNote is not null)
+        {
+            <span class="control-note">@resultNote</span>
+        }
+    </div>
 </div>
-@if (!string.IsNullOrEmpty(status))
-{
-    <p role="status">@status</p>
-}
 @if (manualFixes.Count > 0)
 {
     <p class="control-note" id="ai-manual-fixes-label">
@@ -188,13 +203,19 @@
     // How many parts of the drop zone a dragged file is over: crossing its border on to the file input inside enters the
     // input before it leaves the border. A drop, a refused drop, Escape and leaving the window each end at zero.
     private int dragDepth;
-    private string? status;
+    // What the last import loaded, and what to know about it.
+    private string? result;
+    private string? resultNote;
     // Why the last file could not be loaded, shown as an alert under the input; the technical detail goes to the log.
     private string? error;
     private IReadOnlyList<string> manualFixes = [];
+    // The version of the AI import that opened, which the manual fixes are about, by its id once it is in the library.
+    private Guid? manualFixesScoreId;
     private byte[]? failedImage;
     private string? failedImageName;
     private bool isLoadingScore;
+    // Under "Importing score…": the file's name, or why it can take long.
+    private string? loadingNote;
     private bool wasLoaded;
 
     [Parameter]
@@ -347,8 +368,7 @@
         if (wasLoaded && !HasLoadedScore)
         {
             inputGeneration++;
-            status = null;
-            error = null;
+            ClearResult();
             manualFixes = [];
             failedImage = null;
             aiFile = null;
@@ -361,10 +381,16 @@
 
     private async Task SelectFileAsync(InputFileChangeEventArgs eventArgs)
     {
+        // Closing the file chooser without a file reports a choice of no files.
+        if (eventArgs.FileCount == 0)
+        {
+            return;
+        }
+
         var file = eventArgs.File;
         if (file.Size > MaximumFileSizeBytes)
         {
-            status = null;
+            ClearResult();
             error = $"Could not load score: {file.Name} exceeds the 10 MiB limit.";
             manualFixes = [];
             return;
@@ -377,15 +403,13 @@
             return;
         }
 
-        isLoadingScore = true;
-        status = null;
-        error = null;
         manualFixes = [];
         failedImage = null;
         aiFile = null;
         isAiRefused = false;
         bool isAiImport = aiImport.Handles(file.Name);
         aiImport.Reset();
+        StartLoading(isAiImport ? DescribeAiImport(ScoreFileImporter.IsImageFile(file.Name) ? "image" : "PDF") : file.Name);
         byte[]? imageBytes = null;
         try
         {
@@ -400,7 +424,6 @@
             buffer.Position = 0;
             if (isAiImport && imageBytes is not null)
             {
-                status = $"Converting the {(ScoreFileImporter.IsImageFile(file.Name) ? "image" : "PDF")}, then reviewing the recognized score with AI. This may take a while.";
                 aiFile = imageBytes;
                 aiFileName = file.Name;
                 var outcome = await aiImport.ImportAsync(imageBytes, file.Name, activeKey?.SealedKey);
@@ -413,15 +436,12 @@
             }
             else
             {
-                var result = await Importer.ReadAsync(buffer, file.Name);
-                await ScoreLoaded.InvokeAsync(new ScoreImportSelection(result.Score, null, Source: result.SourceBytes ?? buffer.ToArray()));
-                status = ScoreImportStatus.Describe(result);
+                await ShowAsync(await Importer.ReadAsync(buffer, file.Name), buffer.ToArray());
             }
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
             Logger.LogWarning("Could not load a score ({ExceptionType})", exception.GetType().Name);
-            status = null;
             error = ScoreImportFailure.Describe(exception);
             if (exception is not ScoreUploadRejectedException && imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
             {
@@ -436,6 +456,51 @@
     }
 
     private async Task<bool> CanReplaceAsync() => ConfirmReplaceAsync is null || await ConfirmReplaceAsync();
+
+    private static string DescribeAiImport(string fileKind) =>
+        $"Converting the {fileKind}, then reviewing the recognized score with AI. This may take a while.";
+
+    // Renders at once: Blazor renders by itself only when a handler first waits, and a question about the exercise in
+    // progress is already that wait, so without this the import would run unseen.
+    private void StartLoading(string? note)
+    {
+        ClearResult();
+        isLoadingScore = true;
+        loadingNote = note;
+        StateHasChanged();
+    }
+
+    private void ClearResult()
+    {
+        result = null;
+        resultNote = null;
+        error = null;
+    }
+
+    /// <summary>
+    /// Takes away what the last import reported, once a saved score is opened. The AI's changes to make by hand go with
+    /// it, unless the score is a version of that import: they hold for the improved version and for its original.
+    /// </summary>
+    internal void HandleSavedScoreOpened(Guid id)
+    {
+        if (id != manualFixesScoreId && id != aiImport.OriginalScoreId)
+        {
+            manualFixes = [];
+        }
+
+        ClearImportMessage();
+    }
+
+    /// <summary>
+    /// Takes away what the last import reported, once its score is saved or another one is opened. An alert about a
+    /// refused file stays: its retries do too.
+    /// </summary>
+    internal void ClearImportMessage()
+    {
+        result = null;
+        resultNote = null;
+        StateHasChanged();
+    }
 
     // Only a file lights the zone: dragged text cannot be loaded.
     private void EnterDrag(DragEventArgs eventArgs)
@@ -457,8 +522,7 @@
             return;
         }
 
-        isLoadingScore = true;
-        status = $"Converting the {aiImport.RetryFileKind}, then reviewing the recognized score with AI. This may take a while.";
+        StartLoading(DescribeAiImport(aiImport.RetryFileKind));
         try
         {
             await ShowAsync(await aiImport.RetryAsync(activeKey?.SealedKey));
@@ -467,6 +531,13 @@
         {
             isLoadingScore = false;
         }
+    }
+
+    private async Task ShowAsync(MusicXmlReadResult imported, byte[] file)
+    {
+        await ScoreLoaded.InvokeAsync(new ScoreImportSelection(imported.Score, null, Source: imported.SourceBytes ?? file));
+        result = ScoreImportStatus.Describe(imported.Score);
+        resultNote = ScoreImportStatus.DescribeSimplifications(imported.Warnings);
     }
 
     private async Task ShowAsync(AiScoreImportOutcome outcome)
@@ -483,16 +554,16 @@
         }
 
         isAiRefused = outcome.IsRefused;
-        if (outcome.IsRefused)
+        if (outcome.HasFailed)
         {
-            // A problem to act on, shown where the file was chosen; the file stays ready to retry or import without AI.
-            status = null;
+            // A problem to act on, shown where the file was chosen. After a refusal the file stays ready to retry or
+            // import without AI.
             error = outcome.Status;
         }
         else
         {
-            status = outcome.Status;
-            error = null;
+            result = outcome.Selection is null ? null : ScoreImportStatus.Describe(outcome.Selection.Score);
+            resultNote = outcome.Status;
         }
 
         if (outcome.NeedsKey)
@@ -512,6 +583,7 @@
         }
 
         manualFixes = outcome.ManualFixes;
+        manualFixesScoreId = outcome.Selection?.SavedScoreId ?? outcome.Selection?.ReceivedIdentity?.ScoreId;
     }
 
     // Offered only after the server refused the AI import, so nothing was converted; the learner chooses it.
@@ -525,16 +597,12 @@
         byte[] file = aiFile;
         string name = aiFileName;
         isAiRefused = false;
-        isLoadingScore = true;
-        status = null;
-        error = null;
         manualFixes = [];
+        StartLoading(name);
         try
         {
             using var source = new MemoryStream(file, writable: false);
-            var result = await Importer.ReadAsync(source, name);
-            await ScoreLoaded.InvokeAsync(new ScoreImportSelection(result.Score, null, Source: result.SourceBytes ?? file));
-            status = ScoreImportStatus.Describe(result);
+            await ShowAsync(await Importer.ReadAsync(source, name), file);
             aiImport.Reset();
             aiFile = null;
         }
@@ -566,15 +634,15 @@
             return;
         }
 
-        isLoadingScore = true;
+        StartLoading(note: null);
         try
         {
             await AiScoreLoaded.InvokeAsync(await aiImport.OpenOriginalAsync());
-            status = "Opened the original recognized score.";
+            result = "Opened the original recognized score";
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
-            status = "Could not open the saved original score. It may have been deleted or the library may be unavailable.";
+            error = "Could not open the saved original score. It may have been deleted or the library may be unavailable.";
         }
         finally
         {
@@ -593,21 +661,16 @@
         byte[] image = failedImage;
         string imageName = failedImageName;
         failedImage = null;
-        isLoadingScore = true;
-        status = "Running the alternate recognizer. This can take several minutes.";
-        error = null;
         manualFixes = [];
+        StartLoading("Running the alternate recognizer. This can take several minutes.");
         try
         {
             using var source = new MemoryStream(image, writable: false);
-            var result = await Importer.ReadWithAlternateRecognizerAsync(source, imageName);
-            await ScoreLoaded.InvokeAsync(new ScoreImportSelection(result.Score, null, Source: result.SourceBytes));
-            status = ScoreImportStatus.Describe(result);
+            await ShowAsync(await Importer.ReadWithAlternateRecognizerAsync(source, imageName), image);
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
             Logger.LogWarning("Alternate recognition failed ({ExceptionType})", exception.GetType().Name);
-            status = null;
             error = ScoreImportFailure.Describe(exception);
         }
         finally

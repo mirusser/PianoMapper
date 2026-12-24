@@ -5,32 +5,38 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class ScoreImportStatusTests
 {
-    private static MusicXmlReadResult ResultWith(params MusicXmlImportWarning[] warnings) =>
-        new(
-            new Score(
-                "lesson",
-                new TimeSignature(4, new NoteValue(4)),
-                new Tempo(120),
-                0,
-                [new ScoreMeasure([], []), new ScoreMeasure([], [])]),
-            warnings);
-
-    [Fact]
-    public void Describe_NoWarnings_ReportsTheLoadedScoreOnly()
+    [Theory]
+    [InlineData("lesson", 2, "Imported lesson · 2\u00A0measures")]
+    [InlineData("lesson", 1, "Imported lesson · 1\u00A0measure")]
+    [InlineData("", 2, "Imported score · 2\u00A0measures")]
+    public void Describe_Score_NamesItAndCountsItsMeasures(string title, int measureCount, string expected)
     {
-        Assert.Equal("Loaded lesson: 2 measure(s).", ScoreImportStatus.Describe(ResultWith()));
+        var score = new Score(
+            title,
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [.. Enumerable.Range(0, measureCount).Select(_ => new ScoreMeasure([], []))]);
+
+        Assert.Equal(expected, ScoreImportStatus.Describe(score));
     }
 
     [Fact]
-    public void Describe_Warnings_ListsEachConstructWithItsCountInOrder()
+    public void DescribeSimplifications_NoWarnings_SaysNothing()
     {
-        string status = ScoreImportStatus.Describe(ResultWith(
+        Assert.Null(ScoreImportStatus.DescribeSimplifications([]));
+    }
+
+    [Fact]
+    public void DescribeSimplifications_Warnings_ListsEachConstructWithItsCountInOrder()
+    {
+        string? simplifications = ScoreImportStatus.DescribeSimplifications(
+        [
             new MusicXmlImportWarning("lyric", 49),
             new MusicXmlImportWarning("hidden rest", 1),
-            new MusicXmlImportWarning("jump instruction", 4)));
+            new MusicXmlImportWarning("jump instruction", 4),
+        ]);
 
-        Assert.Equal(
-            "Loaded lesson: 2 measure(s). Simplified on import: lyric ×49, hidden rest, jump instruction ×4.",
-            status);
+        Assert.Equal("Simplified on import: lyric ×49, hidden rest, jump instruction ×4.", simplifications);
     }
 }

@@ -459,8 +459,7 @@ summary:focus-visible {
 }
 
 button:disabled,
-.file-button:has(input:disabled),
-.score-drop-zone:has(input:disabled) {
+.file-button:has(input:disabled) {
     cursor: not-allowed;
     opacity: 0.45;
 }
@@ -1580,7 +1579,7 @@ kbd {
     margin-top: 0;
 }
 
-/* The import status can name a long file. */
+/* A status can name a long file. */
 .score-library-column > p {
     overflow-wrap: anywhere;
 }
@@ -1602,14 +1601,43 @@ kbd {
     position: relative;
     display: grid;
     flex-basis: 100%;
-    justify-items: center;
-    gap: 0.45rem;
     padding: 1.1rem 1rem;
     border: 1px dashed #65547e;
     border-radius: 0.7rem;
     background: rgb(20 15 42 / 62%);
     text-align: center;
     transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+/* What to drop and, while a score loads, its progress, one over the other: the zone keeps its size. */
+.score-drop-zone-prompt,
+.score-drop-zone-progress {
+    display: grid;
+    grid-area: 1 / 1;
+    align-content: center;
+    justify-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.score-drop-zone-progress .score-loading-spinner {
+    width: 1.6rem;
+    height: 1.6rem;
+    border-width: 3px;
+}
+
+.score-drop-zone-progress .control-note {
+    overflow-wrap: anywhere;
+}
+
+/* A busy zone takes nothing: its border fades like a disabled control, but the progress stays easy to read. */
+.score-drop-zone:has(input:disabled) {
+    border-color: #51436c;
+    cursor: not-allowed;
+}
+
+.score-drop-zone:has(input:disabled) .score-drop-zone-prompt {
+    visibility: hidden;
 }
 
 .score-drop-zone input {
@@ -1766,6 +1794,11 @@ kbd {
     background: #1d1638;
 }
 
+/* It holds no control to disable, so it takes its look from the zone's. */
+.score-file-picker:has(.score-drop-zone input:disabled) .ai-key-field-saved {
+    opacity: 0.6;
+}
+
 .ai-key-field-saved > span + span {
     display: flex;
     align-items: center;
@@ -1789,6 +1822,43 @@ kbd {
     margin-bottom: 0;
     color: #c5b8d7;
     overflow-wrap: anywhere;
+}
+
+/* What the last import loaded, on a row of its own, with the marks and measures to check under it. */
+.score-import-result {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.2rem 0.5rem;
+    align-items: center;
+    overflow-wrap: anywhere;
+}
+
+.score-import-result > .action-icon {
+    align-self: start;
+    margin-top: 0.1rem;
+    color: #5ed99e;
+}
+
+.score-import-result > strong {
+    color: #f7eafa;
+    font-size: 0.875rem;
+}
+
+.score-import-result > .control-note {
+    grid-column: 2;
+    max-width: 90ch;
+    margin: 0;
+}
+
+.score-import-result > .control-note:first-child {
+    grid-column: 1 / -1;
+}
+
+/* Out of the row while there is nothing to say, but still there for a screen reader to watch. */
+.score-import-result:empty,
+.unsaved-import:empty {
+    position: absolute;
 }
 
 /* A readable problem with what was just tried, under the control that tried it: a full rose border on a faint rose tint. */
@@ -2115,6 +2185,32 @@ kbd {
     background: rgb(27 21 52 / 72%);
 }
 
+/* An imported score is on the staff but in no list yet: the bar that saves it says so, in the amber of what needs the
+   learner's attention. */
+.saved-score-bar-unsaved {
+    border-color: rgb(251 200 109 / 45%);
+    background: rgb(105 75 23 / 20%);
+}
+
+.unsaved-import {
+    display: flex;
+    flex: 1 1 12rem;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+    align-items: baseline;
+    min-width: 0;
+    margin: 0;
+    padding-inline: 0.5rem;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+}
+
+.unsaved-import strong {
+    color: #fbc86d;
+    font-size: 0.875rem;
+}
+
 .saved-score-pagination {
     display: flex;
     gap: 0.5rem;
@@ -2135,6 +2231,13 @@ kbd {
 
     .saved-score-bar > .controls > button {
         padding-inline: 0.35rem;
+    }
+
+    /* Above the buttons, which need the width beside them. */
+    .unsaved-import:not(:empty) {
+        flex-basis: 100%;
+        order: -1;
+        padding-block: 0.35rem;
     }
 }
 
@@ -4061,6 +4164,16 @@ kbd {
         border: 0;
         border-radius: 0;
         background: none;
+    }
+
+    /* The bar has no border to turn amber here, so the message gets a box of its own, above the buttons. */
+    .unsaved-import:not(:empty) {
+        flex-basis: 100%;
+        order: -1;
+        padding: 0.55rem 0.8rem;
+        border: 1px solid rgb(251 200 109 / 45%);
+        border-radius: 0.6rem;
+        background: rgb(105 75 23 / 20%);
     }
 
     /* Room for the ring of a row under the pointer, which the scrolling list would cut off. */

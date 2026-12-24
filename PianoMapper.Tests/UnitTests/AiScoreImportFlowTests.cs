@@ -113,6 +113,7 @@ public sealed class AiScoreImportFlowTests
 
         Assert.True(outcome.IsRefused);
         Assert.False(outcome.NeedsKey);
+        Assert.Equal(ScoreImportFailure.ServerUnreachableMessage, outcome.Status);
         Assert.True(flow.CanRetry);
     }
 
@@ -305,7 +306,7 @@ public sealed class AiScoreImportFlowTests
         Assert.False(first.IsRefused);
         Assert.Null(first.Selection);
         Assert.True(retry.HasFailed);
-        Assert.Contains("retry", retry.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ScoreImportFailure.ServerUnreachableMessage, retry.Status);
         Assert.True(flow.CanRetry);
         Assert.Equal(server.ImportIds[0], server.ImportIds[1]);
     }
