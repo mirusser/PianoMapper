@@ -572,7 +572,7 @@ public sealed class AiScoreComponentsTests
         await renderer.ClickAsync(IsOpenMinuet);
         Assert.Equal(opens ? 1 : 0, StaffScrolls(services));
 
-        await renderer.ClickAsync(button => button.Text.Contains("Refresh", StringComparison.Ordinal));
+        await renderer.ClickAsync(button => button.Text.Contains("Staff view", StringComparison.Ordinal));
         Assert.Equal(opens ? 1 : 0, StaffScrolls(services));
     }
 
@@ -589,6 +589,30 @@ public sealed class AiScoreComponentsTests
         await renderer.ClickAsync("Open original of last AI import");
 
         Assert.Equal(0, StaffScrolls(services));
+    }
+
+    /// <summary>The page reads the stored choices only after it is drawn, when the learner can already make one.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Piano_PanelHiddenWhileTheStoredChoicesAreRead_StaysHidden(bool fromMenu)
+    {
+        await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)), MinuetStore());
+        var storageAnswer = new TaskCompletionSource();
+        ((SilentPageRuntime)services.GetRequiredService<IJSRuntime>()).StorageAnswer = storageAnswer.Task;
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        Task rendering = renderer.RenderAsync<Piano>();
+        Assert.False(IsScoresPanelHidden());
+
+        Task hiding = fromMenu ? renderer.TogglePanelAsync("Scores") : renderer.HideScoresPanelAsync();
+        Assert.True(IsScoresPanelHidden());
+        storageAnswer.SetResult();
+        await Task.WhenAll(rendering, hiding);
+
+        Assert.True(IsScoresPanelHidden());
+
+        bool IsScoresPanelHidden() =>
+            renderer.Elements().Single(element => element.Attribute("aria-labelledby") == "saved-scores-heading").Attribute("hidden") == bool.TrueString;
     }
 
     [Theory]
@@ -789,6 +813,9 @@ public sealed class AiScoreComponentsTests
         /// <summary>How often the page was asked to go to the staff.</summary>
         internal int StaffScrolls { get; private set; }
 
+        /// <summary>The storage fails once this is done; at once if a test sets nothing.</summary>
+        internal Task StorageAnswer { get; set; } = Task.CompletedTask;
+
         public TResult Invoke<TResult>(string identifier, params object?[]? args) => default!;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
@@ -803,11 +830,17 @@ public sealed class AiScoreComponentsTests
             }
 
             return identifier == "import" && args is ["./js/local-library.js"]
-                ? ValueTask.FromException<TValue>(new JSException("This browser stores nothing."))
+                ? FailStorageAsync<TValue>()
                 : ValueTask.FromResult(this is TValue module ? module : default!);
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        private async ValueTask<TValue> FailStorageAsync<TValue>()
+        {
+            await StorageAnswer;
+            throw new JSException("This browser stores nothing.");
+        }
     }
 
     private sealed class NoopJsRuntime : IJSRuntime
@@ -1009,6 +1042,27 @@ public sealed class AiScoreComponentsTests
                 .First(element => element.Name == "input")
                 .Handlers["onchange"];
             return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs { Value = true }));
+        }
+
+        /// <summary>Ticks or unticks <paramref name="panel"/> in the ☰ menu.</summary>
+        internal Task TogglePanelAsync(string panel)
+        {
+            ulong handler = Elements()
+                .SkipWhile(element => element.Attribute("id") != "panel-menu")
+                .SkipWhile(element => element.Name != "label" || element.Text.Trim() != panel)
+                .First(element => element.Name == "input")
+                .Handlers["onchange"];
+            return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs()));
+        }
+
+        /// <summary>Clicks Hide on the Scores panel, one of many buttons with that text.</summary>
+        internal Task HideScoresPanelAsync()
+        {
+            ulong onClick = Elements()
+                .SkipWhile(element => element.Attribute("aria-labelledby") != "saved-scores-heading")
+                .First(element => element.Name == "button")
+                .Handlers["onclick"];
+            return Dispatcher.InvokeAsync(() => DispatchEventAsync(onClick, null, new MouseEventArgs()));
         }
 
         /// <summary>Raises <paramref name="eventName"/> on the one element that handles it, as the browser would.</summary>

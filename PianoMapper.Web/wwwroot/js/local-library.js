@@ -229,7 +229,7 @@ export async function renameScore(id, title, revision) {
     return transact(["scores"], "readwrite", async ({ scores }) => {
         const score = await requestResult(scores.get(id));
         if (!score || (revision != null && score.revision !== revision)) {
-            throw new Error("The score changed or was deleted. Refresh the library.");
+            throw new Error("The score changed or was deleted. Reload the page.");
         }
         score.title = title;
         score.revision++;
@@ -242,7 +242,7 @@ export async function deleteScore(id, revision) {
     await transact(["scores", "documents", "sources"], "readwrite", async stores => {
         const score = await requestResult(stores.scores.get(id));
         if (!score || (revision != null && score.revision !== revision)) {
-            throw new Error("The score changed or was deleted. Refresh the library.");
+            throw new Error("The score changed or was deleted. Reload the page.");
         }
         for (const store of Object.values(stores)) {
             await requestResult(store.delete(id));
@@ -436,7 +436,7 @@ export async function saveReceivedVersion(received, record, source) {
         let identity = await requestResult(stores.imports.get(received.importId));
         const key = received.isImproved ? "improvedId" : "originalId";
         if (identity?.[key] || (identity && !identity.isPending)) {
-            throw new Error("This import was already saved or deleted. Refresh the library.");
+            throw new Error("This import was already saved or deleted. Reload the page.");
         }
         identity ??= { id: received.importId, originalId: null, improvedId: null, isPending: true };
         const saved = await writeScore(stores, record, 0, source);

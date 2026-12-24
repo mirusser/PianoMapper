@@ -1,22 +1,26 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<details class="control-card settings-card" aria-labelledby="full-piano-keyboard-heading" open>
-    <summary class="control-card-heading">
+<details class="control-card settings-card piano-keyboard-card" aria-labelledby="full-piano-keyboard-heading" open>
+    <summary class="control-card-heading piano-keyboard-heading">
         <h2 id="full-piano-keyboard-heading">88-key piano</h2>
-        <span @ref="keysInView">A0–C8</span>
+        <span class="piano-key-range" @ref="keysInView">A0–C8</span>
+        <div class="piano-key-arrows" @ref="keyArrows" role="group" aria-label="Keys in view" hidden>
+            <button class="button-quiet" type="button" aria-label="Lower keys" title="Lower keys" @onclick:preventDefault><ActionIcon Kind="ActionIconKind.ArrowLeft" /></button>
+            <button class="button-quiet" type="button" aria-label="Higher keys" title="Higher keys" @onclick:preventDefault><ActionIcon Kind="ActionIconKind.ArrowRight" /></button>
+        </div>
+        <div class="controls staff-header-tools piano-key-options-toolbar">
+            <button class="button-quiet disclosure-toggle" type="button"
+                    aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
+                    aria-controls="piano-key-options"
+                    @onclick="ToggleKeyOptions"
+                    @onclick:preventDefault>
+                <ActionIcon Kind="ActionIconKind.Sliders" />
+                <span>Key options</span>
+            </button>
+        </div>
         <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
     </summary>
-    <div class="panel-description">
-        <div class="piano-key-arrows" @ref="keyArrows" role="group" aria-label="Keys in view" hidden>
-            <button class="button-quiet" type="button" aria-label="Lower keys" title="Lower keys"><ActionIcon Kind="ActionIconKind.ArrowLeft" /></button>
-            <button class="button-quiet" type="button" aria-label="Higher keys" title="Higher keys"><ActionIcon Kind="ActionIconKind.ArrowRight" /></button>
-        </div>
-        <button class="button-quiet disclosure-toggle" type="button"
-                aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
-                aria-controls="piano-key-options"
-                @onclick="ToggleKeyOptions">Key options</button>
-    </div>
     @if (isKeyOptionsOpen)
     {
         <div class="view-options" id="piano-key-options" role="group" aria-label="Key options">

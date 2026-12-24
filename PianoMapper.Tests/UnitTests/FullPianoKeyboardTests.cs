@@ -34,6 +34,12 @@ public sealed class FullPianoKeyboardTests
             var keyboard = host!.Keyboard!;
             string html = root.ToHtmlString();
             Assert.Contains("aria-expanded=\"false\"", html, StringComparison.Ordinal);
+            string summary = html[html.IndexOf("<summary", StringComparison.Ordinal)..html.IndexOf("</summary>", StringComparison.Ordinal)];
+            Assert.Contains("aria-controls=\"piano-key-options\"", summary, StringComparison.Ordinal);
+            Assert.Contains("Key options", summary, StringComparison.Ordinal);
+            Assert.Contains("M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M9 13v4", summary, StringComparison.Ordinal);
+            Assert.Contains("Hide", summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("panel-description", html, StringComparison.Ordinal);
             Assert.DoesNotContain("piano-key-label", html, StringComparison.Ordinal);
 
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;

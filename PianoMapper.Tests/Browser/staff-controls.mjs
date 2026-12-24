@@ -138,7 +138,7 @@ const checkStaffHeaderTools = async (page, hasScore) => {
 };
 
 const checkStaffToolsLayout = async (page, width, touch) => {
-    const result = await page.locator(".staff-header-tools").evaluate(tools => {
+    const result = await page.locator(".grand-staff-header .staff-header-tools").evaluate(tools => {
         const header = tools.closest(".grand-staff-header").getBoundingClientRect();
         const group = tools.getBoundingClientRect();
         const buttons = [...tools.querySelectorAll("button")].map(button => ({
@@ -264,11 +264,10 @@ const checkSavedScores = async page => {
             await page.setViewportSize({ width, height });
             const { rows, overflow } = await savedScoreBar(page);
             const at = `with ${state} at ${width} px: ${JSON.stringify(rows)}`;
-            const [saving, paging] = [[save, "Refresh"], pages ? ["Previous page", pages, "Next page"] : []];
+            const [saving, paging] = [[save], pages ? ["Previous page", pages, "Next page"] : []];
             assert.deepEqual(rows.map(row => row.texts), width > 512 || !pages ? [[...saving, ...paging]] : [saving, paging],
                 `The saved scores' buttons keep their rows ${at}`);
             assert.ok(rows.every(row => row.gaps.every(gap => Math.abs(gap) < 1)), `The saved scores' buttons fill the card ${at}`);
-            assert.ok(Math.abs(rows[0].widths[0] - rows[0].widths[1]) < 1, `Save and Refresh are equally wide ${at}`);
             assert.ok(rows[0].spaces.every(space => space < 9), `No part of the first row is left empty ${at}`);
             assert.deepEqual(rows.flatMap(row => [...row.wrapped, ...row.cut]), [], `No label is cut off or takes a second line ${at}`);
             assert.ok(overflow <= 0, `Scores does not widen the page ${at}`);
@@ -350,7 +349,7 @@ const checkSavedScores = async page => {
             await library.saveScore({ ...record, id: crypto.randomUUID(), title: `Paged copy ${index}` }, 0, null);
         }
     });
-    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.reload();
     await page.getByText("Page 1 of 3").waitFor();
     await checkArrows(false, true);
     await next.click();
@@ -468,18 +467,49 @@ const assertRowsFill = ({ rows, overflow }, at) => {
 
 const phoneSizes = [...portrait, [568, 320], ...landscape];
 
+const checkPianoHeader = async (page, width, touch) => {
+    const card = page.locator('details[aria-labelledby="full-piano-keyboard-heading"]');
+    const heading = card.locator(":scope > summary");
+    const options = heading.getByRole("button", { name: "Key options" });
+    assert.equal(await options.count(), 1, "Key options belongs to the piano heading.");
+    assert.equal(await options.locator("svg.action-icon").count(), 1);
+    assert.equal(await card.locator(".panel-description").count(), 0, "The piano has no separate options row.");
+    const boxes = await heading.evaluate(header => {
+        const box = element => element.getBoundingClientRect().toJSON();
+        const buttons = [...header.querySelectorAll("button")].filter(button => button.checkVisibility());
+        return {
+            heading: box(header), options: box(header.querySelector('[aria-controls="piano-key-options"]')),
+            hide: box(header.querySelector(".panel-hide-button")),
+            arrows: box(header.querySelector(".piano-key-arrows")),
+            cut: [...buttons, header.querySelector("h2")].some(element => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight),
+            overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+    });
+    const { options: button, hide, heading: frame, arrows } = boxes;
+    assert.ok(Math.abs((button.top + button.height / 2) - (hide.top + hide.height / 2)) < 1, `Key options shares the Hide row at ${width} px.`);
+    assert.ok(button.left >= frame.left && hide.right <= frame.right + 1 && !boxes.cut && boxes.overflow <= 0, `The keyboard header fits at ${width} px.`);
+    if (touch) {
+        assert.ok(button.height >= 44, `Key options is easy to tap at ${width} px.`);
+    }
+    if (width >= 390 && arrows.width > 0) {
+        assert.ok(Math.abs((button.top + button.height / 2) - (arrows.top + arrows.height / 2)) < 1, `The arrows join the header on a wide screen at ${width} px.`);
+    }
+};
+
 const checkPiano = async page => {
-    await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
+    const card = page.locator('details[aria-labelledby="full-piano-keyboard-heading"]');
+    const toggle = card.getByRole("button", { name: "Key options" });
+    await toggle.waitFor({ timeout: 60000 });
+    await checkPianoHeader(page, 360, true);
+    await toggle.click();
+    assert.equal(await card.evaluate(element => element.open), true, "Opening Key options leaves the keyboard panel open.");
     for (const names of ["Off", "All notes", "All notes with octaves", "C notes with octaves"]) {
         await page.getByRole("combobox", { name: "Show note names" }).click();
         await page.getByRole("option", { name: names, exact: true }).click();
         for (const [width, height] of phoneSizes) {
             await page.setViewportSize({ width, height });
             const at = `with note names "${names}" at ${width} px`;
-            // The arrows to the other keys count as one: on a phone the piano is always wider than its card.
-            const description = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
-            assertRowsFill(description, at);
-            assert.deepEqual(description.rows.map(row => row.texts.length), [2], `The arrows and Key options fill one row ${at}.`);
+            await checkPianoHeader(page, width, true);
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);
             assert.equal(options.rows.flatMap(row => row.texts).length, 3);
@@ -487,6 +517,11 @@ const checkPiano = async page => {
                 false, `The chosen note names are not cut off ${at}.`);
         }
     }
+    await toggle.click();
+    await page.locator("#piano-key-options").waitFor({ state: "detached" });
+    assert.equal(await card.evaluate(element => element.open), true, "Closing options leaves the keyboard panel open.");
+    await toggle.click();
+    await page.locator("#piano-key-options").waitFor();
 };
 
 // Plays the exercise on the 88 keys by its own hints.
@@ -653,21 +688,21 @@ const phone = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch:
 
 // A computer keeps the buttons of these cards as wide as their texts.
 const checkCardsOnComputer = async page => {
-    const keyOptions = async () => (await rowsIn(page, ".panel-description:has(.disclosure-toggle)")).rows
-        .map(({ texts, gaps, widths, heights }) => ({ texts, gaps, widths, heights }));
+    const keyOptions = () => page.getByRole("button", { name: "Key options" }).evaluate(button => {
+        const { left, width, height } = button.getBoundingClientRect();
+        return { left, width, height };
+    });
     await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
     await page.locator("#piano-key-options label", { hasText: "during exercises" }).click();
+    await checkPianoHeader(page, 1280, false);
     const before = await keyOptions();
     await startExercise(page);
     await page.locator(".piano-key-next").first().waitFor();
     const { rows } = await runButtons(page);
     assert.deepEqual(rows.map(row => row.texts), [["Retry same notes", "Retry missed notes", "End exercise"]]);
     assert.ok(rows[0].gaps[1] > 300, "The buttons of a run are as wide as their texts on a computer.");
-    const [row, ...more] = await keyOptions();
-    assert.equal(more.length, 0, "Key options has one row on a computer.");
-    assert.ok(row.widths.at(-1) < 200, "Key options is as wide as its text on a computer.");
-    assert.ok(Math.abs(row.gaps[1]) < 1, "Key options stays at the right.");
-    assert.deepEqual([row], before, "Next keys that light up change nothing in the row of Key options.");
+    await checkPianoHeader(page, 1280, false);
+    assert.deepEqual(await keyOptions(), before, "Next keys that light up change nothing in the keyboard header.");
 };
 
 // Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows.
@@ -840,9 +875,9 @@ try {
         const { buttons } = await loadedScore(page);
         assert.deepEqual(buttons.map(row => row.texts), [["Unload score"]], `Loaded score keeps just the unload action at ${width} px.`);
         const { rows: [bar, ...more] } = await savedScoreBar(page);
-        assert.deepEqual(bar.texts, ["Save changes", "Refresh", "Previous page", "Page 1 of 1", "Next page"]);
+        assert.deepEqual(bar.texts, ["Save changes", "Previous page", "Page 1 of 1", "Next page"]);
         assert.equal(more.length, 0, `The saved scores' buttons share a row at ${width} px.`);
-        assert.ok(bar.widths[0] < 160 && bar.spaces[1] > 100, `Save and Refresh are as wide as their texts at ${width} px.`);
+        assert.ok(bar.widths[0] < 160 && bar.spaces[0] > 100, `Save is as wide as its text at ${width} px.`);
         assert.ok(Math.abs(bar.gaps[1]) < 1, `The list's pages stand at the right at ${width} px.`);
     });
 

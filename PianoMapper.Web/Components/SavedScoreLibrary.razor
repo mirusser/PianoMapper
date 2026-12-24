@@ -117,20 +117,14 @@
         }
 
         <div class="saved-score-bar@(IsImportUnsaved ? " saved-score-bar-unsaved" : null)">
-            <div class="controls">
-                <button class="button-primary"
-                        type="button"
-                        @onclick="SaveAsync"
-                        disabled="@(CurrentScore is null || isBusy)">
-                    @* The same size as the save icon, so nothing moves. *@
-                    <ActionIcon Kind="@(justSavedScoreId is null ? ActionIconKind.Save : ActionIconKind.Check)" />
-                    <span>@(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")</span>
-                </button>
-                <button class="button-quiet" type="button" @onclick="RefreshAsync" disabled="@isBusy">
-                    <ActionIcon Kind="ActionIconKind.Refresh" />
-                    <span>Refresh</span>
-                </button>
-            </div>
+            <button class="button-primary"
+                    type="button"
+                    @onclick="SaveAsync"
+                    disabled="@(CurrentScore is null || isBusy)">
+                @* The same size as the save icon, so nothing moves. *@
+                <ActionIcon Kind="@(justSavedScoreId is null ? ActionIconKind.Save : ActionIconKind.Check)" />
+                <span>@(CurrentSavedScoreId.HasValue ? "Save changes" : "Save score")</span>
+            </button>
             @* There from the start, so a screen reader announces the text that appears in it. *@
             <p class="unsaved-import" role="status">
                 @if (IsImportUnsaved)

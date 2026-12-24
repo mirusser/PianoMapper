@@ -587,9 +587,6 @@
                                                     OnChange="SelectOnTimeToleranceAsync" />
                                 </div>
                             </div>
-                            <p class="timing-section-note">
-                                Changing timing stops score or practice playback. A running manual click restarts on the new grid.
-                            </p>
                         </section>
 
                         <section class="timing-section manual-metronome-section" aria-label="Manual metronome">
@@ -947,6 +944,8 @@
     private bool testNoteIsActive;
     private BrowserPanelVisibilityStore panelVisibilityStore = null!;
     private PagePanelVisibility panelVisibility = new();
+    // Set once the learner shows or hides a panel, which the stored choices read after the first render must not undo.
+    private bool hasChosenPanels;
     private bool hasStorageFailed;
     private bool showNoteLabels = true;
     private bool showBeatLines = true;
@@ -1502,7 +1501,12 @@
             await pianoCanvas.WaitForScoreCursorFrameAsync(CancellationToken.None);
         }
 
-        panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
+        PagePanelVisibility storedPanels = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
+        if (!hasChosenPanels)
+        {
+            panelVisibility = storedPanels;
+        }
+
         if (hasStorageFailed)
         {
             ShowStorageFailure();
@@ -3466,6 +3470,7 @@
 
     private async Task TogglePanel(PagePanel panel)
     {
+        hasChosenPanels = true;
         panelVisibility.Toggle(panel);
         await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
     }
@@ -3481,6 +3486,7 @@
 
     private async Task HidePanel(PagePanel panel)
     {
+        hasChosenPanels = true;
         panelVisibility.Hide(panel);
         await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
     }

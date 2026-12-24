@@ -42,8 +42,8 @@ public sealed class PianoCanvasTests
     }
 
     /// <summary>
-    /// Like the Practice card, each of these folds away from its heading and starts open. Hide is the heading's only
-    /// button: the others belong to what the card shows, so a closed card does not offer them.
+    /// Like the Practice card, each of these folds away from its heading and starts open. The piano also puts its
+    /// key navigation and options in its heading.
     /// </summary>
     [Theory]
     [InlineData("88-key piano")]
@@ -59,9 +59,10 @@ public sealed class PianoCanvasTests
         Assert.Contains("control-card settings-card", card.Groups[1].Value, StringComparison.Ordinal);
         Assert.Matches("\\sopen(\\s|=|$)", card.Groups[1].Value);
         Assert.Contains("control-card-heading", card.Groups[2].Value, StringComparison.Ordinal);
-        Match button = Assert.Single(Regex.Matches(card.Groups[3].Value, "<button([^>]*)>\\s*(.*?)\\s*</button>", RegexOptions.Singleline));
-        Assert.Contains("panel-hide-button", button.Groups[1].Value, StringComparison.Ordinal);
-        Assert.Equal("Hide", button.Groups[2].Value);
+        MatchCollection buttons = Regex.Matches(card.Groups[3].Value, "<button([^>]*)>\\s*(.*?)\\s*</button>", RegexOptions.Singleline);
+        Match hide = Assert.Single(buttons, button => button.Groups[1].Value.Contains("panel-hide-button", StringComparison.Ordinal));
+        Assert.Equal("Hide", hide.Groups[2].Value);
+        Assert.Equal(title == "88-key piano" ? 4 : 1, buttons.Count);
     }
 
     /// <summary>The graph comes first: its axis labels right under it, then what it shows and the color of its line.</summary>

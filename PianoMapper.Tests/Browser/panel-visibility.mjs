@@ -55,6 +55,27 @@ const checkFirstVisit = async options => {
     assert.equal(await page.locator(".storage-card").evaluate(card => card.open), false, "Working storage leaves the card folded.");
 };
 
+// The page reads the saved choices after its first drawing, when the menu already works. A choice made meanwhile stays.
+const checkChoiceWhileLoading = async options => {
+    const page = await open(options, () => {
+        const get = IDBObjectStore.prototype.get;
+        IDBObjectStore.prototype.get = function (key) {
+            const request = get.call(this, key);
+            const item = [...document.querySelectorAll("#panel-menu label")].find(label => label.textContent.trim() === "Device storage");
+            if (this.name === "preferences" && key === "panels" && item && !window.hasChosen) {
+                window.hasChosen = true;
+                item.querySelector("input").click();
+            }
+            return request;
+        };
+    });
+    await page.waitForFunction(() => window.hasChosen, null, { timeout: 20000 });
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.DeviceStorage, choicesKey);
+    await page.waitForTimeout(2500);
+    assert.deepEqual(await shown(page), onlyStorage, "A panel chosen while the page loads stays.");
+    assert.equal(await withMenu(page, item => item("Device storage").isChecked()), true, "The menu agrees.");
+};
+
 // The staff comes first and the piano right under it. The other panels follow in the menu's order, on screen as in the
 // document, which the Tab key and screen readers go by, and all as far apart.
 const checkOrder = async options => {
@@ -151,11 +172,12 @@ try {
     await Promise.all([
         checkFirstVisit(phone),
         checkFirstVisit(desktop),
+        checkChoiceWhileLoading(desktop),
         checkStorageFailure(phone),
         checkStorageFailure(desktop, '{"DeviceStorage":false,"FreePlay":false}'),
     ]);
     await Promise.all([phone, { ...phone, viewport: { width: 764, height: 360 } }, desktop].map(checkOrder));
-    console.log("A first visit hides four panels, choices last, failing storage shows its panel with the warning, and the panels follow the staff and the piano in the menu's order.");
+    console.log("A first visit hides four panels, choices last, also one made while the page loads, failing storage shows its panel with the warning, and the panels follow the staff and the piano in the menu's order.");
 } finally {
     await browser.close();
 }

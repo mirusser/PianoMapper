@@ -194,7 +194,7 @@ try {
             await library.saveScore({ ...record, id: crypto.randomUUID(), title: "Paged copy " + index }, 0, null);
         }
     });
-    await recovery.getByRole("button", { name: "Refresh", exact: true }).click();
+    await recovery.reload();
     await recovery.getByRole("button", { name: "Next page", exact: true }).click();
     await recovery.getByText("Page 2 of 2").waitFor();
     const deleteRow = recovery.locator(".saved-score-list li").first();

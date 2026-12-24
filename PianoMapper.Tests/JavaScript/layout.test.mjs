@@ -249,12 +249,10 @@ test("the search field's icon stands clear of the text and lets presses through 
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Save score and Refresh share the width that the list's pages leave them", async () => {
+test("on a phone Save score takes the width that the list's pages leave it", async () => {
     const rules = await readRules();
-    const buttons = declarationsOf(rules, ".saved-score-bar > .controls", touchOrNarrow);
 
-    assert.match(buttons, /flex:\s*1;/);
-    assert.match(buttons, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".saved-score-bar > button", touchOrNarrow), /flex:\s*1;/);
     assert.match(declarationsOf(rules, ".saved-score-pagination", phone), /flex-basis:\s*100%;/);
 });
 
@@ -300,13 +298,15 @@ test("on a phone every row of Device storage's buttons is as wide as its box", a
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Key options fills its row, beside the arrows", async () => {
+test("on a phone Key options shares the heading with Hide and the range shares the next row with its arrows", async () => {
     const rules = await readRules();
-    const toggle = ".panel-description > .disclosure-toggle";
+    const toggle = ".piano-keyboard-card[open] .piano-key-options-toolbar";
+    const hide = ".piano-keyboard-card[open] > summary > .panel-hide-button";
 
-    assert.match(declarationsOf(rules, toggle), /margin-left:\s*auto;/, "At the right on a computer.");
-    assert.match(declarationsOf(rules, toggle, touchOrNarrow), /flex:\s*1 1 auto;/);
-    assert.match(declarationsOf(rules, toggle, touchOrNarrow), /justify-content:\s*center;/);
+    assert.match(declarationsOf(rules, ".piano-key-options-toolbar"), /margin-left:\s*auto;/);
+    assert.match(declarationsOf(rules, toggle, phone), /grid-row:\s*1;/);
+    assert.match(declarationsOf(rules, hide, phone), /grid-row:\s*1;/);
+    assert.match(declarationsOf(rules, ".piano-keyboard-card[open] .piano-key-arrows", phone), /grid-row:\s*2;/);
 });
 
 test("the tiles under a heading keep clear of it", async () => {
