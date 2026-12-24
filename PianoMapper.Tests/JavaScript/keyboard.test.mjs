@@ -240,6 +240,51 @@ test("losing focus releases keys at the audio-clock time it happened", async () 
     }
 });
 
+test("header audio controls share the play surface's keyboard scope and release keys when focus leaves it", async () => {
+    const originalDocument = globalThis.document;
+    const originalInputElement = globalThis.HTMLInputElement;
+    const originalTextAreaElement = globalThis.HTMLTextAreaElement;
+    const originalSelectElement = globalThis.HTMLSelectElement;
+    globalThis.document = new FakeElement();
+    globalThis.HTMLInputElement = FakeInputElement;
+    globalThis.HTMLTextAreaElement = class { };
+    globalThis.HTMLSelectElement = class { };
+
+    try {
+        const playSurface = new FakeElement();
+        const audioControls = new FakeElement();
+        const audioButton = {};
+        audioControls.contains = target => target === audioButton;
+        const calls = [];
+        const dotNetReference = {
+            invokeMethodAsync(methodName, argument) {
+                calls.push({ methodName, argument });
+                return Promise.resolve();
+            },
+        };
+        attach(playSurface, dotNetReference, ["KeyZ"], audioControls);
+        await withAudioClock(1000, 5, () => playSurface.listeners.get("focusout")({ relatedTarget: audioButton }));
+        await Promise.resolve();
+        assert.deepEqual(calls, [], "Moving into header audio must keep the practice scope.");
+
+        audioControls.listeners.get("keydown")({ target: audioButton, code: "KeyZ", timeStamp: 1000, preventDefault() { } });
+        assert.equal(calls[0].methodName, "HandleKeyDownAsync");
+        calls.length = 0;
+        await withAudioClock(1000, 5, () => audioControls.listeners.get("focusout")({ relatedTarget: null }));
+        await Promise.resolve();
+        assert.deepEqual(calls, [{ methodName: "HandleFocusLostAsync", argument: 5 }]);
+        dispose();
+        assert.equal(playSurface.listeners.size, 0);
+        assert.equal(audioControls.listeners.size, 0);
+    } finally {
+        dispose();
+        restoreGlobal("document", originalDocument);
+        restoreGlobal("HTMLInputElement", originalInputElement);
+        restoreGlobal("HTMLTextAreaElement", originalTextAreaElement);
+        restoreGlobal("HTMLSelectElement", originalSelectElement);
+    }
+});
+
 test("keyup for an unhandled code is ignored", () => {
     const originalDocument = globalThis.document;
     const originalInputElement = globalThis.HTMLInputElement;

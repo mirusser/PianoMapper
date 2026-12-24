@@ -33,6 +33,7 @@ const measure = (page, text) => page.evaluate(text => {
     }
 
     const buttons = [...header.querySelectorAll("button:not(.run-bar-command)")].map(box);
+    const staffButtons = [...header.querySelectorAll(":scope > .controls > .controls button")].map(box);
     const [left, , width] = box(header);
     const result = {
         still: {
@@ -40,12 +41,12 @@ const measure = (page, text) => page.evaluate(text => {
             staff: box(document.querySelector(".score-canvas-layer")).slice(0, 2),
             heading: box(header.querySelector("h2")).slice(0, 2),
             run: box(header.querySelector(".run-bar-command")),
-            grade: grade && getComputedStyle(header).display !== "grid" && !/^[CA]/.test(text?.[0])
+            grade: grade && innerWidth > 512 && !/^[CA]/.test(text?.[0])
                 ? box(grade)[0] : undefined,
             buttons,
         },
         rightEdge: left + width,
-        buttonsEnd: buttons.at(-1)[0] + buttons.at(-1)[2],
+        buttonsEnd: staffButtons.at(-1)[0] + staffButtons.at(-1)[2],
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
     for (const [node, original] of written) {
@@ -65,8 +66,10 @@ const run = async (sizes, options, check) => {
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     };
     await page.goto(url);
+    await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
     await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
 
@@ -105,17 +108,87 @@ const run = async (sizes, options, check) => {
     await context.close();
 };
 
+const checkStaffHeaderTools = async (page, hasScore) => {
+    const tools = page.locator(".grand-staff-header .staff-header-tools");
+    assert.equal(await tools.count(), 1, "The staff actions form a single toolbar.");
+    const staffView = tools.getByRole("button", { name: "Staff view", exact: true });
+    const colorKey = tools.getByRole("button", { name: "Color key", exact: true });
+    const reset = tools.getByRole("button", { name: "Reset highlights", exact: true });
+    assert.equal(await reset.count(), hasScore ? 1 : 0, "Reset is available only in the score view.");
+    for (const [button, panelId] of [[staffView, "grand-staff-view-options"], [colorKey, "grand-staff-color-key"]]) {
+        assert.equal(await button.locator("svg.action-icon").count(), 1, "Each disclosure has a leading icon.");
+        assert.equal(await button.getAttribute("aria-controls"), panelId);
+        assert.equal(await button.getAttribute("aria-expanded"), "false");
+        await button.click();
+        await page.locator(`#${panelId}`).waitFor();
+        assert.equal(await button.getAttribute("aria-expanded"), "true");
+    }
+    await staffView.click();
+    await page.locator("#grand-staff-view-options").waitFor({ state: "detached" });
+    assert.equal(await colorKey.getAttribute("aria-expanded"), "true", "The disclosures open independently.");
+    await colorKey.click();
+    await page.locator("#grand-staff-color-key").waitFor({ state: "detached" });
+    if (hasScore) {
+        assert.equal(await reset.getAttribute("title"), "Reset highlights");
+        assert.equal((await reset.innerText()).trim(), "", "Reset has an icon and a descriptive hover label.");
+        assert.equal(await reset.locator("svg.action-icon").count(), 1);
+        await reset.click();
+        await page.getByText("Score highlights reset. Play the first highlighted note.").waitFor();
+    }
+};
+
+const checkStaffToolsLayout = async (page, width, touch) => {
+    const result = await page.locator(".staff-header-tools").evaluate(tools => {
+        const header = tools.closest(".grand-staff-header").getBoundingClientRect();
+        const group = tools.getBoundingClientRect();
+        const buttons = [...tools.querySelectorAll("button")].map(button => ({
+            width: button.offsetWidth, height: button.offsetHeight, top: button.getBoundingClientRect().top,
+            cut: button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight,
+        }));
+        return { buttons, left: group.left - header.left, right: header.right - group.right };
+    });
+    assert.ok(result.buttons.every(button => !button.cut), `Staff tools fit at ${width} px.`);
+    assert.ok(result.buttons.every(button => Math.abs(button.top - result.buttons[0].top) < 1), `Staff tools share a row at ${width} px.`);
+    assert.ok(Math.abs(result.right) < 1, `Staff tools meet the right edge at ${width} px.`);
+    if (width <= 512) {
+        assert.ok(Math.abs(result.left) < 1, `The toolbar fills the phone width at ${width} px.`);
+    }
+    if (touch) {
+        assert.ok(result.buttons.every(button => button.width >= 44 && button.height >= 44), `The toolbar has finger-sized targets at ${width} px.`);
+    }
+};
+
 const navigation = page => page.evaluate(() => {
     const panel = document.querySelector(".grand-staff-header").getBoundingClientRect();
-    const buttons = [...document.querySelectorAll(".score-page-navigation button")].map(button => {
+    return [...document.querySelectorAll(".score-page-navigation button")].map(button => {
         const { left, right, top, width, height } = button.getBoundingClientRect();
-        const label = document.createRange();
-        label.selectNodeContents(button);
-        const lines = new Set([...label.getClientRects()].map(line => Math.round(line.top))).size;
-        return { left: left - panel.left, right: panel.right - right, top, width, height, lines };
+        return { left: left - panel.left, right: panel.right - right, top, width, height, text: button.innerText.trim() };
     });
-    return { buttons, keys: [...document.querySelectorAll(".score-page-navigation kbd")].map(key => key.checkVisibility()) };
 });
+
+const checkMeasureNavigation = async page => {
+    const pager = page.locator(".score-page-navigation");
+    const previous = pager.getByRole("button", { name: "Previous measure", exact: true });
+    const next = pager.getByRole("button", { name: "Next measure", exact: true });
+    assert.deepEqual([await previous.count(), await next.count()], [1, 1], "The navigation has two named arrow buttons.");
+    for (const [button, name] of [[previous, "Previous measure"], [next, "Next measure"]]) {
+        assert.equal(await button.getAttribute("title"), name, "The hover label names the direction.");
+        assert.equal((await button.innerText()).trim(), "", "Each navigation action is icon-only.");
+        assert.equal(await button.locator("svg.action-icon").count(), 1);
+    }
+    assert.equal(await pager.locator("kbd").count(), 0, "The arrows have no visible keycaps.");
+    assert.equal(await previous.isDisabled(), true, "The first page cannot go back.");
+    await next.click();
+    await page.waitForFunction(() => !document.querySelector('.score-page-navigation button:first-child').disabled);
+    await previous.focus();
+    await page.keyboard.press("[");
+    await page.waitForFunction(() => document.querySelector('.score-page-navigation button:first-child').disabled);
+    await next.focus();
+    await page.keyboard.press("]");
+    await page.waitForFunction(() => !document.querySelector('.score-page-navigation button:first-child').disabled);
+    await previous.click();
+    await page.waitForFunction(() => document.querySelector('.score-page-navigation button:first-child').disabled);
+};
 
 // The rows that the parts of a container stand on, for the page to call: their names, how far a row ends from both edges of
 // what the container holds, the space between its parts, their widths and heights, and the parts whose label takes a second
@@ -158,33 +231,21 @@ const loadedScore = page => page.evaluate(() => {
     const card = document.querySelector(".loaded-score-card");
     const measure = selector => [...card.querySelectorAll(selector)]
         .flatMap(controls => measureRows([...controls.children], controls));
-    const buttons = measure(".loaded-score-top, .controls");
-    const pause = [...card.querySelectorAll("button > span")].find(label => label.textContent === "Pause").firstChild;
-    pause.data = "Resume";
-    const paused = measure(".controls");
-    pause.data = "Pause";
     return {
-        buttons, paused, fields: measure(".control-grid"),
-        key: card.querySelector("kbd").checkVisibility(),
+        buttons: measure(".loaded-score-top, .controls"),
+        fields: measure(".control-grid"),
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
 });
 
 const checkLoadedScoreOnPhone = async (page, width) => {
-    const { buttons, paused, fields, key, overflow } = await loadedScore(page);
+    const { buttons, fields, overflow } = await loadedScore(page);
     const at = `at ${width} px`;
-    // Two boxes stand side by side above 896 px, so each is as narrow as an upright phone.
-    const isOneBoxAcross = width > 512 && width <= 896;
-    assert.deepEqual(buttons.map(row => row.texts), isOneBoxAcross
-        ? [["Unload score"], ["Play / restart", "Pause", "Stop"], ["Start / retry timed practice", "Abort practice"]]
-        : [["Unload score"], ["Play / restart"], ["Pause", "Stop"], ["Start / retry timed practice"], ["Abort practice"]],
-    `No button of Loaded score is left over on a row ${at}.`);
-    for (const row of [...buttons, ...paused, ...fields]) {
+    assert.deepEqual(buttons.map(row => row.texts), [["Unload score"]], `Loaded score keeps only its unload action ${at}.`);
+    for (const row of [...buttons, ...fields]) {
         assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `Loaded score's rows fill the card ${at}: ${JSON.stringify(row)}`);
     }
-    assert.deepEqual([...buttons, ...paused].flatMap(row => row.wrapped), [], `Loaded score's button labels take one line ${at}.`);
-    assert.ok(buttons[1].top - buttons[0].bottom >= 36, `Unload score keeps its distance from Play ${at}.`);
-    assert.equal(key, false, `A touch screen shows no keyboard key on Play ${at}.`);
+    assert.deepEqual(buttons.flatMap(row => row.wrapped), [], `Unload score takes one line ${at}.`);
     assert.ok(overflow <= 0, `Loaded score does not widen the page ${at}.`);
 };
 
@@ -405,8 +466,10 @@ const playToTheEnd = async page => {
 };
 
 const startExercise = async page => {
+    await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
     await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.keyboard.press("Escape");
     await page.getByRole("combobox", { name: "Length", exact: true }).click();
     await page.getByRole("option", { name: "8 notes" }).first().click();
     await page.locator(".note-reading-start-actions .button-primary").click();
@@ -593,6 +656,7 @@ const checkStaffView = async state => {
             return { rows, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const at = `with a ${state} at ${width} px`;
+        await checkStaffToolsLayout(page, width, true);
         assert.ok(rows.length >= 3 && rows.flat().every(gap => Math.abs(gap) < 1), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
         assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
         if (state === "free staff") {
@@ -617,31 +681,121 @@ const checkStaffView = async state => {
     await context.close();
 };
 
+const checkGrandStaffTransport = async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
+    const transport = page.locator(".grand-staff-transport");
+    assert.equal(await transport.count(), 1, "The grand staff offers a transport beside Start practice.");
+    const play = transport.locator(".staff-transport-play");
+    const stop = transport.getByRole("button", { name: "Stop score" });
+    assert.equal(await transport.getByRole("button", { name: "Click", exact: true }).count(), 0, "The metronome has its own panel.");
+    assert.equal(await transport.locator("[data-staff-transport-beat]").count(), 0, "Beat indicators are in the metronome panel.");
+    assert.equal(await transport.getByText("Tempo", { exact: true }).count(), 0, "BPM identifies the numeric field.");
+    const tempo = transport.getByRole("spinbutton", { name: "Tempo (BPM)" });
+    assert.equal(await play.isDisabled(), true, "Saved scores in the library alone do not enable playback.");
+    assert.equal(await stop.isDisabled(), true);
+    await page.getByRole("button", { name: "Audio", exact: true }).click();
+    await page.getByRole("button", { name: "Enable audio" }).click();
+    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.keyboard.press("Escape");
+    assert.equal(await play.isDisabled(), true, "Free play has no loaded saved score.");
+    await checkStaffHeaderTools(page, false);
+    await transport.getByRole("button", { name: "Increase tempo" }).click();
+    await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "121");
+    assert.equal(await page.locator(".timing-grid-section").getByLabel("Tempo (BPM)").inputValue(), "121");
+    await transport.getByRole("button", { name: "Decrease tempo" }).click();
+    await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "120");
+    for (const [typed, expected] of [["300", "300"], ["500", "300"], ["30", "30"], ["10", "30"]]) {
+        await tempo.fill(typed);
+        await tempo.press("Tab");
+        await page.waitForFunction(value => document.querySelector(".grand-staff-transport input").value === value, expected);
+        assert.equal(await page.locator(".timing-grid-section").getByLabel("Tempo (BPM)").inputValue(), expected);
+    }
+    await tempo.focus();
+    const focus = await tempo.evaluate(input => getComputedStyle(input).outlineColor);
+    assert.equal(focus, "rgb(255, 123, 213)", "The focused BPM input uses the magenta accent.");
+    await tempo.fill("143");
+    await tempo.press("Tab");
+    await page.waitForFunction(() => document.querySelector('.timing-grid-section input[min="30"]').value === "143");
+    assert.equal(await page.locator(".timing-grid-section").getByLabel("Tempo (BPM)").inputValue(), "143");
+    const timing = page.locator(".timing-metronome-card");
+    if (!await timing.evaluate(card => card.open)) {
+        await timing.locator(":scope > summary").click();
+    }
+    await timing.getByRole("button", { name: "Start metronome" }).click();
+    await timing.locator("[data-metronome-pulse].metronome-pulse-active").waitFor();
+    await timing.getByRole("button", { name: "Stop metronome" }).click();
+    await timing.getByRole("button", { name: "Start metronome" }).waitFor();
+    await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+    await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    assert.equal(await play.isEnabled(), true, "A loaded saved score enables playback.");
+    await checkMeasureNavigation(page);
+    await checkStaffHeaderTools(page, true);
+    const card = page.locator(".loaded-score-card");
+    assert.equal(await card.locator(".controls").count(), 0, "Playback and practice commands live in the staff header.");
+    const practice = page.locator(".grand-staff-header .run-bar-command");
+    const background = button => button.evaluate(element => getComputedStyle(element).backgroundColor);
+    assert.notEqual(await background(practice), await background(play), "Practice and playback have distinct visual emphasis.");
+    await play.click();
+    await transport.getByRole("button", { name: "Pause score" }).waitFor({ timeout: 30000 });
+    assert.equal(await page.getByRole("button", { name: "Reset highlights", exact: true }).isDisabled(), true, "The reset is disabled while playback is active.");
+    await play.click();
+    await transport.getByRole("button", { name: "Resume score" }).waitFor();
+    assert.equal(await stop.isEnabled(), true);
+    await play.click();
+    await transport.getByRole("button", { name: "Pause score" }).waitFor();
+    await stop.click();
+    await transport.getByRole("button", { name: "Play score" }).waitFor();
+    assert.equal(await stop.isDisabled(), true);
+    for (const [width, height] of [...portrait, ...landscape, ...desktop]) {
+        await page.setViewportSize({ width, height });
+        const bounds = await transport.evaluate(element => {
+            const panel = element.closest(".grand-staff-header").getBoundingClientRect();
+            const parts = [...element.querySelectorAll("button,input")].map(part => part.getBoundingClientRect());
+            return { fits: parts.every(part => part.left >= panel.left - 1 && part.right <= panel.right + 1), overflow: document.documentElement.scrollWidth - innerWidth };
+        });
+        assert.ok(bounds.fits && bounds.overflow <= 0, `The transport fits at ${width} px.`);
+    }
+    await page.getByRole("button", { name: "Unload score" }).click();
+    await page.waitForFunction(() => document.querySelector(".staff-transport-play").disabled);
+    await page.locator("#score-file").setInputFiles(new URL("../Fixtures/grand-staff-demo.musicxml", import.meta.url).pathname);
+    await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    const save = page.getByRole("button", { name: "Save score", exact: true });
+    await save.waitFor();
+    assert.equal(await play.isDisabled(), true, "An unsaved import does not enable the quick playback button.");
+    await save.click();
+    await page.waitForFunction(() => !document.querySelector(".staff-transport-play").disabled);
+    await context.close();
+};
+
 try {
+    await checkGrandStaffTransport();
     await checkStaffView("free staff");
     await checkStaffView("loaded score");
     await inOnePage(phone, checkSavedScores, checkFingeringTools);
     await inOnePage(phone, checkPiano, checkRunButtons, checkDeviceStorage);
     await inOnePage({ viewport: { width: 1280, height: 900 } }, checkCardsOnComputer);
     await run([...portrait, ...landscape], { isMobile: true, hasTouch: true }, async (page, [width]) => {
-        const { buttons: [previous, next], keys } = await navigation(page);
+        const [previous, next] = await navigation(page);
         assert.ok(Math.abs(previous.top - next.top) < 0.5, `The measure buttons share a row at ${width} px.`);
         assert.ok(Math.abs(previous.width - next.width) < 0.5, `The measure buttons are equally wide at ${width} px.`);
         assert.ok(Math.abs(previous.left) < 0.5 && Math.abs(next.right) < 0.5, `The measure buttons fill the panel at ${width} px.`);
-        assert.deepEqual([previous.lines, next.lines], [1, 1], `The measure buttons' labels take one line at ${width} px.`);
-        assert.ok(previous.height >= 44, `The measure buttons are tall enough for a finger at ${width} px.`);
-        assert.deepEqual(keys, [false, false], "A touch screen shows no keyboard keys.");
+        assert.deepEqual([previous.text, next.text], ["", ""], `The measure buttons show only arrows at ${width} px.`);
+        assert.ok(previous.height >= 44 && next.height >= 44, `The measure buttons are tall enough for a finger at ${width} px.`);
+        await checkStaffToolsLayout(page, width, true);
         await checkLoadedScoreOnPhone(page, width);
     });
     await run(desktop, {}, async (page, [width]) => {
-        const { buttons: [previous, next], keys } = await navigation(page);
+        const [previous, next] = await navigation(page);
         assert.ok(previous.left > 100 && Math.abs(next.right) < 0.5, `The measure buttons stand at the right at ${width} px.`);
-        assert.deepEqual(keys, [true, true], "A computer shows the keyboard keys.");
-        const { buttons, key } = await loadedScore(page);
-        assert.deepEqual(buttons.map(row => row.texts.length), [1, 3, 2], `Loaded score has one row of buttons per box at ${width} px.`);
-        assert.ok(buttons[1].gaps[1] > 20, `The playback buttons are as wide as their texts at ${width} px.`);
-        assert.equal(key, true, "A computer shows the key that plays.");
-        assert.deepEqual(buttons[2].texts, ["Start / retry timed practice (T)", "Abort practice (C)"], "A computer shows the practice shortcuts.");
+        assert.deepEqual([previous.text, next.text], ["", ""], "A computer shows only the arrows.");
+        assert.ok(previous.width <= 48 && Math.abs(previous.width - next.width) < 0.5, `The measure buttons are compact and equally wide at ${width} px.`);
+        await checkStaffToolsLayout(page, width, false);
+        const { buttons } = await loadedScore(page);
+        assert.deepEqual(buttons.map(row => row.texts), [["Unload score"]], `Loaded score keeps just the unload action at ${width} px.`);
         const { rows: [bar, ...more] } = await savedScoreBar(page);
         assert.deepEqual(bar.texts, ["Save changes", "Refresh", "Previous page", "Page 1 of 1", "Next page"]);
         assert.equal(more.length, 0, `The saved scores' buttons share a row at ${width} px.`);

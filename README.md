@@ -42,9 +42,9 @@ make
 
 The launcher starts PostgreSQL in Docker and sets up Audiveris and PDF screening tools when needed. Open <https://localhost:5443>. If the browser rejects the certificate, see [HTTPS setup](docs/make.md#https).
 
-1. Select **Enable audio** if audio hasn't started automatically.
-2. Optionally select **Connect MIDI piano** to play using a USB MIDI keyboard. Web MIDI requires a compatible browser and a secure context (HTTPS or localhost).
-3. Open **Ode to Joy (very easy)** under **Saved scores** and select **Play / restart**. You should see the playback cursor move across the grand staff and hear the score.
+1. Open **Audio** in the top-right corner and select **Enable audio** if audio hasn't started automatically.
+2. Optionally select the MIDI connection status next to **Audio** to play using a USB MIDI keyboard. Web MIDI requires a compatible browser and a secure context (HTTPS or localhost).
+3. Open **Ode to Joy (very easy)** under **Saved scores** and select **Play score** above the grand staff. You should see the playback cursor move across the grand staff and hear the score.
 
 When you're ready to practice, open **Practice** and select **Start recommended** under **Note reading** to begin the guided path.
 

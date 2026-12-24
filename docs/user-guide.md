@@ -16,7 +16,7 @@ In **Practice**, choose **Note reading**, **Guided scales**, or **Guided chords*
 
 Ten seconds after a run ends, the next exercise starts by itself. To repeat the one you just played instead, open **Practice feedback** and tick **Restart the current exercise after 10 seconds**. It does what **Retry same notes** does. Ticking one of the two options unticks the other, and with neither ticked the finished run stays on the staff. **Stay here** stops the countdown for one run. Both options apply to all three activities.
 
-The grand staff header shows the run's progress, latest grade and a start or end button. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
+The grand staff header shows the run's progress, latest grade and a start or end button. **Play score** becomes available when a saved score is loaded and audio is enabled. It pauses or resumes playback, and the square stop button ends playback. Set the tempo directly in the BPM field or use the minus and plus buttons. Open **Timing & metronome** for the manual click and beat indicators. **Start practice** and **End practice** control the timed run from the staff. Use `P` to play or restart the score, `T` to start or retry timed practice, and `C` to abort it. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
 
 ### Note reading
 
@@ -115,7 +115,7 @@ PianoMapper draws repeat signs and ending brackets as saved. In the browser, pla
 
 ### Practicing a score
 
-Choose a measure range and pick both staves, treble, or bass for playback and practice. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
+Choose a measure range and pick both staves, treble, or bass for playback and practice in **Loaded score**. Use **Start practice** above the grand staff for a timed run. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
 
 - **Pitch only** note checking starts at once and waits for the right notes without judging timing.
 - **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
@@ -126,7 +126,7 @@ Choose a measure range and pick both staves, treble, or bass for playback and pr
 
 ### Display options
 
-Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Measures per page** for scores and exercises. **Previous measures** and **Next measures** sit beneath the notation. Display settings reset on reload.
+Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Measures per page** for scores and exercises. The left and right chevrons beneath the notation move between measure pages. Their hover labels are **Previous measure** and **Next measure**. The `[` and `]` shortcuts also change pages. Display settings reset on reload.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
 - **Note lengths** (off by default and set separately for scores and exercises) draws a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. In note checking and **Wait for me** exercises, each bar fills from the moment you press its key, even when the score cursor is waiting.
@@ -204,12 +204,12 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 
 ### Browser
 
-- **Audio** holds **Connect MIDI piano** and device status. MIDI input reads velocity and note-on/note-off.
+- Select the MIDI connection status in the header to connect or reconnect a MIDI piano. **Audio** opens the input and output device details and **Enable audio**. MIDI input reads velocity and note-on/note-off.
 - Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only.
 - **Free play** (show it from the ☰ menu) turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
 - In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. The arrows next to it go one octave down or up. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 
-The browser listener belongs to the focused play surface and leaves form editing and browser navigation keys alone.
+The browser listener belongs to the focused play surface and the header audio controls, and leaves form editing and browser navigation keys alone.
 
 The metronome has tap tempo, several sounds, and groupings for common irregular meters.
 

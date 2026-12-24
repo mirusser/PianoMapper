@@ -9,37 +9,41 @@
                 <h2 id="piano-view-heading">Grand staff</h2>
                 @if (RunBar is not null && Scene.Kind == PianoCanvasSceneKind.GrandStaff)
                 {
-                    <GrandStaffRunBar State="RunBar" IsLightMode="@isLightMode" OnCommand="OnRunBarCommand" />
+                    <GrandStaffRunBar State="RunBar" IsLightMode="@isLightMode" OnCommand="OnRunBarCommand" TransportContent="TransportContent" />
                 }
             </div>
             @if (Scene.Kind == PianoCanvasSceneKind.GrandStaff)
             {
                 <div class="controls">
                     <span class="panel-context">@SceneContext</span>
-                    <div class="controls">
-                        @if (IsScoreView)
-                        {
-                            <button class="button-quiet"
-                                    type="button"
-                                    disabled="@(!CanResetScoreHighlights)"
-                                    @onclick="ResetScoreHighlights">
-                                Reset highlights
-                            </button>
-                        }
+                    <div class="controls staff-header-tools" role="group" aria-label="Staff controls">
                         <button class="button-quiet disclosure-toggle"
                                 type="button"
                                 aria-expanded="@(isStaffViewOpen ? "true" : "false")"
                                 aria-controls="grand-staff-view-options"
                                 @onclick="ToggleStaffView">
-                            Staff view
+                            <ActionIcon Kind="ActionIconKind.Sliders" />
+                            <span>Staff view</span>
                         </button>
                         <button class="button-quiet disclosure-toggle"
                                 type="button"
                                 aria-expanded="@(isColorKeyOpen ? "true" : "false")"
                                 aria-controls="grand-staff-color-key"
                                 @onclick="ToggleColorKey">
-                            Color key
+                            <ActionIcon Kind="ActionIconKind.ColorKey" />
+                            <span>Color key</span>
                         </button>
+                        @if (IsScoreView)
+                        {
+                            <button class="button-quiet staff-highlight-reset"
+                                    type="button"
+                                    disabled="@(!CanResetScoreHighlights)"
+                                    aria-label="Reset highlights"
+                                    title="Reset highlights"
+                                    @onclick="ResetScoreHighlights">
+                                <ActionIcon Kind="ActionIconKind.Restart" />
+                            </button>
+                        }
                     </div>
                 </div>
             }
@@ -450,6 +454,9 @@
 
     [Parameter]
     public EventCallback<GrandStaffRunBarCommand> OnRunBarCommand { get; set; }
+
+    [Parameter]
+    public RenderFragment? TransportContent { get; set; }
 
     [Parameter]
     public RenderFragment? StaffViewOptions { get; set; }

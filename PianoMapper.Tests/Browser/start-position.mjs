@@ -12,8 +12,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 
 // Not by the message, which a page that is still loading can replace.
 const enableAudio = async page => {
+    await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
     await page.locator(".sound-source-picker button:enabled").first().waitFor({ timeout: 60000 });
+    await page.keyboard.press("Escape");
 };
 const open = async ([width, height, options], { panels = {}, reducedMotion } = {}) => {
     const context = await browser.newContext({ ...options, reducedMotion, viewport: { width, height }, ignoreHTTPSErrors: true });
@@ -197,7 +199,7 @@ const checkLoadedScore = async size => {
     ];
     for (const [name, start] of starts) {
         await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-        const button = page.getByRole("button", { name: /^Start \/ retry timed practice/ });
+        const button = page.locator(".grand-staff-header .run-bar-command");
         await start(button);
         await running.waitFor();
         assertAtStaff(await place(page), `after ${name} of a loaded score at ${width} x ${height}`);

@@ -55,10 +55,10 @@ p {
     text-transform: uppercase;
 }
 
-/* The latest message comes and goes in the header's corner without moving the page. */
+/* The latest message sits over the staff below the header controls without moving the page. */
 .status-chip {
     position: absolute;
-    top: 0;
+    top: 2.85rem;
     right: 0;
     z-index: 1;
     display: flex;
@@ -81,6 +81,13 @@ p {
     padding: 0;
     border-color: transparent;
     border-radius: 50%;
+}
+
+.page-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
 }
 
 .page-header-brand {
@@ -339,7 +346,6 @@ p {
    a whole row is set with each panel. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
     .exercise-progress > .controls,
-    .loaded-score-card .controls,
     .restore-preview > .controls:not(.view-option-controls),
     .saved-score-bar > .controls,
     .score-page-navigation {
@@ -349,23 +355,205 @@ p {
     }
 }
 
-/* Every button of the Audio card is one width; the picker holds two of them inside its 1px border. */
-.audio-buttons {
-    --audio-button-width: 13rem;
+/* The header's audio controls have a quiet, shared row, with the settings in their own popover. */
+.page-header-audio {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex: none;
 }
 
-.audio-buttons > button {
-    width: var(--audio-button-width);
+.page-header-audio > .header-audio-button {
+    min-height: 2.55rem;
+    padding: 0.4rem 0.6rem;
+    border-color: transparent;
+    color: #b9accf;
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.page-header-audio > .header-audio-button:hover:not(:disabled) {
+    border-color: transparent;
+    background: rgb(255 255 255 / 9%);
+    color: #fff8ff;
+}
+
+.header-audio-button > .action-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+.header-audio-divider {
+    width: 1px;
+    height: 2rem;
+    background: #51436c;
+}
+
+.midi-status-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    flex: none;
+    border-radius: 50%;
+    background: #b9accf;
+}
+
+.midi-status-connected {
+    background: #5ed99e;
+}
+
+.page-header-audio > .header-midi-button:disabled {
+    cursor: progress;
+    opacity: 1;
+}
+
+.header-midi-button:disabled .midi-status-dot {
+    background: #fbc86d;
+}
+
+.midi-status-compact {
+    display: none;
+}
+
+.midi-status-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.audio-menu-toggle {
+    anchor-name: --audio-menu;
+}
+
+.audio-menu-toggle::after {
+    width: 0.4rem;
+    height: 0.4rem;
+    flex: none;
+    margin: -0.2rem 0.1rem 0;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    content: "";
+    transform: rotate(45deg);
+}
+
+.page-header-audio:has(.audio-controls-popover:popover-open) .audio-menu-toggle {
+    color: #fff8ff;
+    background: rgb(255 255 255 / 9%);
+}
+
+.page-header-audio:has(.audio-controls-popover:popover-open) .audio-menu-toggle::after {
+    margin-top: 0.2rem;
+    transform: rotate(225deg);
+}
+
+.audio-controls-popover {
+    position: absolute;
+    inset: auto;
+    top: 4rem;
+    right: calc(var(--page-inset) + var(--card-inset));
+    width: min(21rem, calc(100vw - 2 * var(--page-inset) - 2 * var(--card-inset)));
+    max-height: calc(100dvh - 4.5rem);
+    margin: 0;
+    padding: 0.85rem;
+    overflow: auto;
+    border: 1px solid #51436c;
+    border-radius: 0.75rem;
+    background: #1d1638;
+    color: #fff8ff;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+}
+
+.audio-controls-popover:popover-open {
+    display: grid;
+    gap: 0.65rem;
+}
+
+@supports (anchor-name: --audio-menu) {
+    .audio-controls-popover {
+        position-anchor: --audio-menu;
+        top: anchor(bottom);
+        right: anchor(right);
+        margin-top: 0.4rem;
+    }
+}
+
+.audio-device-details {
+    display: grid;
+    gap: 0.4rem;
+    border-top: 1px solid #51436c;
+    padding-top: 0.65rem;
+    overflow-wrap: anywhere;
+}
+
+.audio-control-error,
+.audio-control-status,
+.audio-device-details > .control-note {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.audio-control-error {
+    color: #ea6a64;
 }
 
 .sound-source-picker {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: calc(2 * var(--audio-button-width) + 2px);
+    width: 100%;
     overflow: hidden;
     border: 1px solid #65547e;
     border-radius: 0.6rem;
     background: #251c42;
+}
+
+@media (max-width: 28rem) {
+    .page-header-top {
+        gap: 0.35rem;
+    }
+
+    .page-header-brand {
+        gap: 0.5rem;
+    }
+
+    .page-header-audio {
+        gap: 0.2rem;
+    }
+
+    .page-header-audio > .header-audio-button {
+        padding-inline: 0.35rem;
+    }
+
+    .midi-status-label {
+        display: none;
+    }
+
+    .midi-status-compact {
+        display: inline;
+    }
+
+    .audio-controls-popover {
+        width: calc(100vw - 2 * var(--page-inset) - 2 * var(--card-inset));
+    }
+}
+
+@media (max-width: 24rem) {
+    .page-header-brand {
+        gap: 0.4rem;
+    }
+
+    .page-header-brand .eyebrow {
+        font-size: 1.125rem;
+        letter-spacing: 0.14em;
+    }
+}
+
+@media (max-width: 22rem) {
+    .midi-status-compact {
+        display: none;
+    }
 }
 
 .sound-source-option {
@@ -698,8 +886,27 @@ kbd {
     margin: 0;
 }
 
-.midi-connection-summary strong {
+.midi-connection-summary {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+    color: #b9accf;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+.midi-connection-summary > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: baseline;
+}
+
+.midi-connection-summary dd {
+    margin: 0;
     color: #f3e8fa;
+    font-weight: 700;
+    text-align: right;
 }
 
 .control-checkbox {
@@ -1909,41 +2116,19 @@ kbd {
     justify-content: flex-end;
 }
 
-.practice-panel > .control-grid {
-    margin-top: 0.8rem;
-}
-
-/* On a phone, upright or on its side, every row of buttons is as wide as the card. Play and the practice buttons take a
-   row each, with Pause and Stop sharing the one under Play, and none of them shows its keyboard shortcut. */
+/* Unload fills its row on a phone and keeps clear of the settings below it. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
     .loaded-score-top > button {
         flex: 1;
     }
 
-    /* Unload belongs to the heading, so it stands further from Playback than from that. */
     .loaded-score-card > .section-pair {
         margin-top: 1rem;
     }
-
-    .loaded-score-card .controls > .button-primary,
-    .practice-panel > .controls > button {
-        grid-column: span 2;
-    }
-
-    .loaded-score-card kbd,
-    .practice-panel .shortcut-hint {
-        display: none;
-    }
 }
 
-/* On its side each group fits one row, as wide as the two columns of fields under it: a third column would leave a tile
-   alone on a row. Wider than this, two boxes side by side are each as narrow as an upright phone. */
+/* On its side the two columns of fields fill each box. */
 @media (32rem < width <= 56rem) and (pointer: coarse) {
-    .loaded-score-card .controls {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        column-gap: 0.75rem;
-    }
-
     .loaded-score-card .control-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -2311,38 +2496,134 @@ kbd {
     font-weight: 800;
 }
 
-/* The staff's own buttons keep their width, and so their place at the right edge, whatever the run bar shows. */
+/* Keep the staff configuration and run readout in a stable row. On wide screens the transport joins that row. */
+.grand-staff-header {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    gap: 0.55rem 0.85rem;
+}
+
+.grand-staff-header > .visualization-panel-title,
+.grand-staff-header .run-bar {
+    display: contents;
+}
+
+.grand-staff-header h2 {
+    grid-row: 1;
+    grid-column: 1;
+}
+
+.grand-staff-header > .controls,
+.grand-staff-header > .panel-context {
+    grid-row: 1;
+    grid-column: 3;
+    justify-self: end;
+}
+
 .grand-staff-header > .controls {
     flex: none;
 }
 
-/* The heading and, beside it, the run bar: the run on the staff at a glance. */
-.visualization-panel-title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1.25rem;
-    align-items: center;
-    min-width: 0;
+.staff-header-tools {
+    flex-wrap: nowrap;
+    gap: 0.125rem;
+    border-radius: 0.45rem;
+    background: #1d1638;
+}
+
+.staff-header-tools > button {
+    min-height: 2.25rem;
+    padding: 0.4rem 0.55rem;
+    border-color: transparent;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: #c5b8d7;
+    font-size: 0.85rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.staff-header-tools > button:hover:not(:disabled),
+.staff-header-tools > .disclosure-toggle[aria-expanded="true"] {
+    border-color: transparent;
+    background: #392550;
+    color: #fff8ff;
+}
+
+.staff-header-tools > button:focus-visible {
+    outline-offset: -3px;
+}
+
+.staff-header-tools .disclosure-toggle::after {
+    border-color: currentColor;
+    border-width: 1.5px;
+}
+
+.staff-header-tools .disclosure-toggle[aria-expanded="true"]::after {
+    border-color: #ff7bd5;
+}
+
+.staff-header-tools > .staff-highlight-reset {
+    position: relative;
+    width: 2.5rem;
+    flex: none;
+    padding: 0;
+}
+
+.staff-highlight-reset::before {
+    position: absolute;
+    inset-inline-start: -0.125rem;
+    top: 0.4rem;
+    bottom: 0.4rem;
+    width: 1px;
+    background: #51436c;
+    content: "";
+    pointer-events: none;
+}
+
+@media (max-width: 32rem), (pointer: coarse) {
+    .staff-header-tools > button {
+        min-height: 44px;
+    }
+
+    .staff-header-tools > .staff-highlight-reset {
+        width: 44px;
+    }
 }
 
 .run-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.85rem;
-    align-items: center;
     color: #ded1eb;
     font-size: 0.82rem;
     font-weight: 700;
 }
 
-/* "Start practice", "End practice" and "Practice again" are one width, so the figures after the button do not move. */
-.run-bar-command {
-    min-width: 9.75rem;
+.run-bar-readout {
+    grid-row: 1;
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
 }
 
-/* As wide as "100 of 200", so the grade after it does not move as the count grows. */
+.run-bar-actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+/* Start practice, End practice and Practice again occupy one width and use the filled violet action style. */
+.run-bar-command {
+    min-width: 9.75rem;
+    border-color: #65547e;
+}
+
 .run-bar-progress {
-    min-width: 4.25rem;
+    min-width: 6.5rem;
     color: #fff8ff;
     font-variant-numeric: tabular-nums;
 }
@@ -2351,6 +2632,134 @@ kbd {
     display: inline-flex;
     gap: 0.4rem;
     align-items: center;
+    white-space: nowrap;
+}
+
+.grand-staff-transport,
+.staff-transport-playback,
+.staff-transport-tempo {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.grand-staff-transport {
+    gap: 0.65rem;
+}
+
+.staff-transport-tempo {
+    padding-left: 0.65rem;
+    border-left: 1px solid #51436c;
+}
+
+.staff-transport-play {
+    min-width: 8rem;
+    white-space: nowrap;
+}
+
+.staff-transport-stop {
+    flex: none;
+    width: 2.55rem;
+    padding: 0;
+}
+
+.staff-transport-tempo-value {
+    display: flex;
+    align-items: baseline;
+    gap: 0.25rem;
+    color: #b9accf;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.staff-transport-tempo-value input {
+    width: 3.2ch;
+    padding: 0;
+    border: 0;
+    border-radius: 0.2rem;
+    background: transparent;
+    color: #fff8ff;
+    font-size: 1.35rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    appearance: textfield;
+    caret-color: #ff7bd5;
+}
+
+.staff-transport-tempo-value input:focus {
+    outline: 2px solid #ff7bd5;
+    outline-offset: 0.15rem;
+    background: #2b2047;
+}
+
+.staff-transport-tempo-value input::selection {
+    background: #bd338f;
+    color: #fff8ff;
+}
+
+.staff-transport-tempo-value input::-webkit-outer-spin-button,
+.staff-transport-tempo-value input::-webkit-inner-spin-button {
+    margin: 0;
+    appearance: none;
+}
+
+.staff-transport-tempo-value input:disabled {
+    opacity: 0.6;
+}
+
+.staff-transport-stepper {
+    display: flex;
+    flex: none;
+    border: 1px solid #65547e;
+    border-radius: 0.5rem;
+    background: #251c42;
+}
+
+.staff-transport-stepper > button {
+    width: 2.05rem;
+    min-height: calc(2.55rem - 2px);
+    padding: 0;
+    border: 0;
+    border-radius: 0.45rem 0 0 0.45rem;
+    background: transparent;
+    color: #ded1eb;
+}
+
+.staff-transport-stepper > button + button {
+    border-left: 1px solid #65547e;
+    border-radius: 0 0.45rem 0.45rem 0;
+}
+
+.staff-transport-stepper > button:hover:not(:disabled) {
+    background: #463264;
+}
+
+.staff-transport-stepper > button:focus-visible {
+    outline-color: #ff7bd5;
+    outline-offset: -3px;
+}
+
+@media (width > 110rem) {
+    .grand-staff-header {
+        grid-template-columns: max-content minmax(0, 1fr) 13.5rem max-content;
+    }
+
+    .run-bar-actions {
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    .run-bar-readout {
+        grid-column: 3;
+    }
+
+    .grand-staff-header > .controls,
+    .grand-staff-header > .panel-context {
+        grid-column: 4;
+    }
 }
 
 /* Asked before a run is lost: a popover-like panel in the top layer over a dimmed page. */
@@ -2506,18 +2915,27 @@ kbd {
 
 .score-page-navigation {
     justify-content: flex-end;
+    gap: 0.25rem;
     margin-top: 0.75rem;
 }
 
-/* On a phone, upright or on its side, the two share the panel's width and leave out the keyboard's keys. */
+.score-page-navigation > button {
+    width: 2.55rem;
+    min-height: 2.25rem;
+    padding: 0;
+    border-radius: 0.45rem;
+    background: #251c42;
+}
+
+/* The arrows share the panel's width on a phone, with room for a fingertip. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    .score-page-navigation button {
-        min-height: 2.75rem;
-        padding-inline: 0.25rem;
+    .score-page-navigation {
+        gap: 0.45rem;
     }
 
-    .score-page-navigation kbd {
-        display: none;
+    .score-page-navigation > button {
+        width: 100%;
+        min-height: 2.75rem;
     }
 }
 
@@ -4067,38 +4485,24 @@ kbd {
     }
 }
 
-/* One row does not hold it all, so the header has two at any point of a run: the staff's name, the run's figures and what
-   is on the staff, then the buttons. Nothing wraps when a run starts, so nothing moves. */
-@media (32rem < width <= 68rem) {
-    .grand-staff-header {
-        flex-wrap: wrap;
-        justify-content: flex-start;
-        gap: 0 0.85rem;
-    }
-
-    .grand-staff-header > .visualization-panel-title,
-    .grand-staff-header .run-bar,
+/* At narrower desktop and landscape sizes, give the staff-view buttons their own stable row. */
+@media (32rem < width <= 56rem) {
     .grand-staff-header > .controls {
         display: contents;
     }
 
-    /* Ends the first row. */
-    .grand-staff-header::after {
-        flex-basis: 100%;
-        order: 1;
-        content: "";
+    .grand-staff-header .panel-context {
+        grid-row: 1;
+        grid-column: 3;
+        justify-self: end;
     }
 
-    .grand-staff-header .run-bar-command,
     .grand-staff-header > .controls > .controls {
-        order: 2;
-        margin-top: 0.45rem;
+        grid-row: 3;
+        grid-column: 1 / -1;
+        justify-self: end;
     }
 
-    .grand-staff-header .panel-context,
-    .grand-staff-header > .controls > .controls {
-        margin-left: auto;
-    }
 }
 
 @media (max-width: 56rem) {
@@ -4373,19 +4777,6 @@ kbd {
         margin-top: 0.7rem;
     }
 
-    /* Enable audio and the MIDI connection share a row; the sound sources take the next one. */
-    .audio-buttons {
-        --audio-button-width: 100%;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: stretch;
-    }
-
-    .sound-source-picker {
-        grid-column: 1 / -1;
-        width: 100%;
-    }
-
     .analysis-grid {
         grid-template-columns: 1fr;
     }
@@ -4546,9 +4937,7 @@ kbd {
         border-top: 1px solid #51436c;
     }
 
-    /* The staff's name and what is on it on the left, the run's figures on the right, then the run button and the
-       staff's own buttons, each row as wide as the staff. The second row keeps its height without a grade, so the staff
-       does not move when one arrives. */
+    /* Keep the count and grade in two fixed rows. The practice and transport controls fill the width below them. */
     .grand-staff-header {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -4557,8 +4946,7 @@ kbd {
         align-items: center;
     }
 
-    .grand-staff-header > .visualization-panel-title,
-    .grand-staff-header .run-bar,
+    .grand-staff-header .run-bar-readout,
     .grand-staff-header > .controls {
         display: contents;
     }
@@ -4568,6 +4956,11 @@ kbd {
         grid-row: 2;
     }
 
+    .grand-staff-header .panel-context {
+        grid-column: 1;
+        justify-self: start;
+    }
+
     .grand-staff-header .run-bar-progress,
     .grand-staff-header .run-bar-grade {
         grid-column: 2;
@@ -4575,11 +4968,23 @@ kbd {
         min-width: 0;
     }
 
-    .grand-staff-header .run-bar-command {
+    .grand-staff-header .run-bar-progress {
+        grid-row: 1;
+    }
+
+    .grand-staff-header .run-bar-actions {
         grid-row: 3;
         grid-column: 1 / -1;
-        display: block;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.45rem;
         margin-top: 0.5rem;
+    }
+
+    .grand-staff-header .run-bar-command {
+        width: 100%;
+        min-width: 0;
+        display: block;
         text-wrap: balance;
     }
 
@@ -4589,19 +4994,49 @@ kbd {
         vertical-align: -0.2rem;
     }
 
+    .grand-staff-transport {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.45rem;
+    }
+
+    .staff-transport-play {
+        flex: 1;
+    }
+
+    .run-bar-command,
+    .grand-staff-transport :is(.staff-transport-play, .staff-transport-stop) {
+        min-height: 44px;
+    }
+
+    .staff-transport-stepper > button {
+        min-height: 42px;
+    }
+
+    .staff-transport-tempo {
+        justify-content: center;
+        padding-left: 0;
+        border-left: 0;
+        gap: 0.45rem;
+    }
+
     .grand-staff-header > .controls > .controls {
         display: grid;
         grid-row: 4;
         grid-column: 1 / -1;
-        grid-auto-flow: column;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: stretch;
+        justify-self: stretch;
         margin-top: 0.45rem;
     }
 
-    /* Three buttons still fit one row at 320px, where Reset highlights takes two lines. */
+    .grand-staff-header > .controls > .staff-header-tools:has(.staff-highlight-reset) {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) 44px;
+    }
+
     .grand-staff-header > .controls > .controls > button {
         justify-content: center;
-        padding-inline: 0.35rem;
+        padding-inline: 0.3rem;
     }
 
     .piano-canvas {
@@ -4609,7 +5044,7 @@ kbd {
     }
 
     .piano-canvas-stack-score .score-row-canvas {
-        height: 15rem;
+        height: clamp(13.5rem, calc((100svh - 21rem) / 2), 15rem);
     }
 
     .piano-canvas-stack-score {
@@ -4640,5 +5075,44 @@ kbd {
     .saved-score-pagination {
         flex-basis: 100%;
         justify-content: space-between;
+    }
+}
+
+/* The short command for a loaded score or an active exercise can share a phone's playback row. */
+@media (22.5rem <= width <= 32rem) {
+    .grand-staff-header .run-bar-actions-compact {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.23fr);
+    }
+
+    .grand-staff-header .run-bar-actions-compact .run-bar-command {
+        display: flex;
+        justify-content: center;
+        gap: 0.3rem;
+        padding-inline: 0.35rem;
+        white-space: nowrap;
+    }
+
+    .grand-staff-header .run-bar-actions-compact .run-bar-command .action-icon {
+        margin-right: 0;
+    }
+
+    .run-bar-actions-compact .grand-staff-transport {
+        display: contents;
+    }
+
+    .run-bar-actions-compact .staff-transport-play {
+        min-width: 0;
+        padding-inline: 0.35rem;
+        gap: 0.3rem;
+    }
+
+    .run-bar-actions-compact .staff-transport-playback {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .run-bar-actions-compact .staff-transport-tempo {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 }

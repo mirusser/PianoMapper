@@ -31,4 +31,10 @@ public enum ActionIconKind
     ArrowLeft,
     ArrowRight,
     Check,
+    Minus,
+    Plus,
+    ChevronLeft,
+    ChevronRight,
+    Sliders,
+    ColorKey,
 }

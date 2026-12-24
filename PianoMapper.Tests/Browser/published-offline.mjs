@@ -117,6 +117,7 @@ try {
     await page.getByRole("button", { name: "Save changes" }).waitFor();
     assert.equal(await page.evaluate(async id => (await (await import("/js/local-library.js")).findScore(id)).document,
         document.id), document.document);
+    await page.getByRole("button", { name: "Audio", exact: true }).click();
     const audio = page.getByRole("button", { name: "Enable audio" });
     if (await audio.isEnabled()) {
         try {
@@ -129,9 +130,10 @@ try {
     }
     await page.waitForFunction(() => [...document.querySelectorAll(".sound-source-picker button")].some(
         button => button.textContent.trim() === "This device" && !button.disabled));
-    await page.getByRole("button", { name: /Play \/ restart/ }).click();
-    await page.getByRole("button", { name: "Pause", exact: true }).click();
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Play score", exact: true }).click();
+    await page.getByRole("button", { name: "Pause score", exact: true }).click();
+    await page.getByRole("button", { name: "Stop score", exact: true }).click();
     // Different MIDI velocities exercise the cached sample layers in the real audio module.
     await page.evaluate(async () => {
         const audio = await import("/js/audio.js");

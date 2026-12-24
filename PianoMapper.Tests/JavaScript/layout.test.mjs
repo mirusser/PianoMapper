@@ -157,7 +157,7 @@ test("on a phone the staff header's run button and its row of staff buttons take
     const rules = await readRules();
 
     assert.match(declarationsOf(rules, ".grand-staff-header", phone), /display:\s*grid;/);
-    for (const row of [".grand-staff-header .run-bar-command", ".grand-staff-header > .controls > .controls"]) {
+    for (const row of [".grand-staff-header .run-bar-actions", ".grand-staff-header > .controls > .controls"]) {
         assert.match(declarationsOf(rules, row, phone), /grid-column:\s*1 \/ -1;/, row);
     }
 });
@@ -176,18 +176,21 @@ test("on a phone the staff header keeps the grade's row at one height, with or w
 // Browser/staff-controls.mjs measures both of these in a browser.
 test("the staff's own buttons keep their place whatever the run bar shows", async () => {
     const rules = await readRules();
-    const twoRows = "@media (32rem < width <= 68rem)";
+    const narrowerHeader = "@media (32rem < width <= 56rem)";
 
     assert.match(declarationsOf(rules, ".grand-staff-header > .controls"), /flex:\s*none;/);
-    assert.match(declarationsOf(rules, ".grand-staff-header::after", twoRows), /flex-basis:\s*100%;/);
-    assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", twoRows), /margin-left:\s*auto;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", narrowerHeader), /grid-row:\s*3;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", narrowerHeader), /justify-self:\s*end;/);
 });
 
-test("on a phone the measure buttons share the panel's width, without the keyboard's keys", async () => {
+test("measure navigation is compact on a computer and fills its row on a phone", async () => {
     const rules = await readRules();
+    const button = ".score-page-navigation > button";
 
+    assert.match(declarationsOf(rules, button), /width:\s*2\.55rem;/);
     assert.match(declarationsOf(rules, ".score-page-navigation", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-    assert.match(declarationsOf(rules, ".score-page-navigation kbd", touchOrNarrow), /display:\s*none;/);
+    assert.match(declarationsOf(rules, button, touchOrNarrow), /width:\s*100%;/);
+    assert.match(declarationsOf(rules, button, touchOrNarrow), /min-height:\s*2\.75rem;/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
@@ -203,26 +206,17 @@ test("on a phone every row of Staff view is as wide as the panel", async () => {
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone every row of Loaded score's buttons is as wide as the card", async () => {
+test("on a phone Unload score fills its row and the settings fill their boxes", async () => {
     const rules = await readRules();
     const onItsSide = "@media (32rem < width <= 56rem) and (pointer: coarse)";
 
     assert.match(declarationsOf(rules, ".loaded-score-top > button", touchOrNarrow), /flex:\s*1;/);
-    assert.match(declarationsOf(rules, ".loaded-score-card .controls", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-    assert.match(declarationsOf(rules, ".loaded-score-card .controls", onItsSide), /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
-    for (const button of [".loaded-score-card .controls > .button-primary", ".practice-panel > .controls > button"]) {
-        assert.match(declarationsOf(rules, button, touchOrNarrow), /grid-column:\s*span 2;/, button);
-    }
     assert.match(declarationsOf(rules, ".loaded-score-card .control-grid", onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
 });
 
-test("on a phone the practice buttons leave out their shortcuts, as Play leaves out its key", async () => {
+test("the staff tempo input uses the pink focus accent", async () => {
     const rules = await readRules();
-
-    for (const shortcut of [".loaded-score-card kbd", ".practice-panel .shortcut-hint"]) {
-        assert.match(declarationsOf(rules, shortcut, touchOrNarrow), /display:\s*none;/, shortcut);
-        assert.doesNotMatch(declarationsOf(rules, shortcut), /display:/, shortcut);
-    }
+    assert.match(declarationsOf(rules, ".staff-transport-tempo-value input:focus"), /outline:\s*2px solid #ff7bd5;/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.

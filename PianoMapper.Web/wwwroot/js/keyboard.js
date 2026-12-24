@@ -3,9 +3,10 @@ import { toAudioTime } from "./audio-clock.js";
 let attachedKeyboard;
 const pianoKeyInputTypes = new Set(["checkbox", "file", "radio"]);
 
-export function attach(element, dotNetReference, handledCodes) {
+export function attach(element, dotNetReference, handledCodes, headerAudio) {
     dispose();
 
+    const surfaces = headerAudio ? [element, headerAudio] : [element];
     const handledCodeSet = new Set(handledCodes);
     const keyDown = event => {
         if (isEditableTarget(event.target)) {
@@ -28,7 +29,7 @@ export function attach(element, dotNetReference, handledCodes) {
         invoke(dotNetReference, "HandleKeyUpAsync", createKeyboardEvent(event));
     };
     const focusLost = event => {
-        if (event?.relatedTarget && element.contains(event.relatedTarget)) {
+        if (event?.relatedTarget && surfaces.some(surface => surface.contains(event.relatedTarget))) {
             return;
         }
 
@@ -41,11 +42,13 @@ export function attach(element, dotNetReference, handledCodes) {
         }
     };
 
-    element.addEventListener("keydown", keyDown);
-    element.addEventListener("keyup", keyUp);
-    element.addEventListener("focusout", focusLost);
+    for (const surface of surfaces) {
+        surface.addEventListener("keydown", keyDown);
+        surface.addEventListener("keyup", keyUp);
+        surface.addEventListener("focusout", focusLost);
+    }
     document.addEventListener("visibilitychange", visibilityChanged);
-    attachedKeyboard = { element, keyDown, keyUp, focusLost, visibilityChanged };
+    attachedKeyboard = { surfaces, keyDown, keyUp, focusLost, visibilityChanged };
 }
 
 export function dispose() {
@@ -53,10 +56,12 @@ export function dispose() {
         return;
     }
 
-    const { element, keyDown, keyUp, focusLost, visibilityChanged } = attachedKeyboard;
-    element.removeEventListener("keydown", keyDown);
-    element.removeEventListener("keyup", keyUp);
-    element.removeEventListener("focusout", focusLost);
+    const { surfaces, keyDown, keyUp, focusLost, visibilityChanged } = attachedKeyboard;
+    for (const surface of surfaces) {
+        surface.removeEventListener("keydown", keyDown);
+        surface.removeEventListener("keyup", keyUp);
+        surface.removeEventListener("focusout", focusLost);
+    }
     document.removeEventListener("visibilitychange", visibilityChanged);
     attachedKeyboard = undefined;
 }

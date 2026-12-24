@@ -27,6 +27,7 @@ try {
     let sampleCount = 0;
     page.on("requestfinished", request => sampleCount += request.url().endsWith(".mp3") ? 1 : 0);
     await page.goto(url);
+    await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     const enableAudio = page.getByRole("button", { name: "Enable audio" });
     await enableAudio.waitFor({ timeout: 60000 });
     for (let attempt = 0; attempt < 300 && sampleCount < 120; attempt++) {
@@ -39,6 +40,7 @@ try {
     page.on("requestfailed", request => failed.push(new URL(request.url()).pathname));
     await enableAudio.click();
     await page.getByText("Sound plays on this device.").waitFor({ timeout: 30000 });
+    await page.keyboard.press("Escape");
     const peaks = await page.evaluate(async () => {
         const audio = await import("/js/audio.js");
         const peaks = [];

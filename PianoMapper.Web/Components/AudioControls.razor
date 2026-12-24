@@ -1,44 +1,65 @@
-<section class="control-card control-card-wide" aria-labelledby="audio-controls-heading">
-    <div class="control-card-heading">
-        <h2 id="audio-controls-heading">Audio</h2>
+<button class="button-quiet header-audio-button header-midi-button"
+        type="button"
+        @onclick="ConnectMidi"
+        disabled="@IsMidiConnecting"
+        aria-label="@($"{MidiConnectionLabel}. {MidiConnectionAction}")"
+        title="@MidiConnectionAction">
+    <ActionIcon Kind="ActionIconKind.Plug" />
+    <span class="midi-status-label">@MidiConnectionLabel</span>
+    <span class="midi-status-compact" aria-hidden="true">MIDI</span>
+    <span class="midi-status-dot @(HasMidiConnection ? "midi-status-connected" : null)" aria-hidden="true"></span>
+</button>
+<span class="header-audio-divider" aria-hidden="true"></span>
+<button class="button-quiet header-audio-button audio-menu-toggle"
+        id="audio-menu-toggle"
+        type="button"
+        popovertarget="audio-controls-popover">
+    <ActionIcon Kind="ActionIconKind.Audio" />
+    <span>Audio</span>
+</button>
+<div id="audio-controls-popover" class="audio-controls-popover" popover role="group" aria-labelledby="audio-menu-toggle">
+    <button class="button-primary" type="button" @onclick="EnableAudio" disabled="@IsInitialized">
+        <ActionIcon Kind="ActionIconKind.Audio" />
+        <span>Enable audio</span>
+    </button>
+    <div class="sound-source-picker" role="group" aria-label="Sound source">
+        <button class="@GetSoundSourceClass(BrowserSoundSource.Piano)"
+                type="button"
+                aria-pressed="@(SoundSource == BrowserSoundSource.Piano ? "true" : "false")"
+                disabled="@(!IsInitialized || IsSoundSourceChanging)"
+                title="Play the app's piano sounds on this device"
+                @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.Piano)">
+            This device
+        </button>
+        <button class="@GetSoundSourceClass(BrowserSoundSource.ExternalMidi)"
+                type="button"
+                aria-pressed="@(SoundSource == BrowserSoundSource.ExternalMidi ? "true" : "false")"
+                disabled="@(!IsInitialized || IsSoundSourceChanging || MidiOutputName is null)"
+                title="Play on a connected Roland piano, with the tone selected on it"
+                @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.ExternalMidi)">
+            MIDI piano
+        </button>
     </div>
-    <div class="control-card-groups">
-        <div class="control-group">
-            <div class="controls audio-buttons">
-                <button class="button-primary" type="button" @onclick="EnableAudio" disabled="@IsInitialized">
-                    <ActionIcon Kind="ActionIconKind.Audio" />
-                    <span>Enable audio</span>
-                </button>
-                <button type="button"
-                        @onclick="ConnectMidi"
-                        disabled="@IsMidiConnecting">
-                    <ActionIcon Kind="ActionIconKind.Plug" />
-                    <span>@(!HasMidiConnection ? "Connect MIDI piano" : "Reconnect MIDI piano")</span>
-                </button>
-                <div class="sound-source-picker" role="group" aria-label="Sound source">
-                    <button class="@GetSoundSourceClass(BrowserSoundSource.Piano)"
-                            type="button"
-                            aria-pressed="@(SoundSource == BrowserSoundSource.Piano)"
-                            disabled="@(!IsInitialized || IsSoundSourceChanging)"
-                            title="Play the app's piano sounds on this device"
-                            @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.Piano)">
-                        This device
-                    </button>
-                    <button class="@GetSoundSourceClass(BrowserSoundSource.ExternalMidi)"
-                            type="button"
-                            aria-pressed="@(SoundSource == BrowserSoundSource.ExternalMidi)"
-                            disabled="@(!IsInitialized || IsSoundSourceChanging || MidiOutputName is null)"
-                            title="Play on a connected Roland piano, with the tone selected on it"
-                            @onclick="() => SoundSourceSelected.InvokeAsync(BrowserSoundSource.ExternalMidi)">
-                        MIDI piano
-                    </button>
-                </div>
-            </div>
-        </div>
+    @if (!string.IsNullOrEmpty(AudioError))
+    {
+        <p class="control-note audio-control-error">@AudioError</p>
+    }
+    else if (IsSoundSourceChanging)
+    {
+        <p class="control-note audio-control-status">Changing sound source...</p>
+    }
+    <div class="audio-device-details">
+        <dl class="midi-connection-summary">
+            <div><dt>MIDI input</dt><dd>@MidiInputSummary</dd></div>
+            <div><dt>MIDI output</dt><dd>@MidiOutputSummary</dd></div>
+        </dl>
+        @if (!string.IsNullOrEmpty(MidiStatus))
+        {
+            <p class="control-note">@MidiStatus</p>
+        }
     </div>
-    <p class="control-note midi-connection-summary" role="status">MIDI input <strong>@MidiInputSummary</strong> · MIDI output <strong>@MidiOutputSummary</strong></p>
-    <p class="control-note" role="status">@MidiStatus</p>
-</section>
+</div>
+<span class="midi-status-announcement" role="status">MIDI input @MidiInputSummary · MIDI output @MidiOutputSummary @MidiStatus</span>
 
 @code {
     [Parameter]
@@ -49,6 +70,9 @@
 
     [Parameter]
     public bool IsSoundSourceChanging { get; set; }
+
+    [Parameter]
+    public string? AudioError { get; set; }
 
     [Parameter]
     public string? MidiOutputName { get; set; }
@@ -76,6 +100,12 @@
 
     [Parameter]
     public EventCallback ConnectMidi { get; set; }
+
+    private string MidiConnectionLabel => IsMidiConnecting
+        ? "Connecting MIDI..."
+        : HasMidiConnection ? "MIDI connected" : "MIDI not connected";
+
+    private string MidiConnectionAction => HasMidiConnection ? "Reconnect MIDI piano" : "Connect MIDI piano";
 
     private string GetSoundSourceClass(BrowserSoundSource source) =>
         source == SoundSource

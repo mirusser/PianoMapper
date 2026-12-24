@@ -14,30 +14,34 @@
 
 <main>
     <header class="page-header">
-        <div class="page-header-brand">
-            <PanelMenu Visibility="@panelVisibility"
-                       HasLoadedScore="@(loadedScore is not null && selectedScore is not null)"
-                       PanelToggled="TogglePanel" />
-            <p class="eyebrow">PianoER</p>
+        <div class="page-header-top">
+            <div class="page-header-brand">
+                <PanelMenu Visibility="@panelVisibility"
+                           HasLoadedScore="@(loadedScore is not null && selectedScore is not null)"
+                           PanelToggled="TogglePanel" />
+                <p class="eyebrow">PianoER</p>
+            </div>
+            <div class="page-header-audio" @ref="headerAudio">
+                <AudioControls IsInitialized="@AudioSession.IsInitialized"
+                               SoundSource="@soundSource"
+                               IsSoundSourceChanging="@isSoundSourceChanging"
+                               AudioError="@audioControlError"
+                               MidiOutputName="@midiOutputName"
+                               IsMidiConnecting="@isMidiConnecting"
+                               HasMidiConnection="@HasMidiConnection"
+                               MidiStatus="@midiStatus"
+                               MidiInputSummary="@MidiInputSummary"
+                               MidiOutputSummary="@MidiOutputSummary"
+                               EnableAudio="EnableAudioAsync"
+                               SoundSourceSelected="SelectSoundSourceAsync"
+                               ConnectMidi="ConnectMidiAsync" />
+            </div>
         </div>
         <HeaderStaff />
         <StatusNotice Message="@AudioStatus" Version="@audioStatusVersion" />
     </header>
     <section @ref="playSurface" class="play-surface" tabindex="0" aria-label="Piano play surface">
         <div class="control-dashboard">
-            <AudioControls IsInitialized="@AudioSession.IsInitialized"
-                           SoundSource="@soundSource"
-                           IsSoundSourceChanging="@isSoundSourceChanging"
-                           MidiOutputName="@midiOutputName"
-                           IsMidiConnecting="@isMidiConnecting"
-                           HasMidiConnection="@HasMidiConnection"
-                           MidiStatus="@midiStatus"
-                           MidiInputSummary="@MidiInputSummary"
-                           MidiOutputSummary="@MidiOutputSummary"
-                           EnableAudio="EnableAudioAsync"
-                           SoundSourceSelected="SelectSoundSourceAsync"
-                           ConnectMidi="ConnectMidiAsync" />
-
             <StorageSettings IsVisible="@panelVisibility.IsVisible(PagePanel.DeviceStorage)"
                              Hide="() => HidePanel(PagePanel.DeviceStorage)"
                              StorageFailed="ShowStorageFailure"
@@ -88,27 +92,6 @@
                     <div class="section-pair">
                         <section class="section-box" aria-labelledby="score-playback-heading">
                             <span class="section-box-kicker" id="score-playback-heading">Playback</span>
-                            <div class="controls">
-                                <button class="button-primary"
-                                        type="button"
-                                        @onclick="StartScorePlaybackAsync"
-                                        disabled="@(!AudioSession.IsInitialized)">
-                                    <ActionIcon Kind="@(ScorePlaybackSession.IsActive ? ActionIconKind.Restart : ActionIconKind.Play)" />
-                                    <span>Play / restart <kbd>P</kbd></span>
-                                </button>
-                                <button type="button"
-                                        @onclick="TogglePauseScorePlaybackAsync"
-                                        disabled="@(!ScorePlaybackSession.IsActive)">
-                                    <ActionIcon Kind="@(ScorePlaybackSession.IsPaused ? ActionIconKind.Play : ActionIconKind.Pause)" />
-                                    <span>@(ScorePlaybackSession.IsPaused ? "Resume" : "Pause")</span>
-                                </button>
-                                <button type="button"
-                                        @onclick="StopScorePlaybackFromControlAsync"
-                                        disabled="@(!ScorePlaybackSession.IsActive)">
-                                    <ActionIcon Kind="ActionIconKind.Stop" />
-                                    <span>Stop</span>
-                                </button>
-                            </div>
                             <div class="control-grid">
                                 <div class="timing-field">
                                     <span>From measure</span>
@@ -156,7 +139,6 @@
                                            Summary="@practiceCoordinator.Summary"
                                            CountInTicksDue="@practiceCoordinator.CountInTicksDue"
                                            TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
-                                           CanStart="@AudioSession.IsInitialized"
                                            IsActive="@practiceCoordinator.IsActive"
                                            CanChangeStaff="@(!practiceCoordinator.IsActive && !ScorePlaybackSession.IsActive && !IsSightReadingExerciseActive)"
                                            IsNoteCheckingActive="@IsIdleNoteCheckingActive"
@@ -165,8 +147,6 @@
                                            PlayOtherStaff="@playOtherPracticeStaff"
                                            OtherStaffVolume="@otherPracticeStaffVolume"
                                            RepeatPassage="@repeatPracticePassage"
-                                           Start="StartPracticeAsync"
-                                           Abort="AbortPracticeFromControlAsync"
                                            IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync"
                                            SelectedStaffChanged="SetPracticeStaffAsync"
                                            PlayOtherStaffChanged="SetPlayOtherPracticeStaff"
@@ -432,10 +412,10 @@
                                    min="@MinimumTempoBeatsPerMinute"
                                    max="@MaximumTempoBeatsPerMinute"
                                    step="1"
-                                   value="@TempoBeatsPerMinuteText"
-                                   disabled="@IsSightReadingExerciseActive"
-                                   @oninput="RememberTypedTempo"
-                                   @onchange="SelectTempoAsync" />
+                                   @bind:get="TempoBeatsPerMinuteText"
+                                   @bind:set="SelectTempoAsync"
+                                   disabled="@(!CanChangeTempo)"
+                                   @oninput="RememberTypedTempo" />
                         </label>
                         <div class="timing-field">
                             <span>On-time tolerance</span>
@@ -613,6 +593,20 @@
                      ShowsFrequencySpectrum="@panelVisibility.IsVisible(PagePanel.FrequencySpectrum)"
                      ShowsNotationHelp="@panelVisibility.IsVisible(PagePanel.NotationHelp)"
                      HidePanel="HidePanel">
+            <TransportContent>
+                <GrandStaffTransport CanPlayScore="@CanPlayGrandStaffScore"
+                                     IsPlaybackActive="@ScorePlaybackSession.IsActive"
+                                     IsPlaybackPaused="@ScorePlaybackSession.IsPaused"
+                                     TempoBpm="@((int)Math.Round(displayTempo.BeatsPerMinute))"
+                                     MinimumTempo="@MinimumTempoBeatsPerMinute"
+                                     MaximumTempo="@MaximumTempoBeatsPerMinute"
+                                     CanChangeTempo="@CanChangeTempo"
+                                     TogglePlayback="ToggleGrandStaffPlaybackAsync"
+                                     StopPlayback="StopScorePlaybackFromControlAsync"
+                                     OnTempoInput="RememberTypedTempo"
+                                     OnTempoChanged="SelectTempoAsync"
+                                     StepTempo="StepTempoAsync" />
+            </TransportContent>
             <StaffViewOptions>
                 <label class="control-checkbox">
                     <input type="checkbox"
@@ -694,11 +688,23 @@
                 @if (ShowsScoreNavigation)
                 {
                     <div class="controls score-page-navigation" role="group" aria-label="Score navigation">
-                        <button type="button" @onclick="ShowPreviousMeasures" disabled="@(!CanShowPreviousMeasures)">
-                            Previous measures <kbd>[</kbd>
+                        <button class="button-quiet"
+                                type="button"
+                                @onclick="ShowPreviousMeasures"
+                                disabled="@(!CanShowPreviousMeasures)"
+                                aria-label="Previous measure"
+                                title="Previous measure"
+                                aria-keyshortcuts="[">
+                            <ActionIcon Kind="ActionIconKind.ChevronLeft" />
                         </button>
-                        <button type="button" @onclick="ShowNextMeasures" disabled="@(!CanShowNextMeasures)">
-                            Next measures <kbd>]</kbd>
+                        <button class="button-quiet"
+                                type="button"
+                                @onclick="ShowNextMeasures"
+                                disabled="@(!CanShowNextMeasures)"
+                                aria-label="Next measure"
+                                title="Next measure"
+                                aria-keyshortcuts="]">
+                            <ActionIcon Kind="ActionIconKind.ChevronRight" />
                         </button>
                     </div>
                 }
@@ -853,6 +859,7 @@
     // The grade of the latest key note checking judged (an attack, or a release when holds count), for the run bar.
     private Verdict? lastNoteCheckGrade;
     private ElementReference playSurface;
+    private ElementReference headerAudio;
     private AudioClockAnchor? audioClockAnchor;
     private IJSObjectReference? keyboardModule;
     private IJSObjectReference? midiModule;
@@ -930,6 +937,7 @@
         }
     } = "Starting audio...";
 
+    private string? audioControlError;
     private string midiStatus = string.Empty;
     private string? fingeringReachStatus;
     private string? fingeringGenerationStatus;
@@ -965,6 +973,7 @@
     // What is typed into the Beats per measure and Tempo fields but not committed yet: see GetTypedTiming.
     private string? typedMeterNumeratorText;
     private string? typedTempoText;
+    private bool isTempoChanging;
     private (TimeSignature TimeSignature, Tempo Tempo)? timingBeforeSightReadingExercise;
     private TimeSpan onTimeTolerance = TimeSpan.FromMilliseconds(NormalToleranceMilliseconds);
 
@@ -1040,6 +1049,11 @@
         ElapsedTime = sightReadingExerciseCoordinator.ElapsedTime,
     };
 
+    private bool CanChangeTempo => !IsSightReadingExerciseActive && !isTempoChanging;
+
+    private bool CanPlayGrandStaffScore => AudioSession.IsInitialized && !isTempoChanging &&
+        (ScorePlaybackSession.IsActive || (loadedSavedScoreId is not null && scorePerformance is not null));
+
     private string TempoBeatsPerMinuteText =>
         displayTempo.BeatsPerMinute.ToString("F0", CultureInfo.InvariantCulture);
 
@@ -1062,8 +1076,12 @@
 
     private int OnTimeToleranceMilliseconds => (int)onTimeTolerance.TotalMilliseconds;
 
+    private const string AudioEnablePrompt = "Open Audio and select Enable audio.";
+    private const string MidiConnectionFailedStatus = "MIDI could not connect. Open Audio for details.";
+
     // The browser's own error goes to the log: its message carries JavaScript stack frames.
-    private const string AudioStartFailedStatus = "Audio could not start. Select Enable audio to try again.";
+    private const string AudioStartFailedDetail = "Audio could not start. Select Enable audio to try again.";
+    private const string AudioStartFailedStatus = "Audio could not start. Open Audio and select Enable audio to try again.";
 
     private string AudioReadyStatus => soundSource switch
     {
@@ -1648,13 +1666,14 @@
             await AudioSession.StartPianoSampleDownloadAsync();
             if (!await AudioSession.CanStartWithoutUserGestureAsync())
             {
-                AudioStatus = "Select Enable audio to start audio.";
+                AudioStatus = AudioEnablePrompt;
                 return;
             }
         }
         catch (JSException exception)
         {
             Logger.LogWarning(exception, "Audio could not start when the page opened");
+            audioControlError = AudioStartFailedDetail;
             AudioStatus = AudioStartFailedStatus;
             return;
         }
@@ -1664,6 +1683,7 @@
 
     private async Task EnableAudioAsync()
     {
+        audioControlError = null;
         try
         {
             audioClockAnchor = await AudioSession.InitializeAsync();
@@ -1675,6 +1695,7 @@
         catch (JSException exception)
         {
             Logger.LogWarning(exception, "Audio could not start");
+            audioControlError = AudioStartFailedDetail;
             AudioStatus = AudioStartFailedStatus;
         }
     }
@@ -1702,6 +1723,7 @@
             return;
         }
 
+        audioControlError = null;
         isSoundSourceChanging = true;
         AudioStatus = selectedSource switch
         {
@@ -1723,7 +1745,8 @@
         }
         catch (JSException exception)
         {
-            AudioStatus = $"Sound could not change: {exception.Message}";
+            audioControlError = $"Sound could not change: {exception.Message}";
+            AudioStatus = audioControlError;
         }
         finally
         {
@@ -1781,6 +1804,14 @@
         {
             isMidiConnecting = false;
             RefreshExternalMidiAudioStatus();
+            if (!string.IsNullOrEmpty(midiStatus))
+            {
+                AudioStatus = MidiConnectionFailedStatus;
+            }
+            else if (AudioStatus == MidiConnectionFailedStatus)
+            {
+                AudioStatus = AudioSession.IsInitialized ? AudioReadyStatus : AudioEnablePrompt;
+            }
         }
     }
 
@@ -1805,7 +1836,7 @@
         {
             midiInputNames = [];
             midiOutputName = null;
-            midiStatus = $"MIDI could not connect: {exception.Message} Select Connect MIDI piano to retry.";
+            midiStatus = $"MIDI could not connect: {exception.Message} Select the MIDI status in the header to retry.";
         }
         finally
         {
@@ -1856,7 +1887,7 @@
         displayTempo = score.Tempo;
         // A new score is a new context: what the status said about the exercise or the last score no longer holds.
         string loadedStatus = string.IsNullOrWhiteSpace(score.Title) ? "Score loaded." : $"Loaded {score.Title}.";
-        AudioStatus = AudioSession.IsInitialized ? loadedStatus : $"{loadedStatus} Select Enable audio to start audio.";
+        AudioStatus = AudioSession.IsInitialized ? loadedStatus : $"{loadedStatus} {AudioEnablePrompt}";
 
         if (metronomeWasRunning)
         {
@@ -1999,7 +2030,7 @@
         ResetNoteReadingSession();
         AudioStatus = AudioSession.IsInitialized
             ? "Score unloaded."
-            : "Score unloaded. Select Enable audio to start audio.";
+            : $"Score unloaded. {AudioEnablePrompt}";
 
         selectedFirstMeasure = 0;
         selectedLastMeasure = 0;
@@ -2124,6 +2155,16 @@
     }
 
     private Task StartScorePlaybackAsync() => PlayScoreAsync(isResume: false);
+
+    private Task ToggleGrandStaffPlaybackAsync()
+    {
+        if (!CanPlayGrandStaffScore)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ScorePlaybackSession.IsActive ? TogglePauseScorePlaybackAsync() : StartScorePlaybackAsync();
+    }
 
     private void SetPlaybackStaff(ChangeEventArgs eventArgs) =>
         playbackStaff = Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
@@ -3180,23 +3221,39 @@
             displayTempo);
     }
 
-    private Task SelectTempoAsync(ChangeEventArgs eventArgs)
+    private async Task SelectTempoAsync(string? value)
     {
+        if (!CanChangeTempo)
+        {
+            return;
+        }
+
         manualTapTempoTracker.Reset();
         typedTempoText = null;
         int beatsPerMinute = ParseClampedInteger(
-            eventArgs,
+            new ChangeEventArgs { Value = value },
             (int)displayTempo.BeatsPerMinute,
             MinimumTempoBeatsPerMinute,
             MaximumTempoBeatsPerMinute);
         // Already in use when a key on the piano committed it: applying it again would stop the run that key started.
         if (beatsPerMinute == displayTempo.BeatsPerMinute)
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        return ApplyTimingAsync(displayTimeSignature, new Tempo(beatsPerMinute));
+        isTempoChanging = true;
+        try
+        {
+            await ApplyTimingAsync(displayTimeSignature, new Tempo(beatsPerMinute));
+        }
+        finally
+        {
+            isTempoChanging = false;
+        }
     }
+
+    private Task StepTempoAsync(int step) => SelectTempoAsync(
+        ((int)Math.Round(displayTempo.BeatsPerMinute) + step).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
     /// The timing typed into the Beats per measure and Tempo fields, clamped as they clamp it, or null when it is the timing
@@ -4066,7 +4123,8 @@
             "attach",
             playSurface,
             inputReference,
-            handledCodes);
+            handledCodes,
+            headerAudio);
     }
 
     private void UpdateMidiConnectionStatus(BrowserMidiConnectionStatus status)
@@ -4076,7 +4134,7 @@
         midiStatus = GetMidiStatusMessage(status);
     }
 
-    // Empty when the Audio card's "MIDI input … · MIDI output …" summary already says it all (piano found or not),
+    // Empty when the Audio menu's "MIDI input … · MIDI output …" summary already says it all (piano found or not),
     // so only the messages that explain why something is unavailable are shown.
     internal static string GetMidiStatusMessage(BrowserMidiConnectionStatus status)
     {

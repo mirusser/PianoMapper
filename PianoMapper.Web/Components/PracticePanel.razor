@@ -1,14 +1,4 @@
 <section class="practice-panel" aria-label="Practice controls">
-    <div class="controls">
-        <button type="button" @onclick="Start" disabled="@(!CanStart)">
-            <ActionIcon Kind="@(State == PracticeSessionState.Idle ? ActionIconKind.Play : ActionIconKind.Restart)" />
-            <span>Start / retry timed practice<span class="shortcut-hint"> (T)</span></span>
-        </button>
-        <button type="button" @onclick="Abort" disabled="@(!IsActive)">
-            <ActionIcon Kind="ActionIconKind.Stop" />
-            <span>Abort practice<span class="shortcut-hint"> (C)</span></span>
-        </button>
-    </div>
     <div class="control-grid">
         <div class="timing-field">
             <span>Note checking</span>
@@ -175,9 +165,6 @@
     public int TotalCountInTicks { get; set; }
 
     [Parameter]
-    public bool CanStart { get; set; }
-
-    [Parameter]
     public bool IsActive { get; set; }
 
     [Parameter]
@@ -204,12 +191,6 @@
 
     [Parameter]
     public bool RepeatPassage { get; set; }
-
-    [Parameter]
-    public EventCallback Start { get; set; }
-
-    [Parameter]
-    public EventCallback Abort { get; set; }
 
     [Parameter]
     public EventCallback<NoteReadingMode> IdleNoteReadingModeChanged { get; set; }
