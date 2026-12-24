@@ -25,13 +25,13 @@
     // In page order. The loaded-score card exists only while a score is loaded.
     private static readonly (PagePanel Panel, string Label, ActionIconKind Icon)[] AllItems =
     [
+        (PagePanel.PianoKeyboard, "88-key piano", ActionIconKind.PianoKeys),
         (PagePanel.DeviceStorage, "Device storage", ActionIconKind.Drive),
-        (PagePanel.ImportedScore, "Saved scores", ActionIconKind.Folder),
+        (PagePanel.ImportedScore, "Scores", ActionIconKind.Folder),
         (PagePanel.LoadedScore, "Loaded score", ActionIconKind.ScorePage),
         (PagePanel.FreePlay, "Free play", ActionIconKind.Notes),
         (PagePanel.Notation, "Fingering tools", ActionIconKind.Hand),
         (PagePanel.TimingAndMetronome, "Timing & metronome", ActionIconKind.Metronome),
-        (PagePanel.PianoKeyboard, "88-key piano", ActionIconKind.PianoKeys),
         (PagePanel.NoteReadingExercise, "Practice", ActionIconKind.Target),
         (PagePanel.Progress, "Progress", ActionIconKind.Trend),
         (PagePanel.Waveform, "Waveform", ActionIconKind.Wave),

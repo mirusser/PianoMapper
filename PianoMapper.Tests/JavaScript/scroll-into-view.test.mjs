@@ -41,7 +41,7 @@ test("Back to top leaves the focus alone when it was clicked, because losing it 
 
 // A page where the staff panel starts at top, in the sizes measured at 360 px: 168 px of header, the first row's label and
 // row, the second row, and the piano's keys. Tells where the page scrolled to, or null when it stayed.
-function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, reducesMotion = false }) {
+function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, reducesMotion = false, isTouchScreen = false }) {
     const box = (start, height) => ({ getBoundingClientRect: () => ({ top: top + start, bottom: top + start + height, height }) });
     const first = 218;
     const second = first + rowHeight + 38;
@@ -58,7 +58,7 @@ function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, red
     const scrolled = [];
     const page = {
         document: { documentElement: { clientHeight: windowHeight } },
-        matchMedia: () => ({ matches: reducesMotion }),
+        matchMedia: query => ({ matches: query === "(pointer: coarse)" ? isTouchScreen : reducesMotion }),
         scrollY: 2000,
         scrollTo: options => scrolled.push(options),
     };
@@ -99,6 +99,31 @@ test("a start leaves the page alone while the rows are in view, or the first one
     assert.equal(startRun({ top: -150, windowHeight: 340 }), null);
     assert.notEqual(startRun({ top: 100, windowHeight: 780 }), null, "The second row is cut off.");
     assert.notEqual(startRun({ top: -300, windowHeight: 780 }), null, "The first row is cut off.");
+});
+
+test("a start on a touch screen moves on to the piano's keys while the rows are in view, no further than needed", () => {
+    // The keys end 885 px below the window's top, and the second row 636 px below it.
+    assert.deepEqual(startRun({ top: -100, windowHeight: 860, isTouchScreen: true }), { panelTop: 860 - 8 - 985, behavior: "smooth" });
+    assert.equal(startRun({ top: -100, windowHeight: 780, isTouchScreen: true }).panelTop, -218 + 6.5, "The rows stay in view.");
+    assert.equal(startRun({ top: -100, windowHeight: 860, isTouchScreen: true, reducesMotion: true }).behavior, "instant");
+    assert.equal(startRun({ top: -100, windowHeight: 860 }), null, "With a mouse the page stays.");
+});
+
+test("a start on a touch screen leaves the page alone when the keys are in view, hidden or do not fit with the rows", () => {
+    assert.equal(startRun({ top: -100, windowHeight: 885, isTouchScreen: true }), null, "In view");
+    assert.equal(startRun({ top: -100, windowHeight: 860, isTouchScreen: true, keysAreShown: false }), null, "Hidden");
+    assert.equal(startRun({ top: -100, windowHeight: 760, isTouchScreen: true }), null, "Too high");
+    assert.equal(startRun({ top: -150, windowHeight: 340, isTouchScreen: true }), null, "A phone on its side");
+});
+
+test("a second start on a touch screen leaves the page where the first one put it", () => {
+    // In 767.2 px the rows and the keys have 0.1 px to spare above and below, which is less than the browser rounds by.
+    for (const windowHeight of [860, 780, 767.2]) {
+        const { panelTop } = startRun({ top: -100, windowHeight, isTouchScreen: true });
+        for (const rounding of [-0.5, 0, 0.5]) {
+            assert.equal(startRun({ top: panelTop + rounding, windowHeight, isTouchScreen: true }), null, `${rounding} px off in ${windowHeight} px`);
+        }
+    }
 });
 
 test("a start jumps to the staff for people who asked for less motion", () => {

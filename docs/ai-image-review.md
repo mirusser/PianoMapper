@@ -7,8 +7,8 @@ Direct MusicXML imports, the standalone PWA, and the [alternate recognizer](user
 ## Using it
 
 1. Create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) just for PianoMapper and give it a low credit limit.
-2. Open the HTTPS app on a server you trust. In **Saved scores**, paste the key into **OpenRouter key**. **Use for one hour** keeps it active until you reload or close the page, the server restarts, or the hour ends. On a private device, you can instead select **Remember on this device** and **Save key**. The app clears the field when you submit it.
-3. Select **Improve image and PDF imports with AI (experimental)** before choosing a file. The choice resets after that file. MusicXML remains available without the server.
+2. Open the HTTPS app on a server you trust. In **Scores**, paste the key into **OpenRouter key**. **Use for one hour** keeps it active until you reload or close the page, the server restarts, or the hour ends. On a private device, you can instead select **Remember on this device** and **Save key**. The app clears the field when you submit it.
+3. Select **AI review for imports** before choosing a file. The choice resets after that file. MusicXML remains available without the server.
 
 Use a dedicated [OpenRouter key with a low spending limit](https://openrouter.ai/docs/api/reference/authentication). A compromised server or script running on this site could use your credit. If you suspect exposure, delete the key at OpenRouter and create another.
 

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const stylesheetUrl = new URL("../../PianoMapper.Web/wwwroot/css/app.css", import.meta.url);
+const canvasScriptUrl = new URL("../../PianoMapper.Web/wwwroot/js/canvas.js", import.meta.url);
 const narrowWindow = "@media (max-width: 48rem)";
 const phone = "@media (max-width: 32rem)";
 const touchOrNarrow = "@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse)";
@@ -69,6 +70,17 @@ test("page, cards and boxes share their insets", async () => {
     assert.match(menu, /width:[^;]*var\(--page-inset\)/);
 });
 
+// Browser/panel-visibility.mjs measures the distances on the page.
+test("one gap sets the distance between all panels, so none of them adds its own", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".visualization-stack"), /(?<![\w-])gap:\s*0\.65rem;/);
+    assert.match(declarationsOf(rules, ".analysis-grid"), /(?<![\w-])gap:\s*0\.65rem;/);
+    for (const panel of [".visualization-panel", ".control-card", ".score-card", ".timing-metronome-card", ".visualization-help"]) {
+        assert.doesNotMatch(declarationsOf(rules, panel), /margin(-top|-bottom)?:(?!\s*0;)/, panel);
+    }
+});
+
 test("in a narrow window the card is the only bordered layer", async () => {
     const rules = await readRules();
     const insets = declarationsOf(rules, ":root", narrowWindow);
@@ -90,10 +102,15 @@ test("in a narrow window the card is the only bordered layer", async () => {
     }
 });
 
-test("in a narrow window the message fills its row, whatever its length, with its close button at the right end", async () => {
-    const message = declarationsOf(await readRules(), ".status-chip", narrowWindow);
+// The grand staff is right under the header, so a message in the page's flow would move it during a run.
+test("in a narrow window the message fills its row, whatever its length, with its close button at the right end, and moves nothing", async () => {
+    const rules = await readRules();
+    const message = declarationsOf(rules, ".status-chip", narrowWindow);
 
-    assert.match(message, /position:\s*static;/);
+    assert.match(declarationsOf(rules, ".status-chip"), /position:\s*absolute;/);
+    assert.doesNotMatch(message, /position:/);
+    assert.match(message, /left:\s*var\(--card-inset\);/);
+    assert.match(message, /right:\s*var\(--card-inset\);/);
     assert.doesNotMatch(message, /(?<![\w-])width:/);
     assert.match(message, /max-width:\s*none;/);
     assert.match(message, /justify-content:\s*space-between;/);
@@ -219,6 +236,18 @@ test("the staff tempo input uses the pink focus accent", async () => {
     assert.match(declarationsOf(rules, ".staff-transport-tempo-value input:focus"), /outline:\s*2px solid #ff7bd5;/);
 });
 
+// Browser/staff-controls.mjs measures the field in a browser.
+test("the search field's icon stands clear of the text and lets presses through to the field", async () => {
+    const rules = await readRules();
+    const icon = declarationsOf(rules, ".saved-score-search > .action-icon");
+    const rem = (declarations, name) => Number(declarations.match(new RegExp(`(?<![\\w-])${name}:\\s*([\\d.]+)rem;`))?.[1]);
+    const iconEnd = rem(icon, "left") + rem(declarationsOf(rules, ".action-icon"), "width");
+
+    assert.match(icon, /pointer-events:\s*none;/);
+    const textStart = Number(declarationsOf(rules, ".saved-score-search input").match(/(?<![\w-])padding:(?:\s*[\d.]+rem){3}\s*([\d.]+)rem;/)?.[1]);
+    assert.ok(textStart >= iconEnd + 0.3, `The text starts at ${textStart}rem and the icon ends at ${iconEnd}rem.`);
+});
+
 // Browser/staff-controls.mjs measures these rows in a browser.
 test("on a phone Save score and Refresh share the width that the list's pages leave them", async () => {
     const rules = await readRules();
@@ -271,14 +300,13 @@ test("on a phone every row of Device storage's buttons is as wide as its box", a
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Key options fills its row, beside the arrows and, when the phone is on its side, the next-key hint", async () => {
+test("on a phone Key options fills its row, beside the arrows", async () => {
     const rules = await readRules();
     const toggle = ".panel-description > .disclosure-toggle";
 
-    assert.match(declarationsOf(rules, toggle), /margin-left:\s*auto;/, "At the right on a computer, also without the hint.");
+    assert.match(declarationsOf(rules, toggle), /margin-left:\s*auto;/, "At the right on a computer.");
     assert.match(declarationsOf(rules, toggle, touchOrNarrow), /flex:\s*1 1 auto;/);
     assert.match(declarationsOf(rules, toggle, touchOrNarrow), /justify-content:\s*center;/);
-    assert.match(declarationsOf(rules, ".panel-description > p:has(~ .disclosure-toggle)", phone), /flex-basis:\s*100%;/, "The hint has a row of its own.");
 });
 
 test("the tiles under a heading keep clear of it", async () => {
@@ -365,4 +393,89 @@ test("the page's end does not move the light at the page's top", async () => {
 
     // 8% of the page's height without the footer, as the light stood before there was one.
     assert.match(body, /circle at 92% calc\(8% - 0\.08 \* var\(--page-footer-height\)\)/);
+});
+
+// The sheet's custom properties and the canvas's own paper and ink, in dark and light mode.
+const readSheets = async rules => {
+    const script = await readFile(canvasScriptUrl, "utf8");
+    const palette = name => script.match(new RegExp(`const ${name} = \\{(.*?)\\n\\};`, "s"))[1];
+    const ink = name => palette(name).match(/^ {4}note: "(#\w+)"/m)[1];
+    const property = (selector, name) => declarationsOf(rules, selector).match(new RegExp(`--sheet-${name}:\\s*(#\\w+);`))?.[1];
+    const sheet = selector => ({ paper: property(selector, "paper"), ink: property(selector, "ink") });
+
+    return [
+        { ...sheet(".score-sheet"), canvasPaper: script.match(/const canvasBackground = "(#\w+)"/)[1], canvasInk: ink("darkGrandStaffPalette"), verdict: "" },
+        {
+            ...sheet(".score-sheet-light"),
+            canvasPaper: palette("lightGrandStaffPalette").match(/background: "(#\w+)"/)[1],
+            canvasInk: ink("lightGrandStaffPalette"),
+            verdict: ".score-sheet-light ",
+        },
+    ];
+};
+const toRgb = color => (color.length === 4 ? [...color.slice(1)].map(digit => digit + digit) : color.match(/\w\w/g))
+    .map(channel => parseInt(channel, 16));
+// WCAG 2.2.
+const contrastRatio = (first, second) => {
+    const luminance = rgb => rgb
+        .map(channel => channel / 255)
+        .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+    const [lighter, darker] = [luminance(first), luminance(second)].sort((one, other) => other - one);
+    return (lighter + 0.05) / (darker + 0.05);
+};
+
+// Browser/score-sheet.mjs measures the sheet in a browser.
+test("the rows of the staff share one sheet that has the canvas's own paper and ink, so no seam shows", async () => {
+    const rules = await readRules();
+    const sheet = declarationsOf(rules, ".score-sheet");
+    const canvas = declarationsOf(rules, ".piano-canvas");
+
+    for (const { paper, ink, canvasPaper, canvasInk } of await readSheets(rules)) {
+        assert.deepEqual(toRgb(paper), toRgb(canvasPaper));
+        assert.equal(ink, canvasInk);
+    }
+    assert.doesNotMatch(sheet, /gap/);
+    assert.match(sheet, /background:\s*var\(--sheet-paper\);/);
+    assert.match(sheet, /border:\s*1px solid var\(--sheet-edge\);/);
+    assert.match(canvas, /border-color:\s*transparent;/, "The sheet has the only edge.");
+    assert.match(canvas, /background:\s*none;/);
+    assert.match(declarationsOf(rules, ".score-canvas-layer"), /margin-inline:\s*-1px;/, "The canvases keep their size.");
+    // Clipping would put the playback cursor's layer behind a mask, and an inset shadow in place of the border dropped
+    // frames in Firefox while a score was playing.
+    assert.doesNotMatch(sheet, /overflow|clip-path|mask|box-shadow/);
+});
+
+test("the words on the sheet reach 4.5:1 on its paper in both modes", async () => {
+    const rules = await readRules();
+    const quietShare = Number(declarationsOf(rules, ".score-sheet")
+        .match(/--sheet-quiet-ink:\s*color-mix\(in srgb, var\(--sheet-ink\) (\d+)%, var\(--sheet-paper\)\);/)[1]) / 100;
+
+    assert.match(declarationsOf(rules, ".score-row-label"), /(?<![\w-])color:\s*var\(--sheet-quiet-ink\);/);
+    assert.match(declarationsOf(rules, ".score-row-label-current"), /(?<![\w-])color:\s*var\(--sheet-ink\);/);
+    for (const { paper, ink, verdict } of await readSheets(rules)) {
+        const background = toRgb(paper);
+        const quiet = toRgb(ink).map((channel, index) => channel * quietShare + background[index] * (1 - quietShare));
+        assert.ok(contrastRatio(quiet, background) >= 4.5, `The quiet ink on ${paper}`);
+        for (const name of ["correct", "early", "late"]) {
+            const color = declarationsOf(rules, `${verdict}.verdict-${name}`).match(/(?<![\w-])color:\s*(#\w+);/)[1];
+            assert.ok(contrastRatio(toRgb(color), background) >= 4.5, `${name}, ${color} on ${paper}`);
+        }
+    }
+});
+
+test("the timing gauge takes no more height than the label it stands beside, on a phone too", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".score-row-label"), /line-height:\s*1rem;/);
+    for (const media of [undefined, phone]) {
+        assert.doesNotMatch(declarationsOf(rules, ".timing-gauge", media), /padding|border|display:\s*grid/, media);
+    }
+});
+
+test("on a phone the whole sheet scrolls sideways in one piece", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".piano-canvas-stack-score", phone), /overflow-x:\s*auto;/);
+    assert.match(declarationsOf(rules, ".piano-canvas-stack-score > .score-sheet", phone), /min-width:\s*40rem;/);
 });

@@ -3,12 +3,12 @@
 @inject IJSRuntime JS
 @inject TimeProvider Time
 
-<details class="score-card control-card-wide settings-card"
+<details class="score-card settings-card"
          aria-labelledby="saved-scores-heading"
          open
          hidden="@(!IsVisible)">
     <summary class="control-card-heading">
-        <h2 id="saved-scores-heading">Saved scores</h2>
+        <h2 id="saved-scores-heading">Scores</h2>
         <span class="saved-score-count">@(savedScores?.TotalCount.ToString(CultureInfo.CurrentCulture) ?? "…")</span>
         <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
             Hide
@@ -25,14 +25,15 @@
         }
         else
         {
-            <label class="saved-score-search">
-                <span>Find a score</span>
+            <div class="saved-score-search">
+                <ActionIcon Kind="ActionIconKind.Search" />
                 <input type="search"
                        placeholder="Search by title"
+                       aria-label="Search by title"
                        @bind="searchText"
                        @bind:event="oninput"
                        @bind:after="SearchAsync" />
-            </label>
+            </div>
             @if (savedScores.Scores.Count == 0)
             {
                 <p class="control-note">No scores match that title.</p>

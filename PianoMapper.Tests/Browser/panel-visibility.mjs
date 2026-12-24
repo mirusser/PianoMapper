@@ -55,6 +55,60 @@ const checkFirstVisit = async options => {
     assert.equal(await page.locator(".storage-card").evaluate(card => card.open), false, "Working storage leaves the card folded.");
 };
 
+// The staff comes first and the piano right under it. The other panels follow in the menu's order, on screen as in the
+// document, which the Tab key and screen readers go by, and all as far apart.
+const checkOrder = async options => {
+    const at = `at ${options.viewport.width} px`;
+    const page = await open(options);
+    await scoresListed(page);
+    await page.locator(".saved-score-row").first().click();
+    await page.locator(".loaded-score-card").waitFor();
+    const readPanels = () => page.evaluate(() => {
+        const box = panel => {
+            const { top, bottom } = panel.getBoundingClientRect();
+            return { name: (panel.querySelector("h2")?.textContent ?? "Notation & sound help").trim(), top, bottom };
+        };
+        const panels = document.querySelectorAll(".play-surface :is(.visualization-panel, .control-card, .score-card, .visualization-help)");
+        return [document.querySelector(".page-header"), ...panels].filter(panel => panel.checkVisibility()).map(box);
+    });
+    const assertDistances = ([header, staff, ...others], shown) => {
+        assert.ok(Math.abs(staff.top - header.bottom - 11.2) < 0.1, `The staff is right under the header ${at}: ${staff.top - header.bottom}`);
+        let above = staff;
+        for (const panel of others) {
+            // On a computer the two sound views stand side by side.
+            if (panel.top !== above.top) {
+                assert.ok(Math.abs(panel.top - above.bottom - 10.4) < 0.1, `${panel.name} keeps its distance ${at} with ${shown}: ${panel.top - above.bottom}`);
+            }
+            above = panel;
+        }
+    };
+
+    const items = page.locator("#panel-menu label");
+    const inMenu = await withMenu(page, async () => {
+        for (const item of await items.all()) {
+            await item.getByRole("checkbox").check();
+        }
+        return (await items.allTextContents()).map(name => name.trim());
+    });
+    const [header, ...panels] = await readPanels();
+    assert.deepEqual(inMenu, [
+        "88-key piano", "Device storage", "Scores", "Loaded score", "Free play", "Fingering tools", "Timing & metronome",
+        "Practice", "Progress", "Waveform", "Frequency spectrum", "Notation & sound help",
+    ]);
+    assert.deepEqual(panels.map(({ name }) => name), ["Grand staff", ...inMenu]);
+    assert.ok(panels.every(({ top }, index) => index === 0 || top >= panels[index - 1].top), `The panels stand in that order ${at}.`);
+    assertDistances([header, ...panels], "every panel");
+
+    // Hidden panels leave no gap behind.
+    await withMenu(page, async item => {
+        for (const name of ["Device storage", "Scores", "Loaded score", "Free play", "Fingering tools"]) {
+            await item(name).uncheck();
+        }
+    });
+    assertDistances(await readPanels(), "five panels hidden");
+    await page.context().close();
+};
+
 // Storage that fails shows its panel and the warning in it, also to someone who had hidden the panel.
 const checkStorageFailure = async (options, choices) => {
     const page = await open(options, ({ choicesKey, choices }) => {
@@ -100,7 +154,8 @@ try {
         checkStorageFailure(phone),
         checkStorageFailure(desktop, '{"DeviceStorage":false,"FreePlay":false}'),
     ]);
-    console.log("A first visit hides four panels, choices last, and failing storage shows its panel with the warning.");
+    await Promise.all([phone, { ...phone, viewport: { width: 764, height: 360 } }, desktop].map(checkOrder));
+    console.log("A first visit hides four panels, choices last, failing storage shows its panel with the warning, and the panels follow the staff and the piano in the menu's order.");
 } finally {
     await browser.close();
 }

@@ -11,13 +11,13 @@ public sealed class PanelMenuTests
 {
     private static readonly string[] PanelsInPageOrder =
     [
+        "88-key piano",
         "Device storage",
-        "Saved scores",
+        "Scores",
         "Loaded score",
         "Free play",
         "Fingering tools",
         "Timing &amp; metronome",
-        "88-key piano",
         "Practice",
         "Progress",
         "Waveform",
@@ -43,7 +43,7 @@ public sealed class PanelMenuTests
 
         Assert.False(FindItem(html, "Loaded score").Success);
         Assert.False(IsChecked(html, "Device storage"));
-        Assert.True(FindItem(html, "Saved scores").Success);
+        Assert.True(FindItem(html, "Scores").Success);
         Assert.Equal(PanelsInPageOrder.Length - 1, CountCheckboxes(html));
     }
 
@@ -56,7 +56,7 @@ public sealed class PanelMenuTests
 
         string html = await RenderMenuAsync(visibility, hasLoadedScore: true);
 
-        Assert.True(IsChecked(html, "Saved scores"));
+        Assert.True(IsChecked(html, "Scores"));
         Assert.False(IsChecked(html, "Timing &amp; metronome"));
         Assert.True(IsChecked(html, "Fingering tools"));
         Assert.False(IsChecked(html, "Frequency spectrum"));

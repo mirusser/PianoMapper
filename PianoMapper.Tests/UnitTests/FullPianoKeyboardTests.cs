@@ -169,8 +169,8 @@ public sealed class FullPianoKeyboardTests
             Assert.Equal(initialHtml, root.ToHtmlString());
             var directUpdate = Assert.Single(runtime.Module.Calls);
             Assert.Equal("updateNotes", directUpdate.Name);
-            Assert.Equal([60], Assert.IsType<int[]>(directUpdate.Args[2]));
-            Assert.Equal([61], Assert.IsType<int[]>(directUpdate.Args[3]));
+            Assert.Equal([60], Assert.IsType<int[]>(directUpdate.Args[1]));
+            Assert.Equal([61], Assert.IsType<int[]>(directUpdate.Args[2]));
 
             runtime.Module.Calls.Clear();
             await host.Keyboard.PulseNotesAsync([61]);
@@ -183,8 +183,22 @@ public sealed class FullPianoKeyboardTests
             host.Render();
             Assert.Equal(initialHtml, root.ToHtmlString());
             var parameterUpdate = Assert.Single(runtime.Module.Calls);
-            Assert.Equal([64], Assert.IsType<int[]>(parameterUpdate.Args[2]));
+            Assert.Equal([64], Assert.IsType<int[]>(parameterUpdate.Args[1]));
         });
+    }
+
+    /// <summary>The keys to play next light up on the piano and are in its name for a screen reader, without a note on the card.</summary>
+    [Fact]
+    public async Task Keyboard_NextKeys_ChangeOnlyTheKeysAndTheirSpokenName()
+    {
+        string without = await RenderKeyboardAsync([]);
+        string with = await RenderKeyboardAsync([60, 64]);
+
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(with, "piano-key-next"));
+        Assert.Contains("Next to play: C4, E4.", with, StringComparison.Ordinal);
+        Assert.Equal(without, with
+            .Replace(" piano-key-next", string.Empty, StringComparison.Ordinal)
+            .Replace(" Next to play: C4, E4.", string.Empty, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -330,6 +344,22 @@ public sealed class FullPianoKeyboardTests
             Assert.DoesNotContain("piano-key-active", releasedHtml, StringComparison.Ordinal);
             Assert.Equal(parentRenders, host.RenderCount);
         });
+    }
+
+    private static async Task<string> RenderKeyboardAsync(HashSet<int> nextMidiNumbers)
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<FullPianoKeyboard>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(FullPianoKeyboard.ActiveMidiNumbers)] = new HashSet<int>(),
+                [nameof(FullPianoKeyboard.NextMidiNumbers)] = nextMidiNumbers,
+            }))).ToHtmlString());
     }
 
     private sealed class KeyboardHost : ComponentBase

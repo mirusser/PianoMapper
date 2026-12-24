@@ -22,7 +22,7 @@ The [user guide](docs/user-guide.md) covers practice modes, timing, notation, ke
 
 ## 🎼 Bring your own scores
 
-Import MusicXML (`.mxl`, `.musicxml`, `.xml`) or use the hosted app to recognize JPEG, PNG and PDF sheet music with Audiveris. Drop a file on the picker under **Saved scores**. Saved scores can be downloaded as MusicXML.
+Import MusicXML (`.mxl`, `.musicxml`, `.xml`) or use the hosted app to recognize JPEG, PNG and PDF sheet music with Audiveris. Drop a file on the picker under **Scores**. Saved scores can be downloaded as MusicXML.
 
 Optional [AI review](docs/ai-image-review.md) can help correct recognized scores. See [supported notation](docs/user-guide.md#what-musicxml-import-covers), [image and PDF import](docs/user-guide.md#image-and-pdf-import) and the [boundaries](#-boundaries) before importing.
 
@@ -44,7 +44,7 @@ The launcher starts PostgreSQL in Docker and sets up Audiveris and PDF screening
 
 1. Open **Audio** in the top-right corner and select **Enable audio** if audio hasn't started automatically.
 2. Optionally select the MIDI connection status next to **Audio** to play using a USB MIDI keyboard. Web MIDI requires a compatible browser and a secure context (HTTPS or localhost).
-3. Open **Ode to Joy (very easy)** under **Saved scores** and select **Play score** above the grand staff. You should see the playback cursor move across the grand staff and hear the score.
+3. Open **Ode to Joy (very easy)** under **Scores** and select **Play score** above the grand staff. You should see the playback cursor move across the grand staff and hear the score.
 
 When you're ready to practice, open **Practice** and select **Start recommended** under **Note reading** to begin the guided path.
 

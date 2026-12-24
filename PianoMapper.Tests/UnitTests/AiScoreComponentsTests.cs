@@ -39,7 +39,7 @@ public sealed class AiScoreComponentsTests
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
 
-        Assert.Contains("Improve image and PDF imports with AI", html, StringComparison.Ordinal);
+        Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*AI review for imports\\s*</label>", html);
         Assert.Contains("OpenRouter key", html, StringComparison.Ordinal);
         Assert.Contains("type=\"password\"", html, StringComparison.Ordinal);
         Assert.Contains("Remember on this device", html, StringComparison.Ordinal);
@@ -555,6 +555,45 @@ public sealed class AiScoreComponentsTests
         Assert.Equal(0, loads);
     }
 
+    /// <summary>The scores are below the staff, so the page goes there with the score; one that stays unread moves nothing.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Piano_SavedScorePicked_ScrollsToTheStaffOnlyIfItOpens(bool opens)
+    {
+        ScoreStoreStub store = MinuetStore();
+        if (!opens)
+        {
+            store.Find = _ => Task.FromException<SavedScoreDetails>(new InvalidDataException("The saved score could not be read."));
+        }
+
+        await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)), store);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+        Assert.Equal(0, StaffScrolls(services));
+
+        await renderer.ClickAsync(IsOpenMinuet);
+        Assert.Equal(opens ? 1 : 0, StaffScrolls(services));
+
+        await renderer.ClickAsync(button => button.Text.Contains("Refresh", StringComparison.Ordinal));
+        Assert.Equal(opens ? 1 : 0, StaffScrolls(services));
+    }
+
+    /// <summary>What the import reports, and the button that saves it, are where the file was chosen.</summary>
+    [Fact]
+    public async Task Piano_ScoreFromAFile_LeavesThePageWhereItIs()
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(ReviewedScore()) };
+        await using var services = CreatePageServices(handler, MinuetStore());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await ImportWithAiAsync(renderer);
+        Assert.Contains("prelude", LoadedScore(renderer).Text, StringComparison.Ordinal);
+
+        await renderer.ClickAsync("Open original of last AI import");
+
+        Assert.Equal(0, StaffScrolls(services));
+    }
+
     [Theory]
     [InlineData("prelude.png")]
     [InlineData("prelude.pdf")]
@@ -750,16 +789,26 @@ public sealed class AiScoreComponentsTests
     /// <summary>A browser whose storage does not work and whose other scripts answer nothing.</summary>
     private sealed class SilentPageRuntime : IJSInProcessRuntime, IJSObjectReference
     {
+        /// <summary>How often the page was asked to go to the staff.</summary>
+        internal int StaffScrolls { get; private set; }
+
         public TResult Invoke<TResult>(string identifier, params object?[]? args) => default!;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             ValueTask.FromResult(this is TValue module ? module : default!);
 
-        // Modules are imported with a cancellation token.
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            identifier == "import" && args is ["./js/local-library.js"]
+        // Modules are imported, and their functions called, with a cancellation token.
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            if (identifier == "scrollToStaff")
+            {
+                StaffScrolls++;
+            }
+
+            return identifier == "import" && args is ["./js/local-library.js"]
                 ? ValueTask.FromException<TValue>(new JSException("This browser stores nothing."))
                 : ValueTask.FromResult(this is TValue module ? module : default!);
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -858,6 +907,9 @@ public sealed class AiScoreComponentsTests
     private static RenderedElement LoadedScore(InteractiveRenderer renderer) =>
         Assert.Single(renderer.Elements(), element => element.Attribute("aria-labelledby") == "loaded-score-heading");
 
+    private static int StaffScrolls(ServiceProvider services) =>
+        ((SilentPageRuntime)services.GetRequiredService<IJSRuntime>()).StaffScrolls;
+
     private static bool IsOpenMinuet(RenderedElement button) => IsOpen("Minuet")(button);
 
     private static Func<RenderedElement, bool> IsOpen(string title) => button => button.Attribute("aria-label") == $"Load {title}";
@@ -952,7 +1004,7 @@ public sealed class AiScoreComponentsTests
             return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs { Value = true }));
         }
 
-        /// <summary>Ticks "Improve image and PDF imports with AI", on a page with other checkboxes too.</summary>
+        /// <summary>Ticks "AI review for imports", on a page with other checkboxes too.</summary>
         internal Task RequestAiAsync()
         {
             ulong handler = Elements()

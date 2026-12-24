@@ -117,3 +117,5 @@
 [layout] Don't put text or keyboard keycaps on the measure navigation buttons — use compact quiet violet chevrons, with Previous measure and Next measure as title and accessible names, and retain the full touch-width rows on phones. (cause: the user chose the compact arrow buttons from the mockup)
 
 [layout] Don't draw Staff view, Color key and Reset highlights as three separate outlined buttons — use a single quiet violet toolbar with leading icons, disclosure chevrons, and an icon-only reset separated by a divider, retaining the existing disclosures and reset conditions and touch-sized controls. (cause: the user chose the compact toolbar from the mockup)
+
+[layout] Don't put a panel, or anything else that comes and goes, between the header and the grand staff — the staff is the first panel, the 88-key piano stands right under it, and the others follow in the ☰ menu's order; the header's message lies over the header, also on a phone. (cause: the user wants the staff on top of the page with the piano next to it)

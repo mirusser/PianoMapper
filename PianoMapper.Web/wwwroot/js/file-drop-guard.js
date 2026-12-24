@@ -1,5 +1,5 @@
 // A file dropped anywhere on the page but an enabled file input would make the browser open it in place of the app,
-// and whatever was in progress (a practice run, an unsaved score) would be lost. The Saved scores drop zone invites
+// and whatever was in progress (a practice run, an unsaved score) would be lost. The Scores drop zone invites
 // dropping, so a near miss is easy: refuse file drags everywhere else. Dragged text keeps the browser's behaviour.
 export function refuseStrayFileDrop(event) {
     if (!Array.from(event.dataTransfer?.types ?? []).includes("Files") || isEnabledFileInput(event.target)) {

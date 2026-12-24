@@ -49,24 +49,21 @@ test("keyboard highlights update only changed keys and keep accessible note name
     const e = key(64, "E4");
     c.classList.owner = c;
     e.classList.owner = e;
-    const hint = { hidden: true };
     const container = {
         querySelectorAll: () => [c, e],
         setAttribute(name, value) { this[name] = value; },
     };
 
-    updateNotes(container, hint, [64, 60], [64]);
+    updateNotes(container, [64, 60], [64]);
     assert.equal(c.classes.has("piano-key-active"), true);
     assert.equal(e.classes.has("piano-key-next"), true);
     assert.match(container["aria-label"], /Sounding: C4, E4\. Next to play: E4\./);
-    assert.equal(hint.hidden, false);
     c.changes.length = 0;
     e.changes.length = 0;
 
-    updateNotes(container, hint, [60], []);
+    updateNotes(container, [60], []);
     assert.deepEqual(c.changes, []);
     assert.deepEqual(e.changes, [["piano-key-active", false], ["piano-key-next", false]]);
-    assert.equal(hint.hidden, true);
     assert.match(container["aria-label"], /Sounding: C4\./);
 });
 

@@ -20,7 +20,7 @@ The grand staff header shows the run's progress, latest grade and a start or end
 
 ### Note reading
 
-Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the next level of the guided path for reading. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout. If the staff is off screen when you start, the page scrolls to it, and to the on-screen piano as well if both fit.
+Start with plain reading and add rhythm, timing, and duration as you go. **Start** names and uses the selected settings. **Start recommended** applies the next level of the guided path for reading. Play on a MIDI keyboard, the on-screen piano, or the computer-key layout. If the staff is off screen when you start, the page scrolls to it, and to the on-screen piano as well if both fit. On a touch screen, it also moves down to the piano's keys if they are cut off below the staff and both fit.
 
 - **Patterns:** random, melodic, or fixed-interval.
 - **Ranges:** five-note, octave, ledger-line, key-signature, accidental, and chord (triad inversions). The list shows a picture of each range, in the style of the guided path. The picture of the one you choose stands above **Start** and follows the staff, mode and rhythm you set.
@@ -89,7 +89,7 @@ With **MIDI piano** selected in **Audio**, the metronome click goes to the piano
 - **MusicXML** (`.mxl`, `.musicxml`, `.xml`) works offline. Export one score without image links or attachments. The expanded score in a compressed file must fit within 10 MiB.
 - **JPEG, PNG, and PDF** need the hosted app, which converts them with Audiveris. See [Image and PDF import](#image-and-pdf-import).
 
-Drop a file on the box at the bottom of the **Saved scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
+Drop a file on the box at the bottom of the **Scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
 
 While a file is being imported, the box shows a spinner with the file's name, and the box, the AI choice and the OpenRouter key can't be used. The result appears under them, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
 
@@ -135,6 +135,8 @@ Open **Staff view** next to **Color key** above the Grand staff. It holds the ap
 
 A new library starts with five scores, from very easy to very hard: *Ode to Joy*, Beyer's Op. 101 No. 38, Burgmüller's *Arabesque*, Czerny's Op. 299 No. 1 and Chopin's *Revolutionary Étude*. They behave like scores you saved yourself. Any you delete stay deleted. A library that already holds scores doesn't get them. [ATTRIBUTION.txt](../PianoMapper.Web/wwwroot/scores/ATTRIBUTION.txt) lists their sources.
 
+Select a score to open it. The page then scrolls up to the staff. A score from a file leaves the page where it is, so that you can check the import and save it.
+
 The browser keeps a local library in IndexedDB. Save, update, load, rename and delete work offline. Renaming keeps the saved time. If another tab changed a score, reopen it before saving.
 
 The icons on each score download, rename and delete it. Hover over an icon to see its name, or press and hold it on a touch screen.
@@ -168,9 +170,9 @@ When Audiveris can't read an image, for example because it misses a staff, the a
 
 ### AI review
 
-For optional corrections, open the trusted HTTPS app and enter a dedicated, spending-limited OpenRouter key under **Saved scores**. Select **Use for one hour** for this visit. To keep it across restarts, tick **Remember on this device** and select **Save key**. Anyone using this browser profile can spend your credit. Access ends after 90 days of inactivity or one year in total. **Replace** changes the key. **Forget** removes the remembered key from the server.
+For optional corrections, open the trusted HTTPS app and enter a dedicated, spending-limited OpenRouter key under **Scores**. Select **Use for one hour** for this visit. To keep it across restarts, tick **Remember on this device** and select **Save key**. Anyone using this browser profile can spend your credit. Access ends after 90 days of inactivity or one year in total. **Replace** changes the key. **Forget** removes the remembered key from the server.
 
-Tick **Improve image and PDF imports with AI (experimental)** before choosing a file. Each review sends screened page images and recognized MusicXML to OpenRouter and can cost credit. See [AI image review](ai-image-review.md).
+Tick **AI review for imports** before choosing a file. Each review sends screened page images and recognized MusicXML to OpenRouter and can cost credit. See [AI image review](ai-image-review.md).
 
 ## Fingering
 

@@ -271,7 +271,7 @@ const checkSavedScores = async page => {
             assert.ok(Math.abs(rows[0].widths[0] - rows[0].widths[1]) < 1, `Save and Refresh are equally wide ${at}`);
             assert.ok(rows[0].spaces.every(space => space < 9), `No part of the first row is left empty ${at}`);
             assert.deepEqual(rows.flatMap(row => [...row.wrapped, ...row.cut]), [], `No label is cut off or takes a second line ${at}`);
-            assert.ok(overflow <= 0, `Saved scores does not widen the page ${at}`);
+            assert.ok(overflow <= 0, `Scores does not widen the page ${at}`);
         }
     };
     const [previous, next] = ["Previous page", "Next page"].map(name => page.getByRole("button", { name, exact: true }));
@@ -292,10 +292,25 @@ const checkSavedScores = async page => {
     await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
     await checkBar("nothing loaded", "Save score", "Page 1 of 1");
     await checkArrows(false, false);
-    await page.getByRole("searchbox", { name: "Find a score" }).fill("no such title");
+    const search = page.getByRole("searchbox", { name: "Search by title", exact: true });
+    // The magnifying glass stands before the text, halfway up the field, and a press on it lands in the field.
+    for (const [width, height] of [...portrait, ...landscape]) {
+        await page.setViewportSize({ width, height });
+        await search.scrollIntoViewIfNeeded();
+        const icon = await page.locator(".saved-score-search .action-icon").boundingBox();
+        const field = await search.boundingBox();
+        const textStart = await search.evaluate(input => parseFloat(getComputedStyle(input).paddingLeft) + input.clientLeft);
+        const at = `at ${width} px`;
+        assert.ok(icon.x > field.x && icon.x + icon.width + 5 < field.x + textStart, `The search field's icon is clear of its text ${at}.`);
+        assert.ok(Math.abs(icon.y + icon.height / 2 - field.y - field.height / 2) < 0.6, `The search field's icon is halfway up ${at}.`);
+        await search.blur();
+        await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height / 2);
+        assert.ok(await search.evaluate(input => input === document.activeElement), `A press on the icon focuses the field ${at}.`);
+    }
+    await search.fill("no such title");
     await page.getByText("No scores match that title.").waitFor();
     await checkBar("no scores found", "Save score", null);
-    await page.getByRole("searchbox", { name: "Find a score" }).fill("");
+    await search.fill("");
     await page.evaluate(async () => {
         const library = await import("/js/local-library.js");
         const record = await library.findScore((await library.listScores(1, 1, "")).scores[0].id);
@@ -421,10 +436,6 @@ const assertRowsFill = ({ rows, overflow }, at) => {
 
 const phoneSizes = [...portrait, [568, 320], ...landscape];
 
-// The hint beside Key options only shows while keys are highlighted.
-const showNextKeyHint = (page, isShown) => page.locator(".panel-description:has(.disclosure-toggle) > p")
-    .evaluate((hint, isShown) => { hint.hidden = !isShown; }, isShown);
-
 const checkPiano = async page => {
     await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
     for (const names of ["Off", "All notes", "All notes with octaves", "C notes with octaves"]) {
@@ -434,13 +445,9 @@ const checkPiano = async page => {
             await page.setViewportSize({ width, height });
             const at = `with note names "${names}" at ${width} px`;
             // The arrows to the other keys count as one: on a phone the piano is always wider than its card.
-            for (const [isShown, expected] of [[true, width > 512 ? [3] : [1, 2]], [false, [2]]]) {
-                await showNextKeyHint(page, isShown);
-                const description = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
-                assertRowsFill(description, at);
-                assert.deepEqual(description.rows.map(row => row.texts.length), expected,
-                    `The arrows and Key options stand beside the hint or in the row under it, and fill the row without it ${at}.`);
-            }
+            const description = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
+            assertRowsFill(description, at);
+            assert.deepEqual(description.rows.map(row => row.texts.length), [2], `The arrows and Key options fill one row ${at}.`);
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);
             assert.equal(options.rows.flatMap(row => row.texts).length, 3);
@@ -614,17 +621,21 @@ const phone = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch:
 
 // A computer keeps the buttons of these cards as wide as their texts.
 const checkCardsOnComputer = async page => {
+    const keyOptions = async () => (await rowsIn(page, ".panel-description:has(.disclosure-toggle)")).rows
+        .map(({ texts, gaps, widths, heights }) => ({ texts, gaps, widths, heights }));
+    await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
+    await page.locator("#piano-key-options label", { hasText: "during exercises" }).click();
+    const before = await keyOptions();
     await startExercise(page);
+    await page.locator(".piano-key-next").first().waitFor();
     const { rows } = await runButtons(page);
     assert.deepEqual(rows.map(row => row.texts), [["Retry same notes", "Retry missed notes", "End exercise"]]);
     assert.ok(rows[0].gaps[1] > 300, "The buttons of a run are as wide as their texts on a computer.");
-    for (const isShown of [false, true]) {
-        await showNextKeyHint(page, isShown);
-        const { rows: [description, ...more] } = await rowsIn(page, ".panel-description:has(.disclosure-toggle)");
-        assert.equal(more.length, 0, "Key options stands beside the hint on a computer.");
-        assert.ok(description.widths.at(-1) < 200, "Key options is as wide as its text on a computer.");
-        assert.ok(Math.abs(description.gaps[1]) < 1, "Key options stays at the right, with and without the hint.");
-    }
+    const [row, ...more] = await keyOptions();
+    assert.equal(more.length, 0, "Key options has one row on a computer.");
+    assert.ok(row.widths.at(-1) < 200, "Key options is as wide as its text on a computer.");
+    assert.ok(Math.abs(row.gaps[1]) < 1, "Key options stays at the right.");
+    assert.deepEqual([row], before, "Next keys that light up change nothing in the row of Key options.");
 };
 
 // Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows.
@@ -803,7 +814,7 @@ try {
         assert.ok(Math.abs(bar.gaps[1]) < 1, `The list's pages stand at the right at ${width} px.`);
     });
 
-    console.log("The staff header stands still through a run and the measure buttons, Staff view, Loaded score, Saved scores, Fingering tools, a run's buttons, Device storage and the piano's options fill a phone's panel.");
+    console.log("The staff header stands still through a run and the measure buttons, Staff view, Loaded score, Scores, Fingering tools, a run's buttons, Device storage and the piano's options fill a phone's panel.");
 } finally {
     await browser.close();
 }

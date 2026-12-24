@@ -9,7 +9,7 @@ const activePointers = new Map();
 const keyboardNotes = new WeakMap();
 
 // Key geometry is static. Change only the classes that differ instead of rebuilding the 88-button render tree.
-export function updateNotes(container, nextNoteHint, activeMidiNumbers, nextMidiNumbers) {
+export function updateNotes(container, activeMidiNumbers, nextMidiNumbers) {
     const state = getKeyboardNoteState(container);
     const active = new Set(activeMidiNumbers.filter(midi => state.keys.has(midi)));
     const next = new Set(nextMidiNumbers.filter(midi => state.keys.has(midi)));
@@ -25,7 +25,6 @@ export function updateNotes(container, nextNoteHint, activeMidiNumbers, nextMidi
     const prefix = "Full 88-key piano keyboard from A0 through C8. Tap or click a key to play it.";
     const label = activeNames ? `${prefix} Sounding: ${activeNames}.` : `${prefix} No keys are sounding.`;
     container.setAttribute("aria-label", nextNames ? `${label} Next to play: ${nextNames}.` : label);
-    nextNoteHint.hidden = next.size === 0;
 }
 
 export function pulseNotes(container, midiNumbers) {

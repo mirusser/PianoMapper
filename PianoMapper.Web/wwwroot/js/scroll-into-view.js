@@ -15,31 +15,39 @@ export function scrollToTop(button) {
     scrollPage(0);
 }
 
-// Shows the learner where to read and play once a run starts: the staff, together with the piano's keys if the window
-// holds both. The page stays where it is while the staff is in view. The keyboard focus stays too, because a timed run
-// stops when it is lost.
+// Shows the learner where to read and play once a run starts or a saved score opens: the staff, together with the piano's
+// keys if the window holds both. While the staff is in view the page stays where it is, except that a touch screen moves
+// down to keys that are cut off, no further than needed, if they fit together with the staff. The keyboard focus stays
+// too, because a timed run stops when it is lost.
 export function scrollToStaff(staffPanel) {
     const windowHeight = document.documentElement.clientHeight;
     const panel = staffPanel.getBoundingClientRect();
     const rows = staffPanel.querySelector(".piano-canvas-stack").getBoundingClientRect();
     const firstRow = staffPanel.querySelector(".score-canvas-layer").getBoundingClientRect();
-    const lastBottom = rows.bottom - firstRow.top <= windowHeight ? rows.bottom : firstRow.bottom;
-    if (firstRow.top >= 0 && lastBottom <= windowHeight) {
+    const keyboard = staffPanel.parentElement.querySelector(".full-piano-keyboard");
+    const keys = keyboard?.checkVisibility() ? keyboard.getBoundingClientRect() : null;
+    const fits = ([top, bottom]) => bottom - top <= windowHeight;
+    const getMargin = ([top, bottom]) => Math.max(0, Math.min(staffMargin, (windowHeight - (bottom - top)) / 2));
+    // Not to the pixel, because the browser rounds the place an earlier start scrolled to.
+    const isInView = ([top, bottom]) => top > -1 && bottom < windowHeight + 1;
+    const rowsAndKeys = keys && [firstRow.top, keys.bottom];
+    const lastBottom = fits([firstRow.top, rows.bottom]) ? rows.bottom : firstRow.bottom;
+    if (isInView([firstRow.top, lastBottom])) {
+        if (keys && fits(rowsAndKeys) && !isInView(rowsAndKeys) && matchMedia("(pointer: coarse)").matches) {
+            scrollPage(scrollY + keys.bottom + getMargin(rowsAndKeys) - windowHeight);
+        }
+
         return;
     }
 
     // From the most that is useful to the least.
     const parts = [[panel.top, panel.bottom], [panel.top, firstRow.bottom], [rows.top, firstRow.bottom]];
-    const keys = staffPanel.parentElement.querySelector(".full-piano-keyboard");
-    if (keys?.checkVisibility()) {
-        const { bottom } = keys.getBoundingClientRect();
-        parts.unshift([panel.top, bottom], [firstRow.top, bottom]);
+    if (keys) {
+        parts.unshift([panel.top, keys.bottom], rowsAndKeys);
     }
 
-    const fits = ([top, bottom]) => bottom - top <= windowHeight;
-    const [top, bottom] = parts.find(fits) ?? parts.at(-1);
-    const margin = Math.max(0, Math.min(staffMargin, (windowHeight - (bottom - top)) / 2));
-    scrollPage(scrollY + top - margin);
+    const part = parts.find(fits) ?? parts.at(-1);
+    scrollPage(scrollY + part[0] - getMargin(part));
 }
 
 function scrollPage(top) {

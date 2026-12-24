@@ -592,6 +592,56 @@ test("light score mode renders static notation black and active notes high contr
     }
 });
 
+// A fitted canvas ends within a pixel, and what is under the notation shows through there, above the line between the rows.
+test("the staff's own paper is under the notation in light and dark mode", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    const scene = createEditableScoreScene([{ x: 0, y: 0.2 }]);
+
+    try {
+        for (const [isLightMode, paper] of [[true, "#fff"], [false, "#030712"]]) {
+            const start = canvas.context.fillRects.length;
+            render(canvas, scene, false, false, undefined, isLightMode);
+
+            assert.equal(canvas.context.fillRects[start].fillStyle, paper);
+        }
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("the paper covers a fitted canvas's last pixels, so nothing of the picture before shows there", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    canvas.clientHeight = 315.67;
+    const start = canvas.context.fillRects.length;
+
+    try {
+        render(canvas, createEditableScoreScene([{ x: 0, y: 0.2 }]));
+
+        assert.equal(canvas.height, 316);
+        assert.deepEqual(canvas.context.fillRects[start].args, [0, 0, canvas.width, 316]);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("the columns restored behind a held note's tail have the same paper as the rest of the light staff", async () => {
+    const harness = await createScoreCursorHarness(2);
+    const canvas = harness.createCanvas({ style: {} });
+    try {
+        render(canvas, createHeldLiveNoteScene().scene, false, false, undefined, true);
+        startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
+        const start = canvas.context.fillRects.length;
+        harness.audioContext.currentTime = 2.04;
+        harness.animationFrames.shift().callback();
+
+        assert.equal(canvas.context.fillRects[start].fillStyle, "#fff");
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("score note hit testing selects the closest chord member", async () => {
     const harness = await createScoreCursorHarness(0);
     const canvas = harness.createCanvas();

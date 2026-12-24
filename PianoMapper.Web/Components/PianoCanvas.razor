@@ -77,57 +77,59 @@
                                                    SecondaryScoreOverlay is { PlayedBars.Count: > 0 })" />
         }
         <div class="piano-canvas-stack @(UsesRowLayout ? "piano-canvas-stack-score" : null)">
-            @if (IsScoreView && PrimaryScoreRangeLabel is not null)
-            {
-                <div class="score-row-label">
-                    <span>@PrimaryScoreRangeLabel</span>
-                    @if (TimingGauge is not null)
-                    {
-                        <TimingGauge State="@TimingGauge" />
-                    }
-                    @if (PrimaryScoreRowStatus is not null)
-                    {
-                        <span class="score-row-status">@PrimaryScoreRowStatus</span>
-                    }
-                </div>
-            }
-            <div class="score-canvas-layer">
-                <canvas @ref="canvas"
-                        class="piano-canvas @(UsesRowLayout ? "score-row-canvas" : null) @(CanSelectScoreNotes ? "score-note-editable" : null) @(isLightMode && Scene.Kind == PianoCanvasSceneKind.GrandStaff ? "piano-canvas-light" : null)"
-                        role="img"
-                        aria-label="@PrimarySceneLabel"
-                        @onclick="SelectPrimaryScoreNoteAsync">
-                    Piano visualization.
-                </canvas>
-                <div @ref="scoreCursorElement" class="score-playback-cursor @(isLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
-            </div>
-            @if (ShowsAutoNextCountdown)
-            {
-                <div class="score-auto-next-countdown" role="status" aria-live="polite">
-                    <span class="score-auto-next-timer" aria-hidden="true">@AutoNextSecondsRemaining</span>
-                    <span>@(AutoRestart ? "Restart" : "Next exercise") in @AutoNextSecondsRemaining s</span>
-                </div>
-            }
-            <div class="score-row" hidden="@(!HasSecondaryRow)">
-                @if (SecondaryScoreRangeLabel is not null)
+            <div class="score-sheet @(isLightMode ? "score-sheet-light" : null)">
+                @if (IsScoreView && PrimaryScoreRangeLabel is not null)
                 {
-                    <div class="score-row-label">
-                        <span>@SecondaryScoreRangeLabel</span>
-                        @if (SecondaryScoreRowStatus is not null)
+                    <div class="score-row-label @(GetCurrentRowClass(PrimaryScoreRowStatus))">
+                        <span>@PrimaryScoreRangeLabel</span>
+                        @if (TimingGauge is not null)
                         {
-                            <span class="score-row-status">@SecondaryScoreRowStatus</span>
+                            <TimingGauge State="@TimingGauge" />
+                        }
+                        @if (PrimaryScoreRowStatus is not null && !ShowsAutoNextCountdown)
+                        {
+                            <span class="score-row-status">@PrimaryScoreRowStatus</span>
                         }
                     </div>
                 }
                 <div class="score-canvas-layer">
-                    <canvas @ref="secondaryCanvas"
-                            class="piano-canvas score-row-canvas @(CanSelectScoreNotes ? "score-note-editable" : null) @(isLightMode ? "piano-canvas-light" : null)"
+                    <canvas @ref="canvas"
+                            class="piano-canvas @(UsesRowLayout ? "score-row-canvas" : null) @(CanSelectScoreNotes ? "score-note-editable" : null)"
                             role="img"
-                            aria-label="@SecondarySceneLabel"
-                            @onclick="SelectSecondaryScoreNoteAsync">
-                        Secondary imported-score grand staff.
+                            aria-label="@PrimarySceneLabel"
+                            @onclick="SelectPrimaryScoreNoteAsync">
+                        Piano visualization.
                     </canvas>
-                    <div @ref="secondaryScoreCursorElement" class="score-playback-cursor @(isLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
+                    <div @ref="scoreCursorElement" class="score-playback-cursor @(isLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
+                </div>
+                @if (ShowsAutoNextCountdown)
+                {
+                    <div class="score-auto-next-countdown" role="status" aria-live="polite">
+                        <span class="score-auto-next-timer" aria-hidden="true">@AutoNextSecondsRemaining</span>
+                        <span>@(AutoRestart ? "Restart" : "Next exercise") in @AutoNextSecondsRemaining s</span>
+                    </div>
+                }
+                <div class="score-row" hidden="@(!HasSecondaryRow)">
+                    @if (SecondaryScoreRangeLabel is not null)
+                    {
+                        <div class="score-row-label @(GetCurrentRowClass(SecondaryScoreRowStatus))">
+                            <span>@SecondaryScoreRangeLabel</span>
+                            @if (SecondaryScoreRowStatus is not null)
+                            {
+                                <span class="score-row-status">@SecondaryScoreRowStatus</span>
+                            }
+                        </div>
+                    }
+                    <div class="score-canvas-layer">
+                        <canvas @ref="secondaryCanvas"
+                                class="piano-canvas score-row-canvas @(CanSelectScoreNotes ? "score-note-editable" : null)"
+                                role="img"
+                                aria-label="@SecondarySceneLabel"
+                                @onclick="SelectSecondaryScoreNoteAsync">
+                            Secondary imported-score grand staff.
+                        </canvas>
+                        <div @ref="secondaryScoreCursorElement" class="score-playback-cursor @(isLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -148,7 +150,7 @@
                            Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
     }
 
-    @PracticeContent
+    @PanelContent
 
     <div class="analysis-grid @(ShowsWaveform != ShowsFrequencySpectrum ? "analysis-grid-single" : null)">
         <details id="waveform-analysis-panel"
@@ -325,6 +327,9 @@
 </div>
 
 @code {
+    /// <summary>The status of the row being played, whose label stands out.</summary>
+    internal const string CurrentRowStatus = "Current";
+
     private static readonly CanvasAnalysisLayout AnalysisLayout = new(SpectrumLayout.VisibleBinCount);
 
     private ElementReference staffPanel;
@@ -376,8 +381,8 @@
             : Task.CompletedTask;
 
     /// <summary>
-    /// Scrolls the page to the staff, with the piano's keys if both fit, unless the staff is in view. It comes with the start
-    /// of a run, which goes on when it fails.
+    /// Scrolls the page to the staff, with the piano's keys if both fit, unless the staff is in view; on a touch screen the
+    /// keys must be in view too. It comes with the start of a run or a saved score, which goes on when it fails.
     /// </summary>
     internal async Task ShowStaffAsync()
     {
@@ -564,8 +569,9 @@
     [Parameter]
     public EventCallback<BrowserPointerNoteOffEvent> PointerNoteOff { get; set; }
 
+    /// <summary>The page's own panels, from Device storage to Progress. They follow the staff and the piano's keys.</summary>
     [Parameter]
-    public RenderFragment? PracticeContent { get; set; }
+    public RenderFragment? PanelContent { get; set; }
 
     [Parameter]
     public bool ShowsKeyboard { get; set; }
@@ -608,6 +614,9 @@
     private bool HasSecondaryRow => Scene.Kind == PianoCanvasSceneKind.GrandStaff && SecondaryScene is not null;
 
     private bool UsesRowLayout => IsScoreView || HasSecondaryRow;
+
+    private static string? GetCurrentRowClass(string? rowStatus) =>
+        rowStatus == CurrentRowStatus ? "score-row-label-current" : null;
 
     private bool ShowsAutoNextCountdown =>
         IsScoreView && Scene.Kind == PianoCanvasSceneKind.GrandStaff && AutoNextSecondsRemaining is not null;

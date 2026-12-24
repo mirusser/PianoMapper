@@ -323,10 +323,28 @@ public sealed class SavedScoreLibraryTests
         Assert.True(card.Success, html);
         Assert.Single(Regex.Matches(html, "<details"));
         Assert.Equal(!isVisible, card.Groups["attributes"].Value.Contains(" hidden", StringComparison.Ordinal));
-        Assert.Matches("<h2[^>]*>Saved scores</h2>", html);
+        Assert.Matches("<h2[^>]*>Scores</h2>", html);
         Assert.Contains("panel-hide-button", html, StringComparison.Ordinal);
         int lastScore = html.LastIndexOf("saved-score-pagination", StringComparison.Ordinal);
         Assert.InRange(lastScore, 0, html.IndexOf("file-loading", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SavedScoreLibrary_WithScores_NamesTheSearchFieldByItsPlaceholderAndGivesItADecorativeIcon()
+    {
+        string html = await RenderCardAsync(new SavedScorePage([original], 1));
+
+        Match search = Regex.Match(
+            html,
+            "<div class=\"saved-score-search\">\\s*(?<icon><svg[^>]*>.*?</svg>)\\s*<input(?<attributes>[^>]*)>\\s*</div>",
+            RegexOptions.Singleline);
+        Assert.True(search.Success, html);
+        Assert.Contains("aria-hidden=\"true\"", search.Groups["icon"].Value, StringComparison.Ordinal);
+        Assert.Matches("<(path|circle)", search.Groups["icon"].Value);
+        string attributes = search.Groups["attributes"].Value;
+        Assert.Contains("type=\"search\"", attributes, StringComparison.Ordinal);
+        Assert.Contains("placeholder=\"Search by title\"", attributes, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Search by title\"", attributes, StringComparison.Ordinal);
     }
 
     /// <summary>An imported score keeps the bytes it was read from until its first save.</summary>

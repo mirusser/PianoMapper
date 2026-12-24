@@ -45,7 +45,7 @@
     }
     <label class="control-checkbox ai-import-choice">
         <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
-        Improve image and PDF imports with AI (experimental)
+        AI review for imports
     </label>
     @if (!Importer.HasSecureServer)
     {

@@ -8,7 +8,6 @@
         <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
     </summary>
     <div class="panel-description">
-        <p @ref="nextNoteHint" hidden="@(!keys.Any(key => key.IsNext))">Amber keys are the next notes to play.</p>
         <div class="piano-key-arrows" @ref="keyArrows" role="group" aria-label="Keys in view" hidden>
             <button class="button-quiet" type="button" aria-label="Lower keys" title="Lower keys"><ActionIcon Kind="ActionIconKind.ArrowLeft" /></button>
             <button class="button-quiet" type="button" aria-label="Higher keys" title="Higher keys"><ActionIcon Kind="ActionIconKind.ArrowRight" /></button>
@@ -99,7 +98,6 @@
     private KeyboardHintOptions lastHintOptions;
     private string noteLabelMode = "None";
     private ElementReference keyboardSurface;
-    private ElementReference nextNoteHint;
     private ElementReference keyArrows;
     private ElementReference keysInView;
     private PianoKeyRange? lastShownKeys;
@@ -227,7 +225,7 @@
     {
         if (module is not null && renderedActiveMidiNumbers is not null && renderedNextMidiNumbers is not null)
         {
-            await module.InvokeModuleVoidAsync("updateNotes", keyboardSurface, nextNoteHint,
+            await module.InvokeModuleVoidAsync("updateNotes", keyboardSurface,
                 renderedActiveMidiNumbers.ToArray(), renderedNextMidiNumbers.ToArray());
         }
     }

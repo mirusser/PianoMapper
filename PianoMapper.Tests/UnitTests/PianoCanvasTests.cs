@@ -122,6 +122,65 @@ public sealed class PianoCanvasTests
         Assert.Contains($"<span>{expected}</span>", html, StringComparison.Ordinal);
     }
 
+    /// <summary>Both rows stand on one sheet of paper. Those of a score have a label; free play has nothing to put in one.</summary>
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public async Task PianoCanvas_Rendered_PutsBothRowsOnOneSheet(bool isScoreView, int expectedLabels)
+    {
+        string html = await RenderCanvasAsync(isScoreView: isScoreView, rowStatuses: isScoreView ? ("Current", "Look ahead") : null);
+
+        Match sheet = Assert.Single(Regex.Matches(
+            html, "<div class=\"score-sheet score-sheet-light\">.*</canvas>.*</canvas>", RegexOptions.Singleline));
+        Assert.Equal(expectedLabels, Regex.Count(sheet.Value, "<div class=\"score-row-label"));
+    }
+
+    /// <summary>
+    /// The piano's keys stand right under the staff, so both are in view during a run. The page's other panels follow, and
+    /// this is the order in the document, which the Tab key and screen readers go by.
+    /// </summary>
+    [Fact]
+    public async Task PianoCanvas_Rendered_HasThePianoRightUnderTheStaffAndThePagesPanelsBeforeTheSoundViews()
+    {
+        string html = await RenderCanvasAsync(
+            showsKeyboard: true, showsWaveform: true, showsFrequencySpectrum: true, panelContent: "<p>The page's panels</p>");
+
+        int[] positions = new[]
+        {
+            "id=\"piano-view-heading\"", KeyboardHeading, "The page's panels", "id=\"waveform-heading\"", "id=\"spectrum-heading\"",
+            "visualization-help",
+        }.Select(part => html.IndexOf(part, StringComparison.Ordinal)).ToArray();
+        Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
+        Assert.Equal(positions.Order(), positions);
+    }
+
+    /// <summary>The mark follows the status: during a run the lower row can be the current one.</summary>
+    [Theory]
+    [InlineData("Current", "Look ahead")]
+    [InlineData("Look ahead", "Current")]
+    [InlineData("Previous", "Current")]
+    public async Task PianoCanvas_ScoreRows_MarkOnlyTheCurrentRowsLabel(string upperStatus, string lowerStatus)
+    {
+        string html = await RenderCanvasAsync(isScoreView: true, rowStatuses: (upperStatus, lowerStatus));
+
+        Match label = Assert.Single(Regex.Matches(
+            html, "<div class=\"score-row-label score-row-label-current\">.*?</div>", RegexOptions.Singleline));
+        Assert.Contains("<span class=\"score-row-status\">Current</span>", label.Value, StringComparison.Ordinal);
+    }
+
+    /// <summary>The countdown stands where the first row's status was, which would show past its round ends.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(7, false)]
+    public async Task PianoCanvas_CountingDown_TakesThePlaceOfTheFirstRowsStatus(int? secondsRemaining, bool showsStatus)
+    {
+        string html = await RenderCanvasAsync(
+            isScoreView: true, autoNextSecondsRemaining: secondsRemaining, rowStatuses: ("Current", "Look ahead"));
+
+        Assert.Equal(showsStatus, html.Contains("<span class=\"score-row-status\">Current</span>", StringComparison.Ordinal));
+        Assert.Contains("<span class=\"score-row-status\">Look ahead</span>", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PianoCanvas_Rendered_MarksOnlyTheGrandStaffsHeaderForItsPhoneLayout()
     {
@@ -172,7 +231,9 @@ public sealed class PianoCanvasTests
         bool isScoreView = false,
         PracticeExerciseKind? exerciseKind = null,
         int? autoNextSecondsRemaining = null,
-        bool autoRestart = false)
+        bool autoRestart = false,
+        (string Upper, string Lower)? rowStatuses = null,
+        string? panelContent = null)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -190,6 +251,11 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.ExerciseKind)] = exerciseKind,
                 [nameof(PianoCanvas.AutoNextSecondsRemaining)] = autoNextSecondsRemaining,
                 [nameof(PianoCanvas.AutoRestart)] = autoRestart,
+                [nameof(PianoCanvas.PrimaryScoreRangeLabel)] = rowStatuses is null ? null : "Measures 1–5",
+                [nameof(PianoCanvas.SecondaryScoreRangeLabel)] = rowStatuses is null ? null : "Measures 6–10",
+                [nameof(PianoCanvas.PrimaryScoreRowStatus)] = rowStatuses?.Upper,
+                [nameof(PianoCanvas.SecondaryScoreRowStatus)] = rowStatuses?.Lower,
+                [nameof(PianoCanvas.PanelContent)] = (RenderFragment)(builder => builder.AddMarkupContent(0, panelContent)),
             }))).ToHtmlString());
     }
 

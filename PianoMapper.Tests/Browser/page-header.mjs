@@ -43,7 +43,7 @@ const boxes = page => page.evaluate(() => {
     return {
         toggle: box(document.querySelector(".panel-menu-toggle")), row: box(document.querySelector(".header-staff")),
         drawings: drawings.map(box), notes: Math.max(...[...drawings[0].children].slice(2).map(ink => ink.getBoundingClientRect().right)),
-        card: box(document.querySelector(".control-dashboard > :is(.control-card, .score-card):not([hidden])")),
+        panel: box(document.querySelector(".visualization-panel")),
         brand: box(document.querySelector(".page-header-brand")),
         midi: box(document.querySelector(".header-midi-button")),
         audio: box(document.querySelector(".audio-menu-toggle")),
@@ -87,17 +87,19 @@ const checkPlace = async size => {
     const [width, height] = size;
     const at = `at ${width} x ${height}`;
     const page = await open(size);
+    const { panel: withMessage } = await boxes(page);
     await page.locator(".status-chip-close").click();
     // Away from the button, whose look under the pointer would count as a change.
     await page.mouse.move(width - 5, height - 5);
-    const { toggle, row, drawings, notes, card, brand, midi, audio, overflow } = await boxes(page);
+    const { toggle, row, drawings, notes, panel, brand, midi, audio, overflow } = await boxes(page);
+    assert.equal(withMessage.top, panel.top, `The message does not move the grand staff, which comes first on the page ${at}.`);
     assert.ok(midi.left >= brand.right && audio.left >= midi.right, `The audio controls follow the brand without overlapping ${at}.`);
     assert.ok(Math.abs(midi.top - toggle.top) < 1 && Math.abs(audio.top - toggle.top) < 1, `Both audio controls share the header row ${at}.`);
     assert.ok(audio.right <= width && midi.height >= 40 && audio.height >= 40, `The header controls fit and are easy to tap ${at}.`);
     assert.equal(drawings.length, 1, `One drawing shows ${at}.`);
     const [staff] = drawings;
     assert.ok(row.height <= 55, `The staff adds no more than 55 px ${at}: ${row.height}`);
-    assert.ok(row.top >= toggle.bottom && staff.bottom <= card.top - 4, `The staff stands between the button and the first card ${at}.`);
+    assert.ok(row.top >= toggle.bottom && staff.bottom <= panel.top - 4, `The staff stands between the button and the first panel ${at}.`);
     assert.ok(staff.right <= width && overflow <= 0, `The staff does not widen the page ${at}.`);
     assert.ok(notes < staff.right, `The notes end before the staff ${at}.`);
     if (width > 1100) {
@@ -143,7 +145,7 @@ const checkAudioMenu = async size => {
     const disconnected = page.getByRole("button", { name: /MIDI not connected.*Connect MIDI piano/ });
     const connected = page.getByRole("button", { name: /MIDI connected.*Reconnect MIDI piano/ });
     assert.equal(await popover.isVisible(), false, `Audio settings start collapsed ${at}.`);
-    assert.equal(await page.locator(".control-dashboard .header-midi-button").count(), 0, `MIDI is in the header ${at}.`);
+    assert.equal(await page.locator(".play-surface .header-midi-button").count(), 0, `MIDI is in the header ${at}.`);
     await disconnected.click();
     await connected.waitFor();
     await audio.click();
@@ -200,7 +202,7 @@ const checkAudioMenu = async size => {
     await page.context().close();
 };
 
-// A press on the staff while a timed run plays: the run goes on, because the play surface keeps the focus.
+// A press on the message's × or on the staff while a timed run plays: the run goes on, because the play surface keeps the focus.
 const checkRunGoesOn = async size => {
     const page = await open(size);
     const at = `at ${size[0]} px`;
@@ -215,6 +217,8 @@ const checkRunGoesOn = async size => {
     const focus = await page.evaluateHandle(() => document.activeElement);
     assert.equal(await page.evaluate(focus => document.querySelector(".play-surface").contains(focus), focus), true);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.locator(".status-chip-close").click();
+    assert.equal(await page.evaluate(focus => document.activeElement === focus, focus), true, `Closing the message does not move the focus ${at}.`);
     const { row } = await boxes(page);
     // On the notes, in the bend, and to the right of the staff.
     for (const share of [0.3, 0.05, 0.98]) {

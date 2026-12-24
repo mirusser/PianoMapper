@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-// Where the page stands after a run starts, and which keys the 88-key piano shows while it is wider than its card.
+// Where the page stands after a run starts or a score opens, and which keys the 88-key piano shows while it is wider than its card.
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
@@ -58,7 +58,11 @@ const fits = (top, bottom, windowHeight) => bottom - top <= windowHeight;
 const assertAtStaff = (seen, at, isWithoutKeys) => {
     const { windowHeight, panel, rows, firstRow, keys, overflow } = seen;
     const details = `${at}: ${JSON.stringify(seen)}`;
-    assert.ok(isInView(firstRow, windowHeight), `The first row is in view ${details}`);
+    if (fits(rows.top, firstRow.bottom, windowHeight)) {
+        assert.ok(isInView(firstRow, windowHeight), `The first row is in view ${details}`);
+    } else {
+        assert.ok(Math.abs(rows.top) <= 1, `The first row with its label is higher than the window, which shows its top ${details}`);
+    }
     if (!isWithoutKeys && keys.bottom !== undefined && fits(firstRow.top, keys.bottom, windowHeight)) {
         assert.ok(isInView({ top: firstRow.top, bottom: keys.bottom }, windowHeight), `Both rows and the keys are in view ${details}`);
     } else if (fits(panel.top, panel.bottom, windowHeight)) {
@@ -168,7 +172,7 @@ const checkStarts = async size => {
         scrollBy({ top: top - 20, behavior: "instant" });
     });
     await place(page);
-    // Not by comparing places: the staff header and the rows' labels take another line once a run is on.
+    // Not by comparing places: the staff header takes another line once a run is on.
     await page.evaluate(() => {
         window.scrolls = [];
         const scroll = window.scrollTo;
@@ -179,6 +183,99 @@ const checkStarts = async size => {
     await page.waitForTimeout(100);
     assert.deepEqual(await page.evaluate(() => window.scrolls), [], `A start with the staff in view does not scroll at ${width} x ${height}`);
     assertAtStaff(await place(page), `after a start in view at ${width} x ${height}`, true);
+    await close(page);
+};
+
+// From the top of the page the staff is in view and the keys are cut off. A touch screen moves on to them, no further than
+// needed, and stays there for the next start. With a mouse the page stays where it is.
+const checkStartsFromTheTop = async size => {
+    const [width, height, isTouchScreen] = size;
+    const page = await open(size);
+    const command = page.locator(".run-bar-command");
+    const progress = page.locator(".exercise-progress");
+    const assertPlace = (seen, at) => {
+        const { scrollY, windowHeight, rows, firstRow, keys } = seen;
+        const details = `${at} at ${width} x ${height}: ${JSON.stringify(seen)}`;
+        assert.ok(isInView({ top: firstRow.top, bottom: rows.bottom }, windowHeight), `The staff is in view ${details}`);
+        if (isTouchScreen) {
+            assert.ok(isInView(keys, windowHeight) && keys.bottom > windowHeight - 10, `The keys just came into view ${details}`);
+        } else {
+            assert.ok(scrollY === 0 && keys.bottom > windowHeight, `The page stays although the keys are cut off ${details}`);
+        }
+    };
+    let first;
+    for (const at of ["after a start from the top", "after a second start"]) {
+        // By script, because Playwright scrolls to a button that is a pixel out of view.
+        await command.evaluate(button => button.click());
+        await progress.waitFor();
+        await page.waitForTimeout(100);
+        const seen = await place(page);
+        assertPlace(seen, at);
+        first ??= seen;
+        assert.ok(Math.abs(seen.keys.bottom - first.keys.bottom) < 1, `The second start leaves the page alone at ${width} x ${height}`);
+        await progress.getByRole("button", { name: "End exercise" }).evaluate(button => button.click());
+        await progress.waitFor({ state: "detached" });
+    }
+
+    // One measure of a score, which stands in a single row, counts in through the scroll.
+    await loadScore(page);
+    await page.getByRole("combobox", { name: "To measure" }).click();
+    await page.getByRole("option", { name: "1", exact: true }).click();
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await place(page);
+    await command.focus();
+    await page.keyboard.press("t");
+    const countIn = page.locator(".run-bar-progress", { hasText: /Count-in/ });
+    await countIn.waitFor();
+    assertPlace(await place(page), "after T from the top");
+    assert.equal(await countIn.count(), 1, "The count-in goes on.");
+    assert.ok(await command.evaluate(button => button === document.activeElement), "The scroll leaves the focus alone.");
+    await close(page);
+};
+
+// A score picked from the list takes the page to the staff. One that stays closed does not, nor does one from a file, whose
+// result is where the file was chosen.
+const checkOpenedScores = async size => {
+    const [width, height] = size;
+    const page = await open(size);
+    const rows = page.locator(".saved-score-row");
+    const dialog = page.locator("#confirm-dialog[open]");
+    // Brings a score to the middle of the window, clicks it and tells where the page was. By script, because Playwright
+    // scrolls the page when it tries a click again.
+    const pick = async row => {
+        await row.evaluate(row => row.scrollIntoView({ behavior: "instant", block: "center" }));
+        const { scrollY } = await place(page);
+        await row.evaluate(row => row.click());
+        return scrollY;
+    };
+    const loadedTitle = page.locator("#loaded-score-heading + span");
+    for (const [name, row] of [["the first score", rows.first()], ["the last score", rows.last()]]) {
+        const title = await row.locator("strong").innerText();
+        const from = await pick(row);
+        await loadedTitle.filter({ hasText: title }).waitFor();
+        await page.waitForTimeout(1000);
+        const seen = await place(page);
+        assert.ok(seen.scrollY < from, `The page moved up to ${name} at ${width} x ${height}`);
+        assertAtStaff(seen, `after opening ${name} at ${width} x ${height}`);
+    }
+
+    await startButton(page).click();
+    await page.locator(".exercise-progress").waitFor();
+    await place(page);
+    await press(page, "C8");
+    const from = await pick(rows.first());
+    await dialog.getByRole("button", { name: "Keep playing" }).evaluate(button => button.click());
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForTimeout(300);
+    assert.equal((await place(page)).scrollY, from, `The page stays when the exercise goes on at ${width} x ${height}`);
+    await page.locator(".exercise-progress").getByRole("button", { name: "End exercise" }).click();
+
+    await page.locator("#score-file").evaluate(input => input.closest("section, div").scrollIntoView({ behavior: "instant", block: "center" }));
+    await page.locator("#score-file").setInputFiles(new URL("../Fixtures/grand-staff-demo.musicxml", import.meta.url).pathname);
+    await page.locator(".unsaved-import strong").waitFor();
+    await page.waitForTimeout(300);
+    const afterFile = await place(page);
+    assert.ok(afterFile.firstRow.bottom < 0, `A score from a file leaves the page down at the Scores panel at ${width} x ${height}: ${JSON.stringify(afterFile)}`);
     await close(page);
 };
 
@@ -380,7 +477,7 @@ const checkOtherPages = async () => {
     const page = await open([360, 780, touch], { panels: { PianoKeyboard: false }, reducedMotion: "reduce" });
     await startButton(page).click();
     await page.locator(".exercise-progress").waitFor();
-    await page.waitForFunction(() => scrollY < 2000);
+    await page.waitForFunction(() => document.querySelector(".visualization-panel").getBoundingClientRect().top >= 0);
     const seen = await place(page);
     assert.ok(isInView(seen.panel, seen.windowHeight), `The staff panel is in view without the piano: ${JSON.stringify(seen)}`);
     assert.equal(await page.title(), "PianoER");
@@ -388,10 +485,21 @@ const checkOtherPages = async () => {
 };
 
 try {
-    await Promise.all(windows.map(checkStarts));
-    await Promise.all([...windows.map(checkLoadedScore), checkUnattended()]);
-    await Promise.all([checkPiano([360, 780, touch]), checkPiano([764, 340, touch]), checkPianoOnComputer(), checkOtherPages()]);
-    console.log("Every start brings the staff into view, with the keys where both fit, and the piano shows the keys in use.");
+    // One page at a time: when several load at once, some never get past "Loading PianoMapper…".
+    for (const size of windows) {
+        await checkStarts(size);
+        await checkLoadedScore(size);
+        await checkOpenedScores(size);
+    }
+    for (const size of [[360, 660, touch], [360, 780, touch], [1400, 800]]) {
+        await checkStartsFromTheTop(size);
+    }
+    await checkUnattended();
+    await checkPiano([360, 780, touch]);
+    await checkPiano([764, 340, touch]);
+    await checkPianoOnComputer();
+    await checkOtherPages();
+    console.log("Every start and every score from the list brings the staff into view, with the keys where both fit, and the piano shows the keys in use.");
 } finally {
     await browser.close();
 }

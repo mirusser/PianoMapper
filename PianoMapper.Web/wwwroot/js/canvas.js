@@ -889,7 +889,9 @@ function draw(
     knownLiveGrandStaffPlaybackBeats = undefined,
     frameTimestamp = undefined) {
     const { canvas, scene } = state;
-    const surface = prepareCanvas(canvas);
+    const palette = getGrandStaffPalette(state);
+    // The last pixels of a fitted canvas are partly covered, so what is under the notation shows through there.
+    const surface = prepareCanvas(canvas, palette.background);
     if (!surface) {
         return;
     }
@@ -902,7 +904,6 @@ function draw(
 
     let scorePlaybackBeats;
     let liveGrandStaffPlaybackBeats;
-    const palette = getGrandStaffPalette(state);
     const scoreLayer = prepareScoreLayer(state, width, height, pixelRatio);
     context.drawImage(scoreLayer, 0, 0, width, height);
     const staffSpace = getCachedStaffSpace(state, height);
@@ -1863,7 +1864,7 @@ function sizeCanvas(canvas, width, height, pixelRatio) {
     }
 }
 
-function prepareCanvas(canvas) {
+function prepareCanvas(canvas, background = canvasBackground) {
     const bounds = canvas.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) {
         return undefined;
@@ -1874,8 +1875,9 @@ function prepareCanvas(canvas) {
     const context = canvas.getContext("2d");
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, bounds.width, bounds.height);
-    context.fillStyle = canvasBackground;
-    context.fillRect(0, 0, bounds.width, bounds.height);
+    context.fillStyle = background;
+    // The whole bitmap: a fractional size would leave some of the picture before in its last pixels.
+    context.fillRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio);
     return { context, width: bounds.width, height: bounds.height, pixelRatio };
 }
 
@@ -2224,7 +2226,7 @@ function updateLiveDurations(state, clockX) {
     context.beginPath();
     context.rect(left, 0, right - left, height);
     context.clip();
-    context.fillStyle = canvasBackground;
+    context.fillStyle = palette.background ?? canvasBackground;
     context.fillRect(left, 0, right - left, height);
     context.drawImage(state.scoreLayerCanvas, 0, 0, width, height);
     drawGrowingLiveNoteDurations(context, state, width, height, clockX, palette);

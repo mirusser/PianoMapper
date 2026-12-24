@@ -36,5 +36,6 @@ public enum ActionIconKind
     ChevronLeft,
     ChevronRight,
     Sliders,
+    Search,
     ColorKey,
 }
