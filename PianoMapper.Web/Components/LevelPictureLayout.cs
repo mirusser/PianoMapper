@@ -21,8 +21,7 @@ internal sealed class LevelPictureLayout
     private const double BeamThickness = 0.5;
     private const double DotRadius = 0.2;
     private const double DotGap = 0.4;
-    private const double SignGap = 0.4;
-    private const double DigitHeight = 1.9;
+    private const double SignGap = 0.33;
 
     /// <summary>As in print, a longer note takes more room than a shorter one, but less than its length would.</summary>
     private const double SpacingExponent = 0.6;
@@ -30,7 +29,7 @@ internal sealed class LevelPictureLayout
     /// <summary>The part of the room that would follow the last note which is kept, so that it does not end the staff.</summary>
     private const double RoomAfterLastNote = 0.4;
 
-    /// <summary>The extra room, as a part of a quarter note's, a sign gets in front of it where the notes stand close together.</summary>
+    /// <summary>The extra room, as a part of a quarter note's, a sign gets in front of it where the notes stand close together, and half of it elsewhere.</summary>
     private const double RoomBeforeSign = 0.5;
 
     /// <summary>With more notes than this every pixel goes between them.</summary>
@@ -137,28 +136,27 @@ internal sealed class LevelPictureLayout
     {
         if (IsGrandStaff)
         {
-            AddSignature(CanvasOutline.Brace, 0, StaffLines[0], StaffLines[^1] - StaffLines[0]);
+            signatures.Add(new Glyph(
+                CanvasOutline.Brace.Outline,
+                CanvasOutline.Brace.Place(0, StaffLines[0], StaffLines[^1] - StaffLines[0])));
         }
 
         double left = StaffLeft + 0.3 * Space;
         double end = left;
         foreach (Staff staff in staves)
         {
-            (StaffGlyph clef, double above, double height) = staff == Staff.Treble
-                ? (StaffGlyph.Treble, 1.35, 6.9)
-                : (StaffGlyph.Bass, -0.05, 3.0);
-            end = Math.Max(end, AddSignature(clef, left, GetY(8, staff) - above * Space, height * Space));
+            (StaffGlyph clef, int step) = staff == Staff.Treble ? (CanvasOutline.Treble, 2) : (CanvasOutline.Bass, 6);
+            end = Math.Max(end, AddSign(clef, left, GetY(step, staff)));
         }
 
-        if (StaffGlyph.ForAlteration(Math.Sign(keyFifths)) is { } sign)
+        if (CanvasOutline.ForAlteration(Math.Sign(keyFifths)) is { } sign)
         {
             left = end + 0.35 * Space;
             for (int index = 0; index < Math.Abs(keyFifths); index++)
             {
                 foreach (Staff staff in staves)
                 {
-                    double y = GetY(GrandStaffSceneBuilder.GetKeySignatureOffsets(staff, keyFifths > 0)[index], staff);
-                    end = AddSignature(sign.Glyph, left, y + sign.Top * Space, sign.Height * Space);
+                    end = AddSign(sign, left, GetY(GrandStaffSceneBuilder.GetKeySignatureOffsets(staff, keyFifths > 0)[index], staff));
                 }
 
                 left = end + 0.12 * Space;
@@ -168,15 +166,14 @@ internal sealed class LevelPictureLayout
         if (timeSignature is { } meter)
         {
             left = end + 0.5 * Space;
-            double height = DigitHeight * Space;
-            StaffGlyph[] digits = [StaffGlyph.Digits[meter.Numerator], StaffGlyph.Digits[meter.BeatNoteValue.Denominator]];
-            double width = digits.Max(digit => digit.WidthAt(height));
+            StaffGlyph[] digits = [CanvasOutline.Digits[meter.Numerator], CanvasOutline.Digits[meter.BeatNoteValue.Denominator]];
+            double width = digits.Max(digit => digit.Width) * Space;
             foreach (Staff staff in staves)
             {
                 for (int index = 0; index < digits.Length; index++)
                 {
-                    double indent = (width - digits[index].WidthAt(height)) / 2;
-                    AddSignature(digits[index], left + indent, GetY(8 - 4 * index, staff) + (2 * Space - height) / 2, height);
+                    double indent = (width - digits[index].Width * Space) / 2;
+                    AddSign(digits[index], left + indent, GetY(6 - 4 * index, staff));
                 }
             }
 
@@ -186,10 +183,11 @@ internal sealed class LevelPictureLayout
         return end;
     }
 
-    private double AddSignature(StaffGlyph glyph, double left, double top, double height)
+    /// <summary>Puts a sign on the line or space it belongs to and returns where it ends.</summary>
+    private double AddSign(StaffGlyph sign, double left, double y)
     {
-        signatures.Add(new Glyph(glyph.Outline, glyph.Place(left, top, height)));
-        return left + glyph.WidthAt(height);
+        signatures.Add(new Glyph(sign.Outline, sign.PlaceOn(left, y, Space)));
+        return left + sign.Width * Space;
     }
 
     /// <summary>The position of each beat.</summary>
@@ -199,14 +197,12 @@ internal sealed class LevelPictureLayout
             .DistinctBy(note => note.BeatOffset)
             .Select(note => (note.BeatOffset, Math.Pow(MusicalTime.GetBeats(note.NoteValue, timeSignature), SpacingExponent)))
             .ToArray();
-        if (beats.Length > MostNotesWithAir)
+        double roomBeforeSign = beats.Length > MostNotesWithAir ? RoomBeforeSign : RoomBeforeSign / 2;
+        for (int index = 1; index < beats.Length; index++)
         {
-            for (int index = 1; index < beats.Length; index++)
+            if (exampleNotes.Any(note => note.BeatOffset == beats[index].BeatOffset && note.Accidental is not null))
             {
-                if (exampleNotes.Any(note => note.BeatOffset == beats[index].BeatOffset && note.Accidental is not null))
-                {
-                    beats[index - 1].Room += RoomBeforeSign;
-                }
+                beats[index - 1].Room += roomBeforeSign;
             }
         }
 
@@ -285,11 +281,9 @@ internal sealed class LevelPictureLayout
     private IEnumerable<Glyph> GetGlyphs(ScoreNote note, Staff staff, bool hasStems)
     {
         double y = GetY(StaffSteps.GetStep(note.Pitch, staff), staff);
-        if (note.Accidental is not null && StaffGlyph.ForAlteration(note.Pitch.Alter) is { } sign)
+        if (note.Accidental is not null && CanvasOutline.ForAlteration(note.Pitch.Alter) is { } sign)
         {
-            double height = sign.Height * Space;
-            double left = -(HeadReach + SignGap) * Space - sign.Glyph.WidthAt(height);
-            yield return new Glyph(sign.Glyph.Outline, sign.Glyph.Place(left, y + sign.Top * Space, height));
+            yield return new Glyph(sign.Outline, sign.PlaceOn(-(HeadReach + SignGap + sign.Width) * Space, y, Space));
         }
 
         if (IsHollow(note, hasStems))

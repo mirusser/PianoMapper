@@ -38,6 +38,20 @@ public sealed class GrandStaffWrongKeysTests
         Assert.Null(ghost.Accidental);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void BuildScoreOverlay_WrongKey_SaysWhetherItsNoteHasAWholeNotesWiderHead(int denominator, bool isBesideWholeNote)
+    {
+        Score score = CreateScore(ParsePitch("D4"), denominator: denominator);
+        GrandStaffStaticScoreParts parts = GrandStaffSceneBuilder.BuildStaticScoreParts(score, firstVisibleMeasure: 0);
+
+        GrandStaffWrongKey ghost = Assert.Single(
+            BuildOverlay(score, parts, new WrongKeyPress(ParsePitch("E4"), score.Measures[0].Notes[0], 0)).WrongKeys);
+
+        Assert.Equal(isBesideWholeNote, ghost.IsBesideWholeNote);
+    }
+
     [Fact]
     public void BuildScoreOverlay_WrongKeyBelowTheStaff_BringsItsLedgerLines()
     {
@@ -86,13 +100,13 @@ public sealed class GrandStaffWrongKeysTests
     private static Pitch ParsePitch(string value) =>
         Pitch.TryParse(value, out Pitch pitch) ? pitch : throw new ArgumentException($"Not a pitch: {value}", nameof(value));
 
-    // A whole note of the given pitch in each measure, in C major.
-    private static Score CreateScore(Pitch pitch, int measureCount = 1) =>
+    // A note of the given pitch, a whole one by default, in each measure, in C major.
+    private static Score CreateScore(Pitch pitch, int measureCount = 1, int denominator = 1) =>
         new(
             "wrong keys",
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(120),
             0,
             [.. Enumerable.Range(0, measureCount).Select(measure =>
-                new ScoreMeasure([new ScoreNote(pitch, new NoteValue(1), measure, 0, Staff.Treble)], []))]);
+                new ScoreMeasure([new ScoreNote(pitch, new NoteValue(denominator), measure, 0, Staff.Treble)], []))]);
 }

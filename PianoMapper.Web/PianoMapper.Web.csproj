@@ -17,9 +17,9 @@
         <ProjectReference Include="..\PianoMapper.Core\PianoMapper.Core.csproj" />
     </ItemGroup>
 
-    <!-- The staff canvas's own traced outlines, so that CanvasOutline reads them instead of keeping a second copy. -->
+    <!-- The staff canvas's own outlines, so that CanvasOutline reads them instead of keeping a second copy. -->
     <ItemGroup>
-        <EmbeddedResource Include="wwwroot\js\grand-staff-brace.js;wwwroot\js\grand-staff-flag.js" LogicalName="%(Filename)%(Extension)" />
+        <EmbeddedResource Include="wwwroot\js\grand-staff-brace.js;wwwroot\js\grand-staff-flag.js;wwwroot\js\grand-staff-signs.js" LogicalName="%(Filename)%(Extension)" />
     </ItemGroup>
 
     <ItemGroup>

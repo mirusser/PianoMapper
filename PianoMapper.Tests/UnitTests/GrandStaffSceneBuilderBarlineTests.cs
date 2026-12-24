@@ -415,10 +415,10 @@ public sealed partial class GrandStaffSceneBuilderTests
         var (scene, _, _, _) = SignedMeasure(
             notes, before: GrandStaffLineKind.RepeatForward, after: null, firstVisibleMeasure: firstVisibleMeasure);
 
-        // An accidental's ink reaches 3.3 px left of its centre on this canvas.
+        // A sharp's ink, the widest of the single signs, reaches 3.6 px left of its centre on this canvas.
         GrandStaffLine sign = scene.Lines.Single(IsRepeatSign);
         double accidentalLeft = SignPixelX(scene.Glyphs
-            .First(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental && glyph.X > sign.X0).X) - 3.3;
+            .First(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental && glyph.X > sign.X0).X) - 3.6;
         Assert.True(
             accidentalLeft >= SignSpan(sign).Right + 1,
             $"The accidental starts {accidentalLeft - SignSpan(sign).Right:F1} px right of the sign.");
@@ -448,8 +448,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         double[] keyXs = [.. KeySignatureGlyphs(scene).Select(glyph => glyph.X).Distinct().Order()];
         double[] plainKeyXs = [.. KeySignatureGlyphs(plain).Select(glyph => glyph.X).Distinct().Order()];
         double signRight = SignSpan(scene.Lines.Single(IsRepeatSign)).Right;
-        // A key-signature accidental is two staff spaces tall and, like an accidental, about 3.3 px to each side.
-        double air = SignPixelX(keyXs[0]) - 3.3 - signRight;
+        // A sharp of a key signature reaches 3.6 px to each side, and its thickening outline 0.4 px more.
+        double air = SignPixelX(keyXs[0]) - 4 - signRight;
         Assert.True(air > 0, $"{perRow} per row: the signature starts {air:F1} px right of the sign.");
         double shift = keyXs[0] - plainKeyXs[0];
         Assert.Equal(plainKeyXs[1] + shift, keyXs[1], precision: 9);

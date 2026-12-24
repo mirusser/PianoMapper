@@ -62,6 +62,34 @@ public sealed class GrandStaffSceneContractTests
     }
 
     [Fact]
+    public void GrandStaffGlyphKind_SignatureAndAccidentalMarkOrdinalsMatchCanvasJsConstants()
+    {
+        Assert.Equal(2, (int)GrandStaffGlyphKind.KeySignature);
+        Assert.Equal(3, (int)GrandStaffGlyphKind.TimeSignature);
+        Assert.Equal(8, (int)GrandStaffGlyphKind.AccidentalMark);
+    }
+
+    // scene-contract.test.mjs pins the same numbers on the outlines that canvas.js draws (wwwroot/js/grand-staff-signs.js).
+    [Theory]
+    [InlineData("♯", 1.376, 1.356, 0.952)]
+    [InlineData("♭", 1.732, 0.632, 0.84)]
+    [InlineData("♮", 1.524, 1.5, 0.66)]
+    [InlineData("𝄪", 0.516, 0.488, 1.008)]
+    [InlineData("𝄫", 1.732, 0.632, 1.74)]
+    public void AccidentalInk_MatchesTheOutlinesThatCanvasJsDraws(string accidental, double above, double below, double width)
+    {
+        Assert.Equal((above, below, width), GrandStaffSceneBuilder.GetAccidentalInk(accidental));
+    }
+
+    [Theory]
+    [InlineData("𝄞", 4.68, 2.76)]
+    [InlineData("𝄢", 1, 2.344)]
+    public void ClefInk_MatchesTheOutlinesThatCanvasJsDraws(string clef, double above, double below)
+    {
+        Assert.Equal((above, below), GrandStaffSceneBuilder.GetClefInk(clef));
+    }
+
+    [Fact]
     public void GrandStaffGlyphKind_OctaveShiftNumeralMatchesCanvasJsConstant()
     {
         Assert.Equal(9, (int)GrandStaffGlyphKind.OctaveShiftNumeral);

@@ -163,7 +163,9 @@ public sealed partial class GrandStaffSceneBuilderTests
                 .GroupBy(note => NoteOf(note).MeasureIndex)
                 .ToDictionary(
                     measure => measure.Key,
-                    measure => (nameRowY - measure.Max(note => note.FingeringY!.Value)) / SceneUnitsPerPixel);
+                    // canvas.js makes the canvas of a window that is scaled to fit as much taller.
+                    measure => (nameRowY - measure.Max(note => note.FingeringY!.Value)) /
+                        (SceneUnitsPerPixel * scene.VerticalFitScale));
         }
 
         foreach (int firstVisibleMeasure in new[] { 0, GrandStaffLayout.DefaultVisibleMeasureCount })

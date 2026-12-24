@@ -143,7 +143,19 @@ internal sealed class GrandStaffVerticalFit
 
         foreach (var glyph in parts.Glyphs)
         {
-            if (glyph.Height is { } glyphHeight)
+            if (glyph.Kind is GrandStaffGlyphKind.Accidental or GrandStaffGlyphKind.KeySignature)
+            {
+                var ink = GrandStaffSceneBuilder.GetAccidentalInk(glyph.Text);
+                topEdges.Add(new InkEdge(glyph.Y + (ink.Above * staffSpace)));
+                bottomEdges.Add(new InkEdge(glyph.Y - (ink.Below * staffSpace)));
+            }
+            else if (glyph.Kind is GrandStaffGlyphKind.Clef)
+            {
+                var ink = GrandStaffSceneBuilder.GetClefInk(glyph.Text);
+                topEdges.Add(new InkEdge(glyph.Y + (ink.Above * staffSpace)));
+                bottomEdges.Add(new InkEdge(glyph.Y - (ink.Below * staffSpace)));
+            }
+            else if (glyph.Height is { } glyphHeight)
             {
                 AddInk(glyph.Y, glyph.Y, glyphHeight / 2);
             }

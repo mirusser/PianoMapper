@@ -18,11 +18,11 @@
     }
     @if (Staff == Staff.Treble)
     {
-        <path d="@StaffGlyph.Treble.Outline" transform="@StaffGlyph.Treble.Place(ClefLeft, StaffTop - 1.35 * Space, 6.9 * Space)" />
+        <path d="@CanvasOutline.Treble.Outline" transform="@CanvasOutline.Treble.PlaceOn(ClefLeft, GetY(2), Space)" />
     }
     else
     {
-        <path d="@StaffGlyph.Bass.Outline" transform="@StaffGlyph.Bass.Place(ClefLeft, StaffTop + 0.05 * Space, 3 * Space)" />
+        <path d="@CanvasOutline.Bass.Outline" transform="@CanvasOutline.Bass.PlaceOn(ClefLeft, GetY(6), Space)" />
     }
     @for (int index = 0; index < Notes.Count; index++)
     {
@@ -33,10 +33,10 @@
             {
                 <line x1="@Number(-1.05 * Space)" x2="@Number(1.05 * Space)" y1="@Number(GetY(step))" y2="@Number(GetY(step))" />
             }
-            @if (StaffGlyph.ForAlteration(pitch.Alter) is { } accidental)
+            @if (CanvasOutline.ForAlteration(pitch.Alter) is { } accidental)
             {
-                <path d="@accidental.Glyph.Outline"
-                      transform="@accidental.Glyph.Place(-2.25 * Space, y + accidental.Top * Space, accidental.Height * Space)" />
+                @* Clear of a ledger line. *@
+                <path d="@accidental.Outline" transform="@accidental.PlaceOn(-(1.3 + accidental.Width) * Space, y, Space)" />
             }
             <ellipse cy="@Number(y)" rx="@Number(HeadScale * 0.62 * Space)" ry="@Number(HeadScale * 0.42 * Space)" transform="@($"rotate(-22.5 0 {Number(y)})")" />
             @if (ShowNames)

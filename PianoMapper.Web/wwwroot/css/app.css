@@ -98,7 +98,7 @@ p {
 .header-staff svg {
     display: block;
     width: max(66%, min(100%, 44rem));
-    margin-block: -6px;
+    margin-block: -8px -7px;
     fill: #7a679b;
     mask:
         conic-gradient(from 180deg at var(--bend), #000, transparent 52deg 180deg, #000 0),

@@ -23,6 +23,8 @@ internal static class GrandStaffTiePlacement
     private const double InsetOverHeadInStaffSpaces = 0.2;
     // Half a 1.2 staff space head and 0.2 of air. A stem stands 0.5 from the centre, so it clears that too.
     private const double InsetBesideHeadInStaffSpaces = 0.8;
+    // A whole note's head is drawn from where the others start, so only its right side reaches further: 1.035 staff spaces.
+    private const double InsetRightOfWholeHeadInStaffSpaces = 1.25;
     // The arc's outer edge at its highest: canvas.js's 0.45 of height and half its 2 px of thickness, which is 0.13 of the
     // 7.5 px staff space of the smallest score canvas, rounded up.
     private const double ArcReachInStaffSpaces = 0.6;
@@ -30,7 +32,7 @@ internal static class GrandStaffTiePlacement
     private const double RoomInStaffSpaces = 2;
     // Heads whose onsets are this close in scene X are one chord. Half of what separates two thirty-second notes of a
     // five-measure row, and 25 ms of a live one at 120 BPM, about as unevenly as a chord is played.
-    private const double OnsetTolerance = 0.004;
+    internal const double OnsetTolerance = 0.004;
     private const double StaffLineTolerance = 0.001;
 
     /// <summary>
@@ -71,11 +73,11 @@ internal static class GrandStaffTiePlacement
 
         // An up stem stands on the right of its head, so it is in the way of a tie that starts there above the head; a down
         // stem stands on the left, in the way of one that arrives there below it.
-        double GetInset(GrandStaffTieNotehead? head, StemDirection stemInTheWay) =>
+        double GetInset(GrandStaffTieNotehead? head, StemDirection stemInTheWay, double insetBesideHead) =>
             head is null
                 ? 0
                 : !hasRoom || (direction == stemInTheWay && HasStemPast(head.Value, direction, noteheads))
-                    ? InsetBesideHeadInStaffSpaces
+                    ? insetBesideHead
                     : InsetOverHeadInStaffSpaces;
 
         return new GrandStaffTie(
@@ -86,8 +88,11 @@ internal static class GrandStaffTiePlacement
             direction,
             isActive,
             tipOffset,
-            GetInset(start, StemDirection.Up),
-            GetInset(end, StemDirection.Down));
+            GetInset(
+                start,
+                StemDirection.Up,
+                start is { IsWhole: true } ? InsetRightOfWholeHeadInStaffSpaces : InsetBesideHeadInStaffSpaces),
+            GetInset(end, StemDirection.Down, InsetBesideHeadInStaffSpaces));
     }
 
     /// <summary>How far, at most, the tie's ink reaches from its noteheads' centres on the side it curves to.</summary>

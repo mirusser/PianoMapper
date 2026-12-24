@@ -272,9 +272,9 @@ public sealed partial class GrandStaffSceneBuilderTests
         var scene = GrandStaffSceneBuilder.BuildScore(
             TimedScore(measureIndex == 0 ? [sharp, plain] : [plain, sharp]), firstVisibleMeasure: 0);
 
-        // An accidental's ink reaches 0.44 staff space left of its centre (3.3 px on the smaller canvas).
+        // A sharp's ink reaches 0.476 staff space left of its centre (3.6 px on the smaller canvas).
         double x = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Accidental).X;
-        double inkLeft = (x * pixelsPerUnit) - (0.44 * staffSpace);
+        double inkLeft = (x * pixelsPerUnit) - (0.476 * staffSpace);
         Assert.True(inkLeft - BarlineBeforePixels(scene, x, pixelsPerUnit) >= 1);
     }
 

@@ -7,7 +7,8 @@ namespace PianoMapper.Web.Rendering;
 /// <param name="X">The column of the note it was graded against.</param>
 /// <param name="Y">The key's own line or space.</param>
 /// <param name="Accidental">The sign its line or space needs to read as its pitch; null when none is needed.</param>
-public sealed record GrandStaffWrongKey(double X, double Y, string? Accidental)
+/// <param name="IsBesideWholeNote">Whether the note it was graded against is a whole note, whose head reaches further right.</param>
+public sealed record GrandStaffWrongKey(double X, double Y, string? Accidental, bool IsBesideWholeNote = false)
 {
     private GrandStaffLedgerLineYs ledgerLineYs = GrandStaffLedgerLineYs.Empty;
 

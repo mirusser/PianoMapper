@@ -135,6 +135,26 @@ public class GrandStaffTiePlacementTests
         Assert.True(ties[1].EndInsetInStaffSpaces > 0.6);
     }
 
+    [Fact]
+    public void Create_ChordOfWholeNotes_StartsItsInnerTieRightOfTheWiderHead()
+    {
+        // A whole note's head ends 1.035 staff space right of its column, and starts where the others do on the left.
+        GrandStaffTieNotehead WholeNote(NoteLetter letter, double x) =>
+            Notehead(new Pitch(letter, 0, 4), x, StemDirection.Up, hasStem: false) with { IsWhole = true };
+        GrandStaffTieNotehead[] all =
+        [
+            .. new[] { NoteLetter.C, NoteLetter.E, NoteLetter.G }.SelectMany(letter =>
+                new[] { WholeNote(letter, StartX), WholeNote(letter, EndX) }),
+        ];
+
+        GrandStaffTie inner = GrandStaffTiePlacement.Create(all[2], all[3], EdgeX, isActive: false, all);
+        GrandStaffTie outer = GrandStaffTiePlacement.Create(all[4], all[5], EdgeX, isActive: false, all);
+
+        Assert.InRange(inner.StartInsetInStaffSpaces, 1.1, 1.4);
+        Assert.InRange(inner.EndInsetInStaffSpaces, 0.7, 1);
+        Assert.InRange(outer.StartInsetInStaffSpaces, 0, 0.3);
+    }
+
     [Theory]
     [InlineData(NoteLetter.C, NoteLetter.E, NoteLetter.G, 3, Staff.Bass)] // E3 is in a space.
     [InlineData(NoteLetter.F, NoteLetter.A, NoteLetter.C, 4, Staff.Treble)] // A4 is in a space.

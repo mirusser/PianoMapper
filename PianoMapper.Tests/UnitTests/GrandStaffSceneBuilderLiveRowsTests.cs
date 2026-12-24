@@ -362,9 +362,9 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         foreach (var accidental in scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental))
         {
-            double halfHeight = accidental.Height!.Value / 2;
-            extents.Add(($"{accidental.Text} top", accidental.Y + halfHeight));
-            extents.Add(($"{accidental.Text} bottom", accidental.Y - halfHeight));
+            var ink = GrandStaffSceneBuilder.GetAccidentalInk(accidental.Text);
+            extents.Add(($"{accidental.Text} top", accidental.Y + (ink.Above * staffSpace)));
+            extents.Add(($"{accidental.Text} bottom", accidental.Y - (ink.Below * staffSpace)));
         }
 
         foreach (var band in scene.Bands)

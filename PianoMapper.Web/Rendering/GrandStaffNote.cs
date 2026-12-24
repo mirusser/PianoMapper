@@ -36,4 +36,7 @@ public sealed record GrandStaffNote(
     int DotOffsetInHalfSpaces = 0,
     // The X of the next thing at the dot's height (a head, an accidental or a rest, each about a head wide), which a dot in a
     // narrow row gives way to. Null when nothing follows it in its measure.
-    double? DotLimitX = null);
+    double? DotLimitX = null,
+    // A whole note's open head is wider than a half note's and has a shape of its own. No stem does not tell them apart: only
+    // one head of a chord of half notes draws it.
+    bool IsWhole = false);

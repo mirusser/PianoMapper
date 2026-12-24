@@ -18,19 +18,28 @@ internal static class GrandStaffSceneBuilder
     // The opening area left of GrandStaffLayout.ScoreX0, measured on the 240 px score canvas (451 px per scene-X unit):
     // the clef's ink starts 8 px after the staff, a key signature's first accidental 5 px after the clef's ink, and a time
     // signature after a key 13.5 px past the last accidental's centre (its 3.5 px half, 5 px of air, its own 5 px half).
+    // canvas.js spaces a key signature and the time signature after it in staff spaces, between the clef and the opening
+    // barline (getSignaturePlaces); these positions give it their order and keep them left of ScoreX0.
     private const double ClefX = -0.885;
     private const double KeySignatureX0 = -0.845;
     private const double KeySignatureXSpacing = 0.025;
     private const double TimeSignatureGapAfterKeySignature = 0.03;
-    // The room of a meter change inside a row. A digit is 12 px wide on the smallest canvas, where 0.01 is 4.5 px.
+    // The room of a meter change inside a row. A phone's canvas has the fewest pixels for it, 3 px per 0.01: a digit is 12 px
+    // wide and a 12 is 21 px, and this leaves 2 px of air or more on both sides. In a dense row the air shrinks to the smaller
+    // padding before the digits take more than half the measure. A key change before a meter has air of its own.
     private const double TimeChangeDigitWidth = 0.027;
-    private const double TimeChangePadding = 0.013;
+    private const double TimeChangePadding = 0.03;
+    private const double TimeChangeMinimumPadding = 0.013;
+    private const double TimeChangePaddingAfterKeyChange = 0.015;
+    private const double TimeChangeMaxMeasureFractionAfterKeyChange = 1.0 / 3;
     // A key change inside the system: its first glyph sits this far right of the barline, and the notes start this much
-    // after its last one. A change is capped at this fraction of a measure's width (glyph spacing shrinks to fit), so a
-    // seven-accidental change with naturals cannot leave a measure no room for its notes.
-    private const double KeyChangeLeftMargin = 0.012;
+    // after its last one. A change is capped at this fraction of its measure's width (glyph spacing shrinks to fit), so a
+    // seven-accidental change with naturals cannot leave a measure no room for its notes, and so is everything that changes
+    // at one barline.
+    private const double KeyChangeLeftMargin = 0.016;
     private const double KeyChangeRightGap = 0.02;
     private const double KeyChangeMaxMeasureFraction = 0.45;
+    private const double SignatureChangeMaxMeasureFraction = 2.0 / 3;
     private const double TimeSignatureX = GrandStaffLayout.ScoreX0 - 0.03;
     // A score's time signature after no key signature. Its opening barline is at ScoreX0, 0.05 after it.
     private const double ScoreTimeSignatureX = TimeSignatureX - 0.02;
@@ -38,25 +47,20 @@ internal static class GrandStaffSceneBuilder
     // opening barline. Up to three accidentals fit at KeySignatureXSpacing; more are drawn closer together to stay left of it.
     private const double OpeningTimeSignatureMaxX = GrandStaffLayout.ScoreX0 - 0.02;
     private const double MeasureEdgeNoteClearance = 0.02;
-    // Extra room after the barline for a measure whose first onset prints an accidental: the glyph sits about
-    // AccidentalHorizontalOffset left of its notehead and is itself roughly 0.018 wide, so with only
-    // MeasureEdgeNoteClearance it was drawn on top of the barline. Measured the same way as the offset below.
-    private const double LeadingAccidentalClearance = 0.015;
+    // Extra room after the barline for a measure whose first onset prints an accidental: the glyph's centre sits 0.024 left of
+    // its notehead (GrandStaffAccidentalPlacement) and a sharp is 7.2 px wide, so with only MeasureEdgeNoteClearance it was
+    // drawn on top of the barline. On a phone's canvas (302 px per scene-X unit) the head, a sharp hardly smaller than
+    // elsewhere and a pixel of air on both sides of it need 14 px, which is this much and MeasureEdgeNoteClearance.
+    private const double LeadingAccidentalClearance = 0.027;
     // The least a note that prints an accidental may sit right of the one before it on its staff, in scene-X units: its stem
-    // stands half a notehead (4.5 px) right of its centre, and this note's accidental ink starts AccidentalHorizontalOffset
-    // plus its own left reach (3.3 px) left of its notehead, so with 1 px of air the two need 17.2 px between them. Measured
+    // stands half a notehead (4.5 px) right of its centre, and this note's accidental ink starts 0.024 (see above) plus a
+    // sharp's half width (3.6 px) left of its notehead, so with 1 px of air the two need 19.7 px between them. Measured
     // on a real 916 x 240 canvas (440 px per scene-X unit), the same way as the offsets above.
     private const double MinimumGapBeforeAccidentalNote = 0.045;
     // The least a note may sit right of a dotted one on its staff whose dot it could meet (see GetHeadOnsets), in scene-X
     // units: their two half heads (9 px), the smallest dot that is drawn (2 px) and 1 px of air. Measured on a real 916 x 240
     // canvas (440 px per scene-X unit), like the one above. Rows of six measures or fewer leave more than this by themselves.
     private const double MinimumGapAfterDottedNote = 0.027;
-    // How much further left a stem-down note's accidental sits than a stem-up note's: a down stem stands on the left of its
-    // head, right where the accidental goes, and at AccidentalHorizontalOffset alone a sharp's ink overlapped that stem by
-    // about 1 px and a flat's touched it (measured on a real 916 x 240 canvas, 440 px per scene-X unit). 0.005 (2.2 px)
-    // leaves at least 1.2 px of air for a sharp and more for a flat. MinimumGapBeforeAccidentalNote above includes it, since
-    // the spacing does not know which way a note's stem will point.
-    private const double StemDownAccidentalExtraOffset = 0.005;
     // What a note draws right of its own centre: half its head, and past that its dot, or the flag of an up stem (6.6 px: the
     // stem 0.51 staff space right of the centre, its 1 px half width, and the flag's 0.83 staff space). Measured on a real
     // 928 x 240 canvas (446 px per scene-X unit).
@@ -90,6 +94,9 @@ internal static class GrandStaffSceneBuilder
     // Y-sized quantity reused as an X quantity here previously rendered roughly 5-6x too wide.
     // Re-tune only by measuring a real render again, not by recomputing from Y or from a formula.
     private const double ChordNoteheadDisplacement = 0.016;
+    // The same where the left head of the 2nd is a whole note's, which reaches further right. As engraved it would be 1.45
+    // staff spaces, or 0.025 on the canvas the value above was measured on, but on a 1800 px wide one that leaves a gap.
+    private const double WholeNoteheadDisplacement = 0.02;
     // How much of the gap to the neighbouring stem a partial secondary beam may take. Its length is canvas.js's
     // beamHookLengthInStaffSpaces (scene X and staff spaces do not scale alike on a responsive canvas), but sixteenths in
     // a row of five measures are closer than that, and a hook that reaches the next stem reads as that note's beam too.
@@ -101,18 +108,8 @@ internal static class GrandStaffSceneBuilder
     // Minimum visual gap a displaced chord notehead must keep from its nearest same-staff
     // neighbor — see the clamp in ApplyChordLayout.
     private const double MinimumOnsetClearance = ChordNoteheadDisplacement * 0.15;
-    // How far left of the notehead an accidental glyph's center sits, in scene-X units — tuned by
-    // rendering a real accidental next to a real notehead and measuring the pixel gap, the same
-    // way as ChordNoteheadDisplacement above. Do NOT derive this from a Y-axis quantity: it must
-    // shrink to match AccidentalHeightInStaffSpaces below whenever that height changes, since a
-    // taller glyph renders wider too.
-    private const double AccidentalHorizontalOffset = 0.019;
-    // Slightly larger than the key signature's own accidental glyphs
-    // (KeySignatureHeightInStaffSpaces) so an inline accidental reads clearly next to its notehead.
-    private const double AccidentalHeightInStaffSpaces = 2.6;
-    // A double sharp is a square sign, engraved one staff space tall: at the height above it would be as wide as it is
-    // tall and cover its notehead.
-    private const double DoubleSharpHeightInStaffSpaces = 1;
+    // An accidental over a note, among the marks: canvas.js draws none of them taller than this.
+    private const double AccidentalMarkHeightInStaffSpaces = 2.6;
     // Smaller than a printed accidental: articulation/ornament marks (a dot, dash, wedge, "tr")
     // read clearly at a more modest size than an accidental glyph needs to stay legible.
     private const double NotationMarkHeightInStaffSpaces = 1.2;
@@ -130,7 +127,7 @@ internal static class GrandStaffSceneBuilder
 
     private const int RestStaffLineIndex = 2;
     // How far left of the leftmost chord notehead an arpeggio mark sits — tuned the same way as
-    // AccidentalHorizontalOffset, but a little wider since the mark itself has visual width (a
+    // an accidental's offset, but a little wider since the mark itself has visual width (a
     // wavy line or bracket, not a thin single glyph).
     private const double ArpeggioMarkHorizontalOffset = 0.03;
     private const string RightHandFingeringPrefix = "R";
@@ -167,9 +164,6 @@ internal static class GrandStaffSceneBuilder
     // A scene's own scale: the staff size of an unfitted score or exercise row. Fitting to the selected octave may only
     // shrink a scene below it, never enlarge it, so the live staff matches those rows when its content leaves room.
     private const double MaximumFitScale = 1;
-    private const int TrebleClefHeightInStaffSpaces = 7;
-    private const int BassClefHeightInStaffSpaces = 3;
-    private const int KeySignatureHeightInStaffSpaces = 2;
     private const int TimeSignatureHeightInStaffSpaces = 2;
     private static readonly NoteValue[] supportedLiveNoteValues =
     [
@@ -314,6 +308,7 @@ internal static class GrandStaffSceneBuilder
         ScoreTimingIndex timing = ScoreTimingIndex.Create(score);
         IReadOnlyList<int> keyFifthsByMeasure = timing.KeyFifthsByMeasure;
         var notationMeasureLayouts = new Dictionary<int, ScoreNotationMeasureLayout>();
+        var signatureChanges = new Dictionary<int, SignatureChange>();
         for (int measureIndex = clampedMeasure; measureIndex < lastMeasureIndexExclusive; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
@@ -336,16 +331,22 @@ internal static class GrandStaffSceneBuilder
                 visibleNoteAddresses.Add(new ScoreNoteAddress(measureIndex, noteIndex));
             }
 
+            // A window's first measure has its key and meter in the opening signatures.
+            if (measureIndex > clampedMeasure)
+            {
+                double measureWidth =
+                    GrandStaffLayout.MapScoreOnsetToX(score, measureIndex + 1, beatOffset: 0, clampedMeasure, visibleMeasureCount) -
+                    GrandStaffLayout.MapScoreOnsetToX(score, measureIndex, beatOffset: 0, clampedMeasure, visibleMeasureCount);
+                signatureChanges.Add(
+                    measureIndex,
+                    CreateSignatureChange(measure, keyFifthsByMeasure[measureIndex - 1], measureWidth));
+            }
+
             ScoreNotationMeasureLayout measureLayout = CreateNotationMeasureLayout(
                 score,
                 measureIndex,
                 keyFifthsByMeasure[measureIndex],
-                GetKeyChangeWidth(
-                    measure,
-                    keyFifthsByMeasure[Math.Max(0, measureIndex - 1)],
-                    measureIndex,
-                    clampedMeasure,
-                    visibleMeasureCount) + GetTimeChangeWidth(measure, measureIndex, clampedMeasure, visibleMeasureCount),
+                signatureChanges.TryGetValue(measureIndex, out var signatureChange) ? signatureChange.Width : 0,
                 clampedMeasure,
                 reserveArrivingTieRoom && measureIndex == clampedMeasure,
                 measureNotes,
@@ -371,25 +372,16 @@ internal static class GrandStaffSceneBuilder
             (nameRowLift?.OffNotation ?? 0) + (nameRowLift?.ForStack ?? 0);
         var glyphs = CreateClefGlyphs(trebleLift);
         AddScoreSignatures(glyphs, score, timing, clampedMeasure, trebleLift);
-        for (int measureIndex = clampedMeasure + 1; measureIndex < lastMeasureIndexExclusive; measureIndex++)
+        foreach (var (measureIndex, change) in signatureChanges)
         {
-            ScoreMeasure measure = score.Measures[measureIndex];
-            if (measure.TimeSignature is { } timeSignature)
+            if (score.Measures[measureIndex].TimeSignature is { } timeSignature)
             {
-                double width = GetTimeChangeWidth(measure, measureIndex, clampedMeasure, visibleMeasureCount);
-                AddTimeSignatureGlyphs(glyphs, timeSignature, notationMeasureLayouts[measureIndex].StartX - width / 2, trebleLift);
+                double roomEndX = notationMeasureLayouts[measureIndex].StartX;
+                AddTimeSignatureGlyphs(glyphs, timeSignature, roomEndX - (change.MeterWidth / 2), trebleLift, roomEndX);
             }
         }
 
-        AddKeyChangeGlyphs(
-            glyphs,
-            score,
-            keyFifthsByMeasure,
-            notationMeasureLayouts,
-            clampedMeasure,
-            lastMeasureIndexExclusive,
-            visibleMeasureCount,
-            trebleLift);
+        AddKeyChangeGlyphs(glyphs, signatureChanges, notationMeasureLayouts, trebleLift);
         // Score pitch determines notation placement for unanchored bass-hand notes. A bass-register
         // note or isolated grand-staff chord anchors the explicit bass staff assignment. The source
         // hand still controls R/L fingerings independently of notation placement.
@@ -422,11 +414,13 @@ internal static class GrandStaffSceneBuilder
             glyphs,
             extraInk,
             trebleLift);
+        Dictionary<ScoreNote, AccidentalPlace> accidentalPlaces =
+            PlaceAccidentals(visibleNotes, chordOverrides, keyFifthsByMeasure);
         Dictionary<ScoreNote, DotPlacement> dots = PlaceDots(
             score,
             visibleNotes,
             chordOverrides,
-            keyFifthsByMeasure,
+            accidentalPlaces,
             notationMeasureLayouts,
             drawRests);
         IReadOnlyList<float> barlineXs = GrandStaffLayout.GetScoreBarlineXs(score, clampedMeasure, visibleMeasureCount);
@@ -717,31 +711,31 @@ internal static class GrandStaffSceneBuilder
                 ReviewMarkGroup: reviewMarkGroup,
                 DotAnchorX: layout.HasDot ? dots[note].AnchorX : null,
                 DotOffsetInHalfSpaces: layout.HasDot ? dots[note].OffsetInHalfSpaces : 0,
-                DotLimitX: layout.HasDot ? dots[note].LimitX : null));
+                DotLimitX: layout.HasDot ? dots[note].LimitX : null,
+                IsWhole: IsWholeNote(layout)));
             lines.AddRange(layout.Position.LedgerLineYs.Select(
                 y => new GrandStaffLine(
                     layout.X - LedgerLineHalfWidth,
                     GrandStaffLayout.SeparateStaffY(y, layout.Position.Staff, trebleLift),
                     layout.X + LedgerLineHalfWidth,
                     GrandStaffLayout.SeparateStaffY(y, layout.Position.Staff, trebleLift),
-                    GrandStaffLineKind.Ledger)));
+                    GrandStaffLineKind.Ledger,
+                    IsWholeNoteLedger: IsWholeNote(layout))));
             string? accidentalGlyph = GetNoteAccidentalGlyph(note, keyFifthsByMeasure[note.MeasureIndex]);
             if (accidentalGlyph is not null)
             {
                 noteAccidentalGlyphIndexes[visibleNoteIndex] = glyphs.Count;
+                AccidentalPlace place = accidentalPlaces[note];
                 glyphs.Add(new GrandStaffGlyph(
                     accidentalGlyph,
-                    layout.X - AccidentalHorizontalOffset - (hasStem && stemDirection == StemDirection.Down
-                        ? StemDownAccidentalExtraOffset
-                        : 0),
+                    place.X,
                     noteY,
                     GrandStaffGlyphKind.Accidental,
-                    (accidentalGlyph == GetAccidentalGlyph(ScoreAccidental.DoubleSharp)
-                        ? DoubleSharpHeightInStaffSpaces
-                        : AccidentalHeightInStaffSpaces) * GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff),
+                    GetAccidentalHeight(accidentalGlyph, layout.Position.Staff),
                     IsActive: expectedNotes?.Contains(note) == true,
                     Verdict: verdict,
-                    NoteX: layout.X));
+                    NoteX: layout.X,
+                    AnchorX: place.AnchorX));
             }
 
             // Staccato belongs near the notehead; other marks stack above the staff and stem, and a fermata over them.
@@ -797,7 +791,7 @@ internal static class GrandStaffSceneBuilder
                     layout.X,
                     marks.Ys[stackedMarkCount],
                     GrandStaffGlyphKind.AccidentalMark,
-                    AccidentalHeightInStaffSpaces * renderedStaffSpace));
+                    AccidentalMarkHeightInStaffSpaces * renderedStaffSpace));
             }
         }
 
@@ -1116,7 +1110,7 @@ internal static class GrandStaffSceneBuilder
         ];
         if (note.AccidentalMark is not null)
         {
-            heights.Add(AccidentalHeightInStaffSpaces);
+            heights.Add(AccidentalMarkHeightInStaffSpaces);
         }
 
         bool hasUprightFermata = note.Fermata == ScoreFermata.Upright;
@@ -1205,7 +1199,8 @@ internal static class GrandStaffSceneBuilder
                 layout.X,
                 layout.Position.Staff,
                 stemDirection,
-                stemEndY);
+                stemEndY,
+                IsWholeNote(layout));
         }
 
         // Continuations whose tie starts before the visible measures: their origin is in the previous measure.
@@ -1290,7 +1285,7 @@ internal static class GrandStaffSceneBuilder
         Score score,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
-        IReadOnlyList<int> keyFifthsByMeasure,
+        IReadOnlyDictionary<ScoreNote, AccidentalPlace> accidentalPlaces,
         IReadOnlyDictionary<int, ScoreNotationMeasureLayout> measureLayouts,
         bool drawRests)
     {
@@ -1299,11 +1294,6 @@ internal static class GrandStaffSceneBuilder
         const int headReachInHalfSpaces = 1;
         const int tallGlyphReachInHalfSpaces = 3;
         const int middleLineOffset = 4;
-
-        double GetHeadX((ScoreNote Note, ScoreNoteLayout Layout) item) =>
-            chordOverrides.TryGetValue(item.Note, out var chordOverride)
-                ? item.Layout.X + (float)chordOverride.XOffset
-                : item.Layout.X;
 
         var dots = new Dictionary<ScoreNote, DotPlacement>();
         foreach (var moment in visibleNotes.GroupBy(item =>
@@ -1346,14 +1336,10 @@ internal static class GrandStaffSceneBuilder
                 item.Layout.Position.Staff == staff))
             {
                 int position = later.Layout.Position.DiatonicPosition.DiatonicOffset;
-                double headX = GetHeadX(later);
-                LimitTo(headX, position, headReachInHalfSpaces);
-                if (PrintsAccidental(later.Note, keyFifthsByMeasure[measureIndex]))
+                LimitTo(GetHeadX(later, chordOverrides), position, headReachInHalfSpaces);
+                if (accidentalPlaces.TryGetValue(later.Note, out AccidentalPlace accidental))
                 {
-                    LimitTo(
-                        headX - AccidentalHorizontalOffset - StemDownAccidentalExtraOffset,
-                        position,
-                        tallGlyphReachInHalfSpaces);
+                    LimitTo(accidental.X, position, tallGlyphReachInHalfSpaces);
                 }
             }
 
@@ -1369,7 +1355,7 @@ internal static class GrandStaffSceneBuilder
                 }
             }
 
-            double anchorX = moment.Max(GetHeadX);
+            double anchorX = moment.Max(item => GetHeadX(item, chordOverrides));
             foreach (var (note, offset) in offsetsInHalfSpaces)
             {
                 dots[note] = new DotPlacement(anchorX, offset, double.IsFinite(limitX) ? limitX : null);
@@ -1912,8 +1898,6 @@ internal static class GrandStaffSceneBuilder
         double staffTopY = GrandStaffLayout.SeparateStaffY(staffLines[^1], staff, trebleLift);
         double otherStaffY = GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[0], Staff.Treble, trebleLift);
         double renderedStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
-        double noteHeadHalfHeight = renderedStaffSpace * GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces;
-        double accidentalHalfHeight = renderedStaffSpace * AccidentalHeightInStaffSpaces / 2;
         double strokePadding = renderedStaffSpace * GrandStaffLayout.NotationStrokePaddingInStaffSpaces;
         var topYByMeasure = new Dictionary<int, double>();
         IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords = GetMarkedChords(visibleNotes, keyFifthsByMeasure, trebleLift);
@@ -1925,8 +1909,7 @@ internal static class GrandStaffSceneBuilder
         {
             int measureIndex = note.MeasureIndex;
             double noteY = GrandStaffLayout.SeparateStaffY(layout.Position.Y, staff, trebleLift);
-            bool hasAccidental = PrintsAccidental(note, keyFifthsByMeasure[measureIndex]);
-            Raise(measureIndex, noteY + (hasAccidental ? accidentalHalfHeight : noteHeadHalfHeight));
+            Raise(measureIndex, noteY + (renderedStaffSpace * GetHeadInkReachAbove(note, keyFifthsByMeasure[measureIndex])));
             foreach (float ledgerLineY in layout.Position.LedgerLineYs)
             {
                 Raise(measureIndex, GrandStaffLayout.SeparateStaffY(ledgerLineY, staff, trebleLift));
@@ -2145,10 +2128,14 @@ internal static class GrandStaffSceneBuilder
         double renderedStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
         return notes.Max(item =>
             GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, staff, trebleLift) +
-            (renderedStaffSpace * (PrintsAccidental(item.Note, keyFifthsByMeasure[item.Note.MeasureIndex])
-                ? AccidentalHeightInStaffSpaces / 2
-                : GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces)));
+            (renderedStaffSpace * GetHeadInkReachAbove(item.Note, keyFifthsByMeasure[item.Note.MeasureIndex])));
     }
+
+    /// <summary>How far a head, or the printed accidental before it, reaches above its line or space, in staff spaces.</summary>
+    private static double GetHeadInkReachAbove(ScoreNote note, int keyFifths) =>
+        Math.Max(
+            GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces,
+            GetNoteAccidentalGlyph(note, keyFifths) is { } accidental ? GetAccidentalInk(accidental).Above : 0);
 
     /// <summary>
     /// How far a score window raises its treble staff over its usual place, to widen the gap between the staves: as far
@@ -2593,7 +2580,7 @@ internal static class GrandStaffSceneBuilder
         Score score,
         int measureIndex,
         int keyFifths,
-        double keyChangeWidth,
+        double signatureChangeWidth,
         int firstVisibleMeasure,
         bool startsWithAnArrivingTie,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> measureNotes,
@@ -2606,7 +2593,7 @@ internal static class GrandStaffSceneBuilder
             score, measureIndex, beatOffset: 0, firstVisibleMeasure, visibleMeasureCount);
         double nextBarlineX = GrandStaffLayout.MapScoreOnsetToX(
             score, measureIndex + 1, beatOffset: 0, firstVisibleMeasure, visibleMeasureCount);
-        double availableWidth = nextBarlineX - barlineX - keyChangeWidth;
+        double availableWidth = nextBarlineX - barlineX - signatureChangeWidth;
         GrandStaffLineKind? signBefore = GrandStaffBarlineSigns.GetRepeatSign(
             score, measureIndex, firstVisibleMeasure, lastVisibleMeasureExclusive);
         GrandStaffLineKind? signAfter = GrandStaffBarlineSigns.GetRepeatSign(
@@ -2622,7 +2609,7 @@ internal static class GrandStaffSceneBuilder
                 GrandStaffBarlineSigns.GetReachBefore(signAfter.Value, nextBarlineX, StaffX1),
                 (availableWidth - startSignWidth) * RepeatSignMaxEndFraction);
         double signatureStartX = barlineX + startSignWidth;
-        double startX = signatureStartX + keyChangeWidth;
+        double startX = signatureStartX + signatureChangeWidth;
         double endX = nextBarlineX - endSignWidth;
         double lengthInBeats = measure.LengthInBeats ?? score.TimeSignature.Numerator;
 
@@ -2656,7 +2643,7 @@ internal static class GrandStaffSceneBuilder
                 lengthInBeats,
                 headAreaStartX,
                 headAreaEndX,
-                [.. signatureStaves.Select(staff => GetHeadOnsets(staff, measureNotes, rests, keyFifths, widthPerBeat))]));
+                [.. signatureStaves.Select(staff => GetHeadOnsets(staff, measureNotes, rests, keyFifths, chordOverrides, widthPerBeat))]));
     }
 
     /// <summary>
@@ -2671,13 +2658,22 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides)
     {
         var firstNotes = measureNotes.Where(item => item.Note.BeatOffset == 0).ToArray();
-        double room = (firstNotes.Any(item => PrintsAccidental(item.Note, keyFifths)) ? LeadingAccidentalClearance : 0) +
+        double room = signatureStaves.Max(staff => GetAccidentalRoom(
+                firstNotes.Where(item => item.Layout.Position.Staff == staff), keyFifths, LeadingAccidentalClearance)) +
             (startsWithAnArrivingTie ? ArrivingTieClearance : 0) +
-            (firstNotes.Any(item => chordOverrides.TryGetValue(item.Note, out var chordOverride) && chordOverride.XOffset < 0)
-                ? ChordNoteheadDisplacement
-                : 0);
+            GetRoomLeftOfStem(firstNotes, chordOverrides);
         return room > 0 ? room + MeasureEdgeNoteClearance - ScoreHeadPlacement.Inset : 0;
     }
+
+    /// <summary>How far left of its moment's column a head stands that is on the left of its stem (0 without one).</summary>
+    private static double GetRoomLeftOfStem(
+        IEnumerable<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides) =>
+        notes
+            .Where(item => chordOverrides.TryGetValue(item.Note, out var chordOverride) && chordOverride.XOffset < 0)
+            .Select(item => GetSecondDisplacement([item]))
+            .Append(0)
+            .Max();
 
     /// <summary>How far right of one head a measure's last onset draws: a displaced head, and its dot or flag.</summary>
     private static double GetEndRoom(
@@ -2709,6 +2705,7 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> measureNotes,
         IReadOnlyList<ScoreRest> rests,
         int keyFifths,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
         double widthPerBeat)
     {
         // A dot is at most one step from its note, and a head one step from the dot still touches its height.
@@ -2726,7 +2723,6 @@ internal static class GrandStaffSceneBuilder
                 double room = steps.Any(step => steps.Contains(step + 1)) ? MinimumGapBesideSecond
                     : restBeats.Contains(beat) ? MinimumGapBesideRest
                     : 0;
-                bool hasAccidental = notes[beat].Any(item => PrintsAccidental(item.Note, keyFifths));
                 double? nextBeat = index + 1 < beats.Length ? beats[index + 1] : null;
                 bool dotCouldMeetTheNextHead = nextBeat is not null && notes[beat].Any(item =>
                     item.Layout.HasDot &&
@@ -2736,9 +2732,12 @@ internal static class GrandStaffSceneBuilder
                 double dotRoom = dotCouldMeetTheNextHead
                     ? Math.Min(MinimumGapAfterDottedNote, (nextBeat!.Value - beat) * widthPerBeat)
                     : 0;
+                double accidentalRoom = GetAccidentalRoom(notes[beat], keyFifths, MinimumGapBeforeAccidentalNote);
                 return new ScoreHeadOnset(
                     beat,
-                    RoomBefore: hasAccidental ? Math.Max(room, MinimumGapBeforeAccidentalNote) : room,
+                    RoomBefore: accidentalRoom > 0
+                        ? Math.Max(room, accidentalRoom + GetRoomLeftOfStem(notes[beat], chordOverrides))
+                        : room,
                     RoomAfter: Math.Max(room, dotRoom));
             }),
         ];
@@ -2757,11 +2756,65 @@ internal static class GrandStaffSceneBuilder
             measureIndex == firstVisibleMeasure);
 
     /// <summary>
-    /// Whether the note is drawn with an accidental glyph: one the score states, or one the renderer derives because the
-    /// pitch's alteration differs from the key signature. Spacing reserves room for exactly the glyphs that are drawn.
+    /// The accidentals that notes are drawn with: those the score states, and those the renderer derives because a pitch's
+    /// alteration differs from the key signature. Spacing reserves room for exactly the glyphs that are drawn.
     /// </summary>
-    private static bool PrintsAccidental(ScoreNote note, int keyFifths) =>
-        GetNoteAccidentalGlyph(note, keyFifths) is not null;
+    private static IEnumerable<GrandStaffAccidentalPlacement.Sign> GetAccidentals(
+        IEnumerable<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
+        int keyFifths) =>
+        from item in notes
+        let accidental = GetNoteAccidentalGlyph(item.Note, keyFifths)
+        where accidental is not null
+        select new GrandStaffAccidentalPlacement.Sign(item.Layout.Position.DiatonicPosition.DiatonicOffset, accidental);
+
+    /// <summary>
+    /// The room that the accidentals of one moment take on one staff: none without any, <paramref name="sharpRoom"/> for one
+    /// sharp or a narrower sign, and as much more as a wider one or another column takes.
+    /// </summary>
+    private static double GetAccidentalRoom(
+        IEnumerable<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
+        int keyFifths,
+        double sharpRoom)
+    {
+        GrandStaffAccidentalPlacement.Sign[] accidentals = [.. GetAccidentals(notes, keyFifths)];
+        return accidentals.Length == 0 ? 0 : sharpRoom + GrandStaffAccidentalPlacement.GetRoomPastOneSharp(accidentals);
+    }
+
+    /// <summary>Where an accidental stands, and the leftmost head of its moment, which it is placed from.</summary>
+    private readonly record struct AccidentalPlace(double X, double AnchorX);
+
+    /// <summary>The accidentals of a window by their notes: those of one moment on a staff stand in columns left of its heads.</summary>
+    private static Dictionary<ScoreNote, AccidentalPlace> PlaceAccidentals(
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        IReadOnlyList<int> keyFifthsByMeasure)
+    {
+        var places = new Dictionary<ScoreNote, AccidentalPlace>();
+        foreach (var moment in visibleNotes.GroupBy(item =>
+            (item.Note.MeasureIndex, item.Note.BeatOffset, item.Layout.Position.Staff)))
+        {
+            int keyFifths = keyFifthsByMeasure[moment.Key.MeasureIndex];
+            var offsets = GrandStaffAccidentalPlacement.GetOffsets(GetAccidentals(moment, keyFifths));
+            double anchorX = moment.Min(item => GetHeadX(item, chordOverrides));
+            foreach (var item in moment)
+            {
+                foreach (GrandStaffAccidentalPlacement.Sign accidental in GetAccidentals([item], keyFifths))
+                {
+                    places[item.Note] = new AccidentalPlace(anchorX - offsets[accidental], anchorX);
+                }
+            }
+        }
+
+        return places;
+    }
+
+    /// <summary>The X of a note's head, beside its column for a 2nd or another voice's note.</summary>
+    private static float GetHeadX(
+        (ScoreNote Note, ScoreNoteLayout Layout) item,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides) =>
+        chordOverrides.TryGetValue(item.Note, out var chordOverride)
+            ? item.Layout.X + (float)chordOverride.XOffset
+            : item.Layout.X;
 
     /// <summary>
     /// The Y span (in scene coordinates) that barlines and the playback cursor line run through.
@@ -2893,6 +2946,7 @@ internal static class GrandStaffSceneBuilder
         long[]? durationTicks = null;
         var renderedNotes = new List<GrandStaffNote>(notes.Count);
         var tieNoteheads = new List<GrandStaffTieNotehead>(notes.Count);
+        var accidentals = new List<(int GlyphIndex, Staff Staff, GrandStaffAccidentalPlacement.Sign Sign)>();
         var tiedNotes = new List<(GrandStaffTieNotehead? Start, GrandStaffTieNotehead? End, double EdgeX, bool IsActive)>();
         var staffHasVisibleNotes = new HashSet<Staff>();
         foreach (var note in notes)
@@ -2959,6 +3013,7 @@ internal static class GrandStaffSceneBuilder
                     noteValue = GetNearestLiveNoteValue(segmentDuration, durationTicks);
                 }
                 bool isFilled = !noteValue.HasValue || noteValue.Value.Denominator >= 4;
+                bool isWhole = noteValue?.Denominator == 1;
                 bool hasStem = noteValue.HasValue && noteValue.Value.Denominator != 1;
                 int flagCount = noteValue?.Denominator switch
                 {
@@ -2982,22 +3037,26 @@ internal static class GrandStaffSceneBuilder
                         : null,
                     LabelY: showNoteLabels ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
                     DurationGrowthLimitX: growsInBrowser ? measureEndX : null,
-                    DotOffsetInHalfSpaces: noteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0));
+                    DotOffsetInHalfSpaces: noteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0,
+                    IsWhole: isWhole));
                 lines.AddRange(position.LedgerLineYs.Select(
                     y => new GrandStaffLine(
                         renderedX - LedgerLineHalfWidth,
                         GrandStaffLayout.SeparateStaffY(y, position.Staff),
                         renderedX + LedgerLineHalfWidth,
                         GrandStaffLayout.SeparateStaffY(y, position.Staff),
-                        GrandStaffLineKind.Ledger)));
+                        GrandStaffLineKind.Ledger,
+                        IsWholeNoteLedger: isWhole)));
                 if (position.NeedsAccidental && !segment.HasIncomingTie)
                 {
+                    string accidental = GetAccidentalGlyph(note.Pitch.Alter);
+                    accidentals.Add((glyphs.Count, position.Staff, new(position.DiatonicPosition.DiatonicOffset, accidental)));
                     glyphs.Add(new GrandStaffGlyph(
-                        GetAccidentalGlyph(note.Pitch.Alter),
-                        renderedX - AccidentalHorizontalOffset,
+                        accidental,
+                        renderedX,
                         noteY,
                         GrandStaffGlyphKind.Accidental,
-                        AccidentalHeightInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(position.Staff),
+                        GetAccidentalHeight(accidental, position.Staff),
                         IsActive: isActiveSegment,
                         NoteX: renderedX));
                 }
@@ -3010,7 +3069,8 @@ internal static class GrandStaffSceneBuilder
                     stemDirection,
                     hasStem
                         ? noteY + (stemDirection == StemDirection.Up ? GrandStaffLayout.StemLength : -GrandStaffLayout.StemLength)
-                        : null);
+                        : null,
+                    isWhole);
                 tieNoteheads.Add(notehead);
                 if (segment.HasIncomingTie)
                 {
@@ -3026,6 +3086,7 @@ internal static class GrandStaffSceneBuilder
             }
         }
 
+        PlaceLiveAccidentals(glyphs, accidentals, tieNoteheads);
         GrandStaffTie[] ties = tiedNotes
             .Select(tied => GrandStaffTiePlacement.Create(tied.Start, tied.End, tied.EdgeX, tied.IsActive, tieNoteheads))
             .ToArray();
@@ -3045,6 +3106,49 @@ internal static class GrandStaffSceneBuilder
             Ties = ties,
             Bands = bands,
         };
+    }
+
+    /// <summary>
+    /// Moves the accidentals of a live row from their heads to their columns: those of keys pressed together, each at most as long
+    /// after the one before it as the notes of a tied chord, stand left of the first of them.
+    /// </summary>
+    private static void PlaceLiveAccidentals(
+        List<GrandStaffGlyph> glyphs,
+        IReadOnlyList<(int GlyphIndex, Staff Staff, GrandStaffAccidentalPlacement.Sign Sign)> accidentals,
+        IReadOnlyList<GrandStaffTieNotehead> noteheads)
+    {
+        if (accidentals.Count == 0)
+        {
+            return;
+        }
+
+        var anchorXs = new Dictionary<(Staff Staff, double X), double>();
+        foreach (var staff in noteheads.GroupBy(head => head.Staff))
+        {
+            double anchorX = double.NegativeInfinity;
+            double previousX = double.NegativeInfinity;
+            foreach (double x in staff.Select(head => head.X).Order())
+            {
+                anchorX = x - previousX <= GrandStaffTiePlacement.OnsetTolerance ? anchorX : x;
+                previousX = x;
+                anchorXs[(staff.Key, x)] = anchorX;
+            }
+        }
+
+        foreach (var chord in accidentals
+            .GroupBy(item => (item.Staff, AnchorX: anchorXs[(item.Staff, glyphs[item.GlyphIndex].X)]))
+            .ToArray())
+        {
+            var offsets = GrandStaffAccidentalPlacement.GetOffsets(chord.Select(item => item.Sign));
+            foreach (var (glyphIndex, _, sign) in chord)
+            {
+                glyphs[glyphIndex] = glyphs[glyphIndex] with
+                {
+                    X = chord.Key.AnchorX - offsets[sign],
+                    AnchorX = chord.Key.AnchorX,
+                };
+            }
+        }
     }
 
     // These two templates depend on no per-call inputs at all (no score, no notes, no time) —
@@ -3101,27 +3205,19 @@ internal static class GrandStaffSceneBuilder
         }
     }
 
+    // A clef stands on the line it names: canvas.js draws its outline from there.
     private static List<GrandStaffGlyph> BuildClefGlyphs(double trebleLift = 0) =>
     [
-        new(
-            "𝄞",
-            ClefX,
-            GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[2], Staff.Treble, trebleLift),
-            GrandStaffGlyphKind.Clef,
-            TrebleClefHeightInStaffSpaces
-                * GrandStaffLayout.GrandStaffVerticalScale
-                * (GrandStaffLayout.TrebleLineYs[1] - GrandStaffLayout.TrebleLineYs[0])),
-        new(
-            "𝄢",
-            ClefX,
-            GrandStaffLayout.SeparateStaffY(
-                (GrandStaffLayout.BassLineYs[2] + GrandStaffLayout.BassLineYs[3]) / 2,
-                Staff.Bass),
-            GrandStaffGlyphKind.Clef,
-            BassClefHeightInStaffSpaces
-                * GrandStaffLayout.GrandStaffVerticalScale
-                * (GrandStaffLayout.BassLineYs[1] - GrandStaffLayout.BassLineYs[0])),
+        BuildClefGlyph("𝄞", GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[1], Staff.Treble, trebleLift)),
+        BuildClefGlyph("𝄢", GrandStaffLayout.SeparateStaffY(GrandStaffLayout.BassLineYs[3], Staff.Bass)),
     ];
+
+    private static GrandStaffGlyph BuildClefGlyph(string clef, double y)
+    {
+        var (above, below) = GetClefInk(clef);
+        return new(
+            clef, ClefX, y, GrandStaffGlyphKind.Clef, (above + below) * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble));
+    }
 
     /// <summary>A beam with the notes whose stems it starts and ends at; a hook has only one.</summary>
     private readonly record struct StemmedBeam(GrandStaffBeam Beam, ScoreNote Start, ScoreNote End);
@@ -3648,7 +3744,7 @@ internal static class GrandStaffSceneBuilder
                 ordered[0].Layout.Position.Staff,
                 ordered[0].Layout.X,
                 displacementSign,
-                ChordNoteheadDisplacement);
+                GetSecondDisplacement(ordered));
 
             for (int index = 0; index < ordered.Length; index++)
             {
@@ -3671,6 +3767,12 @@ internal static class GrandStaffSceneBuilder
 
         ApplyVoiceOverlapDisplacement(notes, chordGroups, chordOverrides);
     }
+
+    private static bool IsWholeNote(ScoreNoteLayout layout) => !layout.HasStem;
+
+    /// <summary>How far apart the heads of a 2nd stand when <paramref name="left"/> are the ones on its left.</summary>
+    private static double GetSecondDisplacement(IEnumerable<(ScoreNote Note, ScoreNoteLayout Layout)> left) =>
+        left.Any(item => IsWholeNote(item.Layout)) ? WholeNoteheadDisplacement : ChordNoteheadDisplacement;
 
     /// <summary>
     /// Clamps a requested chord-notehead displacement so it can never cross past the nearest
@@ -3790,7 +3892,7 @@ internal static class GrandStaffSceneBuilder
                         anchor.Layout.Position.Staff,
                         anchor.Layout.X,
                         displacementSign,
-                        ChordNoteheadDisplacement) * displacementSign;
+                        GetSecondDisplacement(displacementSign > 0 ? ordered[index - 1] : ordered[index])) * displacementSign;
                 }
 
                 if (shift == 0 && directionOverrides[index] is null)
@@ -3884,13 +3986,6 @@ internal static class GrandStaffSceneBuilder
         AddTimeSignatureGlyphs(glyphs, meter, timeSignatureX, trebleLift);
     }
 
-    private static double GetTimeChangeWidth(ScoreMeasure measure, int measureIndex, int firstVisibleMeasure, int visibleMeasureCount) =>
-        measureIndex <= firstVisibleMeasure || measure.TimeSignature is not { } meter
-            ? 0
-            : Math.Min(
-                TimeChangePadding + (TimeChangeDigitWidth * meter.Numerator.ToString(CultureInfo.InvariantCulture).Length),
-                (GrandStaffLayout.ScoreX1 - GrandStaffLayout.ScoreX0) / visibleMeasureCount * 0.3);
-
     private static double GetOpeningKeySignatureSpacing(int accidentalCount) =>
         accidentalCount <= 1
             ? KeySignatureXSpacing
@@ -3899,31 +3994,52 @@ internal static class GrandStaffSceneBuilder
                 (OpeningTimeSignatureMaxX - TimeSignatureGapAfterKeySignature - KeySignatureX0) / (accidentalCount - 1));
 
     /// <summary>
-    /// How much room (scene-X) the key change that starts <paramref name="measureIndex"/> takes at that measure's left
-    /// edge, or 0 when it has none, or when it is the window's first measure (that key is in the opening signature).
+    /// The new key and meter that a measure inside a row starts with, and the room (scene-X) that each takes at its left edge
+    /// before its time axis starts; 0 for the one that does not change.
     /// </summary>
-    private static double GetKeyChangeWidth(
-        ScoreMeasure measure,
-        int previousKeyFifths,
-        int measureIndex,
-        int firstVisibleMeasure,
-        int visibleMeasureCount)
+    private readonly record struct SignatureChange(
+        IReadOnlyList<(string Text, bool IsSharp, int OrderIndex)> KeyGlyphs,
+        double KeyLeftMargin,
+        double KeySpacing,
+        double KeyWidth,
+        double MeterWidth)
     {
-        if (measureIndex <= firstVisibleMeasure ||
-            measure.KeyFifths is not { } newFifths)
-        {
-            return 0;
-        }
-
-        int glyphCount = GetKeyChangeGlyphs(previousKeyFifths, newFifths).Count;
-        return KeyChangeLeftMargin + (glyphCount * GetKeyChangeSpacing(glyphCount, visibleMeasureCount)) + KeyChangeRightGap;
+        internal double Width => KeyWidth + MeterWidth;
     }
 
-    private static double GetKeyChangeSpacing(int glyphCount, int visibleMeasureCount)
+    private static SignatureChange CreateSignatureChange(ScoreMeasure measure, int previousKeyFifths, double measureWidth)
     {
-        double measureWidth = (GrandStaffLayout.ScoreX1 - GrandStaffLayout.ScoreX0) / visibleMeasureCount;
-        double availableWidth = (measureWidth * KeyChangeMaxMeasureFraction) - KeyChangeLeftMargin - KeyChangeRightGap;
-        return glyphCount == 0 ? KeySignatureXSpacing : Math.Min(KeySignatureXSpacing, availableWidth / glyphCount);
+        double meterWidth = 0;
+        if (measure.TimeSignature is { } meter)
+        {
+            double digitsWidth = TimeChangeDigitWidth * meter.Numerator.ToString(CultureInfo.InvariantCulture).Length;
+            meterWidth = measure.KeyFifths is null
+                ? Math.Min(
+                    digitsWidth + Math.Clamp((measureWidth / 2) - digitsWidth, TimeChangeMinimumPadding, TimeChangePadding),
+                    measureWidth * SignatureChangeMaxMeasureFraction)
+                : Math.Min(
+                    digitsWidth + TimeChangePaddingAfterKeyChange,
+                    measureWidth * TimeChangeMaxMeasureFractionAfterKeyChange);
+        }
+
+        if (measure.KeyFifths is not { } newFifths)
+        {
+            return new SignatureChange([], 0, 0, 0, meterWidth);
+        }
+
+        var keyGlyphs = GetKeyChangeGlyphs(previousKeyFifths, newFifths);
+        double availableWidth = Math.Min(
+            measureWidth * KeyChangeMaxMeasureFraction,
+            (measureWidth * SignatureChangeMaxMeasureFraction) - meterWidth);
+        // The signs keep half of it at least.
+        double margins = Math.Min(KeyChangeLeftMargin + KeyChangeRightGap, availableWidth / 2);
+        double spacing = Math.Min(KeySignatureXSpacing, (availableWidth - margins) / Math.Max(1, keyGlyphs.Count));
+        return new SignatureChange(
+            keyGlyphs,
+            margins * KeyChangeLeftMargin / (KeyChangeLeftMargin + KeyChangeRightGap),
+            spacing,
+            margins + (keyGlyphs.Count * spacing),
+            meterWidth);
     }
 
     /// <summary>
@@ -3932,33 +4048,22 @@ internal static class GrandStaffSceneBuilder
     /// </summary>
     private static void AddKeyChangeGlyphs(
         ICollection<GrandStaffGlyph> glyphs,
-        Score score,
-        IReadOnlyList<int> keyFifthsByMeasure,
+        IReadOnlyDictionary<int, SignatureChange> signatureChanges,
         IReadOnlyDictionary<int, ScoreNotationMeasureLayout> notationMeasureLayouts,
-        int firstVisibleMeasure,
-        int lastMeasureIndexExclusive,
-        int visibleMeasureCount,
         double trebleLift)
     {
-        for (int measureIndex = firstVisibleMeasure + 1; measureIndex < lastMeasureIndexExclusive; measureIndex++)
+        foreach (var (measureIndex, change) in signatureChanges)
         {
-            if (score.Measures[measureIndex].KeyFifths is not { } newFifths)
+            double signatureX = notationMeasureLayouts[measureIndex].SignatureStartX + change.KeyLeftMargin;
+            foreach (var (glyphIndex, (text, isSharp, orderIndex)) in change.KeyGlyphs.Index())
             {
-                continue;
-            }
-
-            var changeGlyphs = GetKeyChangeGlyphs(keyFifthsByMeasure[measureIndex - 1], newFifths);
-            double spacing = GetKeyChangeSpacing(changeGlyphs.Count, visibleMeasureCount);
-            double signatureStartX = notationMeasureLayouts[measureIndex].SignatureStartX;
-            for (int glyphIndex = 0; glyphIndex < changeGlyphs.Count; glyphIndex++)
-            {
-                var (text, isSharp, orderIndex) = changeGlyphs[glyphIndex];
                 AddKeySignatureAccidental(
                     glyphs,
                     text,
                     isSharp,
                     orderIndex,
-                    signatureStartX + KeyChangeLeftMargin + (glyphIndex * spacing),
+                    signatureX + (glyphIndex * change.KeySpacing),
+                    signatureX,
                     trebleLift);
             }
         }
@@ -4001,6 +4106,7 @@ internal static class GrandStaffSceneBuilder
                 isSharp,
                 index,
                 KeySignatureX0 + (index * spacing),
+                KeySignatureX0,
                 trebleLift);
         }
     }
@@ -4020,6 +4126,7 @@ internal static class GrandStaffSceneBuilder
         bool isSharp,
         int orderIndex,
         double x,
+        double signatureX,
         double trebleLift)
     {
         foreach (Staff staff in signatureStaves)
@@ -4036,9 +4143,8 @@ internal static class GrandStaffSceneBuilder
                     staff,
                     trebleLift),
                 GrandStaffGlyphKind.KeySignature,
-                KeySignatureHeightInStaffSpaces
-                    * GrandStaffLayout.GrandStaffVerticalScale
-                    * (GrandStaffLayout.TrebleLineYs[1] - GrandStaffLayout.TrebleLineYs[0])));
+                GetAccidentalHeight(text, staff),
+                SignatureX: signatureX));
         }
     }
 
@@ -4046,7 +4152,8 @@ internal static class GrandStaffSceneBuilder
         ICollection<GrandStaffGlyph> glyphs,
         TimeSignature timeSignature,
         double x,
-        double trebleLift = 0)
+        double trebleLift = 0,
+        double? roomEndX = null)
     {
         foreach (Staff staff in signatureStaves)
         {
@@ -4056,13 +4163,15 @@ internal static class GrandStaffSceneBuilder
                 x,
                 GrandStaffLayout.SeparateStaffY(staffLines[3], staff, trebleLift),
                 GrandStaffGlyphKind.TimeSignature,
-                TimeSignatureHeightInStaffSpaces * GrandStaffLayout.GrandStaffVerticalScale * (staffLines[1] - staffLines[0])));
+                TimeSignatureHeightInStaffSpaces * GrandStaffLayout.GrandStaffVerticalScale * (staffLines[1] - staffLines[0]),
+                RoomEndX: roomEndX));
             glyphs.Add(new GrandStaffGlyph(
                 timeSignature.BeatNoteValue.Denominator.ToString(CultureInfo.InvariantCulture),
                 x,
                 GrandStaffLayout.SeparateStaffY(staffLines[1], staff, trebleLift),
                 GrandStaffGlyphKind.TimeSignature,
-                TimeSignatureHeightInStaffSpaces * GrandStaffLayout.GrandStaffVerticalScale * (staffLines[1] - staffLines[0])));
+                TimeSignatureHeightInStaffSpaces * GrandStaffLayout.GrandStaffVerticalScale * (staffLines[1] - staffLines[0]),
+                RoomEndX: roomEndX));
         }
     }
 
@@ -4236,6 +4345,30 @@ internal static class GrandStaffSceneBuilder
         ScoreAccidental.DoubleFlat => "𝄫",
         _ => throw new ArgumentOutOfRangeException(nameof(accidental), accidental, message: null),
     };
+
+    /// <summary>How far a clef's ink reaches above and below the line it names, in staff spaces (see <see cref="GetAccidentalInk"/>).</summary>
+    internal static (double Above, double Below) GetClefInk(string clef) => clef == "𝄞" ? (4.68, 2.76) : (1, 2.344);
+
+    /// <summary>
+    /// How far an accidental's ink reaches above and below its note's line or space, and how wide it is, in staff spaces: the
+    /// outlines that canvas.js draws (wwwroot/js/grand-staff-signs.js).
+    /// </summary>
+    internal static (double Above, double Below, double Width) GetAccidentalInk(string accidental) => accidental switch
+    {
+        "♯" => (1.376, 1.356, 0.952),
+        "♯♯" => (1.376, 1.356, 2.044),
+        "♭" => (1.732, 0.632, 0.84),
+        "♮" => (1.524, 1.5, 0.66),
+        "𝄪" => (0.516, 0.488, 1.008),
+        "𝄫" => (1.732, 0.632, 1.74),
+        _ => throw new ArgumentOutOfRangeException(nameof(accidental), accidental, message: null),
+    };
+
+    private static double GetAccidentalHeight(string accidental, Staff staff)
+    {
+        var (above, below, _) = GetAccidentalInk(accidental);
+        return (above + below) * GrandStaffLayout.GetRenderedStaffSpace(staff);
+    }
 
     /// <summary>The glyph drawn left of a note, or <see langword="null"/> for none: the score's own accidental if it states
     /// one, else the one the pitch needs against the key signature.</summary>

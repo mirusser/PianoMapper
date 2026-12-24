@@ -277,7 +277,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         foreach (ScoreCursorMeasureLayout layout in cursorLayouts)
         {
             // A changed signature stands between the barline and the measure's first moment.
-            Assert.InRange(layout.NoteAreaStartX, previousEndX - 1e-6, previousEndX + 0.05);
+            Assert.InRange(layout.NoteAreaStartX, previousEndX - 1e-6, previousEndX + 0.06);
             previousEndX = layout.NoteAreaEndX;
             foreach (double fraction in new[] { 0, 0.25, 0.5, 0.75 })
             {

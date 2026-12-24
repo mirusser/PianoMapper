@@ -13,7 +13,8 @@ internal sealed class HeaderStaffLayout
 {
     /// <summary>The middle of the five bends: right of the ☰ button's corner, so that the innermost one stays clear of it.</summary>
     internal const double BendX = 58;
-    internal const double BendY = 1.5;
+    /// <summary>Low enough for the clef, which reaches over the staff, to stay inside the picture.</summary>
+    internal const double BendY = 2.5;
 
     private const double InnermostBend = 14;
 
@@ -31,12 +32,13 @@ internal sealed class HeaderStaffLayout
     private const double BeamThickness = 0.5;
     private const double SecondBeam = 0.75;
     private const double LedgerLineReach = 1;
-    private const double DigitHeight = 1.9;
+    /// <summary>The G line.</summary>
+    private const double ClefDepth = 3;
 
     private static readonly Note B4 = new(NoteLetter.B, 4);
     private static readonly Note C5 = new(NoteLetter.C, 5);
-    private static readonly Note DSharp5 = new(NoteLetter.D, 5, StaffGlyph.Sharp, -1.3, 2.6);
-    private static readonly Note DNatural5 = new(NoteLetter.D, 5, StaffGlyph.Natural, -1.22, 2.43);
+    private static readonly Note DSharp5 = new(NoteLetter.D, 5, CanvasOutline.Sharp);
+    private static readonly Note DNatural5 = new(NoteLetter.D, 5, CanvasOutline.Natural);
     private static readonly Note E5 = new(NoteLetter.E, 5);
     private static readonly Note A4 = new(NoteLetter.A, 4);
     private static readonly Note C4 = new(NoteLetter.C, 4);
@@ -61,7 +63,7 @@ internal sealed class HeaderStaffLayout
             AddLine($"M{BendX - radius:0.##} {BendY:0.##}a{radius:0.##} {radius:0.##} 0 0 0 {radius:0.##} {radius:0.##}H{PastAnyScreen}");
         }
 
-        x = AddMeter(AddGlyph(StaffGlyph.Treble, BendX + 0.3 * space, -1.35, 6.9) + 0.5 * space) + 0.7 * noteGap;
+        x = AddMeter(AddSign(CanvasOutline.Treble, BendX + 0.3 * space, ClefDepth) + 0.5 * space) + 0.7 * noteGap;
         AddSixteenths(isUp: false, 4, 4.3, E5, DSharp5);
         AddBarline();
         AddSixteenths(isUp: false, 4.3, 4.9, E5, DSharp5, E5, B4, DNatural5, C5);
@@ -85,7 +87,7 @@ internal sealed class HeaderStaffLayout
     internal double Space { get; }
 
     /// <summary>Down to the clef's tail, with a pixel to spare.</summary>
-    internal double Height => Math.Ceiling(TopLine + 5.55 * Space) + 1;
+    internal double Height => Math.Ceiling(GetY(ClefDepth + CanvasOutline.Treble.Top + CanvasOutline.Treble.Height)) + 1;
 
     /// <summary>The staff lines, barlines and ledger lines, to be stroked.</summary>
     internal string Lines => lines.ToString();
@@ -97,8 +99,8 @@ internal sealed class HeaderStaffLayout
 
     internal IReadOnlyList<(string Outline, string Transform)> Glyphs => glyphs;
 
-    /// <summary>A note, and the sign in front of it with its top and height in staff spaces, measured from the note.</summary>
-    private sealed record Note(NoteLetter Letter, int Octave, StaffGlyph? Sign = null, double SignTop = 0, double SignHeight = 0)
+    /// <summary>A note, and the sign in front of it.</summary>
+    private sealed record Note(NoteLetter Letter, int Octave, StaffGlyph? Sign = null)
     {
         internal int Step { get; } = StaffSteps.GetStep(new Pitch(Letter, 0, Octave), Staff.Treble);
     }
@@ -108,20 +110,20 @@ internal sealed class HeaderStaffLayout
 
     private double GetY(double depth) => TopLine + depth * Space;
 
-    /// <summary>Adds a glyph with its top and height in staff spaces and returns where it ends.</summary>
-    private double AddGlyph(StaffGlyph glyph, double left, double top, double height)
+    /// <summary>Adds a sign at the depth it belongs to and returns where it ends.</summary>
+    private double AddSign(StaffGlyph sign, double left, double depth)
     {
-        glyphs.Add((glyph.Outline, glyph.Place(left, GetY(top), height * Space)));
-        return left + glyph.WidthAt(height * Space);
+        glyphs.Add((sign.Outline, sign.PlaceOn(left, GetY(depth), Space)));
+        return left + sign.Width * Space;
     }
 
     private double AddMeter(double left)
     {
-        (StaffGlyph upper, StaffGlyph lower) = (StaffGlyph.Digits[3], StaffGlyph.Digits[8]);
-        double middle = left + Math.Max(upper.WidthAt(DigitHeight * Space), lower.WidthAt(DigitHeight * Space)) / 2;
-        AddGlyph(upper, middle - upper.WidthAt(DigitHeight * Space) / 2, 0.05, DigitHeight);
-        AddGlyph(lower, middle - lower.WidthAt(DigitHeight * Space) / 2, 2.05, DigitHeight);
-        return 2 * middle - left;
+        (StaffGlyph upper, StaffGlyph lower) = (CanvasOutline.Digits[3], CanvasOutline.Digits[8]);
+        double width = Math.Max(upper.Width, lower.Width) * Space;
+        AddSign(upper, left + (width - upper.Width * Space) / 2, 1);
+        AddSign(lower, left + (width - lower.Width * Space) / 2, 3);
+        return left + width;
     }
 
     /// <summary>Notes on two beams, whose outer edge goes from one depth to another.</summary>
@@ -161,7 +163,8 @@ internal sealed class HeaderStaffLayout
     {
         const double Height = 2.8;
         x += 0.6 * noteGap;
-        AddGlyph(StaffGlyph.SixteenthRest, x - StaffGlyph.SixteenthRest.WidthAt(Height * Space) / 2, 0.6, Height);
+        double left = x - StaffGlyph.SixteenthRest.WidthAt(Height * Space) / 2;
+        glyphs.Add((StaffGlyph.SixteenthRest.Outline, StaffGlyph.SixteenthRest.Place(left, GetY(0.6), Height * Space)));
         x += 1.1 * noteGap;
     }
 
@@ -172,8 +175,7 @@ internal sealed class HeaderStaffLayout
         if (note.Sign is { } sign)
         {
             x += 0.8 * Space;
-            double left = x - (HeadReach + SignGap) * Space - sign.WidthAt(note.SignHeight * Space);
-            AddGlyph(sign, left, GetDepth(note.Step) + note.SignTop, note.SignHeight);
+            AddSign(sign, x - (HeadReach + SignGap + sign.Width) * Space, GetDepth(note.Step));
         }
 
         foreach (int step in StaffSteps.GetLedgerLines(note.Step))

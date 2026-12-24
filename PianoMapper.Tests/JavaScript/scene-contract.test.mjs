@@ -9,6 +9,7 @@ import test from "node:test";
 // shows up as a failure.
 import {
     accidentalGlyphKind,
+    accidentalMarkGlyphKind,
     barlineKind,
     braceLineKind,
     beatLineKind,
@@ -18,6 +19,7 @@ import {
     finalBarlineKind,
     glissandoLineKind,
     grandStaffSceneKind,
+    keySignatureGlyphKind,
     ledgerLineKind,
     mapAbsoluteBeatToScoreX,
     octaveShiftLineKind,
@@ -32,9 +34,11 @@ import {
     reviewMarkTiming,
     staffLineKind,
     stemDirectionUp,
+    timeSignatureGlyphKind,
     verdictColors,
     verdictMarks,
 } from "../../PianoMapper.Web/wwwroot/js/canvas.js";
+import { grandStaffSigns } from "../../PianoMapper.Web/wwwroot/js/grand-staff-signs.js";
 
 test("scene kind constants match PianoCanvasSceneKind ordinals", () => {
     assert.equal(grandStaffSceneKind, 0); // PianoCanvasSceneKind.GrandStaff
@@ -65,6 +69,31 @@ test("clef glyph kind constant matches GrandStaffGlyphKind.Clef ordinal", () => 
 
 test("accidental glyph kind constant matches GrandStaffGlyphKind.Accidental ordinal", () => {
     assert.equal(accidentalGlyphKind, 1);
+});
+
+test("signature and accidental mark kind constants match GrandStaffGlyphKind ordinals", () => {
+    assert.equal(keySignatureGlyphKind, 2);
+    assert.equal(timeSignatureGlyphKind, 3);
+    assert.equal(accidentalMarkGlyphKind, 8);
+});
+
+test("the accidentals' outlines reach as far as GrandStaffSceneBuilder.GetAccidentalInk says", () => {
+    const ink = ["♯", "♭", "♮", "𝄪", "𝄫"].map(text => {
+        const { width, top, bottom } = grandStaffSigns[text];
+        return [text, -top, bottom, width];
+    });
+    assert.deepEqual(ink, [
+        ["♯", 1.376, 1.356, 0.952],
+        ["♭", 1.732, 0.632, 0.84],
+        ["♮", 1.524, 1.5, 0.66],
+        ["𝄪", 0.516, 0.488, 1.008],
+        ["𝄫", 1.732, 0.632, 1.74],
+    ]);
+});
+
+test("the clefs' outlines reach as far as GrandStaffSceneBuilder.GetClefInk says", () => {
+    const ink = ["𝄞", "𝄢"].map(text => [text, -grandStaffSigns[text].top, grandStaffSigns[text].bottom]);
+    assert.deepEqual(ink, [["𝄞", 4.68, 2.76], ["𝄢", 1, 2.344]]);
 });
 
 test("octave-shift numeral kind constant matches GrandStaffGlyphKind ordinal", () => {

@@ -960,6 +960,9 @@ public sealed partial class GrandStaffSceneBuilderTests
     [InlineData(NoteLetter.G, 1, 5)]
     [InlineData(NoteLetter.A, 0, 5)]
     [InlineData(NoteLetter.B, 0, 4)]
+    // A flat's stem reaches highest over its note.
+    [InlineData(NoteLetter.G, -1, 5)]
+    [InlineData(NoteLetter.G, -2, 5)]
     public void BuildScore_Trill_StandsClearAboveItsHeadAndAccidental(NoteLetter letter, int alter, int octave)
     {
         var note = new ScoreNote(
@@ -976,7 +979,10 @@ public sealed partial class GrandStaffSceneBuilderTests
             "The trill touches its head.");
         Assert.All(
             scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental),
-            accidental => Assert.True(trillBottomY > accidental.Y + (accidental.Height!.Value / 2), "The trill touches the accidental."));
+            accidental => Assert.True(
+                trillBottomY > accidental.Y + (GrandStaffSceneBuilder.GetAccidentalInk(accidental.Text).Above *
+                    GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble)),
+                "The trill touches the accidental."));
     }
 
     [Fact]

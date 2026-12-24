@@ -16,7 +16,7 @@ public sealed class HeaderStaffTests
 {
     private const int Wide = 0;
     private const int Narrow = 1;
-    private const double TopLine = 15.5;
+    private const double TopLine = 16.5;
 
     [Theory]
     [InlineData(Wide, 9, "E5 D5 E5 D5 E5 B4 D5 C5 A4 C4 E4 A4")]
@@ -37,8 +37,8 @@ public sealed class HeaderStaffTests
         XElement staff = (await RenderAsync())[drawing];
         (double X, double Y)[] heads = Heads(staff);
 
-        (StaffGlyph Glyph, int Head)[] expected = [(StaffGlyph.Sharp, 1), (StaffGlyph.Sharp, 3), (StaffGlyph.Natural, 6)];
-        Glyph[] signs = Glyphs(staff, StaffGlyph.Sharp).Concat(Glyphs(staff, StaffGlyph.Natural)).ToArray();
+        (StaffGlyph Glyph, int Head)[] expected = [(CanvasOutline.Sharp, 1), (CanvasOutline.Sharp, 3), (CanvasOutline.Natural, 6)];
+        Glyph[] signs = Glyphs(staff, CanvasOutline.Sharp).Concat(Glyphs(staff, CanvasOutline.Natural)).ToArray();
         Assert.Equal(expected.Select(sign => sign.Glyph.Outline), signs.Select(sign => sign.Source.Outline));
         Assert.All(expected.Zip(signs), pair =>
         {
@@ -69,9 +69,9 @@ public sealed class HeaderStaffTests
     {
         Assert.All(await RenderAsync(), drawing =>
         {
-            Glyph clef = Assert.Single(Glyphs(drawing, StaffGlyph.Treble));
-            Glyph upper = Assert.Single(Glyphs(drawing, StaffGlyph.Digits[3]));
-            Glyph lower = Assert.Single(Glyphs(drawing, StaffGlyph.Digits[8]));
+            Glyph clef = Assert.Single(Glyphs(drawing, CanvasOutline.Treble));
+            Glyph upper = Assert.Single(Glyphs(drawing, CanvasOutline.Digits[3]));
+            Glyph lower = Assert.Single(Glyphs(drawing, CanvasOutline.Digits[8]));
             Assert.True(clef.Right < Math.Min(upper.Left, lower.Left));
             Assert.True(upper.Bottom <= lower.Top);
             Assert.True(Math.Max(upper.Right, lower.Right) < Heads(drawing)[0].X);
@@ -138,7 +138,7 @@ public sealed class HeaderStaffTests
         .ToArray();
 
     private static Glyph[] Glyphs(XElement drawing) =>
-        new[] { StaffGlyph.Treble, StaffGlyph.Digits[3], StaffGlyph.Digits[8], StaffGlyph.Sharp, StaffGlyph.Natural, StaffGlyph.SixteenthRest }
+        new[] { CanvasOutline.Treble, CanvasOutline.Digits[3], CanvasOutline.Digits[8], CanvasOutline.Sharp, CanvasOutline.Natural, StaffGlyph.SixteenthRest }
             .SelectMany(source => Glyphs(drawing, source))
             .ToArray();
 

@@ -14,4 +14,5 @@ internal readonly record struct GrandStaffTieNotehead(
     double OnsetX,
     Staff Staff,
     StemDirection StemDirection,
-    double? StemEndY);
+    double? StemEndY,
+    bool IsWhole = false);

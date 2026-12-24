@@ -3,59 +3,11 @@ using System.Globalization;
 namespace PianoMapper.Web.Components;
 
 /// <summary>
-/// The outline of a clef, accidental, rest, half note's head or time signature number, from the Noto Music and Noto Serif Black
-/// fonts (SIL Open Font License), so a staff picture looks the same on a device without those fonts. In font units, y down.
+/// An outline of a staff picture, so that it looks the same on a device without a music font; y points down. The two here are
+/// from the Noto Music font (SIL Open Font License), in font units. The others are the canvas's own (<see cref="CanvasOutline"/>).
 /// </summary>
 internal sealed record StaffGlyph(string Outline, double Left, double Top, double Width, double Height)
 {
-    /// <summary>The G clef; its curl is on the G line.</summary>
-    internal static StaffGlyph Treble { get; } = new(
-        "M208 325Q185 290 185 245Q185 197 212 165Q238 133 287 133Q329 133 356 164Q382 194 382 236Q382 272 357 299Q332 326 292 326L282 326Q308 365 364 365Q433 365 472 320Q511 275 511 205Q511 188 507 160Q503 131 493 91Q483 51 478 25Q472 -1 470 -12Q436 -2 390 -2Q304 -2 222 -52Q142 -102 96 -184Q50 -266 50 -361Q50 -451 91 -530Q132 -609 193 -675Q253 -741 314 -801Q300 -854 291 -906Q282 -958 282 -1012Q282 -1059 289 -1100Q295 -1142 307 -1177Q320 -1217 341 -1252Q362 -1288 386 -1311Q409 -1334 427 -1334Q451 -1334 493 -1249Q514 -1206 524 -1156Q534 -1106 534 -1049Q534 -978 515 -907Q496 -837 460 -775Q423 -713 372 -666L407 -498Q422 -500 432 -501Q442 -502 447 -502Q508 -502 556 -467Q604 -433 633 -377Q661 -321 661 -254Q661 -177 622 -115Q582 -54 503 -25Q508 -8 532 117Q538 147 541 165Q544 182 545 195Q546 208 546 225Q546 275 522 315Q497 354 456 376Q414 398 363 398Q311 398 271 379Q231 359 208 325ZM380 -31Q400 -31 421 -35Q441 -39 464 -45L398 -379Q371 -373 347 -353Q323 -334 309 -306Q294 -279 294 -248Q294 -223 307 -196Q320 -170 339 -154Q352 -142 365 -136Q380 -129 380 -123Q380 -120 370 -117Q332 -126 302 -151Q271 -176 254 -211Q236 -247 236 -287Q236 -330 254 -370Q271 -410 303 -442Q334 -474 374 -490L345 -641Q229 -547 175 -456Q120 -366 120 -277Q120 -212 154 -156Q188 -100 247 -65Q306 -31 380 -31ZM495 -55Q593 -97 593 -227Q593 -270 571 -305Q549 -341 512 -362Q475 -383 429 -383ZM341 -826Q364 -838 390 -870Q416 -903 440 -945Q464 -987 479 -1029Q494 -1072 494 -1106Q494 -1142 483 -1163Q472 -1184 445 -1184Q421 -1184 399 -1162Q376 -1140 359 -1103Q341 -1067 331 -1022Q321 -977 321 -930Q321 -898 328 -872Q334 -846 341 -826Z",
-        Left: 50,
-        Top: -1334,
-        Width: 611,
-        Height: 1732);
-
-    /// <summary>The F clef; its dots are around the F line.</summary>
-    internal static StaffGlyph Bass { get; } = new(
-        "M50 -123Q216 -231 288 -301Q336 -348 373 -408Q410 -469 432 -536Q453 -603 453 -669Q453 -728 435 -773Q417 -819 383 -845Q349 -871 302 -871Q284 -871 265 -867Q245 -863 224 -855Q181 -839 158 -813Q135 -788 135 -765Q135 -756 143 -752Q151 -748 158 -748Q168 -748 183 -752Q190 -754 197 -755Q203 -756 210 -756Q248 -756 272 -733Q296 -711 296 -674Q296 -638 266 -612Q236 -586 195 -586Q146 -586 111 -617Q76 -648 76 -697Q76 -756 109 -802Q142 -848 199 -874Q255 -900 324 -900Q400 -900 460 -867Q520 -834 556 -776Q591 -719 591 -646Q591 -551 538 -464Q511 -419 477 -379Q442 -339 389 -297Q336 -256 256 -208Q176 -160 57 -101ZM632 -534Q632 -557 648 -573Q664 -589 687 -589Q710 -589 726 -573Q742 -557 742 -534Q742 -511 726 -495Q710 -480 687 -480Q664 -480 648 -495Q632 -511 632 -534ZM632 -754Q632 -777 648 -793Q664 -809 687 -809Q710 -809 726 -793Q742 -777 742 -754Q742 -731 726 -715Q710 -700 687 -700Q664 -700 648 -715Q632 -731 632 -754Z",
-        Left: 50,
-        Top: -900,
-        Width: 692,
-        Height: 799);
-
-    /// <summary>A sharp sign.</summary>
-    internal static StaffGlyph Sharp { get; } = new(
-        "M97 59L50 71L50 -32L97 -46L97 -189L50 -177L50 -277L97 -290L97 -486L128 -486L128 -298L195 -314L195 -509L226 -509L226 -322L275 -333L275 -234L226 -220L226 -77L275 -89L275 14L226 26L226 214L195 214L195 34L128 52L128 247L97 247ZM128 -54L195 -70L195 -214L128 -197Z",
-        Left: 50,
-        Top: -509,
-        Width: 225,
-        Height: 756);
-
-    /// <summary>A flat sign.</summary>
-    internal static StaffGlyph Flat { get; } = new(
-        "M50 -615L81 -615L81 -225Q118 -262 165 -262Q197 -262 223 -240Q249 -219 249 -178Q249 -146 230 -119Q211 -92 179 -65L110 -6Q91 10 76 26Q61 41 50 55ZM81 -12Q107 -40 125 -63Q143 -87 153 -105Q164 -124 170 -140Q175 -156 175 -170Q175 -198 162 -210Q149 -223 134 -223Q118 -223 103 -211Q87 -200 81 -180Z",
-        Left: 50,
-        Top: -615,
-        Width: 199,
-        Height: 670);
-
-    /// <summary>A double sharp sign.</summary>
-    internal static StaffGlyph DoubleSharp { get; } = new(
-        "M50 -86L105 -86Q119 -86 128 -100Q136 -114 136 -131Q136 -147 127 -161Q117 -176 111 -176L50 -176L50 -262L136 -262L136 -209Q136 -195 149 -185Q162 -176 181 -176Q196 -176 210 -185Q224 -194 224 -207L224 -262L310 -262L310 -176L259 -176Q246 -176 235 -160Q224 -145 224 -131Q224 -114 234 -100Q243 -86 259 -86L310 -86L310 0L224 0L224 -45Q224 -64 212 -75Q199 -86 181 -86Q162 -86 149 -75Q136 -64 136 -47L136 0L50 0Z",
-        Left: 50,
-        Top: -262,
-        Width: 260,
-        Height: 262);
-
-    /// <summary>A natural sign.</summary>
-    internal static StaffGlyph Natural { get; } = new(
-        "M195 9L50 46L50 -486L83 -486L83 -279L226 -316L226 221L195 221ZM81 -56L197 -84L197 -212L81 -183Z",
-        Left: 50,
-        Top: -486,
-        Width: 176,
-        Height: 707);
-
     /// <summary>A sixteenth rest; its font puts zero on the staff's bottom line.</summary>
     internal static StaffGlyph SixteenthRest { get; } = new(
         "M251 -487Q230 -468 204 -459Q177 -452 151 -452Q108 -452 79 -474Q50 -498 50 -541Q50 -569 70 -588Q89 -608 121 -608Q150 -608 169 -589Q187 -571 187 -540Q187 -518 177 -501Q177 -495 189 -495Q230 -495 267 -541L319 -731Q298 -712 272 -703Q245 -696 219 -696Q176 -696 147 -718Q118 -742 118 -785Q118 -813 138 -832Q158 -852 189 -852Q219 -852 237 -832Q255 -814 255 -784Q255 -774 252 -763Q249 -753 245 -745Q245 -739 257 -739Q312 -739 362 -825L380 -825L191 -147L155 -147Z",
@@ -72,51 +24,13 @@ internal sealed record StaffGlyph(string Outline, double Left, double Top, doubl
         Width: 297,
         Height: 270);
 
-    /// <summary>The numbers the exercises' time signatures are made of.</summary>
-    internal static IReadOnlyDictionary<int, StaffGlyph> Digits { get; } = new Dictionary<int, StaffGlyph>
-    {
-        [2] = new(
-            "M32 0L32 -115L162 -245Q228 -311 264 -360Q299 -409 312 -453Q325 -498 325 -550Q325 -612 307 -633Q288 -655 265 -655Q240 -655 222 -638Q203 -622 193 -582Q183 -543 183 -473Q144 -473 110 -481Q75 -490 54 -513Q32 -536 32 -577Q32 -612 57 -645Q82 -679 134 -701Q186 -724 265 -724Q390 -724 452 -675Q513 -627 513 -549Q513 -520 507 -491Q500 -462 480 -429Q460 -396 420 -354Q380 -312 312 -257L159 -132L373 -132Q393 -132 419 -146Q445 -161 455 -197L466 -237L538 -237L533 0Z",
-            Left: 32,
-            Top: -724,
-            Width: 506,
-            Height: 724),
-        [3] = new(
-            "M248 10Q166 10 116 -8Q66 -26 44 -57Q21 -88 21 -127Q21 -171 52 -193Q83 -215 122 -215Q122 -143 157 -107Q192 -72 242 -72Q270 -72 294 -83Q317 -94 332 -123Q346 -153 346 -208Q346 -261 312 -297Q278 -334 210 -334L136 -334L136 -404L217 -404Q260 -404 283 -422Q305 -440 314 -472Q322 -504 322 -545Q322 -595 304 -625Q285 -655 257 -655Q228 -655 211 -631Q193 -608 185 -571Q177 -534 177 -495Q113 -495 74 -516Q34 -537 34 -588Q34 -622 59 -653Q84 -684 135 -704Q186 -724 265 -724Q381 -724 447 -681Q512 -638 512 -558Q512 -491 469 -449Q426 -407 364 -381Q407 -371 447 -350Q486 -329 512 -294Q537 -259 537 -207Q537 -125 497 -77Q457 -30 392 -10Q326 10 248 10Z",
-            Left: 21,
-            Top: -724,
-            Width: 516,
-            Height: 734),
-        [4] = new(
-            "M159 0L159 -61L187 -61Q221 -61 245 -73Q269 -86 269 -133L269 -179L15 -179L15 -254L281 -714L452 -714L452 -252L541 -252L541 -179L452 -179L452 -133Q452 -86 476 -73Q500 -61 534 -61L547 -61L547 0ZM98 -252L270 -252L270 -420Q270 -464 272 -509Q273 -555 277 -601Q272 -588 263 -567Q253 -546 242 -524Q231 -502 222 -484Q213 -466 210 -460Z",
-            Left: 15,
-            Top: -714,
-            Width: 532,
-            Height: 714),
-        [6] = new(
-            "M297 10Q178 10 108 -72Q37 -155 37 -329Q37 -451 69 -539Q101 -628 165 -676Q228 -724 322 -724Q393 -724 437 -708Q480 -692 500 -666Q520 -640 520 -610Q520 -573 491 -546Q461 -519 387 -519Q387 -556 380 -587Q372 -618 356 -637Q340 -657 316 -657Q266 -657 241 -589Q216 -521 209 -408Q238 -424 269 -432Q300 -441 338 -441Q430 -441 485 -386Q540 -331 540 -232Q540 -124 480 -57Q420 10 297 10ZM302 -64Q321 -64 337 -78Q352 -92 361 -126Q370 -161 370 -222Q370 -304 348 -336Q326 -368 293 -368Q275 -368 252 -358Q228 -349 210 -336Q210 -191 235 -127Q260 -64 302 -64Z",
-            Left: 37,
-            Top: -724,
-            Width: 503,
-            Height: 734),
-        [8] = new(
-            "M278 10Q188 10 132 -16Q76 -42 50 -83Q23 -125 23 -174Q23 -227 43 -262Q63 -298 98 -321Q133 -344 176 -359Q117 -391 82 -432Q46 -473 46 -540Q46 -591 71 -632Q95 -674 150 -699Q204 -724 292 -724Q369 -724 420 -701Q470 -679 496 -642Q521 -605 521 -561Q521 -496 486 -458Q451 -421 388 -394Q446 -365 481 -335Q515 -306 531 -271Q546 -236 546 -188Q546 -101 477 -45Q407 10 278 10ZM315 -430Q334 -445 348 -474Q362 -504 362 -556Q362 -600 343 -629Q323 -658 289 -658Q255 -658 239 -632Q222 -607 222 -562Q222 -512 248 -480Q273 -449 315 -430ZM283 -57Q319 -57 342 -85Q365 -114 365 -166Q365 -213 332 -250Q299 -288 240 -318Q215 -296 201 -264Q186 -232 186 -185Q186 -118 215 -87Q243 -57 283 -57Z",
-            Left: 23,
-            Top: -724,
-            Width: 523,
-            Height: 734),
-    };
-
-    /// <summary>The sign for an altered note, with its top and height in staff spaces, measured from the note's line or space.</summary>
-    internal static (StaffGlyph Glyph, double Top, double Height)? ForAlteration(int alter) => alter switch
-    {
-        1 => (Sharp, -1.3, 2.6),
-        2 => (DoubleSharp, -0.5, 1),
-        -1 => (Flat, -1.75, 2.35),
-        _ => null,
-    };
-
     internal double WidthAt(double height) => Width * height / Height;
+
+    /// <summary>
+    /// For an outline in staff spaces: the SVG transform that starts its ink at <paramref name="left"/> and puts it on the line
+    /// or space it belongs to.
+    /// </summary>
+    internal string PlaceOn(double left, double y, double space) => Place(left, y + Top * space, Height * space);
 
     /// <summary>The SVG transform that puts the glyph's ink at this place and size, or mirrors it upwards from there.</summary>
     internal string Place(double left, double top, double height, bool isUpsideDown = false)

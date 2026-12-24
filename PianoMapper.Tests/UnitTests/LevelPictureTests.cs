@@ -67,19 +67,46 @@ public sealed class LevelPictureTests
         XElement picture = await RenderAsync(number);
         string[] signatures = Signatures(picture).Select(path => path.Attribute("d")!.Value).ToArray();
 
-        StaffGlyph[] clefs = level.IsGrandStaff ? [StaffGlyph.Treble, StaffGlyph.Bass]
-            : level.Staff == Staff.Treble ? [StaffGlyph.Treble] : [StaffGlyph.Bass];
+        StaffGlyph[] clefs = level.IsGrandStaff ? [CanvasOutline.Treble, CanvasOutline.Bass]
+            : level.Staff == Staff.Treble ? [CanvasOutline.Treble] : [CanvasOutline.Bass];
         Assert.Equal(clefs.Length * 5, picture.Descendants("svg").First().Elements("line").Count());
         Assert.Equal(level.IsGrandStaff, signatures.Contains(CanvasOutline.Brace.Outline));
-        Assert.Equal(clefs.Select(clef => clef.Outline), signatures.Where(outline => outline == StaffGlyph.Treble.Outline || outline == StaffGlyph.Bass.Outline));
-        Assert.Equal(clefs.Length * Math.Max(0, example.KeyFifths), signatures.Count(outline => outline == StaffGlyph.Sharp.Outline));
-        Assert.Equal(clefs.Length * Math.Max(0, -example.KeyFifths), signatures.Count(outline => outline == StaffGlyph.Flat.Outline));
+        Assert.Equal(clefs.Select(clef => clef.Outline), signatures.Where(outline => outline == CanvasOutline.Treble.Outline || outline == CanvasOutline.Bass.Outline));
+        Assert.Equal(clefs.Length * Math.Max(0, example.KeyFifths), signatures.Count(outline => outline == CanvasOutline.Sharp.Outline));
+        Assert.Equal(clefs.Length * Math.Max(0, -example.KeyFifths), signatures.Count(outline => outline == CanvasOutline.Flat.Outline));
         // At your own pace there is nothing to count, so no meter and no stems.
         int[] meter = level.IsTimed ? [example.TimeSignature.Numerator, example.TimeSignature.BeatNoteValue.Denominator] : [];
         Assert.Equal(
-            clefs.SelectMany(_ => meter).Select(digit => StaffGlyph.Digits[digit].Outline),
-            signatures.Where(outline => StaffGlyph.Digits.Values.Any(digit => digit.Outline == outline)));
+            clefs.SelectMany(_ => meter).Select(digit => CanvasOutline.Digits[digit].Outline),
+            signatures.Where(outline => CanvasOutline.Digits.Values.Any(digit => digit.Outline == outline)));
         Assert.Equal(level.IsTimed ? example.Measures[0].Notes.Count : 0, Prompts(picture).Count(prompt => prompt.Element("rect") is not null));
+    }
+
+    /// <summary>
+    /// As on the grand staff: the treble clef's curl is on the G line, 1.68 staff spaces of it over the staff and 1.76 under
+    /// it, and the bass clef hangs from the top line. Each number of a meter fills two spaces.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 4, 8.5, 40.5)]
+    [InlineData(6, 6, 20.5, null)]
+    public async Task ClefsAndMeter_StandInTheStaffAsOnTheGrandStaff(int number, double space, double trebleTop, double? bassTop)
+    {
+        XElement picture = await RenderAsync(number);
+        Box GetSign(StaffGlyph sign) => GetBox(Signatures(picture).First(path => path.Attribute("d")!.Value == sign.Outline));
+
+        Assert.Equal(trebleTop - 1.68 * space, GetSign(CanvasOutline.Treble).Top, 2);
+        Assert.Equal(trebleTop + 5.76 * space, GetSign(CanvasOutline.Treble).Bottom, 2);
+        if (bassTop is { } top)
+        {
+            Assert.Equal(top, GetSign(CanvasOutline.Bass).Top, 2);
+            Assert.Equal(top + 3.344 * space, GetSign(CanvasOutline.Bass).Bottom, 2);
+        }
+
+        if (GetLevel(number).IsTimed)
+        {
+            Assert.Equal(trebleTop, GetSign(CanvasOutline.Digits[4]).Top, 0.05 * space);
+            Assert.Equal(trebleTop + 2 * space, GetSign(CanvasOutline.Digits[4]).Bottom, 0.05 * space);
+        }
     }
 
     /// <summary>The first sharp is on the top line and the second in the third space; flats start on the middle line.</summary>
@@ -229,7 +256,7 @@ public sealed class LevelPictureTests
         XElement picture = await RenderAsync(19);
 
         Assert.Equal(
-            [StaffGlyph.Sharp.Outline, StaffGlyph.Flat.Outline, StaffGlyph.Sharp.Outline, StaffGlyph.Flat.Outline],
+            [CanvasOutline.Sharp.Outline, CanvasOutline.Flat.Outline, CanvasOutline.Sharp.Outline, CanvasOutline.Flat.Outline],
             Prompts(picture).Select(prompt => Assert.Single(prompt.Elements("path")).Attribute("d")!.Value));
         Assert.All(Prompts(picture), prompt =>
         {
@@ -392,11 +419,11 @@ public sealed class LevelPictureTests
         .ToArray();
 
     private static bool IsAccidental(XElement path) =>
-        path.Attribute("d")!.Value is var outline && (outline == StaffGlyph.Sharp.Outline || outline == StaffGlyph.Flat.Outline);
+        path.Attribute("d")!.Value is var outline && (outline == CanvasOutline.Sharp.Outline || outline == CanvasOutline.Flat.Outline);
 
-    /// <summary>The line or space a sign stands for: the middle of a sharp, the middle of the belly of a flat.</summary>
+    /// <summary>The line or space a sign stands for: near the middle of a sharp, on the belly of a flat.</summary>
     private static double GetAccidentalY(XElement sign) =>
-        GetBox(sign).Top + Space * (sign.Attribute("d")!.Value == StaffGlyph.Sharp.Outline ? 1.3 : 1.75);
+        GetBox(sign).Top + Space * (sign.Attribute("d")!.Value == CanvasOutline.Sharp.Outline ? 1.376 : 1.732);
 
     /// <summary>Where a note's middle is on a staff of this width.</summary>
     private static double GetX(XElement picture, XElement prompt, double staffWidth)

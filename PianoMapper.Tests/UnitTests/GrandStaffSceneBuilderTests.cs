@@ -140,6 +140,69 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Single(scene.Notes, note => note.HasStem);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)] // The upper head of a half note chord draws no stem either, but it is no whole note.
+    [InlineData(4, false)]
+    public void BuildScore_ChordOnLedgerLines_SaysWhichHeadsAndLedgerLinesAreAWholeNotes(int denominator, bool isWhole)
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.A, 0, 3), new NoteValue(denominator), 0, 0, Staff.Treble),
+            new(new Pitch(NoteLetter.C, 0, 4), new NoteValue(denominator), 0, 0, Staff.Treble, IsChordContinuation: true),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.Equal([isWhole, isWhole], scene.Notes.Select(note => note.IsWhole));
+        GrandStaffLine[] ledgerLines = [.. scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Ledger)];
+        Assert.NotEmpty(ledgerLines);
+        Assert.All(ledgerLines, line => Assert.Equal(isWhole, line.IsWholeNoteLedger));
+    }
+
+    [Theory]
+    [InlineData(NoteLetter.F, 4)] // Low, as if its stem went up: the upper head goes right.
+    [InlineData(NoteLetter.D, 5)] // High, as if its stem went down: the lower head goes left.
+    public void BuildScore_WholeNotesASecondApart_StandFurtherApartThanHalfNotesAndClearOfTheBarline(NoteLetter lower, int octave)
+    {
+        double[] GetHeadXs(int denominator, params NoteLetter[] letters) =>
+        [
+            .. GrandStaffSceneBuilder.BuildScore(
+                    ScoreWithNotes([.. letters.Select((letter, index) => new ScoreNote(
+                        new Pitch(letter, 0, octave), new NoteValue(denominator), 0, 0, Staff.Treble, IsChordContinuation: index > 0))]),
+                    firstVisibleMeasure: 0)
+                .Notes.Select(note => note.X),
+        ];
+
+        double[] whole = GetHeadXs(1, lower, lower + 1);
+        double[] half = GetHeadXs(2, lower, lower + 1);
+
+        Assert.True(whole[1] - whole[0] > (half[1] - half[0]) * 1.2);
+        Assert.True(whole[0] >= GetHeadXs(1, lower)[0] - 1e-5);
+    }
+
+    [Theory]
+    [InlineData(NoteLetter.G, NoteLetter.A, true)] // The whole note below stays, and the other voice's head clears its wider one.
+    [InlineData(NoteLetter.A, NoteLetter.G, false)] // The whole note above moves, and only its left side meets the other head.
+    public void BuildScore_WholeNoteASecondFromAnotherVoice_IsClearedOnItsWideSide(
+        NoteLetter whole,
+        NoteLetter other,
+        bool isFurtherApart)
+    {
+        double GetDistance(NoteValue value)
+        {
+            ScoreNote[] notes =
+            [
+                new(new Pitch(whole, 0, 4), value, 0, 0, Staff.Treble),
+                new(new Pitch(other, 0, 4), new NoteValue(4), 0, 0, Staff.Treble),
+            ];
+            IReadOnlyList<GrandStaffNote> heads = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0).Notes;
+            return Math.Abs(heads[1].X - heads[0].X);
+        }
+
+        Assert.Equal(isFurtherApart, GetDistance(new NoteValue(1)) > GetDistance(new NoteValue(2)) + 1e-9);
+    }
+
     [Fact]
     public void BuildScore_ChordNotesAThirdApart_KeepsSameXButStillSharesOneStem()
     {
@@ -196,10 +259,8 @@ public sealed partial class GrandStaffSceneBuilderTests
     [InlineData(1)]
     public void BuildScore_MeasureLedByAnAccidental_KeepsTheGlyphClearOfTheBarlineBeforeIt(int measureIndex)
     {
-        // The accidental's centre sits 0.019 scene-X left of its notehead and the glyph is roughly 0.018 wide (measured
-        // from a rendered screenshot: about 8 px at 458 px per scene-X unit), so its left edge needs the centre to be at
-        // least ~0.012 right of the barline. Before the leading-accidental clearance it was 0.001: the glyph was drawn on
-        // top of the barline.
+        // A sharp is drawn 0.95 staff space wide, 7.2 px on a 916 x 240 canvas (440 px per scene-X unit), so with half of
+        // that, the barline's own half and 1 px of air its centre has to be at least 0.012 right of the barline.
         ScoreMeasure[] measures = Enumerable.Range(0, 2)
             .Select(index => new ScoreMeasure(
                 [
@@ -248,10 +309,10 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     // Measured on a real 916 x 240 canvas (440 px per scene-X unit across the staff): the previous note's stem stands half a
-    // notehead (4.5 px) right of its centre, and the accidental's ink reaches 3.3 px left of the glyph's centre. Both plus
-    // 1 px of air are 0.020 scene-X (8.8 px); the glyph's centre sits 0.019 scene-X left of its note (0.024 for a stem-down
-    // note), so the note needs to sit at least that much plus 0.020 right of the one before it (0.039 for a stem-up note).
-    private const double ReachLeftOfAnAccidentalGlyph = 0.020;
+    // notehead (4.5 px) right of its centre, and a sharp's ink reaches 3.6 px left of the glyph's centre. Both plus 1 px of
+    // air are 0.0207 scene-X (9.1 px); the glyph's centre sits 0.024 scene-X left of its note, so the note needs to sit at
+    // least that much plus 0.0207 right of the one before it.
+    private const double ReachLeftOfAnAccidentalGlyph = 0.0207;
 
     [Fact]
     public void BuildScore_AccidentalsOnCrowdedEighths_KeepEachGlyphClearOfThePreviousNote()
@@ -355,19 +416,18 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     // Measured on a real 916 x 240 canvas (440 px per scene-X unit, 7.5 px staff space): a note's stem stands half a
-    // notehead (4.5 px) from its head's centre and is drawn 2 px wide, a sharp's ink reaches 3.83 px right of its centre
-    // and a flat's 2.72 px. A stem-down stem is left of the head, in the accidental's way.
+    // notehead (4.5 px) from its head's centre and is drawn 2 px wide, and every accidental's ink ends where a sharp's does,
+    // 3.58 px right of the glyph's X. A stem-down stem is left of the head, in the accidental's way.
     private const double PixelsPerSceneX = 440;
     private const double StemOffsetFromHeadPx = 4.5;
     private const double StemHalfWidthPx = 1;
     private const double AirBetweenAccidentalAndStemPx = 1;
+    private const double AccidentalInkReachPx = 3.58;
 
     [Theory]
-    [InlineData(ScoreAccidental.Sharp, 3.83)]
-    [InlineData(ScoreAccidental.Flat, 2.72)]
-    public void BuildScore_StemDownNoteWithAnAccidental_KeepsTheGlyphClearOfItsOwnStem(
-        ScoreAccidental accidental,
-        double inkReachPx)
+    [InlineData(ScoreAccidental.Sharp)]
+    [InlineData(ScoreAccidental.Flat)]
+    public void BuildScore_StemDownNoteWithAnAccidental_KeepsTheGlyphClearOfItsOwnStem(ScoreAccidental accidental)
     {
         // C5 is above the middle line, so its stem points down: the stem stands on the left of the head, where the
         // accidental goes. At 0.019 scene-X the sharp's ink overlapped the stem and the flat's touched it (0.14 px).
@@ -382,13 +442,12 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.True(note.HasStem);
         Assert.Equal(StemDirection.Down, note.StemDirection);
         GrandStaffGlyph glyph = Assert.Single(scene.Glyphs, candidate => candidate.Kind == GrandStaffGlyphKind.Accidental);
-        AssertGlyphClearOfOwnDownStem(glyph, note, inkReachPx, "a single stem-down note");
+        AssertGlyphClearOfOwnDownStem(glyph, note, "a single stem-down note");
     }
 
     [Fact]
-    public void BuildScore_DoubleSharp_IsOneStaffSpaceTallSoItsSquareSignStaysClearOfTheHead()
+    public void BuildScore_DoubleSharp_IsOneStaffSpaceTall()
     {
-        // The sign is as wide as it is tall: at a sharp's height it ran over the notehead and its stem.
         ScoreNote[] notes =
         [
             new(new Pitch(NoteLetter.F, 2, 5), new NoteValue(4), 0, 0, Staff.Treble, Accidental: ScoreAccidental.DoubleSharp),
@@ -397,7 +456,40 @@ public sealed partial class GrandStaffSceneBuilderTests
         var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
 
         GrandStaffGlyph glyph = Assert.Single(scene.Glyphs, candidate => candidate.Kind == GrandStaffGlyphKind.Accidental);
-        Assert.Equal(GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble), glyph.Height!.Value, precision: 5);
+        Assert.Equal(1.0, glyph.Height!.Value / GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble), tolerance: 0.02);
+    }
+
+    [Theory]
+    [InlineData(ScoreAccidental.DoubleFlat, -2)]
+    [InlineData(ScoreAccidental.SharpSharp, 2)]
+    public void BuildScore_WideAccidental_KeepsClearOfTheNoteAndTheBarlineBeforeIt(ScoreAccidental accidental, int alter)
+    {
+        // The wide sign stands between two eighths in one measure and first in the next.
+        ScoreNote At(int measureIndex, int index, bool isAltered) => new(
+            new Pitch(NoteLetter.B, isAltered ? alter : 0, 4), new NoteValue(8), measureIndex, index / 2.0, Staff.Treble,
+            Accidental: isAltered ? accidental : null);
+        ScoreMeasure[] measures =
+        [
+            new([.. Enumerable.Range(0, 8).Select(index => At(0, index, isAltered: index == 5))], []),
+            new([.. Enumerable.Range(0, 8).Select(index => At(1, index, isAltered: index == 0))], []),
+        ];
+        var score = new Score("test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0, measures);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 5);
+
+        // The sign ends where a sharp would and reaches as far left as it is wide.
+        double width = (accidental == ScoreAccidental.DoubleFlat ? 1.74 : 2.044) * 7.5276;
+        GrandStaffGlyph[] signs = [.. scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental)];
+        Assert.Equal(2, signs.Length);
+        Assert.All(signs, sign =>
+        {
+            double inkLeft = (sign.X * PixelsPerSceneX) + AccidentalInkReachPx - width;
+            double noteBefore = scene.Notes.Where(note => note.X < sign.X).Select(note => note.X).DefaultIfEmpty(-1).Max();
+            double barlineBefore = scene.Lines
+                .Where(line => line.Kind == GrandStaffLineKind.Barline && line.X0 < sign.X).Max(line => line.X0);
+            Assert.True(inkLeft > (noteBefore * PixelsPerSceneX) + StemOffsetFromHeadPx + StemHalfWidthPx, "the note before it");
+            Assert.True(inkLeft > (barlineBefore * PixelsPerSceneX) + StemHalfWidthPx, "the barline before it");
+        });
     }
 
     [Fact]
@@ -415,14 +507,14 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.All(scene.Notes, note => Assert.Equal(StemDirection.Down, note.StemDirection));
         GrandStaffNote[] byX = scene.Notes.OrderBy(note => note.X).ToArray();
         GrandStaffGlyph[] glyphs = scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental).OrderBy(glyph => glyph.X).ToArray();
-        AssertGlyphClearOfOwnDownStem(glyphs[0], byX[0], 3.83, "the beamed sharp");
-        AssertGlyphClearOfOwnDownStem(glyphs[1], byX[1], 2.72, "the beamed flat");
+        AssertGlyphClearOfOwnDownStem(glyphs[0], byX[0], "the beamed sharp");
+        AssertGlyphClearOfOwnDownStem(glyphs[1], byX[1], "the beamed flat");
     }
 
     [Fact]
-    public void BuildScore_StemUpNoteWithAnAccidental_KeepsTheGlyphWhereItAlwaysWas()
+    public void BuildScore_StemUpNoteWithAnAccidental_KeepsTheGlyphAsFarFromTheHeadAsAStemDownOne()
     {
-        // A stem-up stem is on the right of the head, away from the accidental, so those notes are untouched.
+        // The book sets every sign the same third of a staff space from its head, wherever the stem points.
         ScoreNote[] notes =
         [
             new(new Pitch(NoteLetter.F, 1, 4), new NoteValue(4), 0, 0, Staff.Treble, Accidental: ScoreAccidental.Sharp),
@@ -433,7 +525,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         GrandStaffNote note = Assert.Single(scene.Notes);
         Assert.Equal(StemDirection.Up, note.StemDirection);
         GrandStaffGlyph glyph = Assert.Single(scene.Glyphs, candidate => candidate.Kind == GrandStaffGlyphKind.Accidental);
-        Assert.Equal(0.019, note.X - glyph.X, precision: 5);
+        Assert.Equal(0.024, note.X - glyph.X, precision: 5);
     }
 
     [Theory]
@@ -478,7 +570,6 @@ public sealed partial class GrandStaffSceneBuilderTests
                         AssertGlyphClearOfOwnDownStem(
                             glyph,
                             owner,
-                            glyph.Text == "♯" ? 3.83 : 2.72,
                             $"{rhythmPreset} {staff} seed {seed} from measure {firstMeasure}");
                         checkedGlyphs++;
                     }
@@ -498,11 +589,10 @@ public sealed partial class GrandStaffSceneBuilderTests
     private static void AssertGlyphClearOfOwnDownStem(
         GrandStaffGlyph glyph,
         GrandStaffNote note,
-        double inkReachPx,
         string context)
     {
         double stemLeftEdgeX = note.X - ((StemOffsetFromHeadPx + StemHalfWidthPx) / PixelsPerSceneX);
-        double inkRightEdgeX = glyph.X + (inkReachPx / PixelsPerSceneX);
+        double inkRightEdgeX = glyph.X + (AccidentalInkReachPx / PixelsPerSceneX);
         double gapPx = (stemLeftEdgeX - inkRightEdgeX) * PixelsPerSceneX;
         Assert.True(
             gapPx >= AirBetweenAccidentalAndStemPx - 0.01,
@@ -1709,13 +1799,14 @@ public sealed partial class GrandStaffSceneBuilderTests
             .Where(line => line.Kind == GrandStaffLineKind.Staff)
             .ToArray();
         double renderedStaffSpace = staffLines[1].Y0 - staffLines[0].Y0;
-        double expectedKeySignatureHeight = 2 * renderedStaffSpace;
+        double expectedKeySignatureHeight = 2.732 * renderedStaffSpace;
         double expectedTimeSignatureHeight = 2 * renderedStaffSpace;
         double expectedTimeSignatureX = keySignatureGlyphs.Max(glyph => glyph.X) + 0.03;
 
         Assert.Equal(4, keySignatureGlyphs.Length);
         Assert.All(keySignatureGlyphs, glyph =>
         {
+            Assert.Equal(keySignatureGlyphs.Min(sign => sign.X), glyph.SignatureX);
             Assert.True(glyph.Height.HasValue);
             Assert.Equal(expectedKeySignatureHeight, glyph.Height.Value, precision: 6);
         });
@@ -1747,6 +1838,113 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var second = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 1);
         Assert.Equal(["3", "8", "3", "8"], second.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature).Select(glyph => glyph.Text));
+    }
+
+    /// <summary>
+    /// A phone's 640 px canvas has 302 px per scene-X unit and 7.53 px per staff space. A 4 is 1.59 staff spaces wide there and
+    /// a 12 is 2.76, and both keep a quarter of a staff space from the barline or the new key before them and from the notes.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 4, null, 1.59)]
+    [InlineData(12, 8, null, 2.76)]
+    [InlineData(3, 4, 2, 1.59)]
+    [InlineData(12, 8, -3, 2.76)]
+    public void BuildScore_MeterChangeInsideARow_HasRoomForItOnAPhone(int numerator, int denominator, int? keyFifths, double meterWidth)
+    {
+        const double phoneStaffSpacesPerSceneX = 302 / 7.5276;
+        const double gap = 0.25;
+        const double barlineHalfWidth = 0.1;
+        const double halfSign = 0.5;
+        var scene = BuildMeterChange(new TimeSignature(numerator, new NoteValue(denominator)), keyFifths, measuresPerRow: 5);
+
+        GrandStaffGlyph[] meter = GetMeterChange(scene);
+        Assert.Equal(4, meter.Length);
+        double roomEndX = Assert.NotNull(meter[0].RoomEndX);
+        double barlineX = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Barline && line.X0 < meter[0].X).Max(line => line.X0);
+        double[] keySignXs = [.. scene.Glyphs
+            .Where(glyph => glyph.Kind == GrandStaffGlyphKind.KeySignature && glyph.X > barlineX)
+            .Select(glyph => glyph.X)];
+        Assert.Equal(keyFifths is null, keySignXs.Length == 0);
+        double roomStart = keySignXs.Length == 0
+            ? (barlineX * phoneStaffSpacesPerSceneX) + barlineHalfWidth
+            : (keySignXs.Max() * phoneStaffSpacesPerSceneX) + halfSign;
+        Assert.True((roomEndX * phoneStaffSpacesPerSceneX) - roomStart >= meterWidth + (2 * gap));
+        // The heads stand on the axis that starts there.
+        Assert.Equal(roomEndX + 0.0146, scene.Notes.Where(note => note.X > barlineX).Min(note => note.X), 6);
+    }
+
+    /// <summary>Twelve measures in a row: the digits have air beside them only as far as the notes keep half the measure.</summary>
+    [Theory]
+    [InlineData(3, 4)]
+    [InlineData(6, 8)]
+    [InlineData(12, 8)]
+    public void BuildScore_MeterChangeInADenseRow_LeavesItsNotesHalfOfIt(int numerator, int denominator)
+    {
+        var scene = BuildMeterChange(new TimeSignature(numerator, new NoteValue(denominator)), keyFifths: null, measuresPerRow: 12);
+
+        Assert.InRange(GetFractionLeftForNotes(scene), 0.499, 1);
+    }
+
+    /// <summary>However short a measure and long its new key, a third of it is left for its notes.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(12)]
+    public void BuildScore_KeyAndMeterChangeInAShortMeasure_LeaveItsNotesAThirdOfIt(int measuresPerRow)
+    {
+        var scene = BuildMeterChange(new TimeSignature(2, new NoteValue(4)), keyFifths: 2, measuresPerRow, previousKeyFifths: -7);
+
+        Assert.InRange(GetFractionLeftForNotes(scene), 0.33, 1);
+    }
+
+    [Fact]
+    public void BuildScore_OpeningMeter_HasNoRoomOfItsOwn()
+    {
+        var scene = BuildMeterChange(new TimeSignature(3, new NoteValue(4)), keyFifths: null, measuresPerRow: 5);
+
+        Assert.All(
+            scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature && glyph.X < GrandStaffLayout.ScoreX0),
+            glyph => Assert.Null(glyph.RoomEndX));
+    }
+
+    // The part of the measure with the meter change that comes after its signature.
+    private static double GetFractionLeftForNotes(GrandStaffScene scene)
+    {
+        double roomEndX = Assert.NotNull(GetMeterChange(scene)[0].RoomEndX);
+        double[] barlineXs = [.. scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Barline).Select(line => line.X0).Distinct().Order()];
+        double startX = barlineXs.Last(x => x < roomEndX);
+        double endX = barlineXs.First(x => x > roomEndX);
+        return (endX - roomEndX) / (endX - startX);
+    }
+
+    private static GrandStaffGlyph[] GetMeterChange(GrandStaffScene scene) =>
+    [
+        .. scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature && glyph.X > GrandStaffLayout.ScoreX0),
+    ];
+
+    // A 4/4 row whose second measure is in another meter, and in another key if one is given.
+    private static GrandStaffScene BuildMeterChange(
+        TimeSignature meter,
+        int? keyFifths,
+        int measuresPerRow,
+        int previousKeyFifths = 0)
+    {
+        // An E flat in E flat major or an E in D major is in the key, and prints no accidental.
+        ScoreNote Note(int measureIndex, int fifths) =>
+            new(new Pitch(NoteLetter.E, fifths <= -2 ? -1 : 0, 4), new NoteValue(4), measureIndex, 0, Staff.Treble);
+        double lengthInBeats = meter.Numerator * 4.0 / meter.BeatNoteValue.Denominator;
+        int changedKey = keyFifths ?? previousKeyFifths;
+        ScoreMeasure[] measures =
+        [
+            new([Note(0, previousKeyFifths)], []),
+            new([Note(1, changedKey)], [], LengthInBeats: lengthInBeats, KeyFifths: keyFifths, TimeSignature: meter),
+            .. Enumerable.Range(2, 10).Select(index => new ScoreMeasure([], [])),
+        ];
+        return GrandStaffSceneBuilder.BuildScore(
+            new Score("Meter change", new TimeSignature(4, new NoteValue(4)), new Tempo(100), previousKeyFifths, measures),
+            firstVisibleMeasure: 0,
+            visibleMeasureCount: measuresPerRow);
     }
 
     [Fact]
@@ -3251,8 +3449,8 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var bassClef = Assert.Single(scene.Glyphs, glyph => glyph.Text == "𝄢");
         var bassLines = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Skip(5).ToArray();
-        double expectedY = (bassLines[2].Y0 + bassLines[3].Y0) / 2;
-        Assert.Equal(expectedY, bassClef.Y, 6);
+        // canvas.js hangs the sign's outline from the line it names, with a dot on each side of that line.
+        Assert.Equal(bassLines[3].Y0, bassClef.Y, 6);
     }
 
     [Fact]
@@ -3274,7 +3472,8 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var trebleClef = Assert.Single(scene.Glyphs, glyph => glyph.Text == "𝄞");
         var trebleLines = scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Take(5).ToArray();
-        Assert.Equal(trebleLines[2].Y0, trebleClef.Y, 6);
+        // canvas.js curls the sign's outline around the line it names.
+        Assert.Equal(trebleLines[1].Y0, trebleClef.Y, 6);
     }
 
     [Fact]
@@ -3288,8 +3487,8 @@ public sealed partial class GrandStaffSceneBuilderTests
         double bassStaffSpace = Math.Abs(scene.Lines[6].Y0 - scene.Lines[5].Y0);
         Assert.NotNull(trebleClef.Height);
         Assert.NotNull(bassClef.Height);
-        Assert.Equal(trebleStaffSpace * 7, trebleClef.Height.Value, 6);
-        Assert.Equal(bassStaffSpace * 3, bassClef.Height.Value, 6);
+        Assert.Equal(trebleStaffSpace * 7.44, trebleClef.Height.Value, 6);
+        Assert.Equal(bassStaffSpace * 3.344, bassClef.Height.Value, 6);
     }
 
     [Fact]
@@ -3676,14 +3875,15 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Theory]
-    [InlineData(2, false, false, 0)]
-    [InlineData(1, false, true, 0)]
-    [InlineData(0.46, true, true, 0)]
-    [InlineData(0.25, true, true, 1)]
-    [InlineData(0.125, true, true, 2)]
+    [InlineData(2, false, true, false, 0)]
+    [InlineData(1, false, false, true, 0)]
+    [InlineData(0.46, true, false, true, 0)]
+    [InlineData(0.25, true, false, true, 1)]
+    [InlineData(0.125, true, false, true, 2)]
     public void Build_ReleasedRhythmicValueWithinMeasure_ReturnsStandardNotation(
         double durationSeconds,
         bool expectedIsFilled,
+        bool expectedIsWhole,
         bool expectedHasStem,
         int expectedFlagCount)
     {
@@ -3699,6 +3899,7 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var marker = Assert.Single(scene.Notes);
         Assert.Equal(expectedIsFilled, marker.IsFilled);
+        Assert.Equal(expectedIsWhole, marker.IsWhole);
         Assert.Equal(expectedHasStem, marker.HasStem);
         Assert.Equal(expectedFlagCount, marker.FlagCount);
     }

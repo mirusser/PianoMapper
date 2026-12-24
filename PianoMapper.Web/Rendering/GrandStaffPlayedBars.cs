@@ -138,7 +138,8 @@ internal static class GrandStaffPlayedBars
                 GetAccidental(
                     wrongKey.Key,
                     wrongKey.GradedNote,
-                    staticParts.Timing.KeyFifthsByMeasure[wrongKey.GradedNote.MeasureIndex]))
+                    staticParts.Timing.KeyFifthsByMeasure[wrongKey.GradedNote.MeasureIndex]),
+                IsBesideWholeNote: wrongKey.GradedNote.NoteValue.Denominator == 1)
             {
                 LedgerLineYs = [.. position.LedgerLineYs.Select(ledgerY => staticParts.VerticalFit.Map(
                     GrandStaffLayout.SeparateStaffY(ledgerY, position.Staff, staticParts.TrebleLift)))],

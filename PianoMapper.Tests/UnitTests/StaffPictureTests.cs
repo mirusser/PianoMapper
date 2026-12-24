@@ -49,6 +49,22 @@ public sealed class StaffPictureTests
         Assert.Equal(expectedCount + 1, Regex.Count(await RenderAsync(Staff.Treble, note), "<path "));
     }
 
+    /// <summary>
+    /// As on the grand staff, a clef stands on its own line, G at 58 or F at 42, and a sign on its note's, ending at the same
+    /// distance from the head whatever its width.
+    /// </summary>
+    [Theory]
+    [InlineData(Staff.Treble, "F#4", 5, 58, 62, 0.952)]
+    [InlineData(Staff.Treble, "Bb4", 5, 58, 50, 0.84)]
+    [InlineData(Staff.Bass, "Bb2", 5, 42, 58, 0.84)]
+    public async Task Signs_StandOnTheirOwnLine(Staff staff, string note, double clefX, double clefY, double signY, double signWidth)
+    {
+        string[] transforms = Regex.Matches(await RenderAsync(staff, note), "transform=\"(translate[^\"]+)\"").Select(match => match.Groups[1].Value).ToArray();
+
+        string signX = (-8 * (1.3 + signWidth)).ToString("0.####", CultureInfo.InvariantCulture);
+        Assert.Equal([$"translate({clefX} {clefY}) scale(8)", $"translate({signX} {signY}) scale(8)"], transforms);
+    }
+
     [Fact]
     public async Task ANumberInThePicture_NeverUsesTheLearnersDecimalComma()
     {
