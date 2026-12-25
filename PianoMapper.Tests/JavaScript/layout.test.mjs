@@ -93,13 +93,20 @@ test("in a narrow window the card is the only bordered layer", async () => {
         ".timing-section",
         ":where(.control-card, .score-card, .visualization-panel) .learning-disclosure",
         ".fingering-editor",
-        ".manual-metronome-section .metronome-controls",
     ]) {
         const declarations = declarationsOf(rules, box, narrowWindow);
         assert.match(declarations, /(?<![\w-])padding:\s*0;/, box);
         assert.match(declarations, /(?<![\w-])border:\s*0;/, box);
         assert.match(declarations, /background:\s*none;/, box);
     }
+
+    // The metronome controls share their section's frame at every window size.
+    const metronome = rules
+        .filter(rule => rule.selectors.some(selector => selector.endsWith(".metronome-controls")))
+        .map(rule => rule.body)
+        .join("");
+    assert.ok(metronome.trim());
+    assert.doesNotMatch(metronome, /(?<![\w-])(?:padding|border|background)(?:-[\w-]+)?:/);
 });
 
 // The grand staff is right under the header, so a message in the page's flow would move it during a run.

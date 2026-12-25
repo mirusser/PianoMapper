@@ -1133,6 +1133,30 @@ kbd {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     gap: 0.6rem;
+    container: timing-fields / inline-size;
+}
+
+.timing-grid-section .timing-controls {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* The four fields share two complete rows when their group is too narrow for four 9.5rem fields and three gaps. */
+@container timing-fields (19.6rem <= width < 39.8rem) {
+    .timing-grid-section .timing-field {
+        grid-column: span 2;
+    }
+}
+
+@container timing-fields (width < 19.6rem) {
+    .timing-grid-section .timing-field {
+        grid-column: 1 / -1;
+    }
+}
+
+@container timing-fields (width < 29.7rem) {
+    .manual-metronome-section .timing-controls > :last-child:nth-child(3) {
+        grid-column: 1 / -1;
+    }
 }
 
 .timing-metronome-layout {
@@ -1163,6 +1187,15 @@ kbd {
 .manual-metronome-section {
     border-color: #625384;
     background: linear-gradient(145deg, rgb(43 33 78 / 78%), rgb(20 15 42 / 72%));
+}
+
+@media (width > 56rem) {
+    /* Share the heading, settings and action rows, even when beat grouping or live feedback adds content. */
+    .timing-section {
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        align-items: start;
+    }
 }
 
 .practice-picker,
@@ -1353,13 +1386,6 @@ kbd {
     text-transform: uppercase;
 }
 
-.metronome-actions p {
-    margin: 0;
-    color: #b9accf;
-    font-size: 0.78rem;
-    line-height: 1.45;
-}
-
 .section-box > .control-note {
     margin-top: 0;
 }
@@ -1368,17 +1394,9 @@ kbd {
     display: none;
 }
 
-.manual-metronome-section .metronome-controls {
-    min-height: 3.75rem;
-    margin: 0;
-    padding: 0.6rem 0.7rem;
-    border: 1px solid rgb(101 232 240 / 28%);
-    border-radius: 0.6rem;
-    background: rgb(7 28 43 / 35%);
-}
-
 .manual-metronome-section .metronome-toggle {
     min-width: 9.75rem;
+    width: 100%;
     background: linear-gradient(135deg, #bd338f, #7147b8);
 }
 
@@ -1386,30 +1404,14 @@ kbd {
     background: linear-gradient(135deg, #d946a9, #8455d2);
 }
 
-.metronome-options {
-    padding-top: 0.8rem;
-    border-top: 1px solid rgb(101 232 240 / 18%);
-}
-
-.metronome-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem 0.85rem;
-    align-items: center;
-}
-
 .metronome-actions button {
-    flex: 0 0 auto;
     min-width: 9.75rem;
+    width: 100%;
 }
 
 .metronome-actions button span {
     color: #ded1eb;
     font-variant-numeric: tabular-nums;
-}
-
-.metronome-actions p {
-    flex: 1 1 12rem;
 }
 
 .timing-ownership {
@@ -1447,6 +1449,12 @@ kbd {
     border-radius: 0.6rem;
     background: #251c42;
     color: #fff;
+}
+
+.timing-grid-section .timing-field input:focus {
+    outline: 3px solid #ff7bd5;
+    outline-offset: 0.2rem;
+    caret-color: #ff7bd5;
 }
 
 .play-tools-layout {
@@ -1588,7 +1596,6 @@ kbd {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
-    margin-top: 0.75rem;
 }
 
 .metronome-toggle {
@@ -4883,8 +4890,7 @@ kbd {
     .saved-score-list,
     .saved-score-bar,
     .color-key,
-    .view-options,
-    .manual-metronome-section .metronome-controls {
+    .view-options {
         padding: 0;
         border: 0;
         border-radius: 0;
@@ -4905,15 +4911,6 @@ kbd {
     .saved-score-list {
         padding: 1px;
         box-shadow: none;
-    }
-
-    .manual-metronome-section .metronome-controls {
-        min-height: 0;
-    }
-
-    .metronome-options {
-        padding-top: 0;
-        border-top: 0;
     }
 
     .timing-metronome-layout,
@@ -5217,11 +5214,6 @@ kbd {
     .timing-ownership {
         grid-template-columns: 1fr;
         gap: 0.2rem;
-    }
-
-    .manual-metronome-section .metronome-toggle,
-    .metronome-actions button {
-        width: 100%;
     }
 
     .control-grid-pairs {

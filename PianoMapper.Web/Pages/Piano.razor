@@ -538,13 +538,15 @@
                                 <label class="timing-field">
                                     <span>Beats per measure</span>
                                     <input type="number"
+                                           inputmode="numeric"
+                                           data-positive-integer
                                            min="@MinimumMeterNumerator"
                                            max="@MaximumMeterNumerator"
                                            step="1"
-                                           value="@displayTimeSignature.Numerator"
+                                           @bind:get="displayTimeSignature.Numerator.ToString(CultureInfo.InvariantCulture)"
+                                           @bind:set="SelectMeterNumeratorAsync"
                                            disabled="@IsSightReadingExerciseActive"
-                                           @oninput="RememberTypedMeterNumerator"
-                                           @onchange="SelectMeterNumeratorAsync" />
+                                           @oninput="RememberTypedMeterNumerator" />
                                 </label>
                                 <div class="timing-field">
                                     <span>One beat is a</span>
@@ -562,6 +564,8 @@
                                 <label class="timing-field">
                                     <span>Tempo (BPM)</span>
                                     <input type="number"
+                                           inputmode="numeric"
+                                           data-positive-integer
                                            min="@MinimumTempoBeatsPerMinute"
                                            max="@MaximumTempoBeatsPerMinute"
                                            step="1"
@@ -578,15 +582,18 @@
                                                     OnChange="SelectOnTimeToleranceAsync" />
                                 </div>
                             </div>
+                            <div class="metronome-actions">
+                                <button type="button"
+                                        @onclick="TapManualTempoAsync"
+                                        disabled="@(!CanConfigureManualMetronome)">
+                                    Tap tempo <span>(@manualTapTempoTracker.TapCount/4)</span>
+                                </button>
+                            </div>
                         </section>
 
                         <section class="timing-section manual-metronome-section" aria-label="Manual metronome">
                             <span class="timing-section-kicker">Manual metronome</span>
-                            <MetronomeControls IsRunning="@Metronome.IsRunning"
-                                                CanToggle="@CanToggleManualMetronome"
-                                                Feedback="@tempoFeedbackTracker"
-                                                Toggle="ToggleMetronomeAsync" />
-                            <div class="timing-controls metronome-options" aria-label="Manual metronome options">
+                            <div class="timing-controls" aria-label="Manual metronome options">
                                 <div class="timing-field">
                                     <span>Click volume</span>
                                     <DropdownSelect Label="Click volume"
@@ -615,14 +622,10 @@
                                     </div>
                                 }
                             </div>
-                            <div class="metronome-actions">
-                                <button type="button"
-                                        @onclick="TapManualTempoAsync"
-                                        disabled="@(!CanConfigureManualMetronome)">
-                                    Tap tempo <span>(@manualTapTempoTracker.TapCount/4)</span>
-                                </button>
-                                <p>Tap four steady beats to set the tempo.</p>
-                            </div>
+                            <MetronomeControls IsRunning="@Metronome.IsRunning"
+                                                CanToggle="@CanToggleManualMetronome"
+                                                Feedback="@tempoFeedbackTracker"
+                                                Toggle="ToggleMetronomeAsync" />
                         </section>
                     </div>
                     @if (IsSightReadingExerciseActive)
@@ -639,61 +642,6 @@
                             <span>Stop playback before starting or changing the manual metronome.</span>
                         </div>
                     }
-                    <details class="learning-disclosure">
-                        <summary>Understand the timing controls</summary>
-                        <dl class="music-term-grid">
-                            <div>
-                                <dt>Beat</dt>
-                                <dd>
-                                    The pulse you tap or count. The “One beat is a” control chooses the note value assigned
-                                    to each metronome click in PianoMapper.
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Measure (or bar)</dt>
-                                <dd>
-                                    One group of beats between two barlines. With three beats per measure, the count returns
-                                    to beat one after every third beat.
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Time signature</dt>
-                                <dd>
-                                    PianoMapper combines the first two controls as the written pair. 3/4 means three beats
-                                    per measure and a quarter note receives one beat.
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Note value</dt>
-                                <dd>
-                                    Whole, half, quarter, eighth, and sixteenth notes describe relative duration. A half
-                                    note lasts twice as long as a quarter note; an eighth lasts half as long.
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Tempo (BPM)</dt>
-                                <dd>
-                                    Beats per minute converts the selected beat into clock time. At 120 BPM, each beat lasts
-                                    half a second.
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>On-time tolerance</dt>
-                                <dd>
-                                    With Normal selected, PianoMapper marks onsets within 60 ms of their expected time as on
-                                    time. Larger deviations are early or late. Hold-aware idle checking uses the same tolerance
-                                    around each expected release time.
-                                </dd>
-                            </div>
-                        </dl>
-                        <p class="learning-links">
-                            For illustrated walkthroughs, see
-                            <a href="https://www.musictheory.net/lessons/11" target="_blank" rel="noopener noreferrer">Note Duration</a>
-                            and
-                            <a href="https://www.musictheory.net/lessons/12" target="_blank" rel="noopener noreferrer">Measures and Time Signature</a>
-                            on MusicTheory.net.
-                        </p>
-                    </details>
                 </details>
 
                 @if (panelVisibility.IsVisible(PagePanel.NoteReadingExercise))
@@ -3294,11 +3242,11 @@
     private void RememberTypedTempo(ChangeEventArgs eventArgs) =>
         typedTempoText = eventArgs.Value?.ToString();
 
-    private Task SelectMeterNumeratorAsync(ChangeEventArgs eventArgs)
+    private Task SelectMeterNumeratorAsync(string? value)
     {
         typedMeterNumeratorText = null;
         int numerator = ParseClampedInteger(
-            eventArgs,
+            new ChangeEventArgs { Value = value },
             displayTimeSignature.Numerator,
             MinimumMeterNumerator,
             MaximumMeterNumerator);
