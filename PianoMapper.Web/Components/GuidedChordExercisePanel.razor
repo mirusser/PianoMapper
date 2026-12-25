@@ -1,5 +1,5 @@
 <section class="section-box" aria-labelledby="guided-chords-heading">
-    <span class="section-box-kicker" id="guided-chords-heading">Guided chords</span>
+    <span class="section-box-kicker" id="guided-chords-heading">Chords</span>
     <div class="control-grid control-grid-pairs">
         <div class="timing-field">
             <span>Chord pattern</span>
@@ -32,17 +32,6 @@
             }
         </div>
     </div>
-    @if (Selection.CanFitOneOctave)
-    {
-        <label class="control-checkbox">
-            <input type="checkbox" checked="@Selection.FitsOneOctave" @onchange="SelectVoicingAsync" />
-            Fit within one octave for computer keys
-        </label>
-        @if (Selection.FitsOneOctave)
-        {
-            <p class="control-note">Set the computer piano to octave @(Selection.Hands == ChordExerciseHands.Right ? "4" : "3"). Some chords place the root above another note to fit.</p>
-        }
-    }
     <p class="scale-summary"><strong>@ChordExerciseComposer.DescribeChords(Selection)</strong></p>
     <div class="button-row">
         <button type="button" class="button-primary" @onclick="OnStart">
@@ -110,7 +99,4 @@
         Enum.TryParse(args.Value?.ToString(), out ChordExerciseHands hands) && Enum.IsDefined(hands)
             ? SelectAsync(Selection with { Hands = hands })
             : Task.CompletedTask;
-
-    private Task SelectVoicingAsync(ChangeEventArgs args) =>
-        SelectAsync(Selection with { FitsOneOctave = args.Value is true });
 }

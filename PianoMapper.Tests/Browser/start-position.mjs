@@ -194,10 +194,10 @@ const checkStarts = async size => {
     await playToTheEnd(page);
     await start("Retry missed notes", page.getByRole("button", { name: "Retry missed notes" }));
     await playToTheEnd(page);
-    await activity(page, "Guided scales");
+    await activity(page, "Scales");
     await start("Next exercise", page.locator(".exercise-progress .button-primary"));
     await start("Start of a scale", startButton(page));
-    await activity(page, "Guided chords");
+    await activity(page, "Chords");
     await start("Start of chords", startButton(page));
     await activity(page, "Note reading");
     await start("Start recommended", page.locator(".note-reading-start-actions button").nth(1));
@@ -364,7 +364,7 @@ const checkUnattended = async () => {
     assert.ok(Math.abs(afterNext - scrollY) < 200 && afterNext > 1500, `The next exercise leaves the page where it is: ${scrollY}, ${afterNext}`);
 
     // A scale, because the next one would be in another key.
-    await activity(page, "Guided scales");
+    await activity(page, "Scales");
     await page.getByText("Practice feedback", { exact: true }).click();
     await page.getByLabel("Restart the current exercise after 10 seconds").check();
     assert.equal(await page.getByLabel("Start the next exercise after 10 seconds").isChecked(), false, "Only one of the two can be ticked.");

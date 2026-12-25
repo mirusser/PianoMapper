@@ -99,7 +99,6 @@ public sealed class SightReadingExerciseChordTests
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
         coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Chords);
-        coordinator.SetChordExercise(ChordExerciseOptions.Default with { FitsOneOctave = true });
         coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ChordLevels[1], null));
         Assert.Equal(NoteReadingMode.PitchAndOrder, coordinator.RunMode);
         for (int run = 0; run < 3; run++)
@@ -109,7 +108,7 @@ public sealed class SightReadingExerciseChordTests
             Assert.NotNull(coordinator.AutoNextRemaining);
             coordinator.StartChords(Tolerance);
             Assert.Equal("C major · I–IV–V–I", coordinator.Score!.Title);
-            Assert.Equal((ChordExerciseHands.Left, true), (coordinator.SelectedChordExercise.Hands, coordinator.SelectedChordExercise.FitsOneOctave));
+            Assert.Equal(ChordExerciseHands.Left, coordinator.SelectedChordExercise.Hands);
         }
 
         coordinator.SetChordExercise(coordinator.SelectedChordExercise with { Hands = ChordExerciseHands.Right });

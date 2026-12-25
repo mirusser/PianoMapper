@@ -718,7 +718,8 @@ kbd {
     text-align: center;
 }
 
-.octave-controls {
+.octave-controls,
+.staff-view-tempo {
     display: flex;
     gap: 0.5rem;
     align-items: center;
@@ -2962,6 +2963,38 @@ kbd {
     outline-offset: -3px;
 }
 
+/* The tempo stands in the header, and on a phone, upright or on its side, in Staff view instead, where its buttons have
+   room for a fingertip. */
+.staff-view-tempo {
+    display: none;
+}
+
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .grand-staff-transport > .staff-transport-tempo {
+        display: none;
+    }
+
+    .staff-view-tempo {
+        display: flex;
+    }
+
+    .staff-view-tempo > .staff-transport-tempo {
+        flex: 1;
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    .staff-view-tempo .staff-transport-stepper {
+        flex: 1;
+    }
+
+    .staff-view-tempo .staff-transport-stepper > button {
+        flex: 1;
+        min-width: 2.75rem;
+        min-height: 42px;
+    }
+}
+
 @media (width > 110rem) {
     .grand-staff-header {
         grid-template-columns: max-content minmax(0, 1fr) 13.5rem max-content;
@@ -3099,7 +3132,8 @@ kbd {
 
 /* The narrowest phones have no room to spare beside the title. */
 @media (width < 22.5rem) {
-    .piano-keyboard-card > .piano-keyboard-heading {
+    .piano-keyboard-card > .piano-keyboard-heading,
+    .analysis-card > .control-card-heading {
         --heading-gap: 0.25rem;
     }
 
@@ -3108,7 +3142,8 @@ kbd {
         padding-inline: 0.25rem;
     }
 
-    .piano-keyboard-heading > .panel-hide-button {
+    .piano-keyboard-heading > .panel-hide-button,
+    .analysis-card > .control-card-heading > .panel-hide-button {
         width: 2.8rem;
     }
 }
@@ -3117,7 +3152,8 @@ kbd {
     margin-top: 0;
 }
 
-#score-options {
+#score-options,
+.analysis-card > .view-options {
     margin-bottom: 0.85rem;
 }
 
@@ -3775,9 +3811,9 @@ kbd {
     height: clamp(13rem, 24vw, 16rem);
 }
 
-/* Under the graph and its axis labels, as small as the key to its line. */
+/* In the info that the heading opens, as small as the key to the graph's line. */
 .analysis-card .panel-description {
-    margin: 0.65rem 0 0;
+    margin: 0;
 }
 
 .analysis-card .panel-description p {
@@ -4932,6 +4968,10 @@ kbd {
         flex-basis: 30%;
     }
 
+    .staff-view-options > .staff-view-tempo {
+        flex: 1 1 30%;
+    }
+
     .staff-view-options > .octave-controls {
         flex-basis: 100%;
         margin-left: 0;
@@ -5121,6 +5161,14 @@ kbd {
     }
 }
 
+/* With the tempo there too, the two tiles share a row and the octave and the tempo the next. */
+@media (32rem < width <= 48rem) and (pointer: coarse) {
+    .staff-view-options:has(> .octave-controls) > :is(.control-checkbox, .octave-controls, .staff-view-tempo) {
+        flex: 1 1 40%;
+        margin-left: 0;
+    }
+}
+
 @media (max-width: 32rem) {
     /* The key takes the row, also once it is saved. Under it the remember option and the submit button share a row, or
        Replace and Forget do; Cancel has one of its own. */
@@ -5232,7 +5280,7 @@ kbd {
         flex-basis: 40%;
     }
 
-    .staff-view-options > .measures-per-page {
+    .staff-view-options > :is(.measures-per-page, .staff-view-tempo) {
         flex-basis: 100%;
     }
 
@@ -5333,17 +5381,6 @@ kbd {
         min-height: 44px;
     }
 
-    .staff-transport-stepper > button {
-        min-height: 42px;
-    }
-
-    .staff-transport-tempo {
-        justify-content: center;
-        padding-left: 0;
-        border-left: 0;
-        gap: 0.45rem;
-    }
-
     .grand-staff-header > .controls > .controls {
         display: grid;
         grid-row: 4;
@@ -5417,10 +5454,5 @@ kbd {
     .run-bar-actions .staff-transport-playback {
         grid-column: 2;
         grid-row: 1;
-    }
-
-    .run-bar-actions .staff-transport-tempo {
-        grid-column: 1 / -1;
-        grid-row: 2;
     }
 }

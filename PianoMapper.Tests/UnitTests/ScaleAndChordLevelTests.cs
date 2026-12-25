@@ -327,23 +327,6 @@ public sealed class ScaleAndChordLevelTests
         Assert.Empty(LevelProgression.Evaluate(History([unmarked]), path).Levels[0].LastRuns);
     }
 
-    /// <summary>With the notes folded into one octave the chords are the same, so the learner can pass on the computer keys.</summary>
-    [Fact]
-    public void Evaluate_ChordsFittedIntoOneOctave_Count()
-    {
-        ChordLevel level = ExerciseLevelCatalog.ChordLevels[0];
-        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
-        coordinator.SetChordExercise(level.Exercise with { FitsOneOctave = true });
-        coordinator.StartChords(Tolerance);
-        Finish(coordinator);
-
-        LevelProgressionReport report = LevelProgression.Evaluate(
-            History([coordinator.ConsumeCompletionSummary()!]),
-            PracticeExerciseKind.Chords);
-
-        Assert.Equal(1, report.Levels[0].WindowSessionCount);
-    }
-
     /// <summary>A run as this browser stored it before scales and chords had levels.</summary>
     [Theory]
     [InlineData(PracticeExerciseKind.Scales, "CMajorScale", "bass", false, 15, "c3 d3 e3 f3 g3 a3 b3 c4", "2 2 2 2 2 2 2 1", 2)]

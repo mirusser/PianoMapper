@@ -85,12 +85,6 @@ public static class ChordExerciseComposer
         int keyFifths)
     {
         Pitch[] pitches = SpellTriad(GetRoot(options.Key, step.Degree, octave, keyFifths), step);
-        if (options.FitsOneOctave && options.CanFitOneOctave)
-        {
-            // Fold across the C boundaries by sounding pitch. B♯ and C♭ can sound outside their written octave.
-            int lowerMidi = new Pitch(NoteLetter.C, 0, octave).MidiNumber;
-            pitches = pitches.Select(pitch => MoveIntoOctave(pitch, lowerMidi)).OrderBy(pitch => pitch.MidiNumber).ToArray();
-        }
 
         ScoreNote CreateNote(Pitch pitch, Staff staff, bool continuesChord = false) => new(
             pitch,
@@ -138,12 +132,6 @@ public static class ChordExerciseComposer
         int index = root.DiatonicIndex + letterSteps;
         var natural = new Pitch((NoteLetter)(index % 7), 0, index / 7);
         return new Pitch(natural.Letter, root.MidiNumber + semitones - natural.MidiNumber, natural.Octave);
-    }
-
-    private static Pitch MoveIntoOctave(Pitch pitch, int lowerMidi)
-    {
-        int shift = pitch.MidiNumber < lowerMidi ? 1 : pitch.MidiNumber >= lowerMidi + 12 ? -1 : 0;
-        return ShiftOctaves(pitch, shift);
     }
 
     private static Pitch ShiftOctaves(Pitch pitch, int octaves) => new(pitch.Letter, pitch.Alter, pitch.Octave + octaves);

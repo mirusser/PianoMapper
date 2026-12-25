@@ -75,6 +75,17 @@ public sealed class SightReadingExercisePanelTests
     }
 
     [Theory]
+    [InlineData(PracticeExerciseKind.Scales, "Scales")]
+    [InlineData(PracticeExerciseKind.Chords, "Chords")]
+    public async Task Practice_ScalesOrChords_HasTheSameNameOnItsTabAndInItsHeading(PracticeExerciseKind kind, string name)
+    {
+        string html = await RenderAsync(CreatePresentation() with { SelectedKind = kind });
+
+        Assert.Matches($"name=\"practice-activity\" value=\"{kind}\"[^>]*>\\s*{name}\\s*</label>", html);
+        Assert.Matches($"class=\"section-box-kicker\" id=\"[^\"]*-heading\">{name}</span>", html);
+    }
+
+    [Theory]
     [InlineData(PracticeExerciseKind.NoteReading, true, false)]
     [InlineData(PracticeExerciseKind.Scales, false, true)]
     [InlineData(PracticeExerciseKind.Chords, false, false)]
@@ -112,17 +123,17 @@ public sealed class SightReadingExercisePanelTests
         Assert.Equal(("Major cadence", false), GetListControl(section, "Chord pattern"));
         Assert.Contains("C major → F major → G major → C major", section, StringComparison.Ordinal);
         Assert.Equal(("Start chords", false), GetButton(section, "<button type=\"button\" class=\"button-primary\""));
+        Assert.DoesNotContain("type=\"checkbox\"", section, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task GuidedChords_Inversions_HasNoOneOctaveChoice()
+    public async Task GuidedChords_Inversions_ShowsEachChordWithItsLowestNote()
     {
         string section = await RenderChordsSectionAsync(
-            ChordExerciseOptions.Default with { Pattern = ChordExercisePattern.MajorInversions, FitsOneOctave = true });
+            ChordExerciseOptions.Default with { Pattern = ChordExercisePattern.MajorInversions });
 
         Assert.Equal(("Major inversions", false), GetListControl(section, "Chord pattern"));
         Assert.Contains("C → C/E → C/G → C/E → C", section, StringComparison.Ordinal);
-        Assert.DoesNotContain("Fit within one octave for computer keys", section, StringComparison.Ordinal);
     }
 
     /// <summary>The list is written by hand, so a new pattern could be left out of it.</summary>
@@ -132,13 +143,11 @@ public sealed class SightReadingExercisePanelTests
         GuidedChordExercisePanel.PatternOptions.Select(option => option.Value).Order());
 
     [Fact]
-    public async Task GuidedChords_BothHands_ShowsBothHandsWithoutTheOneOctaveChoice()
+    public async Task GuidedChords_BothHands_ShowsBothHands()
     {
-        string section = await RenderChordsSectionAsync(
-            ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both, FitsOneOctave = true });
+        string section = await RenderChordsSectionAsync(ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both });
 
         Assert.Equal(("Both hands", false), GetListControl(section, "Chord hands"));
-        Assert.DoesNotContain("Fit within one octave for computer keys", section, StringComparison.Ordinal);
     }
 
     /// <summary>How to play the chords is in the user guide.</summary>

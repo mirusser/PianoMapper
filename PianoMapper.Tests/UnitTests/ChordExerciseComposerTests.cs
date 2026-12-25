@@ -19,7 +19,7 @@ public sealed class ChordExerciseComposerTests
         string expected)
     {
         Scale selectedKey = ChordExerciseComposer.GetKeys(pattern).Single(scale => scale.TonicName == tonic);
-        var options = new ChordExerciseOptions(pattern, selectedKey, ChordExerciseHands.Right, FitsOneOctave: false);
+        var options = new ChordExerciseOptions(pattern, selectedKey, ChordExerciseHands.Right);
 
         Score score = ChordExerciseComposer.Compose(options, 84);
 
@@ -63,7 +63,7 @@ public sealed class ChordExerciseComposerTests
             ChordExerciseComposer.GetKeys(pattern).Select(key => string.Join(
                 ' ',
                 ChordExerciseComposer
-                    .Compose(new ChordExerciseOptions(pattern, key, ChordExerciseHands.Right, FitsOneOctave: false), 60)
+                    .Compose(new ChordExerciseOptions(pattern, key, ChordExerciseHands.Right), 60)
                     .Measures.Single().Notes.Select(note => note.Pitch.ToString()[..^1]))));
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class ChordExerciseComposerTests
         Scale eFlatMinor = ScaleCatalog.Scales.Single(scale => scale is
             { TonicLetter: NoteLetter.E, TonicAlter: -1, Type: ScaleType.HarmonicMinor });
         var options = new ChordExerciseOptions(
-            ChordExercisePattern.MinorCadence, eFlatMinor, ChordExerciseHands.Left, FitsOneOctave: false);
+            ChordExercisePattern.MinorCadence, eFlatMinor, ChordExerciseHands.Left);
 
         Score score = ChordExerciseComposer.Compose(options, 60);
 
@@ -86,11 +86,7 @@ public sealed class ChordExerciseComposerTests
     [Fact]
     public void Compose_BothHands_WritesEachRootBelowItsTrebleTriadAtTheSameOnset()
     {
-        ChordExerciseOptions options = ChordExerciseOptions.Default with
-        {
-            Hands = ChordExerciseHands.Both,
-            FitsOneOctave = true,
-        };
+        ChordExerciseOptions options = ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both };
 
         Score score = ChordExerciseComposer.Compose(options, 60);
 
@@ -132,8 +128,7 @@ public sealed class ChordExerciseComposerTests
         string expectedDescription)
     {
         Scale key = ChordExerciseComposer.GetKeys(pattern).Single(scale => scale.TonicName == tonic);
-        // The choice stays on for the other patterns, but one octave would make all three the same chord.
-        var options = new ChordExerciseOptions(pattern, key, hands, FitsOneOctave: true);
+        var options = new ChordExerciseOptions(pattern, key, hands);
 
         Score score = ChordExerciseComposer.Compose(options, 60);
 
@@ -157,47 +152,9 @@ public sealed class ChordExerciseComposerTests
             from pattern in patterns
             from key in ChordExerciseComposer.GetKeys(pattern)
             from hands in Enum.GetValues<ChordExerciseHands>()
-            from measure in ChordExerciseComposer.Compose(new ChordExerciseOptions(pattern, key, hands, FitsOneOctave: false), 60).Measures
+            from measure in ChordExerciseComposer.Compose(new ChordExerciseOptions(pattern, key, hands), 60).Measures
             from note in measure.Notes
             select note,
             note => Assert.InRange(GrandStaffLayout.GetStaffPosition(note.Pitch, note.Staff).LedgerLineOffsets.Count, 0, 2));
-    }
-
-    [Theory]
-    [InlineData(ChordExerciseHands.Right, Staff.Treble, 60)]
-    [InlineData(ChordExerciseHands.Left, Staff.Bass, 48)]
-    public void Compose_OneOctaveVoicing_FitsEveryKeyAndPatternWithoutChangingChordTones(
-        ChordExerciseHands hands,
-        Staff staff,
-        int lowestMidi)
-    {
-        ChordExercisePattern[] patterns = Enum.GetValues<ChordExercisePattern>()
-            .Where(pattern => (ChordExerciseOptions.Default with { Pattern = pattern }).CanFitOneOctave)
-            .ToArray();
-        Assert.Equal(7, patterns.Length);
-        foreach (ChordExercisePattern pattern in patterns)
-        {
-            Assert.Equal(12, ChordExerciseComposer.GetKeys(pattern).Count);
-            foreach (Scale key in ChordExerciseComposer.GetKeys(pattern))
-            {
-                var options = new ChordExerciseOptions(pattern, key, hands, FitsOneOctave: false);
-                Score rootPosition = ChordExerciseComposer.Compose(options, 60);
-                Score compact = ChordExerciseComposer.Compose(options with { FitsOneOctave = true }, 60);
-
-                Assert.Equal(rootPosition.Measures.Count, compact.Measures.Count);
-                for (int measure = 0; measure < compact.Measures.Count; measure++)
-                {
-                    IReadOnlyList<ScoreNote> notes = compact.Measures[measure].Notes;
-                    Assert.All(notes, note =>
-                    {
-                        Assert.Equal(staff, note.Staff);
-                        Assert.InRange(note.Pitch.MidiNumber, lowestMidi, lowestMidi + 11);
-                    });
-                    Assert.Equal(
-                        rootPosition.Measures[measure].Notes.Select(note => note.Pitch.MidiNumber % 12).Order(),
-                        notes.Select(note => note.Pitch.MidiNumber % 12));
-                }
-            }
-        }
     }
 }

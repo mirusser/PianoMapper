@@ -1,0 +1,28 @@
+@* The icon in a card's heading, left of Hide, that opens what the card shows under the heading, as Options opens its options. *@
+<div class="controls staff-header-tools card-options-toolbar">
+    <button class="button-quiet disclosure-toggle"
+            type="button"
+            aria-label="@Panel info"
+            data-tooltip="Info"
+            aria-expanded="@(IsOpen ? "true" : "false")"
+            aria-controls="@InfoId"
+            @onclick="Toggle"
+            @onclick:preventDefault>
+        <ActionIcon Kind="ActionIconKind.Info" />
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Panel { get; set; } = null!;
+
+    /// <summary>The id of what the button opens.</summary>
+    [Parameter, EditorRequired]
+    public string InfoId { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public bool IsOpen { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback Toggle { get; set; }
+}

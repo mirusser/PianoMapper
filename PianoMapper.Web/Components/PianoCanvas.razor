@@ -165,8 +165,21 @@
                  hidden="@(!ShowsWaveform)">
             <summary class="control-card-heading">
                 <h2 id="waveform-heading">Waveform</h2>
+                <PanelInfoButton Panel="Waveform" InfoId="waveform-info" IsOpen="@isWaveformInfoOpen" Toggle="ToggleWaveformInfo" />
                 <PanelHideButton Panel="Waveform" Hide="() => HidePanel.InvokeAsync(PagePanel.Waveform)" />
             </summary>
+            @if (isWaveformInfoOpen)
+            {
+                <div class="view-options" id="waveform-info" role="group" aria-label="Waveform info">
+                    <div class="panel-description">
+                        <p>
+                            Time runs left to right across the latest audio window. Distance from the center line shows signal
+                            amplitude, not pitch.
+                        </p>
+                        <span class="legend-line legend-line-waveform">Signal</span>
+                    </div>
+                </div>
+            }
             <canvas @ref="waveformCanvas"
                     class="analysis-canvas"
                     role="img"
@@ -178,13 +191,6 @@
                 <span>Time →</span>
                 <span>Now</span>
             </div>
-            <div class="panel-description">
-                <p>
-                    Time runs left to right across the latest audio window. Distance from the center line shows signal
-                    amplitude, not pitch.
-                </p>
-                <span class="legend-line legend-line-waveform">Signal</span>
-            </div>
         </details>
 
         <details id="spectrum-analysis-panel"
@@ -194,8 +200,21 @@
                  hidden="@(!ShowsFrequencySpectrum)">
             <summary class="control-card-heading">
                 <h2 id="spectrum-heading">Frequency spectrum</h2>
+                <PanelInfoButton Panel="Frequency spectrum" InfoId="spectrum-info" IsOpen="@isSpectrumInfoOpen" Toggle="ToggleSpectrumInfo" />
                 <PanelHideButton Panel="Frequency spectrum" Hide="() => HidePanel.InvokeAsync(PagePanel.FrequencySpectrum)" />
             </summary>
+            @if (isSpectrumInfoOpen)
+            {
+                <div class="view-options" id="spectrum-info" role="group" aria-label="Frequency spectrum info">
+                    <div class="panel-description">
+                        <p>
+                            Bars run from lower to higher frequencies. The fundamental sets the note's pitch; the pattern of
+                            higher overtones shapes its piano-like tone.
+                        </p>
+                        <span class="legend-line legend-line-spectrum">Relative strength</span>
+                    </div>
+                </div>
+            }
             <canvas @ref="spectrumCanvas"
                     class="analysis-canvas"
                     role="img"
@@ -206,13 +225,6 @@
                 <span>Low pitch</span>
                 <span>Frequency →</span>
                 <span>High pitch</span>
-            </div>
-            <div class="panel-description">
-                <p>
-                    Bars run from lower to higher frequencies. The fundamental sets the note's pitch; the pattern of
-                    higher overtones shapes its piano-like tone.
-                </p>
-                <span class="legend-line legend-line-spectrum">Relative strength</span>
             </div>
         </details>
     </div>
@@ -334,6 +346,8 @@
     private bool isStaffViewOpen;
     // The color key starts closed on every visit; it is opened to look a color up.
     private bool isColorKeyOpen;
+    private bool isWaveformInfoOpen;
+    private bool isSpectrumInfoOpen;
     // The written pages the browser holds, by page index, and each page's index: either row shows a held page by index.
     private readonly Dictionary<int, IPianoCanvasScene> preparedScorePages = [];
     private readonly Dictionary<IPianoCanvasScene, int> preparedScorePageIndices = new(ReferenceEqualityComparer.Instance);
@@ -892,6 +906,10 @@
     private void ToggleStaffView() => isStaffViewOpen = !isStaffViewOpen;
 
     private void ToggleColorKey() => isColorKeyOpen = !isColorKeyOpen;
+
+    private void ToggleWaveformInfo() => isWaveformInfoOpen = !isWaveformInfoOpen;
+
+    private void ToggleSpectrumInfo() => isSpectrumInfoOpen = !isSpectrumInfoOpen;
 
     public async ValueTask DisposeAsync()
     {

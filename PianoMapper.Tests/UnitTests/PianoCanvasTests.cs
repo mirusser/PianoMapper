@@ -43,7 +43,7 @@ public sealed class PianoCanvasTests
 
     /// <summary>
     /// Like the Practice card, each of these folds away from its heading and starts open. The piano also puts its
-    /// key navigation and options in its heading.
+    /// key navigation and options in its heading, and a sound view its info.
     /// </summary>
     [Theory]
     [InlineData("88-key piano")]
@@ -62,14 +62,14 @@ public sealed class PianoCanvasTests
         MatchCollection buttons = Regex.Matches(card.Groups[3].Value, "<button([^>]*)>\\s*(.*?)\\s*</button>", RegexOptions.Singleline);
         Match hide = Assert.Single(buttons, button => button.Groups[1].Value.Contains("panel-hide-button", StringComparison.Ordinal));
         Assert.Contains($"aria-label=\"Hide {title}\"", hide.Groups[1].Value, StringComparison.Ordinal);
-        Assert.Equal(title == "88-key piano" ? 4 : 1, buttons.Count);
+        Assert.Equal(title == "88-key piano" ? 4 : 2, buttons.Count);
     }
 
-    /// <summary>The graph comes first: its axis labels right under it, then what it shows and the color of its line.</summary>
+    /// <summary>What the graph shows waits behind the info button, left of Hide, so the card has just the graph and its axis labels.</summary>
     [Theory]
     [InlineData("waveform", "Waveform")]
     [InlineData("spectrum", "Frequency spectrum")]
-    public async Task PianoCanvas_SoundPanel_HasOnlyItsNameInTheHeadingAndItsDescriptionUnderTheGraph(string id, string title)
+    public async Task PianoCanvas_SoundPanel_ShowsOnlyTheGraphAndKeepsItsDescriptionBehindTheInfoButton(string id, string title)
     {
         string html = await RenderCanvasAsync(showsWaveform: true, showsFrequencySpectrum: true);
 
@@ -77,9 +77,13 @@ public sealed class PianoCanvasTests
             html,
             $"<details id=\"{id}-analysis-panel\"[^>]*>\\s*<summary[^>]*>(?<heading>.*?)</summary>(?<body>.*?)</details>",
             RegexOptions.Singleline);
-        Assert.Matches($"^\\s*<h2[^>]*>{title}</h2>\\s*<button[^>]*aria-label=\"Hide {title}\"[^>]*>(?s:.*?)</button>\\s*$", card.Groups["heading"].Value);
+        Assert.StartsWith($"{title}</h2>", card.Groups["heading"].Value[(card.Groups["heading"].Value.IndexOf('>') + 1)..], StringComparison.Ordinal);
+        Assert.Equal(
+            [$"{title} info", $"Hide {title}"],
+            Regex.Matches(card.Groups["heading"].Value, "<button[^>]*aria-label=\"([^\"]*)\"").Select(button => button.Groups[1].Value));
+        Assert.Matches($"aria-expanded=\"false\" aria-controls=\"{id}-info\"", card.Groups["heading"].Value);
         Assert.Matches(
-            new Regex($"^\\s*<canvas.*</canvas>\\s*<div class=\"axis-legend\".*</div>\\s*<div class=\"panel-description\">\\s*<p>.*legend-line-{id}", RegexOptions.Singleline),
+            new Regex("^\\s*<canvas[^>]*>[^<]*</canvas>\\s*<div class=\"axis-legend\"[^>]*>(\\s*<span>[^<]*</span>){3}\\s*</div>\\s*$"),
             card.Groups["body"].Value);
     }
 
@@ -98,14 +102,14 @@ public sealed class PianoCanvasTests
     [InlineData(false, null, "Free play")]
     [InlineData(true, null, "Loaded score")]
     [InlineData(true, PracticeExerciseKind.NoteReading, "Note reading")]
-    [InlineData(true, PracticeExerciseKind.Scales, "Guided scales")]
-    [InlineData(true, PracticeExerciseKind.Chords, "Guided chords")]
+    [InlineData(true, PracticeExerciseKind.Scales, "Scales")]
+    [InlineData(true, PracticeExerciseKind.Chords, "Chords")]
     public async Task PianoCanvas_Rendered_KeepsStaffViewClosedBesideTheColorKey(
         bool isScoreView, PracticeExerciseKind? exerciseKind, string context)
     {
         string html = await RenderCanvasAsync(isScoreView: isScoreView, exerciseKind: exerciseKind);
 
-        Assert.Contains(context, html, StringComparison.Ordinal);
+        Assert.Contains($"<span class=\"panel-context\">{context}", html, StringComparison.Ordinal);
         Assert.Contains("aria-expanded=\"false\" aria-controls=\"grand-staff-view-options\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"grand-staff-view-options\"", html, StringComparison.Ordinal);
         Assert.Contains("Staff view", html, StringComparison.Ordinal);

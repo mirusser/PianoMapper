@@ -36,7 +36,8 @@ const readShown = async names => {
             continue;
         }
         Object.assign(choices, await card(name).evaluate((root, name) => Object.fromEntries(
-            [...root.querySelectorAll("input, [role=combobox], button[aria-pressed], .octave-range")]
+            // Staff view holds the tempo as well, which is Timing's and shows only on a phone.
+            [...root.querySelectorAll("input:not(.staff-view-tempo input), [role=combobox], button[aria-pressed], .octave-range")]
                 .filter(element => element.type !== "radio" || element.checked)
                 .map(element => {
                     const text = node => node?.textContent.trim().replace(/\s+/g, " ");
@@ -49,7 +50,7 @@ const readShown = async names => {
     }
     return choices;
 };
-const tabs = ["Note reading", "Guided scales", "Guided chords"];
+const tabs = ["Note reading", "Scales", "Chords"];
 const openTab = async name => {
     await card("Practice").locator(".practice-picker label", { hasText: name }).first().click();
     await settled();
@@ -169,7 +170,7 @@ try {
     await tick("Practice", /click/i);
     await tick("Practice", "Grand staff (both hands)");
     await tick("Practice", "Hands together");
-    await openTab("Guided scales");
+    await openTab("Scales");
     await pick("Practice", /^\s*Harmonic minor/);
     await pick("Practice", /^\s*B♭|B♭ harmonic minor/);
     await pick("Practice", /^\s*Both hands\s*$/);
@@ -178,11 +179,10 @@ try {
     await choose("Practice", "Mode", /^Pitch \+ hold \+ rhythm/);
     await choose("Practice", "Pacing", /^Play along/);
     await type("Practice", "Tempo", 90);
-    await openTab("Guided chords");
+    await openTab("Chords");
     await choose("Practice", "Chord pattern", /^Pop progression/);
-    await choose("Practice", "Chord hands", /^Left hand/); // One octave is a choice for one hand only.
+    await choose("Practice", "Chord hands", /^Left hand/);
     await pick("Practice", /^\s*E♭/);
-    await tick("Practice", "Fit within one octave");
     await choose("Practice", "Mode", /^Pitch \+ rhythm/);
     await choose("Practice", "Pacing", /^Play along/);
     await type("Practice", "Tempo", 50);
@@ -198,7 +198,7 @@ try {
     await tick("Practice", "Grand staff (both hands)");
     assert.equal((await readShown(["Practice"]))["Practice: Rhythm"], "3/4 time", "The rhythm behind the grand staff is kept.");
     await tick("Practice", "Grand staff (both hands)");
-    await openTab("Guided chords");
+    await openTab("Chords");
 
     // Hiding the piano does not forget them either.
     await card("Piano").getByRole("button", { name: "Hide" }).click();

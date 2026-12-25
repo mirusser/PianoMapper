@@ -1,0 +1,53 @@
+<div class="staff-transport-tempo">
+    <label class="staff-transport-tempo-value">
+        <input type="number"
+               aria-label="Tempo (BPM)"
+               min="@MinimumTempo"
+               max="@MaximumTempo"
+               step="1"
+               @bind:get="TempoBpm.ToString(CultureInfo.InvariantCulture)"
+               @bind:set="value => OnTempoChanged.InvokeAsync(value)"
+               disabled="@(!CanChangeTempo)"
+               @oninput="OnTempoInput" />
+        <span>BPM</span>
+    </label>
+    <div class="staff-transport-stepper" role="group" aria-label="Adjust tempo">
+        <button type="button"
+                disabled="@(!CanChangeTempo || TempoBpm <= MinimumTempo)"
+                aria-label="Decrease tempo"
+                title="Decrease tempo"
+                @onclick="() => StepTempo.InvokeAsync(-1)">
+            <ActionIcon Kind="ActionIconKind.Minus" />
+        </button>
+        <button type="button"
+                disabled="@(!CanChangeTempo || TempoBpm >= MaximumTempo)"
+                aria-label="Increase tempo"
+                title="Increase tempo"
+                @onclick="() => StepTempo.InvokeAsync(1)">
+            <ActionIcon Kind="ActionIconKind.Plus" />
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public int TempoBpm { get; set; }
+
+    [Parameter, EditorRequired]
+    public int MinimumTempo { get; set; }
+
+    [Parameter, EditorRequired]
+    public int MaximumTempo { get; set; }
+
+    [Parameter]
+    public bool CanChangeTempo { get; set; }
+
+    [Parameter]
+    public EventCallback<ChangeEventArgs> OnTempoInput { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnTempoChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<int> StepTempo { get; set; }
+}

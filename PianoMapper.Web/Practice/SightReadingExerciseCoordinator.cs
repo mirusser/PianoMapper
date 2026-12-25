@@ -725,8 +725,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 StartSelectedScale(timingTolerance, isRecommended: true);
                 break;
             case ChordLevel level:
-                // How the chords are laid out on the keys stays the learner's choice, like the other settings.
-                SetChordExercise(level.Exercise with { FitsOneOctave = SelectedChordExercise.FitsOneOctave });
+                SetChordExercise(level.Exercise);
                 SetMode(NoteReadingMode.PitchAndOrder, PracticeExerciseKind.Chords);
                 StartSelectedChords(timingTolerance, isRecommended: true);
                 break;

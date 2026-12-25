@@ -176,8 +176,7 @@ public static class ExerciseLevelCatalog
         var exercise = new ChordExerciseOptions(
             pattern,
             FindKey(ChordExerciseComposer.GetKeys(pattern), tonic),
-            hands,
-            FitsOneOctave: false);
+            hands);
         return new ChordLevel(number, $"{ChordExerciseComposer.GetTitle(exercise)} · {handsName}", exercise);
     }
 

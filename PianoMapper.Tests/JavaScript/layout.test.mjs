@@ -264,6 +264,15 @@ test("on a phone Unload score fills its row and the settings fill their boxes", 
     assert.match(declarationsOf(rules, ".loaded-score-card .control-grid", onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
 });
 
+// Browser/staff-controls.mjs measures both places in a browser.
+test("the tempo stands in the staff header, and on a phone in Staff view instead", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".staff-view-tempo"), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".staff-view-tempo", touchOrNarrow), /display:\s*flex;/);
+    assert.match(declarationsOf(rules, ".grand-staff-transport > .staff-transport-tempo", touchOrNarrow), /display:\s*none;/);
+});
+
 test("the staff tempo input uses the pink focus accent", async () => {
     const rules = await readRules();
     assert.match(declarationsOf(rules, ".staff-transport-tempo-value input:focus"), /outline:\s*2px solid #ff7bd5;/);

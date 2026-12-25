@@ -12,7 +12,7 @@ PianoMapper is a local-first piano practice studio for learning to read sheet mu
 ## 🎓 Practice and play
 
 - **Note reading.** Practice treble, bass or grand staff with ranges, ledger lines, key signatures, accidentals and chord inversions. The guided path recommends the next level from your practice history, and you can drill your weak notes.
-- **Guided scales and chords.** Play major and natural, harmonic and melodic minor scales with fingering, one or both hands, in similar or contrary motion. Work on triads, their inversions and chord progressions in different keys.
+- **Scales and chords.** Play major and natural, harmonic and melodic minor scales with fingering, one or both hands, in similar or contrary motion. Work on triads, their inversions and chord progressions in different keys.
 - **Practice feedback.** Choose **Pitch only**, **Rhythm only** (note reading), **Pitch + rhythm**, **Pitch + hold**, or **Pitch + hold + rhythm**. **Wait for me** advances when you answer each prompt. In rhythm-graded modes, **Play along** follows the clock and records missed and extra notes. Use the timing gauge, review your results and retry difficult notes.
 - **Score practice.** Play selected measures with a tempo cursor, repeats and endings, or check notes at your own pace with **Pitch + hold with cursor**. Practice either staff while the app accompanies you with the other in timed practice.
 - **Fingering.** Edit and lock fingerings, then regenerate suggestions for the remaining notes using your hand's reach profile.

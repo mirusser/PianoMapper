@@ -97,15 +97,9 @@
                 <GrandStaffTransport CanPlayScore="@CanPlayGrandStaffScore"
                                      IsPlaybackActive="@ScorePlaybackSession.IsActive"
                                      IsPlaybackPaused="@ScorePlaybackSession.IsPaused"
-                                     TempoBpm="@((int)Math.Round(displayTempo.BeatsPerMinute))"
-                                     MinimumTempo="@MinimumTempoBeatsPerMinute"
-                                     MaximumTempo="@MaximumTempoBeatsPerMinute"
-                                     CanChangeTempo="@CanChangeTempo"
                                      TogglePlayback="ToggleGrandStaffPlaybackAsync"
                                      StopPlayback="StopScorePlaybackFromControlAsync"
-                                     OnTempoInput="RememberTypedTempo"
-                                     OnTempoChanged="SelectTempoAsync"
-                                     StepTempo="StepTempoAsync" />
+                                     TempoContent="@StaffTempoControl" />
             </TransportContent>
             <StaffViewOptions>
                 <label class="control-checkbox">
@@ -148,6 +142,11 @@
                 {
                     <OctavePicker Octave="@keyboardState.CurrentOctave" OctaveChanged="ChangeOctaveAsync" />
                 }
+                @* Only a phone shows it here, in place of the one in the header. *@
+                <div class="staff-view-tempo">
+                    <span>Tempo</span>
+                    @StaffTempoControl
+                </div>
             </StaffViewOptions>
             <StaffViewDetails>
                 @if (IsSightReadingExerciseActive && AreNoteLengthsChosen)
@@ -971,6 +970,16 @@
     };
 
     private bool CanChangeTempo => !IsSightReadingExerciseActive && !isTempoChanging;
+
+    // One tempo in two places: beside the playback buttons and, on a phone, in Staff view instead.
+    private RenderFragment StaffTempoControl =>
+        @<StaffTempo TempoBpm="@((int)Math.Round(displayTempo.BeatsPerMinute))"
+                     MinimumTempo="@MinimumTempoBeatsPerMinute"
+                     MaximumTempo="@MaximumTempoBeatsPerMinute"
+                     CanChangeTempo="@CanChangeTempo"
+                     OnTempoInput="RememberTypedTempo"
+                     OnTempoChanged="SelectTempoAsync"
+                     StepTempo="StepTempoAsync" />;
 
     private bool CanPlayGrandStaffScore => AudioSession.IsInitialized && !isTempoChanging &&
         (ScorePlaybackSession.IsActive || (loadedSavedScoreId is not null && scorePerformance is not null));

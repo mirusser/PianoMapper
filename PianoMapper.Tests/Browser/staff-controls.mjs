@@ -32,7 +32,8 @@ const measure = (page, text) => page.evaluate(text => {
         grade.style.display = text[1] === null ? "none" : "";
     }
 
-    const buttons = [...header.querySelectorAll("button:not(.run-bar-command)")].map(box);
+    // The tempo's buttons are hidden here on a phone.
+    const buttons = [...header.querySelectorAll("button:not(.run-bar-command)")].filter(button => button.checkVisibility()).map(box);
     const staffButtons = [...header.querySelectorAll(":scope > .controls > .controls button")].map(box);
     const [left, , width] = box(header);
     const result = {
@@ -293,6 +294,48 @@ const checkScoreOptions = async page => {
         assert.ok(await card.evaluate(element => element.open), "Options does not fold the card.");
     }
     await content.waitFor({ state: "detached" });
+};
+
+// The text about a graph opens from the icon left of Hide, between the heading and the graph, by mouse, finger and keyboard.
+const checkGraphInfo = async (page, sizes) => {
+    for (const [name, text] of [["Waveform", "not pitch."], ["Frequency spectrum", "piano-like tone."]]) {
+        const card = page.locator(".analysis-card", { has: page.getByRole("heading", { name, exact: true }) });
+        await card.evaluate(element => { element.open = true; });
+        const toggle = card.getByRole("button", { name: `${name} info`, exact: true });
+        const content = card.getByRole("group", { name: `${name} info`, exact: true });
+        assert.equal(await card.getByText(text).count(), 0, "The text waits behind the button.");
+        for (const isOpen of [false, true]) {
+            assert.equal(await toggle.getAttribute("aria-expanded"), String(isOpen));
+            assert.equal(await content.count(), isOpen ? 1 : 0);
+            for (const [width, height] of sizes) {
+                await page.setViewportSize({ width, height });
+                const { title, info, hide, heading, box, graph, isCut, overflow } = await card.evaluate(element => {
+                    const box = selector => element.querySelector(selector)?.getBoundingClientRect().toJSON();
+                    const parts = [...element.querySelectorAll(":scope > summary :is(h2, button)")];
+                    return {
+                        title: box("h2"), info: box("summary .disclosure-toggle"), hide: box(".panel-hide-button"),
+                        heading: box("summary"), box: box(".view-options"), graph: box("canvas"),
+                        isCut: parts.some(part => part.scrollWidth > part.clientWidth), overflow: document.documentElement.scrollWidth - innerWidth,
+                    };
+                });
+                const at = `with ${name}'s info ${isOpen ? "open" : "closed"} at ${width} px`;
+                const middle = part => part.top + part.height / 2;
+                assert.ok([title, hide].every(part => Math.abs(middle(part) - middle(info)) < 1), `The heading is one line ${at}.`);
+                assert.ok(title.right < info.left && info.right <= hide.left && !isCut && overflow <= 0, `The heading fits ${at}.`);
+                assert.ok(info.width >= 44 && info.height >= (width < 1280 ? 44 : 32), `The info is easy to hit ${at}.`);
+                assert.ok(!box || (box.top >= heading.bottom - 1 && box.bottom < graph.top), `The text stands between the heading and the graph ${at}.`);
+            }
+            await toggle.click();
+            assert.ok(await card.evaluate(element => element.open), "The info does not fold the card.");
+        }
+        await content.waitFor({ state: "detached" });
+        await toggle.press("Enter");
+        await content.getByText(text).waitFor();
+        await toggle.press("Space");
+        await content.waitFor({ state: "detached" });
+        assert.ok(await toggle.evaluate(button => button === document.activeElement), "The button keeps the focus.");
+        assert.ok(await card.evaluate(element => element.open), "The keyboard does not fold the card either.");
+    }
 };
 
 const checkSavedScores = async page => {
@@ -846,7 +889,8 @@ const checkCardsOnComputer = async page => {
     assert.deepEqual(await keyOptions(), before, "Next keys that light up change nothing in the keyboard header.");
 };
 
-// Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows.
+// Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows. The tempo is one of
+// them there, and not beside the playback buttons.
 const checkStaffView = async state => {
     const context = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
     const page = await context.newPage();
@@ -856,6 +900,26 @@ const checkStaffView = async state => {
     if (state === "loaded score") {
         await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
         await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    }
+
+    const tempo = page.locator("#grand-staff-view-options").getByRole("spinbutton", { name: "Tempo (BPM)" });
+    const written = Number(await tempo.inputValue());
+    for (const [step, expected] of [["Increase tempo", written + 1], ["Decrease tempo", written]]) {
+        await page.locator("#grand-staff-view-options").getByRole("button", { name: step }).click();
+        // The staff header, Staff view and the timing card show the same tempo.
+        await page.waitForFunction(value => {
+            const inputs = [...document.querySelectorAll(".staff-transport-tempo input, .timing-grid-section input[min='30']")];
+            return inputs.length === 3 && inputs.every(input => input.value === value);
+        }, String(expected));
+    }
+    for (const [width, height] of [...portrait, ...landscape]) {
+        await page.setViewportSize({ width, height });
+        const at = `with a ${state} at ${width} px`;
+        assert.equal(await page.locator(".grand-staff-header .staff-transport-tempo").isVisible(), false, `The staff header has no tempo ${at}.`);
+        assert.equal(await page.getByRole("spinbutton", { name: "Tempo (BPM)" }).and(page.locator(".visualization-panel input")).count(), 1,
+            `A screen reader finds one tempo on the staff ${at}.`);
+        const steps = await page.locator(".staff-view-tempo button").evaluateAll(buttons => buttons.map(button => [button.offsetWidth, button.offsetHeight]));
+        assert.ok(steps.length === 2 && steps.flat().every(size => size >= 40), `The tempo's buttons are easy to hit ${at}: ${steps}.`);
     }
 
     for (const [width, height] of [...portrait, ...landscape.filter(([width]) => width <= 768)]) {
@@ -976,14 +1040,18 @@ const checkGrandStaffTransport = async () => {
     await stop.click();
     await transport.getByRole("button", { name: "Play score" }).waitFor();
     assert.equal(await stop.isDisabled(), true);
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
     for (const [width, height] of [...portrait, ...landscape, ...desktop]) {
         await page.setViewportSize({ width, height });
         const bounds = await transport.evaluate(element => {
             const panel = element.closest(".grand-staff-header").getBoundingClientRect();
-            const parts = [...element.querySelectorAll("button,input")].map(part => part.getBoundingClientRect());
+            const parts = [...element.querySelectorAll("button,input")].filter(part => part.checkVisibility()).map(part => part.getBoundingClientRect());
             return { fits: parts.every(part => part.left >= panel.left - 1 && part.right <= panel.right + 1), overflow: document.documentElement.scrollWidth - innerWidth };
         });
         assert.ok(bounds.fits && bounds.overflow <= 0, `The transport fits at ${width} px.`);
+        // A mouse and a window wider than an upright phone: a computer.
+        assert.equal(await tempo.isVisible(), width > 512, `The tempo stands beside the playback buttons of a computer, at ${width} px.`);
+        assert.equal(await page.locator(".staff-view-tempo").isVisible(), width <= 512, `Staff view has the tempo only on a phone, at ${width} px.`);
     }
     await page.getByRole("button", { name: "Unload score" }).click();
     await page.waitForFunction(() => document.querySelector(".staff-transport-play").disabled);
@@ -1004,8 +1072,9 @@ try {
     await inOnePage(phone, checkSavedScores, checkFingeringTools);
     await inOnePage(phone, checkPiano, checkRunButtons, checkDeviceStorage);
     await inOnePage({ viewport: { width: 1280, height: 900 } }, checkCardsOnComputer);
-    await inOnePage(phone, page => checkCardCorners(page, phoneSizes));
-    await inOnePage({ viewport: { width: 1280, height: 900 } }, page => checkCardCorners(page, desktop), checkBeatNotes);
+    await inOnePage(phone, page => checkCardCorners(page, phoneSizes), page => checkGraphInfo(page, phoneSizes));
+    await inOnePage({ viewport: { width: 1280, height: 900 } }, page => checkCardCorners(page, desktop),
+        page => checkGraphInfo(page, [[1280, 900], [1920, 1000]]), checkBeatNotes);
     for (const [width, height] of [[360, 780], [764, 360]]) {
         await inOnePage({ ...phone, viewport: { width, height } }, page => checkCardCorners(page, [[width, height]]), checkBeatNotes);
     }
@@ -1034,7 +1103,7 @@ try {
         assert.ok(Math.abs(bar.gaps[1]) < 1, `The list's pages stand at the right at ${width} px.`);
     });
 
-    console.log("The staff header stands still through a run and the measure buttons, Staff view, Loaded score, Scores, Fingering tools, a run's buttons, Device storage and the piano's options fill a phone's panel.");
+    console.log("The staff header stands still through a run and the measure buttons, Staff view, Loaded score, Scores, Fingering tools, a run's buttons, Device storage and the piano's options fill a phone's panel. A phone has the tempo in Staff view, and the graphs' text opens from their headings.");
 } finally {
     await browser.close();
 }

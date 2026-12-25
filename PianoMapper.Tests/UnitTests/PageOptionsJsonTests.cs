@@ -129,6 +129,26 @@ public sealed class PageOptionsJsonTests
         Assert.Contains(chords.Key, Music.ChordExerciseComposer.GetKeys(chords.Pattern));
     }
 
+    /// <summary>Until 2026-12-25 chords could be folded into one octave. A choice stored then changes nothing any more.</summary>
+    [Fact]
+    public void Parse_ChordsStoredAsFoldedIntoOneOctave_KeepsTheOtherChoicesAndDropsThatOne()
+    {
+        const string stored =
+            """{"Exercise":{"Chords":{"Pattern":"PopProgression","Key":"GMajorScale","Hands":"Left","FitsOneOctave":true}}}""";
+
+        PageOptions options = PageOptionsJson.Parse(stored);
+        Music.ChordExerciseOptions chords = options.Exercise.Chords;
+
+        Assert.Equal(
+            ("PopProgression", "GMajorScale", "Left"),
+            (chords.Pattern.ToString(), chords.Key.Id, chords.Hands.ToString()));
+        Assert.Equal(
+            ["G3 B3 D4", "D3 F#3 A3", "E3 G3 B3", "C3 E3 G3"],
+            Music.ChordExerciseComposer.Compose(chords, 60).Measures
+                .Select(measure => string.Join(' ', measure.Notes.Select(note => note.Pitch))));
+        Assert.DoesNotContain("FitsOneOctave", PageOptionsJson.Serialize(options), StringComparison.Ordinal);
+    }
+
     private static void AssertEveryPropertyDiffers<T>(T defaults, T changed) => Assert.All(
         typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(property => property.Name != "EqualityContract"),

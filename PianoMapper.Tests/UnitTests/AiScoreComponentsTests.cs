@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -736,6 +737,70 @@ public sealed class AiScoreComponentsTests
 
         await renderer.ClickAsync(button => button.Text.Contains("Staff view", StringComparison.Ordinal));
         Assert.Equal(opens ? 1 : 0, StaffScrolls(services));
+    }
+
+    /// <summary>The info of a sound view opens and closes from its card's heading, like Staff view and Options, and leaves the other card's shut.</summary>
+    [Theory]
+    [InlineData("Waveform", "waveform", "spectrum", "signal\\s+amplitude, not pitch\\..*Signal")]
+    [InlineData("Frequency spectrum", "spectrum", "waveform", "higher overtones shapes its piano-like tone\\..*Relative strength")]
+    public async Task Piano_SoundPanelInfo_OpensAndClosesFromItsButton(string title, string id, string otherId, string expected)
+    {
+        await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)), MinuetStore());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+        string closed = GetCard(id);
+        Assert.DoesNotMatch(new Regex(expected, RegexOptions.Singleline), closed);
+
+        await renderer.ClickAsync(IsInfoButton);
+        Assert.Matches(new Regex($"id=\"{id}-info\".*{expected}", RegexOptions.Singleline), GetCard(id));
+        Assert.DoesNotContain($"id=\"{otherId}-info\"", GetCard(otherId), StringComparison.Ordinal);
+        Assert.Equal(("true", $"{id}-info"), GetButtonState());
+
+        await renderer.ClickAsync(IsInfoButton);
+        Assert.Equal(closed, GetCard(id));
+        Assert.Equal(("false", $"{id}-info"), GetButtonState());
+
+        bool IsInfoButton(RenderedElement element) => element.Attribute("aria-label") == $"{title} info";
+
+        // The info has no changing parts, so the renderer has it as the card's HTML and not as elements.
+        string GetCard(string cardId) =>
+            Assert.Single(renderer.Elements(), element => element.Attribute("id") == $"{cardId}-analysis-panel").Text;
+
+        (string?, string?) GetButtonState()
+        {
+            RenderedElement button = Assert.Single(renderer.Elements(), IsInfoButton);
+            return (button.Attribute("aria-expanded"), button.Attribute("aria-controls"));
+        }
+    }
+
+    /// <summary>
+    /// A phone shows the tempo in Staff view and wider screens in the staff's header (app.css hides the other one), so both
+    /// are the tempo of the page, as the field in Timing &amp; metronome is.
+    /// </summary>
+    [Theory]
+    [InlineData("Increase tempo", "121")]
+    [InlineData("Decrease tempo", "119")]
+    public async Task Piano_TempoSteppedInStaffView_ChangesItEverywhere(string step, string expected)
+    {
+        await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)), MinuetStore());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+        Assert.Equal(["120"], GetTempos());
+
+        await renderer.ClickAsync(button => button.Text.Contains("Staff view", StringComparison.Ordinal));
+        Assert.Equal(["120", "120"], GetTempos());
+
+        ulong stepInStaffView = renderer.Elements()
+            .SkipWhile(element => element.Attribute("id") != "grand-staff-view-options")
+            .Single(element => element.Attribute("aria-label") == step)
+            .Handlers["onclick"];
+        await renderer.ClickAsync(button => button.Handlers.GetValueOrDefault("onclick") == stepInStaffView);
+
+        Assert.Equal([expected, expected], GetTempos());
+        Assert.Contains(renderer.Elements(), element => element.Name == "span" && element.Text == $"4/4 · {expected} BPM");
+
+        string?[] GetTempos() =>
+            [.. renderer.Elements().Where(element => element.Attribute("aria-label") == "Tempo (BPM)").Select(element => element.Attribute("value"))];
     }
 
     /// <summary>What the import reports, and the button that saves it, are where the file was chosen.</summary>

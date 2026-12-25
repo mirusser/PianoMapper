@@ -110,8 +110,8 @@ internal static class SightReadingLabels
     internal static string PracticeKind(PracticeExerciseKind kind) => kind switch
     {
         PracticeExerciseKind.NoteReading => "Note reading",
-        PracticeExerciseKind.Scales => "Guided scales",
-        PracticeExerciseKind.Chords => "Guided chords",
+        PracticeExerciseKind.Scales => "Scales",
+        PracticeExerciseKind.Chords => "Chords",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
