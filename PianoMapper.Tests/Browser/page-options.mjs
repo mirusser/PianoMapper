@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+const url = process.env.PIANOMAPPER_URL;
+assert.ok(url, "Set PIANOMAPPER_URL to a running PianoMapper, also the one that make starts.");
+const panelsKey = "pianomapper-panel-visibility-v1";
+const optionsKey = "pianomapper-options-v1";
+const cards = ["Staff", "Piano", "Loaded score", "Free play", "Timing", "Practice"];
+const rhythm = "Note reading Practice: Rhythm";
+// The measures belong to the score, and the grand staff shows quarter notes instead of the chosen rhythm.
+const notCompared = ["Loaded score: From measure", "Loaded score: To measure", rhythm];
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, ignoreHTTPSErrors: true });
+await context.addInitScript(key => {
+    localStorage.setItem(key, JSON.stringify({ FreePlay: true, DeviceStorage: true }));
+    Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" });
+}, panelsKey);
+const page = await context.newPage();
+
+const card = name => page.locator({
+    Staff: "#grand-staff-view-options", Piano: ".piano-keyboard-card", "Loaded score": ".loaded-score-card",
+    "Free play": ".play-tools-card", Timing: ".timing-metronome-card", Practice: ".practice-card",
+}[name]);
+const scoreRow = title => page.locator(".saved-score-row", { hasText: title });
+const settled = () => page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
+
+// Every choice the cards show now, by card and label. A group of radio buttons counts as one choice.
+const readShown = async names => {
+    const choices = {};
+    for (const name of names) {
+        if (await card(name).count() === 0) {
+            continue;
+        }
+        Object.assign(choices, await card(name).evaluate((root, name) => Object.fromEntries(
+            [...root.querySelectorAll("input, [role=combobox], button[aria-pressed], .octave-range")]
+                .filter(element => element.type !== "radio" || element.checked)
+                .map(element => {
+                    const text = node => node?.textContent.trim().replace(/\s+/g, " ");
+                    const label = element.getAttribute("aria-label") ?? element.closest(".octave-controls")?.getAttribute("aria-label") ??
+                        text(element.closest("label")?.querySelector("span") ?? element.closest("label"));
+                    return element.type === "radio" ? [`${name}: ${element.name}`, text(element.closest("label"))]
+                        : [`${name}: ${label}`, element.type === "checkbox" ? element.checked
+                            : element.getAttribute("aria-pressed") ?? element.value ?? text(element)];
+                })), name));
+    }
+    return choices;
+};
+const tabs = ["Note reading", "Guided scales", "Guided chords"];
+const openTab = async name => {
+    await card("Practice").locator(".practice-picker label", { hasText: name }).first().click();
+    await settled();
+};
+// The chosen kind of practice first, then what each kind has.
+const readAll = async () => {
+    const choices = await readShown(cards.slice(0, 5));
+    const kinds = await readShown(["Practice"]);
+    const chosen = kinds["Practice: practice-activity"];
+    choices["Practice"] = chosen;
+    for (const tab of tabs) {
+        await openTab(tab);
+        for (const [label, value] of Object.entries(await readShown(["Practice"]))) {
+            if (label !== "Practice: practice-activity") {
+                choices[`${tab} ${label}`] = value;
+            }
+        }
+    }
+    await openTab(chosen);
+    return choices;
+};
+
+const open = async () => {
+    await page.goto(url);
+    await scoreRow("Ode to Joy").waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: "Audio", exact: true }).click();
+    await page.getByRole("button", { name: "Enable audio" }).click();
+    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
+    await page.getByRole("button", { name: "Key options", exact: true }).click();
+    await page.locator("details:not([open])").evaluateAll(all => all.forEach(details => { details.open = true; }));
+    await settled();
+};
+const openScore = async () => {
+    await scoreRow("Czerny").click(); // It has repeats.
+    await card("Loaded score").waitFor();
+    await settled();
+};
+const tick = async (name, label) => {
+    const box = card(name).locator("label.control-checkbox", { hasText: label }).first();
+    const wasChecked = await box.locator("input").isChecked();
+    await box.click();
+    await settled();
+    assert.equal(await box.locator("input").isChecked(), !wasChecked, label);
+};
+const choose = async (name, label, option) => {
+    const list = card(name).getByRole("combobox", { name: label, exact: true });
+    await list.click();
+    // The name alone, without the hint that some options have.
+    await card(name).getByRole("option").filter({ has: page.locator("span:first-child", { hasText: option }) }).first().click();
+    await settled();
+    assert.match((await list.innerText()).trim(), option, label);
+};
+const type = async (name, label, value) => {
+    const field = card(name).locator("label", { hasText: label }).locator("input[type=number]");
+    await field.fill(String(value));
+    await field.press("Tab");
+    await settled();
+    assert.equal(await field.inputValue(), String(value), label);
+};
+const pick = async (name, label, index = 0) => {
+    await card(name).locator("label:has(input[type=radio])").filter({ hasText: label }).nth(index).click();
+    await settled();
+};
+const assertEveryChoiceChanged = (first, changed) => {
+    for (const [label, value] of Object.entries(changed)) {
+        if (label in first && !notCompared.includes(label)) {
+            assert.notEqual(value, first[label], `This script does not change ${label}: a new option needs a line here.`);
+        }
+    }
+};
+const saved = async () => {
+    await settled();
+    return page.evaluate(key => localStorage.getItem(key), optionsKey);
+};
+
+try {
+    // Without a score: the live staff, the piano, the computer keyboard, the timing and the three kinds of practice.
+    await open();
+    assert.equal(await saved(), null, "A first visit stores no options until one is changed.");
+    const first = await readAll();
+    await openScore();
+    const firstWithScore = await readShown(["Staff", "Loaded score"]);
+    await page.getByRole("button", { name: "Unload score" }).click();
+    await settled();
+
+    await card("Staff").getByRole("button", { name: "Light mode" }).click();
+    for (const label of ["Note names", "Beat lines", "Note names while playing", "Fingering while playing", "Note lengths during exercises"]) {
+        await tick("Staff", label === "Note names" ? /^\s*Note names\s*$/ : label);
+    }
+    await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
+    await settled();
+    await choose("Piano", "Show note names", /^C notes with octaves/);
+    await tick("Piano", /^\s*Highlight next keys\s*$/);
+    await tick("Piano", "Highlight next keys during exercises");
+    await tick("Free play", "Play notes with the keyboard");
+    await type("Timing", "Beats per measure", 7);
+    await choose("Timing", "One beat is a", /^Eighth note/);
+    await type("Timing", "Tempo (BPM)", 84);
+    await choose("Timing", "On-time tolerance", /^Relaxed/);
+    await choose("Timing", "Click volume", /^Medium/);
+    await choose("Timing", "Click timbre", /^Bright/);
+    await choose("Timing", "Beat grouping", /^3 \+ 2 \+ 2/);
+
+    await tick("Practice", "Coach hints");
+    await tick("Practice", "Restart the current exercise after 10 seconds");
+    await choose("Practice", "Staff", /^Bass/);
+    await choose("Practice", "Range", /^One octave/);
+    await choose("Practice", "Pattern", /interval/i);
+    await choose("Practice", "Interval", /./);
+    await choose("Practice", "Length", /^16 notes/);
+    await choose("Practice", "Mode", /^Pitch \+ rhythm/);
+    await choose("Practice", "Pacing", /^Play along/);
+    await choose("Practice", "Rhythm", /3\/4/);
+    await type("Practice", "Tempo", 75);
+    await tick("Practice", /click/i);
+    await tick("Practice", "Grand staff (both hands)");
+    await tick("Practice", "Hands together");
+    await openTab("Guided scales");
+    await pick("Practice", /^\s*Harmonic minor/);
+    await pick("Practice", /^\s*B♭|B♭ harmonic minor/);
+    await pick("Practice", /^\s*Both hands\s*$/);
+    await pick("Practice", /^\s*2 octaves\s*$/, 0);
+    await pick("Practice", /^\s*2 octaves\s*$/, 1);
+    await choose("Practice", "Mode", /^Pitch \+ hold \+ rhythm/);
+    await choose("Practice", "Pacing", /^Play along/);
+    await type("Practice", "Tempo", 90);
+    await openTab("Guided chords");
+    await choose("Practice", "Chord pattern", /^Pop progression/);
+    await choose("Practice", "Chord hands", /^Left hand/); // One octave is a choice for one hand only.
+    await pick("Practice", /^\s*E♭/);
+    await tick("Practice", "Fit within one octave");
+    await choose("Practice", "Mode", /^Pitch \+ rhythm/);
+    await choose("Practice", "Pacing", /^Play along/);
+    await type("Practice", "Tempo", 50);
+
+    const changed = await readAll();
+    assertEveryChoiceChanged(first, changed);
+    await saved();
+    await open();
+    assert.deepEqual(await readAll(), changed, "A reload keeps every choice.");
+    assert.equal(await page.locator(".score-sheet-light").count(), 0);
+    assert.equal(await card("Piano").locator(".piano-key-label").count(), 8);
+    await openTab("Note reading");
+    await tick("Practice", "Grand staff (both hands)");
+    assert.equal((await readShown(["Practice"]))["Practice: Rhythm"], "3/4 time", "The rhythm behind the grand staff is kept.");
+    await tick("Practice", "Grand staff (both hands)");
+    await openTab("Guided chords");
+
+    // Hiding the piano does not forget them either.
+    await card("Piano").getByRole("button", { name: "Hide" }).click();
+    await page.getByRole("button", { name: "Panels" }).click();
+    await page.locator("#panel-menu").getByRole("checkbox", { name: "88-key piano" }).check();
+    await page.keyboard.press("Escape");
+    assert.equal(await card("Piano").locator(".piano-key-label").count(), 8);
+
+    // A score adds the choices of its card. Its meter and tempo are its own and replace only what is shown.
+    await openScore();
+    await tick("Staff", /^\s*Fingering\s*$/);
+    await tick("Staff", /^\s*Note lengths\s*$/);
+    await type("Staff", "Measures per page", 3);
+    await choose("Loaded score", "Playback staff", /^Treble/);
+    await tick("Loaded score", "Play with click");
+    await tick("Loaded score", "Play repeats");
+    await choose("Loaded score", "Note checking", /^Pitch \+ hold with cursor/);
+    await choose("Loaded score", "Practice staff", /^Bass/);
+    await tick("Loaded score", "Play the other staff");
+    await choose("Loaded score", "Other staff volume", /^Quiet/);
+    await tick("Loaded score", "Repeat selected measures");
+    await type("Timing", "Tempo (BPM)", 61);
+    const changedWithScore = await readShown(["Staff", "Loaded score"]);
+    assertEveryChoiceChanged(firstWithScore, changedWithScore);
+    await saved();
+    await open();
+    assert.deepEqual(await readAll(), changed, "A score's own tempo does not become the tempo of free play.");
+    await openScore();
+    assert.deepEqual(await readShown(["Staff", "Loaded score"]), changedWithScore, "A reload keeps the score card's choices.");
+
+    // The page starts with the stored choices, so it never shows the white staff first.
+    await page.addInitScript(() => {
+        window.sheets = new Set();
+        new MutationObserver(() => {
+            const sheet = document.querySelector(".score-sheet");
+            if (sheet) {
+                window.sheets.add(sheet.className.trim());
+            }
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    });
+    await open();
+    assert.deepEqual(await page.evaluate(() => [...window.sheets]), ["score-sheet"]);
+
+    // Neither a reload nor a choice that is taken back writes over the rest.
+    const stored = await saved();
+    await tick("Staff", "Beat lines");
+    assert.notEqual(await saved(), stored);
+    await tick("Staff", "Beat lines");
+    assert.equal(await saved(), stored);
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export backup" }).click();
+    const backup = await (await download).path();
+
+    // An unreadable value starts the page with the defaults.
+    await page.evaluate(async () => (await import("/js/local-library.js")).writePreference("options", "{\"IsLightMode\":5,\"Octave\":99}"));
+    await open();
+    assert.deepEqual(await readAll(), first);
+
+    // Restoring a backup puts its choices on the open page.
+    await page.locator(".storage-card input[type=file]").setInputFiles({
+        name: "options.pmb", mimeType: "application/octet-stream", buffer: await readFile(backup),
+    });
+    await page.getByRole("checkbox", { name: "Apply backed-up preferences" }).check();
+    await page.getByRole("button", { name: "Confirm restore" }).click();
+    await page.getByText("Restore complete.").waitFor();
+    assert.deepEqual(await readAll(), changed, "A backup brings the choices back.");
+    assert.equal(await saved(), stored);
+    console.log("Page option checks passed.");
+} finally {
+    await browser.close();
+}

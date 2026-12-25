@@ -1,0 +1,117 @@
+using System.Reflection;
+using PianoMapper.Practice;
+using PianoMapper.Web.Components;
+using PianoMapper.Web.Practice;
+
+namespace PianoMapper.Tests.UnitTests;
+
+public sealed class PageOptionsJsonTests
+{
+    [Fact]
+    public void Parse_SerializedOptions_RestoresEveryChoice() =>
+        Assert.Equal(PageOptionsSamples.Changed, PageOptionsJson.Parse(PageOptionsJson.Serialize(PageOptionsSamples.Changed)));
+
+    /// <summary>A new option left out of the sample could be left out of the stored options too, without a failing test.</summary>
+    [Fact]
+    public void ChangedSample_EveryChoice_DiffersFromANewPages()
+    {
+        AssertEveryPropertyDiffers(new PageOptions(), PageOptionsSamples.Changed);
+        AssertEveryPropertyDiffers(new ExerciseSettings(), PageOptionsSamples.ChangedExerciseSettings);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("{ not json")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"Exercise":[],"Unknown":true}""")]
+    public void Parse_NothingReadable_ReturnsTheNewPageDefaults(string? stored) =>
+        Assert.Equal(new PageOptions(), PageOptionsJson.Parse(stored));
+
+    [Theory]
+    [InlineData("""{"IsLightMode":"no"}""")]
+    [InlineData("""{"VisibleMeasureCount":0}""")]
+    [InlineData("""{"VisibleMeasureCount":13}""")]
+    [InlineData("""{"VisibleMeasureCount":2.5}""")]
+    [InlineData("""{"KeyLabels":"Colors"}""")]
+    [InlineData("""{"KeyLabels":"3"}""")]
+    [InlineData("""{"NoteChecking":"RhythmOnly"}""")]
+    [InlineData("""{"PracticeStaff":"Alto"}""")]
+    [InlineData("""{"OtherStaffVolume":2}""")]
+    [InlineData("""{"BeatsPerMeasure":13,"BeatNote":8}""")]
+    [InlineData("""{"BeatsPerMeasure":6}""")]
+    [InlineData("""{"BeatsPerMeasure":6,"BeatNote":3}""")]
+    [InlineData("""{"BeatsPerMeasure":6,"BeatNote":32}""")]
+    [InlineData("""{"Tempo":29}""")]
+    [InlineData("""{"Tempo":301}""")]
+    [InlineData("""{"OnTimeToleranceMilliseconds":61}""")]
+    [InlineData("""{"ClickVolume":-1}""")]
+    [InlineData("""{"BeatGrouping":5}""")]
+    [InlineData("""{"Exercise":{"PromptCount":9}}""")]
+    [InlineData("""{"Exercise":{"IntervalSteps":5}}""")]
+    [InlineData("""{"Exercise":{"Scale":"HMajorScale"}}""")]
+    [InlineData("""{"Exercise":{"ScaleOctaves":3}}""")]
+    [InlineData("""{"Exercise":{"ScaleOctavesApart":0}}""")]
+    [InlineData("""{"Exercise":{"NoteReadingTiming":{"Mode":"Off"}}}""")]
+    [InlineData("""{"Exercise":{"ScaleTiming":{"Mode":"RhythmOnly"}}}""")]
+    [InlineData("""{"Exercise":{"ChordTiming":{"Mode":"RhythmOnly","ChosenTempo":201}}}""")]
+    [InlineData("""{"Exercise":{"Chords":{"Key":7}}}""")]
+    public void Parse_UnsupportedValue_KeepsItsDefault(string stored) =>
+        Assert.Equal(new PageOptions(), PageOptionsJson.Parse(stored));
+
+    [Fact]
+    public void Parse_OneUnsupportedValue_KeepsTheOtherChoices()
+    {
+        PageOptions options = PageOptionsJson.Parse(
+            """{"IsLightMode":false,"Tempo":"fast","Exercise":{"PromptCount":8,"Motion":"Sideways"}}""");
+
+        Assert.Equal(
+            new PageOptions { IsLightMode = false, Exercise = new ExerciseSettings { PromptCount = 8 } },
+            options);
+    }
+
+    /// <summary>The tempo of an unloaded score stays in the Tempo field, and it can have a fraction.</summary>
+    [Fact]
+    public void Parse_TempoWithAFraction_RestoresIt()
+    {
+        var options = new PageOptions { Tempo = new Music.Tempo(92.5) };
+
+        Assert.Equal(options, PageOptionsJson.Parse(PageOptionsJson.Serialize(options)));
+    }
+
+    /// <summary>Only one exercise can follow a finished one, so the page never has both on.</summary>
+    [Fact]
+    public void Parse_BothAutomaticStarts_KeepsTheRestart()
+    {
+        ExerciseSettings exercise = PageOptionsJson.Parse("""{"Exercise":{"AutoNext":true,"AutoRestart":true}}""").Exercise;
+
+        Assert.True(exercise.AutoRestart);
+        Assert.False(exercise.AutoNext);
+    }
+
+    /// <summary>The names are what an earlier visit stored, so they must not change with the code.</summary>
+    [Fact]
+    public void Parse_StoredNames_ReadsThem()
+    {
+        PageOptions options = PageOptionsJson.Parse(
+            """
+            {"ShowNoteNames":false,"PlaybackStaff":"Bass","BeatsPerMeasure":6,"BeatNote":8,"Tempo":96,"PracticeKind":"Scales",
+             "Exercise":{"Scale":"BFlatMajorScale","ScaleTiming":{"Mode":"PitchAndHold","Pacing":"PlayAlong","ChosenTempo":50}}}
+            """);
+
+        Assert.False(options.ShowNoteNames);
+        Assert.Equal(Music.Staff.Bass, options.PlaybackStaff);
+        Assert.Equal(new Music.TimeSignature(6, new Music.NoteValue(8)), options.TimeSignature);
+        Assert.Equal(new Music.Tempo(96), options.Tempo);
+        Assert.Equal(PracticeExerciseKind.Scales, options.PracticeKind);
+        Assert.Equal("BFlatMajorScale", options.Exercise.Scale.Id);
+        Assert.Equal(new PracticeTimingOptions(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 50), options.Exercise.ScaleTiming);
+    }
+
+    private static void AssertEveryPropertyDiffers<T>(T defaults, T changed) => Assert.All(
+        typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Where(property => property.Name != "EqualityContract"),
+        property => Assert.NotEqual(property.GetValue(defaults), property.GetValue(changed)));
+}

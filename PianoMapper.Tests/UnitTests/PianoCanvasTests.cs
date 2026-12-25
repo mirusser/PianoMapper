@@ -136,6 +136,26 @@ public sealed class PianoCanvasTests
         Assert.Equal(expectedLabels, Regex.Count(sheet.Value, "<div class=\"score-row-label"));
     }
 
+    /// <summary>The page remembers the choice, so the staff opens with it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PianoCanvas_IsLightMode_PutsTheStaffOnTheChosenPaper(bool isLightMode)
+    {
+        string html = await RenderCanvasAsync(isLightMode: isLightMode);
+
+        Assert.Equal(isLightMode, html.Contains("score-sheet score-sheet-light", StringComparison.Ordinal));
+        Assert.Equal(isLightMode, html.Contains("score-playback-cursor-light", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PianoCanvas_KeyLabels_ShowsTheChosenNoteNamesOnThePiano()
+    {
+        string html = await RenderCanvasAsync(showsKeyboard: true, keyLabels: KeyLabelMode.CNotes);
+
+        Assert.Equal(8, Regex.Count(html, "class=\"piano-key-label\""));
+    }
+
     /// <summary>
     /// The piano's keys stand right under the staff, so both are in view during a run. The page's other panels follow, and
     /// this is the order in the document, which the Tab key and screen readers go by.
@@ -234,7 +254,9 @@ public sealed class PianoCanvasTests
         int? autoNextSecondsRemaining = null,
         bool autoRestart = false,
         (string Upper, string Lower)? rowStatuses = null,
-        string? panelContent = null)
+        string? panelContent = null,
+        bool isLightMode = true,
+        KeyLabelMode keyLabels = KeyLabelMode.None)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -245,6 +267,8 @@ public sealed class PianoCanvasTests
             (await renderer.RenderComponentAsync<PianoCanvas>(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
                 [nameof(PianoCanvas.ShowsKeyboard)] = showsKeyboard,
+                [nameof(PianoCanvas.IsLightMode)] = isLightMode,
+                [nameof(PianoCanvas.KeyLabels)] = keyLabels,
                 [nameof(PianoCanvas.ShowsWaveform)] = showsWaveform,
                 [nameof(PianoCanvas.ShowsFrequencySpectrum)] = showsFrequencySpectrum,
                 [nameof(PianoCanvas.ShowsNotationHelp)] = showsNotationHelp,

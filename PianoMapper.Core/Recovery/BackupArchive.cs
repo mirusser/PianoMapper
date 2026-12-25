@@ -150,7 +150,7 @@ public static class BackupArchive
                 continue;
             }
 
-            if (key is not ("panels" or "fingering"))
+            if (key is not ("panels" or "options" or "fingering"))
             {
                 throw new InvalidDataException("Unsupported backup preference.");
             }

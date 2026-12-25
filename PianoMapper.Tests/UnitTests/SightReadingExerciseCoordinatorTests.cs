@@ -35,6 +35,24 @@ public sealed class SightReadingExerciseCoordinatorTests
     }
 
     [Fact]
+    public void Settings_Initially_AreTheNewPageDefaults()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.Equal(new ExerciseSettings(), coordinator.Settings);
+    }
+
+    [Fact]
+    public void ApplySettings_EverySettingChanged_RestoresThemAll()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        coordinator.ApplySettings(PageOptionsSamples.ChangedExerciseSettings);
+
+        Assert.Equal(PageOptionsSamples.ChangedExerciseSettings, coordinator.Settings);
+    }
+
+    [Fact]
     public void RevealNoteNamesWhileActive_Initially_IsFalse()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());

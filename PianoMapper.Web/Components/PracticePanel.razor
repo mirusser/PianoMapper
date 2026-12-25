@@ -125,17 +125,20 @@
     // A tally value before the run has one.
     private const string NoValue = "–";
 
+    internal static readonly IReadOnlyList<NoteReadingMode> NoteCheckingModes =
+    [
+        NoteReadingMode.Off,
+        NoteReadingMode.PitchAndOrder,
+        NoteReadingMode.PitchAndHold,
+        NoteReadingMode.PitchAndHoldWithCursor,
+        NoteReadingMode.PitchHoldAndRhythm,
+    ];
+
     // The exercises' names for the same modes, so one mode has one name on the page.
     private static readonly DropdownOption[] NoteCheckingOptions =
     [
-        .. new[]
-        {
-            NoteReadingMode.Off,
-            NoteReadingMode.PitchAndOrder,
-            NoteReadingMode.PitchAndHold,
-            NoteReadingMode.PitchAndHoldWithCursor,
-            NoteReadingMode.PitchHoldAndRhythm,
-        }.Select(mode => new DropdownOption(mode.ToString(), SightReadingLabels.Mode(mode), SightReadingLabels.ModeHint(mode))),
+        .. NoteCheckingModes.Select(mode =>
+            new DropdownOption(mode.ToString(), SightReadingLabels.Mode(mode), SightReadingLabels.ModeHint(mode))),
     ];
 
     private static readonly DropdownOption[] StaffOptions =

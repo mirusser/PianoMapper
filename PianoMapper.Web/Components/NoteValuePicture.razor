@@ -1,0 +1,52 @@
+@* One note as the grand staff draws it (js/canvas.js), on a piece of its paper. Everything is in staff spaces from the
+   middle of the head. A note without a stem stands in the middle of the paper. *@
+<svg class="progress-paper note-value-picture" viewBox="-2.6 -3.55 5.7 4.6" aria-hidden="true" focusable="false">
+    <path d="@Head" fill-rule="evenodd" transform="@(HasStem ? null : $"translate(0 {Number(-StemLength / 2)})")" />
+    @if (HasStem)
+    {
+        <rect x="@Number(StemRight - StemWidth)" y="@Number(-StemLength)" width="@Number(StemWidth)" height="@Number(StemLength)" />
+    }
+    @for (int flag = 0; flag < FlagCount; flag++)
+    {
+        <path d="@CanvasOutline.Flag.Outline" transform="@($"translate({Number(StemRight)} {Number(FlagSpacing * flag - StemLength)}) scale(1 {Number(FlagScale)})")" />
+    }
+</svg>
+
+@code {
+    private const double StemLength = 3;
+    private const double StemWidth = 0.18;
+    private const double FlagSpacing = 0.7;
+    private const double FlagLength = 2.304;
+
+    /// <summary>The note's part of a whole note: 1, 2, 4, 8 or 16.</summary>
+    [Parameter, EditorRequired]
+    public int Denominator { get; set; }
+
+    private string Head => Denominator switch
+    {
+        1 => Oval(0.845, 0.533, 2) + Oval(0.448, 0.328, 72),
+        2 => Oval(0.7, 0.49, -28) + Oval(0.56, 0.225, -28),
+        _ => Oval(0.6, 0.4, -22.5),
+    };
+
+    private bool HasStem => Denominator > 1;
+
+    /// <summary>The stem ends just inside the tilted head's right edge.</summary>
+    private double StemRight => Denominator == 2 ? 0.68 : 0.6;
+
+    private int FlagCount => Denominator switch { 8 => 1, 16 => 2, _ => 0 };
+
+    /// <summary>The last flag ends where an eighth note's only one does.</summary>
+    private double FlagScale => (FlagLength - FlagSpacing * (FlagCount - 1)) / FlagLength;
+
+    /// <summary>The outline of an oval around the middle of the head, tilted by this many degrees.</summary>
+    private static string Oval(double radiusX, double radiusY, double tilt)
+    {
+        double x = radiusX * Math.Cos(tilt * Math.PI / 180);
+        double y = radiusX * Math.Sin(tilt * Math.PI / 180);
+        string arc = $"A{Number(radiusX)} {Number(radiusY)} {Number(tilt)} 0 1";
+        return $"M{Number(x)} {Number(y)}{arc} {Number(-x)} {Number(-y)}{arc} {Number(x)} {Number(y)}Z";
+    }
+
+    private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+}

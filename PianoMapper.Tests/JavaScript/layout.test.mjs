@@ -219,7 +219,7 @@ test("on a phone every row of Staff view is as wide as the panel", async () => {
     assert.match(declarationsOf(rules, tile, narrowWindow), /flex-basis:\s*30%;/);
     assert.match(declarationsOf(rules, tile, phone), /flex-basis:\s*40%;/);
     assert.match(declarationsOf(rules, ".staff-view-options > .octave-controls", narrowWindow), /flex-basis:\s*100%;/);
-    assert.match(declarationsOf(rules, ".octave-picker", narrowWindow), /flex:\s*1;/);
+    assert.match(declarationsOf(rules, ".octave-stepper", narrowWindow), /flex:\s*1;/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
@@ -307,6 +307,17 @@ test("on a phone Key options shares the heading with Hide and the range shares t
     assert.match(declarationsOf(rules, toggle, phone), /grid-row:\s*1;/);
     assert.match(declarationsOf(rules, hide, phone), /grid-row:\s*1;/);
     assert.match(declarationsOf(rules, ".piano-keyboard-card[open] .piano-key-arrows", phone), /grid-row:\s*2;/);
+});
+
+// Browser/staff-controls.mjs measures every heading in a browser.
+test("a card's chevron comes last in its heading, right after Hide", async () => {
+    const rules = await readRules();
+    const order = selector => Number(declarationsOf(rules, selector).match(/(?<![\w-])order:\s*(\d+);/)?.[1]);
+
+    assert.match(declarationsOf(rules, ".panel-hide-button"), /margin-left:\s*auto;/);
+    for (const chevron of [".settings-card > summary::after", ".visualization-help > summary::after"]) {
+        assert.ok(order(chevron) > order(".panel-hide-button"), chevron);
+    }
 });
 
 test("the tiles under a heading keep clear of it", async () => {

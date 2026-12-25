@@ -67,11 +67,25 @@ const readColumn = async (page, top, bottom) => {
 
 const modes = [["light", "255,255,255"], ["dark", "3,7,18"]];
 const toMode = async (page, mode) => {
-    if (mode === "dark") {
-        await page.getByRole("button", { name: "Staff view" }).click();
-        await page.locator("#grand-staff-view-options").getByText("Light mode").click();
-        await page.getByRole("button", { name: "Staff view" }).click();
+    const disclosure = page.getByRole("button", { name: "Staff view", exact: true });
+    await disclosure.click();
+    const toggle = page.locator("#grand-staff-view-options").getByRole("button", { name: "Light mode", exact: true });
+    await toggle.waitFor({ timeout: 5000 });
+    assert.equal((await toggle.innerText()).trim(), "", "The staff theme switch shows only an icon.");
+    assert.equal(await toggle.locator("svg").count(), 1);
+    const { width, height } = await toggle.boundingBox();
+    assert.ok(width >= 44 && height >= 44, "The theme switch has a touch-sized target.");
+    const pressed = String(mode === "light");
+    if (await toggle.getAttribute("aria-pressed") !== pressed) {
+        const icon = await toggle.locator("svg").innerHTML();
+        await toggle.click();
+        await page.waitForFunction(value => document.querySelector('#grand-staff-view-options button[aria-label="Light mode"]').getAttribute("aria-pressed") === value, pressed);
+        assert.notEqual(await toggle.locator("svg").innerHTML(), icon, "The icon changes with the theme.");
     }
+    assert.equal(await toggle.getAttribute("title"), mode === "light" ? "Switch to dark mode" : "Switch to light mode");
+    assert.equal(await page.locator(".score-sheet-light").count(), mode === "light" ? 1 : 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "The staff view fits the window.");
+    await disclosure.click();
     await page.locator(".score-sheet").evaluate(sheet => scrollBy({ top: sheet.getBoundingClientRect().top, behavior: "instant" }));
     await page.waitForTimeout(200);
 };
@@ -92,6 +106,7 @@ const checkFreePlay = async size => {
         const [first, line, ...rest] = await readColumn(page, canvases[0].top + 1, canvases[1].bottom - 1);
         assert.deepEqual([first, ...rest], [paper, paper], `Only the line shows on the paper ${at} in ${mode} mode: ${line}`);
     }
+    await toMode(page, "light");
     await close(page);
 };
 

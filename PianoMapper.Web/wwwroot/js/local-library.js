@@ -364,11 +364,14 @@ export async function clearSessions() {
 }
 
 const panelMirror = "pianomapper-panel-visibility-v1";
+// The preferences the page reads before its first render, which cannot wait for the database.
+const mirrors = { panels: panelMirror, options: "pianomapper-options-v1" };
 const fingeringLegacy = "pianomapper-fingering-profile-v1";
 
 function legacyPreference(key) {
     switch (key) {
         case "panels": return localStorage.getItem(panelMirror);
+        case "options": return null;
         case "fingering": return localStorage.getItem(fingeringLegacy);
         case "sound": return readSoundSourcePreference(document.cookie);
         default: throw new Error("Unknown preference.");
@@ -377,9 +380,9 @@ function legacyPreference(key) {
 
 function refreshPreferenceMirror(key, value) {
     try {
-        if (key === "panels") {
+        if (key in mirrors) {
             if (value != null) {
-                localStorage.setItem(panelMirror, value);
+                localStorage.setItem(mirrors[key], value);
             }
         } else if (key === "sound" && value != null) {
             document.cookie = createSoundSourceCookie(value);

@@ -1,0 +1,73 @@
+using PianoMapper.Music;
+using PianoMapper.Practice;
+using PianoMapper.Web.Audio;
+using PianoMapper.Web.Components;
+using PianoMapper.Web.Practice;
+
+namespace PianoMapper.Tests.UnitTests;
+
+/// <summary>Choices that all differ from a new page's, so that one that gets lost on the way shows up as its default.</summary>
+internal static class PageOptionsSamples
+{
+    internal static ExerciseSettings ChangedExerciseSettings { get; } = new()
+    {
+        Staff = Staff.Bass,
+        PresetId = SightReadingPresetId.GMajor,
+        PromptCount = 16,
+        IsGrandStaff = true,
+        IsHandsTogether = true,
+        RhythmPreset = SightReadingRhythmPreset.Compound,
+        Motion = SightReadingMotion.Intervallic,
+        IntervalSteps = 4,
+        Scale = ScaleCatalog.Find("FSharpHarmonicMinorScale")!,
+        ScaleHands = ScaleHands.Divergent,
+        ScaleOctaves = 2,
+        ScaleOctavesApart = 2,
+        Chords = new ChordExerciseOptions(
+            ChordExercisePattern.PopProgression,
+            ScaleCatalog.Find("BFlatMajorScale")!,
+            ChordExerciseHands.Both,
+            FitsOneOctave: true),
+        NoteReadingTiming = new(NoteReadingMode.RhythmOnly, ExercisePacing.PlayAlong, 45),
+        ScaleTiming = new(NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, 90),
+        ChordTiming = new(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 72),
+        RevealNoteNames = true,
+        RevealFingering = true,
+        RevealKeys = true,
+        ShowNoteLengths = true,
+        ClickWhilePlaying = false,
+        CoachHints = true,
+        AutoNext = false,
+        AutoRestart = true,
+    };
+
+    internal static PageOptions Changed { get; } = new()
+    {
+        IsLightMode = false,
+        ShowNoteNames = false,
+        ShowBeatLines = false,
+        ShowFingerings = false,
+        ShowNoteLengths = true,
+        VisibleMeasureCount = 3,
+        Octave = 6,
+        KeyLabels = KeyLabelMode.CNotes,
+        ShowNextKeys = true,
+        PlaybackStaff = Staff.Treble,
+        PlayWithClick = true,
+        PlayRepeats = false,
+        NoteChecking = NoteReadingMode.PitchAndHoldWithCursor,
+        PracticeStaff = Staff.Bass,
+        PlayOtherStaff = true,
+        OtherStaffVolume = 0.3,
+        RepeatPassage = true,
+        IsComputerPianoEnabled = true,
+        TimeSignature = new TimeSignature(7, new NoteValue(8)),
+        Tempo = new Tempo(84),
+        OnTimeToleranceMilliseconds = 100,
+        ClickVolume = 0.6,
+        ClickTimbre = MetronomeTimbre.Triangle,
+        BeatGrouping = "3+2+2",
+        PracticeKind = PracticeExerciseKind.Chords,
+        Exercise = ChangedExerciseSettings,
+    };
+}

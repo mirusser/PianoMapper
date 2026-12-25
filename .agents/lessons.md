@@ -121,3 +121,11 @@
 [layout] Don't put a panel, or anything else that comes and goes, between the header and the grand staff — the staff is the first panel, the 88-key piano stands right under it, and the others follow in the ☰ menu's order; the header's message lies over the header, also on a phone. (cause: the user wants the staff on top of the page with the piano next to it)
 
 [layout] Keep Key options in the 88-key piano heading beside Hide, with the Staff view icon and styling, and keep the range and navigation arrows in that heading where they fit (supersedes the Key options body-row rule). (cause: the user wanted to reclaim the space above the keys)
+
+[layout] Don't put a card's open/closed chevron before its Hide button — the pink chevron stands in the heading's right corner and Hide right before it, in line from card to card, on phones too. (cause: the user wants the arrow on the right)
+
+[layout] Don't build the octave picker from a list and two loose arrow buttons (supersedes the arrow part of the "Down"/"Up" lesson for the octave) — use one rectangular field with a solid left and right triangle button around the octave written as "C4–C5". (cause: the user sent a picture of such a picker)
+
+[copy] Don't name a group of options with a sentence such as "Aids for the next exercise" — use two words, here "Exercise hints". (cause: the user found it long and unclear)
+
+[practice-ui] Don't list note values by name only — show each one's note beside its name in the open list, on white paper like the pictures of the Range list. (cause: the user asked for the notes in "One beat is a")

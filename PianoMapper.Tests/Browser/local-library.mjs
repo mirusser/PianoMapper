@@ -150,6 +150,17 @@ try {
     assert.equal(await page.evaluate(async () => (await import("/js/local-library.js")).readPreference("sound")), "piano");
     assert.equal(await page.evaluate(() => localStorage.getItem("pianomapper-panel-visibility-v1")), '{"Notation":true}');
     assert.deepEqual(await recentSessions(), { json: "[]", lastingIds: null, hasOthers: false, unreadableEntries: 0 });
+    // The page's options: nothing stored at first, then a copy in local storage that readPreference puts back.
+    const optionsKey = "pianomapper-options-v1";
+    const readOptions = () => page.evaluate(async () => (await import("/js/local-library.js")).readPreference("options"));
+    assert.equal(await readOptions(), null);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), optionsKey), null);
+    await page.evaluate(async () => (await import("/js/local-library.js")).writePreference("options", '{"IsLightMode":false}'));
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), optionsKey), '{"IsLightMode":false}');
+    await page.evaluate(key => localStorage.removeItem(key), optionsKey);
+    await page.reload();
+    assert.equal(await readOptions(), '{"IsLightMode":false}');
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), optionsKey), '{"IsLightMode":false}');
     const writeFailureId = ids[1];
     await assert.rejects(page.evaluate(async id => {
         const library = await import("/js/local-library.js");

@@ -605,7 +605,8 @@ public sealed class AiScoreComponentsTests
         Assert.False(IsScoresPanelHidden());
 
         Task hiding = fromMenu ? renderer.TogglePanelAsync("Scores") : renderer.HideScoresPanelAsync();
-        Assert.True(IsScoresPanelHidden());
+        // The press waits its turn while the page is still at work, so look only after it.
+        await renderer.Dispatcher.InvokeAsync(() => Assert.True(IsScoresPanelHidden()));
         storageAnswer.SetResult();
         await Task.WhenAll(rendering, hiding);
 

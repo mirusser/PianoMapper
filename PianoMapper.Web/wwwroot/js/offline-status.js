@@ -121,10 +121,10 @@ setInterval(inspect, 3000);
 // Audio initialization may be deferred until a user gesture, even past the first backup.
 void readPreference("sound").catch(() => {});
 
-// Refresh a previously committed panel choice before the first Blazor render. A slow or blocked database must not
-// prevent the application from starting with its synchronous mirror.
+// Refresh previously committed panel choices and options before the first Blazor render. A slow or blocked database must
+// not prevent the application from starting with their synchronous mirrors.
 await Promise.race([
-    readPreference("panels").catch(() => {}),
+    Promise.all(["panels", "options"].map(key => readPreference(key).catch(() => {}))),
     new Promise(resolve => setTimeout(resolve, 200)),
 ]);
 void window.startPianoMapper();

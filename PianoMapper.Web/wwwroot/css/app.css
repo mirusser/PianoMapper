@@ -226,7 +226,6 @@ p {
     flex: none;
     width: 0.45rem;
     height: 0.45rem;
-    margin-left: auto;
     border-right: 2px solid #ff7bd5;
     border-bottom: 2px solid #ff7bd5;
     content: "";
@@ -249,12 +248,40 @@ p {
     white-space: nowrap;
 }
 
-/* A card's Hide sits in its heading's top right corner, after the open/closed chevron, without making the heading
-   taller. */
+/* The open/closed chevron stands in a card's top right corner and Hide before it, equally far apart in every card
+   whatever the gap of its heading, so that they line up down the page. */
+.settings-card > summary {
+    --heading-gap: 1rem;
+
+    column-gap: var(--heading-gap);
+}
+
+.settings-card > summary::after {
+    order: 2;
+    margin-left: calc(0.6rem - var(--heading-gap));
+}
+
+/* A turned chevron is wider than its box, so without this its tip would stand out past what is under it. */
+.settings-card summary::after,
+.learning-disclosure summary::after {
+    margin-right: 0.1rem;
+}
+
+/* A finger that lands right of the chevron still folds the card. */
+@media (pointer: coarse) {
+    .settings-card > summary,
+    .visualization-help > summary {
+        margin-right: calc(-1 * var(--card-inset));
+        padding-right: var(--card-inset);
+    }
+}
+
+/* Without making the heading taller. */
 .panel-hide-button {
     flex: none;
     order: 1;
     min-height: 0;
+    margin-left: auto;
     margin-block: -0.3rem;
     padding: 0.3rem 0.65rem;
     font-size: 0.78rem;
@@ -666,18 +693,56 @@ kbd {
     text-align: center;
 }
 
-.octave-picker {
+.octave-controls {
     display: flex;
     gap: 0.5rem;
     align-items: center;
-    min-height: 2.55rem;
     color: #ded1eb;
     font-size: 0.82rem;
     font-weight: 700;
 }
 
+/* One field with the octave between its two arrows. */
+.octave-stepper {
+    display: flex;
+    align-items: center;
+    border: 1px solid #65547e;
+    border-radius: 0.6rem;
+    background: #251c42;
+}
+
+/* The see-through border keeps the button's fill inside the field's edge, and a press on it still counts. */
+.octave-stepper > button {
+    width: 2.75rem;
+    min-height: calc(2.55rem - 2px);
+    padding: 0;
+    border-width: 3px;
+    border-radius: calc(0.6rem - 1px);
+    background: #43326b padding-box;
+    color: #ded1eb;
+}
+
+.octave-stepper > button:hover:not(:disabled) {
+    background: color-mix(in srgb, #43326b 80%, white) padding-box;
+}
+
+.octave-range {
+    flex: 1;
+    min-width: 4.5rem;
+    color: #fff8ff;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+@media (max-width: 32rem), (pointer: coarse) {
+    .octave-stepper > button {
+        width: 3.5rem;
+        min-height: 44px;
+    }
+}
+
 /* Icon only, so wider than they are tall to stay easy to hit. */
-.octave-controls > button,
 .piano-key-arrows > button,
 .saved-score-pagination > button {
     width: 3rem;
@@ -796,6 +861,22 @@ kbd {
     font-weight: 500;
 }
 
+/* A note beside each option, on a piece of the staff's paper. */
+.dropdown-select-option:has(> .note-value-picture) {
+    grid-template-columns: 1fr auto;
+    column-gap: 0.75rem;
+    align-items: center;
+    padding-block: 0.2rem;
+    padding-right: 0.3rem;
+    white-space: nowrap;
+}
+
+.note-value-picture {
+    width: 2.5rem;
+    border-radius: 0.45rem;
+    fill: #111827;
+}
+
 /* A list with a picture of each option. Without anchor positioning it is centred on the screen, like any list. */
 .dropdown-select-pictures {
     width: min(24rem, calc(100vw - 1rem));
@@ -811,6 +892,14 @@ kbd {
         inset: auto;
         position-area: block-end span-inline-end;
         min-height: min(20rem, 45vh);
+        max-height: calc(100% - 0.7rem);
+    }
+
+    /* The same for the short list of notes, which a phone on its side has no room for. */
+    .dropdown-select-list:has(.note-value-picture) {
+        inset: auto;
+        position-area: block-end span-inline-end;
+        min-height: 8rem;
         max-height: calc(100% - 0.7rem);
     }
 }
@@ -2849,8 +2938,8 @@ kbd {
 }
 
 /* Keep the piano's range and navigation in its heading, beside the options and Hide. */
-.piano-keyboard-heading {
-    gap: 0.55rem;
+.piano-keyboard-card > .piano-keyboard-heading {
+    --heading-gap: 0.55rem;
 }
 
 .piano-keyboard-heading > .piano-key-range {
@@ -2861,7 +2950,7 @@ kbd {
     margin-bottom: 0.45rem;
 }
 
-.piano-keyboard-card[open] > summary::after {
+.piano-keyboard-card[open] > summary > .panel-hide-button {
     margin-left: 0;
 }
 
@@ -2902,8 +2991,10 @@ kbd {
 @media (max-width: 32rem) {
     .piano-keyboard-card[open] > .piano-keyboard-heading {
         display: grid;
+        --heading-gap: 0.25rem;
+
         grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-        gap: 0 0.25rem;
+        row-gap: 0;
         margin-bottom: 0.15rem;
     }
 
@@ -2923,15 +3014,15 @@ kbd {
         padding-inline: 0.25rem;
     }
 
-    .piano-keyboard-card[open] > summary::after {
-        grid-row: 1;
-        grid-column: 3;
-    }
-
     .piano-keyboard-card[open] > summary > .panel-hide-button {
         grid-row: 1;
-        grid-column: 4;
+        grid-column: 3;
         padding-inline: 0.45rem;
+    }
+
+    .piano-keyboard-card[open] > summary::after {
+        grid-row: 1;
+        grid-column: 4;
     }
 
     .piano-keyboard-card[open] .piano-key-range {
@@ -2950,8 +3041,9 @@ kbd {
 @media (24.375rem <= width <= 32rem) {
     .piano-keyboard-card[open] > .piano-keyboard-heading {
         grid-template-columns: minmax(0, 1fr) max-content max-content max-content max-content;
+        --heading-gap: 0.2rem;
+
         grid-template-rows: auto auto;
-        gap: 0 0.2rem;
         margin-bottom: 0.45rem;
     }
 
@@ -2973,7 +3065,7 @@ kbd {
     }
 
     .piano-keyboard-card[open] .piano-key-arrows > button {
-        width: 44px;
+        width: 42px;
     }
 
     .piano-keyboard-card[open] .piano-key-options-toolbar {
@@ -2981,15 +3073,19 @@ kbd {
         grid-column: 3;
     }
 
-    .piano-keyboard-card[open] > summary::after {
-        grid-row: 1 / 3;
-        grid-column: 4;
+    .piano-keyboard-card[open] .piano-key-options-toolbar > button {
+        padding-inline: 0.2rem;
     }
 
     .piano-keyboard-card[open] > summary > .panel-hide-button {
         grid-row: 1 / 3;
+        grid-column: 4;
+        padding-inline: 0.35rem;
+    }
+
+    .piano-keyboard-card[open] > summary::after {
+        grid-row: 1 / 3;
         grid-column: 5;
-        padding-inline: 0.4rem;
     }
 }
 
@@ -3044,6 +3140,17 @@ kbd {
 
 .view-option-controls .control-checkbox {
     flex: 0 1 auto;
+}
+
+/* Its label belongs to it and not to the tile before it. */
+.staff-view-options > .octave-controls {
+    margin-left: 0.4rem;
+}
+
+.staff-theme-toggle {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
 }
 
 /* Up to 48rem every row of these tiles fills its panel; on a wider phone on its side these two do as well. */
@@ -3735,6 +3842,12 @@ kbd {
 
 .learning-disclosure[open] summary::after {
     transform: rotate(225deg);
+}
+
+/* It has a Hide like the cards, which takes the free space, and stands as far from its chevron as theirs. */
+.visualization-help > summary::after {
+    order: 2;
+    margin-left: 0.1rem;
 }
 
 .learning-disclosure > p {
@@ -4803,6 +4916,7 @@ kbd {
 
     .staff-view-options > .octave-controls {
         flex-basis: 100%;
+        margin-left: 0;
     }
 
     /* The label stands beside its field, which takes the rest of the width. */
@@ -4811,13 +4925,9 @@ kbd {
         align-items: center;
     }
 
-    .octave-controls {
-        flex-wrap: nowrap;
-    }
-
-    .octave-picker,
-    .octave-picker > .dropdown-select {
+    .octave-stepper {
         flex: 1;
+        max-width: 22rem;
     }
 
     /* The panel's gap comes on top, which makes the space above the line the one under it. */
@@ -4981,6 +5091,18 @@ kbd {
     }
 }
 
+/* On a phone on its side the octave fits beside the two tiles, which keeps its arrows close together. */
+@media (38rem <= width <= 48rem) {
+    .staff-view-options:has(> .octave-controls) > .control-checkbox,
+    .staff-view-options > .octave-controls {
+        flex: 1 1 auto;
+    }
+
+    .staff-view-options > .octave-controls {
+        margin-left: 0.4rem;
+    }
+}
+
 @media (max-width: 32rem) {
     .score-file-picker .control-checkbox {
         flex-basis: 100%;
@@ -4997,22 +5119,28 @@ kbd {
         flex-basis: 100%;
     }
 
+    .settings-card > summary {
+        --heading-gap: 0.6rem;
+    }
+
     .analysis-card > summary,
     .fingering-tools-card > summary,
     .loaded-score-card > summary,
     .practice-card > summary,
     .progress-card > summary,
-    .storage-card > summary {
+    .storage-card > summary,
+    .timing-metronome-card > summary {
         flex-wrap: wrap;
-        gap: 0.3rem 0.6rem;
+        row-gap: 0.3rem;
     }
 
-    /* After the chevron and Hide, so those two stay on the heading's first line. */
+    /* After Hide and the chevron, so those two stay on the heading's first line. */
     .loaded-score-card > summary span,
     .progress-card > summary span,
-    .storage-card > summary span:not(:empty) {
+    .storage-card > summary span:not(:empty),
+    .timing-metronome-card > summary span {
         flex-basis: 100%;
-        order: 2;
+        order: 3;
     }
 
     /* The key to the line goes under the text in both cards: only the shorter one fits beside it. */

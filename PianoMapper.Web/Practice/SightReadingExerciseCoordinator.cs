@@ -435,6 +435,65 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             ? session.PromptResults.Last(result => result.OnsetDeviation.HasValue).BeatShift
             : 0;
 
+    /// <summary>The learner's choices, for the page to keep in the browser. The exercise on screen is not part of them.</summary>
+    internal ExerciseSettings Settings => new()
+    {
+        Staff = Staff,
+        PresetId = PresetId,
+        PromptCount = PromptCountOption,
+        IsGrandStaff = IsGrandStaff,
+        IsHandsTogether = HandsTogether,
+        RhythmPreset = RhythmPreset,
+        Motion = Motion,
+        IntervalSteps = IntervalSteps,
+        Scale = SelectedScale,
+        ScaleHands = ScaleHands,
+        ScaleOctaves = ScaleOctaves,
+        ScaleOctavesApart = ScaleOctavesApart,
+        Chords = SelectedChordExercise,
+        NoteReadingTiming = NoteReadingTiming,
+        ScaleTiming = GetTiming(PracticeExerciseKind.Scales),
+        ChordTiming = GetTiming(PracticeExerciseKind.Chords),
+        RevealNoteNames = RevealNoteNamesWhileActive,
+        RevealFingering = RevealFingeringWhileActive,
+        RevealKeys = RevealKeysWhileActive,
+        ShowNoteLengths = ShowNoteLengths,
+        ClickWhilePlaying = ClickWhilePlaying,
+        CoachHints = CoachHints,
+        AutoNext = AutoNext,
+        AutoRestart = AutoRestart,
+    };
+
+    /// <summary>Takes over choices the browser kept. An exercise on screen goes on with those it was started with.</summary>
+    internal void ApplySettings(ExerciseSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        SetStaff(settings.Staff);
+        SetPresetId(settings.PresetId);
+        SetPromptCountOption(settings.PromptCount);
+        SetIsGrandStaff(settings.IsGrandStaff);
+        SetHandsTogether(settings.IsHandsTogether);
+        SetRhythmPreset(settings.RhythmPreset);
+        SetMotion(settings.Motion);
+        SetIntervalSteps(settings.IntervalSteps);
+        SetScale(settings.Scale);
+        SetScaleHands(settings.ScaleHands);
+        SetScaleOctaves(settings.ScaleOctaves);
+        SetScaleOctavesApart(settings.ScaleOctavesApart);
+        SetChordExercise(settings.Chords);
+        // After the rhythm, which can drop the chosen tempo.
+        timingByKind[PracticeExerciseKind.NoteReading] = settings.NoteReadingTiming;
+        timingByKind[PracticeExerciseKind.Scales] = settings.ScaleTiming;
+        timingByKind[PracticeExerciseKind.Chords] = settings.ChordTiming;
+        SetRevealNoteNamesWhileActive(settings.RevealNoteNames);
+        SetRevealFingeringWhileActive(settings.RevealFingering);
+        SetRevealKeysWhileActive(settings.RevealKeys);
+        SetShowNoteLengths(settings.ShowNoteLengths);
+        SetClickWhilePlaying(settings.ClickWhilePlaying);
+        SetCoachHints(settings.CoachHints);
+        SetAutomaticStart(settings.AutoNext, settings.AutoRestart);
+    }
+
     internal void SetStaff(Staff staff) => Staff = staff;
 
     internal void SetFingeringProfile(ScoreFingeringProfile profile)

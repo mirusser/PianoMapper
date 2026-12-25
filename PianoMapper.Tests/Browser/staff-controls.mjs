@@ -673,6 +673,86 @@ const checkDeviceStorage = async page => {
     await page.getByText("Restore complete.").waitFor();
 };
 
+// In every card's heading the chevron stands in the right corner and Hide right before it, in line down the page.
+const checkCardCorners = async (page, sizes) => {
+    await page.getByRole("button", { name: "Panels" }).click({ timeout: 60000 });
+    for (const panel of await page.locator("#panel-menu").getByRole("checkbox").all()) {
+        await panel.check();
+    }
+    await page.keyboard.press("Escape");
+    for (const isOpen of [true, false]) {
+        for (const [width, height] of sizes) {
+            await page.setViewportSize({ width, height });
+            const { cards, overflow } = await page.evaluate(isOpen => ({
+                cards: [...document.querySelectorAll("details:has(> summary > .panel-hide-button)")].map(card => {
+                    card.open = isOpen;
+                    const heading = card.firstElementChild;
+                    const hide = heading.querySelector(".panel-hide-button").getBoundingClientRect();
+                    const inLine = [...heading.children].filter(part => part.checkVisibility())
+                        .map(part => part.getBoundingClientRect())
+                        .filter(part => part.width > 0 && part.top < hide.bottom && part.bottom > hide.top);
+                    return {
+                        name: heading.innerText.split("\n")[0],
+                        corner: Math.round(card.getBoundingClientRect().right - hide.right),
+                        isLast: inLine.every(part => part.right <= hide.right),
+                        isUncut: heading.scrollWidth <= heading.clientWidth + 1,
+                    };
+                }),
+                overflow: document.documentElement.scrollWidth - innerWidth,
+            }), isOpen);
+            const at = `at ${width} px: ${JSON.stringify(cards)}`;
+            assert.equal(cards.length, 11, `Every card can be hidden ${at}`);
+            assert.ok(cards.every(card => card.isLast && card.isUncut && card.corner >= 24), `The chevron has the corner after Hide ${at}`);
+            assert.ok(Math.max(...cards.map(card => card.corner)) - Math.min(...cards.map(card => card.corner)) <= 1, `The Hide buttons are in line ${at}`);
+            assert.ok(overflow <= 0, `The headings do not widen the page ${at}`);
+        }
+    }
+
+    // For a finger the card's whole corner folds it, not only the few pixels of the chevron.
+    const timing = page.locator(".timing-metronome-card");
+    const isTouch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    for (const [isOpen, fromEdge] of [[true, 0.5], [false, isTouch ? 0.1 : 0.5]]) {
+        await timing.locator(":scope > summary").scrollIntoViewIfNeeded();
+        const [card, hide] = [await timing.boundingBox(), await timing.locator(".panel-hide-button").boundingBox()];
+        const [hideEnd, cardEnd] = [hide.x + hide.width, card.x + card.width];
+        await page.mouse.click(cardEnd - (cardEnd - hideEnd) * fromEdge, hide.y + hide.height / 2);
+        assert.equal(await timing.evaluate(element => element.open), isOpen, "The chevron folds and unfolds its card.");
+    }
+};
+
+// Each note value has its note beside it, on paper as wide as the others', and the list stays inside the window.
+const checkBeatNotes = async page => {
+    const timing = page.locator(".timing-metronome-card");
+    await timing.evaluate(card => { card.open = true; });
+    const beat = timing.getByRole("combobox", { name: "One beat is a" });
+    // In the middle, where a phone on its side has the least room above and below.
+    await beat.evaluate(control => control.scrollIntoView({ block: "center", behavior: "instant" }));
+    await beat.click();
+    await timing.getByRole("option").first().waitFor();
+    const { options, isInside } = await timing.locator('[role="listbox"]:popover-open').evaluate(list => {
+        const frame = list.getBoundingClientRect();
+        return {
+            options: [...list.querySelectorAll("[role=option]")].map(option => {
+                const [text, picture] = [...option.children].map(part => part.getBoundingClientRect());
+                return {
+                    width: picture.width,
+                    height: picture.height,
+                    isBeside: picture.left > text.right && picture.right <= option.getBoundingClientRect().right,
+                    isOnOneLine: text.height < 24,
+                };
+            }),
+            isInside: frame.left >= 0 && frame.right <= innerWidth && frame.top >= 0 && frame.bottom <= innerHeight &&
+                list.scrollWidth <= list.clientWidth,
+        };
+    });
+    const at = `at ${page.viewportSize().width} px: ${JSON.stringify(options)}`;
+    assert.equal(options.length, 5);
+    assert.ok(isInside, `The note values fit the window ${at}`);
+    assert.ok(options.every(option => option.isBeside && option.isOnOneLine && option.width === options[0].width && option.height > 24),
+        `Every note value has its note ${at}`);
+    await page.keyboard.press("Escape");
+};
+
 const inOnePage = async (options, ...checks) => {
     const context = await browser.newContext({ ...options, ignoreHTTPSErrors: true });
     await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
@@ -711,7 +791,7 @@ const checkStaffView = async state => {
     const page = await context.newPage();
     await page.goto(url);
     await page.getByRole("button", { name: "Staff view", exact: true }).click({ timeout: 60000 });
-    await page.getByText("Aids for the next exercise").click();
+    await page.getByText("Exercise hints").click();
     if (state === "loaded score") {
         await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
         await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
@@ -728,31 +808,38 @@ const checkStaffView = async state => {
                     .map(row => [Math.min(...row.map(part => part.left)) - panel.left, panel.right - Math.max(...row.map(part => part.right))]);
             });
             const buttons = [...document.querySelectorAll(".octave-controls button")].map(button => {
-                const { width, height } = button.getBoundingClientRect();
-                return { width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
+                const { left, width, height } = button.getBoundingClientRect();
+                return { left, width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
             });
             return { rows, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
-        assert.ok(rows.length >= 3 && rows.flat().every(gap => Math.abs(gap) < 1), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
+        assert.ok(rows.length >= 2 && rows.flat().every(gap => Math.abs(gap) < 1), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
         assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
         if (state === "free staff") {
             assert.deepEqual(buttons.map(({ name, title, text }) => [name, title, text]),
                 [["Octave down", "Octave down", ""], ["Octave up", "Octave up", ""]], `The octave buttons are icons with names ${at}.`);
             assert.ok(buttons.every(button => button.width >= 40 && button.height >= 40), `The octave buttons are easy to hit ${at}.`);
+            const [down, up] = buttons;
+            assert.ok(up.left - (down.left + down.width) < 260, `The octave's two arrows stay close together ${at}: ${JSON.stringify(buttons)}`);
         }
     }
 
     if (state === "free staff") {
         const [down, up] = [page.getByRole("button", { name: "Octave down" }), page.getByRole("button", { name: "Octave up" })];
+        const showsOctave = octave => page.waitForFunction(range => document.querySelector(".octave-range").textContent === range &&
+            document.querySelector(".grand-staff-header .panel-context").textContent.endsWith(range), `C${octave}–C${octave + 1}`);
+        await showsOctave(4);
         for (let octave = 4; octave > 1; octave--) {
             await down.click();
+            await showsOctave(octave - 1);
         }
         assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [true, false], "Octave 1 is the lowest.");
         for (let octave = 1; octave < 8; octave++) {
             await up.click();
         }
+        await showsOctave(8);
         assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [false, true], "Octave 8 is the highest.");
     }
 
@@ -856,6 +943,11 @@ try {
     await inOnePage(phone, checkSavedScores, checkFingeringTools);
     await inOnePage(phone, checkPiano, checkRunButtons, checkDeviceStorage);
     await inOnePage({ viewport: { width: 1280, height: 900 } }, checkCardsOnComputer);
+    await inOnePage(phone, page => checkCardCorners(page, phoneSizes));
+    await inOnePage({ viewport: { width: 1280, height: 900 } }, page => checkCardCorners(page, desktop), checkBeatNotes);
+    for (const [width, height] of [[360, 780], [764, 360]]) {
+        await inOnePage({ ...phone, viewport: { width, height } }, page => checkCardCorners(page, [[width, height]]), checkBeatNotes);
+    }
     await run([...portrait, ...landscape], { isMobile: true, hasTouch: true }, async (page, [width]) => {
         const [previous, next] = await navigation(page);
         assert.ok(Math.abs(previous.top - next.top) < 0.5, `The measure buttons share a row at ${width} px.`);

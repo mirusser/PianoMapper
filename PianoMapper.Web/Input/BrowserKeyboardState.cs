@@ -2,10 +2,13 @@ namespace PianoMapper.Web.Input;
 
 internal sealed class BrowserKeyboardState
 {
+    internal const int MinimumOctave = 1;
+    internal const int MaximumOctave = 8;
+
     internal BrowserKeyboardState(int initialOctave)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(initialOctave, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(initialOctave, 8);
+        ArgumentOutOfRangeException.ThrowIfLessThan(initialOctave, MinimumOctave);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(initialOctave, MaximumOctave);
 
         CurrentOctave = initialOctave;
     }
@@ -68,7 +71,7 @@ internal sealed class BrowserKeyboardState
 
     internal BrowserInputCommand ChangeOctave(int octave, TimeSpan eventTime)
     {
-        CurrentOctave = Math.Clamp(octave, 1, 8);
+        CurrentOctave = Math.Clamp(octave, MinimumOctave, MaximumOctave);
         return new BrowserInputCommand(
             BrowserInputCommandKind.OctaveChanged,
             IsHandled: true,

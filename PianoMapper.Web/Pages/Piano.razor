@@ -49,6 +49,8 @@
                      ExerciseKind="@sightReadingExerciseCoordinator.RunKind"
                      ShowsGradeColors="@CanShowGradeColors"
                      ShowsReviewRings="@(sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review)"
+                     IsLightMode="@isLightMode"
+                     IsLightModeChanged="value => isLightMode = value"
                      ShowBeatLines="@showBeatLines"
                      CanResetScoreHighlights="@CanResetHighlights"
                      ResetScoreHighlights="ResetScoreHighlightsAsync"
@@ -79,6 +81,8 @@
                          sightReadingExerciseCoordinator.RevealKeysWhileActive,
                          IsSightReadingExerciseActive,
                          IsSightReadingExerciseInProgress))"
+                     KeyLabels="@keyLabels"
+                     KeyLabelsChanged="value => keyLabels = value"
                      ScoreKeyHintsChanged="SetShowNextKeyHintsAsync"
                      ExerciseKeyHintsChanged="value => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealKeys(value))"
                      PointerNoteOn="@pointerNoteOn"
@@ -141,7 +145,7 @@
                 }
                 else
                 {
-                    @OctaveControls
+                    <OctavePicker Octave="@keyboardState.CurrentOctave" OctaveChanged="ChangeOctaveAsync" />
                 }
             </StaffViewOptions>
             <StaffViewDetails>
@@ -152,7 +156,7 @@
                 @if (!IsSightReadingExerciseInProgress)
                 {
                     <details class="learning-disclosure staff-exercise-options">
-                        <summary>Aids for the next exercise</summary>
+                        <summary>Exercise hints</summary>
                         <div class="controls view-option-controls">
                             <label class="control-checkbox">
                                 <input type="checkbox"
@@ -375,7 +379,7 @@
                             </div>
                             @if (NotationScore is not null)
                             {
-                                @OctaveControls
+                                <OctavePicker Octave="@keyboardState.CurrentOctave" OctaveChanged="ChangeOctaveAsync" />
                             }
                             <p class="control-note" id="computer-piano-help">
                                 Optional: MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
@@ -566,7 +570,12 @@
                                                     Options="BeatNoteOptions"
                                                     Value="@displayTimeSignature.BeatNoteValue.Denominator.ToString(CultureInfo.InvariantCulture)"
                                                     Disabled="@IsSightReadingExerciseActive"
-                                                    OnChange="SelectBeatNoteAsync" />
+                                                    HasSmallPictures="true"
+                                                    OnChange="SelectBeatNoteAsync">
+                                        <OptionPicture Context="beat">
+                                            <NoteValuePicture Denominator="@int.Parse(beat.Value, CultureInfo.InvariantCulture)" />
+                                        </OptionPicture>
+                                    </DropdownSelect>
                                 </div>
                                 <label class="timing-field">
                                     <span>Tempo (BPM)</span>
@@ -737,49 +746,25 @@
 <PageFooter />
 
 @code {
-    private RenderFragment OctaveControls => @<div class="controls octave-controls" role="group" aria-label="Keyboard octave">
-        <div class="octave-picker">
-            <span>Octave</span>
-            <DropdownSelect Label="Octave"
-                            Options="OctaveOptions"
-                            Value="@keyboardState.CurrentOctave.ToString(CultureInfo.InvariantCulture)"
-                            OnChange="SelectOctaveAsync" />
-        </div>
-        <button class="button-quiet" type="button" @onclick="OctaveDownAsync"
-                disabled="@(keyboardState.CurrentOctave == 1)"
-                aria-label="Octave down" title="Octave down">
-            <ActionIcon Kind="ActionIconKind.ArrowDown" />
-        </button>
-        <button class="button-quiet" type="button" @onclick="OctaveUpAsync"
-                disabled="@(keyboardState.CurrentOctave == 8)"
-                aria-label="Octave up" title="Octave up">
-            <ActionIcon Kind="ActionIconKind.ArrowUp" />
-        </button>
-    </div>;
-
     private const string TestNoteId = "test-note";
-    private const int MinimumMeterNumerator = 1;
-    private const int MaximumMeterNumerator = 12;
-    private const int MinimumVisibleMeasureCount = 1;
+    internal const int MinimumMeterNumerator = 1;
+    internal const int MaximumMeterNumerator = 12;
+    internal const int MinimumVisibleMeasureCount = 1;
     // Dense runs can still be hard to read when the time axis leaves little room for each note.
-    private const int MaximumVisibleMeasureCount = 12;
+    internal const int MaximumVisibleMeasureCount = 12;
     private const int MaximumFingeringAlternatives = 3;
-    private const int MinimumTempoBeatsPerMinute = 30;
-    private const int MaximumTempoBeatsPerMinute = 300;
+    internal const int MinimumTempoBeatsPerMinute = 30;
+    internal const int MaximumTempoBeatsPerMinute = 300;
     private const int ScorePagesToPaintAhead = 2;
-    private const int StrictToleranceMilliseconds = 30;
-    private const int NormalToleranceMilliseconds = 60;
-    private const int RelaxedToleranceMilliseconds = 100;
+    internal const int StrictToleranceMilliseconds = 30;
+    internal const int NormalToleranceMilliseconds = 60;
+    internal const int RelaxedToleranceMilliseconds = 100;
     private static readonly DropdownOption[] StaffOptions =
     [
         new(string.Empty, "Both staves"),
         new(nameof(Staff.Treble), "Treble"),
         new(nameof(Staff.Bass), "Bass"),
     ];
-    private static readonly DropdownOption[] OctaveOptions = Enumerable.Range(1, 8)
-        .Select(octave => octave.ToString(CultureInfo.InvariantCulture))
-        .Select(octave => new DropdownOption(octave, octave))
-        .ToArray();
     private static readonly DropdownOption[] BeatNoteOptions =
     [
         new("1", "Whole note (1)"),
@@ -947,6 +932,13 @@
     // Set once the learner shows or hides a panel, which the stored choices read after the first render must not undo.
     private bool hasChosenPanels;
     private bool hasStorageFailed;
+    // Keeps the choices that CaptureOptions lists for the next visit.
+    private BrowserPageOptionsStore pageOptionsStore = null!;
+    private PageOptions savedOptions = new();
+    // Set once the learner changes an option, which the stored options read after the first render must not undo.
+    private bool hasChangedOptions;
+    private bool isLightMode = true;
+    private KeyLabelMode keyLabels;
     private bool showNoteLabels = true;
     private bool showBeatLines = true;
     private bool showFingerings = true;
@@ -967,6 +959,8 @@
     private NoteReadingMode idleNoteReadingMode = NoteReadingMode.PitchAndOrder;
     private TimeSignature displayTimeSignature = new(4, new NoteValue(4));
     private Tempo displayTempo = new(120);
+    // What the learner chose for free play and the metronome. While a score or an exercise is open, its own are displayed.
+    private (TimeSignature TimeSignature, Tempo Tempo) freePlayTiming;
     // What is typed into the Beats per measure and Tempo fields but not committed yet: see GetTypedTiming.
     private string? typedMeterNumeratorText;
     private string? typedTempoText;
@@ -1477,6 +1471,9 @@
         // Before the first render, so a panel the learner hid never flashes up.
         panelVisibilityStore = new BrowserPanelVisibilityStore(JS);
         panelVisibility = panelVisibilityStore.Load();
+        pageOptionsStore = new BrowserPageOptionsStore(JS);
+        ApplyOptions(pageOptionsStore.Load());
+        RefreshCanvasScene(TimeSpan.Zero);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -1490,6 +1487,7 @@
                 await pianoCanvas.ShowStaffAsync();
             }
 
+            await SaveChangedOptionsAsync();
             return;
         }
 
@@ -1505,6 +1503,12 @@
         if (!hasChosenPanels)
         {
             panelVisibility = storedPanels;
+        }
+
+        PageOptions storedOptions = await pageOptionsStore.LoadLocalAsync(LocalLibrary);
+        if (!hasChangedOptions)
+        {
+            await ReplaceOptionsAsync(storedOptions);
         }
 
         if (hasStorageFailed)
@@ -1551,6 +1555,7 @@
         if (applyPreferences)
         {
             panelVisibility = await panelVisibilityStore.LoadLocalAsync(LocalLibrary);
+            await ReplaceOptionsAsync(await pageOptionsStore.LoadLocalAsync(LocalLibrary));
             ApplyFingeringProfile(await fingeringProfileStore.LoadAsync());
             if (AudioSession.IsInitialized)
             {
@@ -1563,6 +1568,119 @@
                 await SelectSoundSourceAsync(requested);
             }
         }
+    }
+
+    private PageOptions CaptureOptions() => new()
+    {
+        IsLightMode = isLightMode,
+        ShowNoteNames = showNoteLabels,
+        ShowBeatLines = showBeatLines,
+        ShowFingerings = showFingerings,
+        ShowNoteLengths = showLengthBars,
+        VisibleMeasureCount = visibleMeasureCount,
+        Octave = keyboardState.CurrentOctave,
+        KeyLabels = keyLabels,
+        ShowNextKeys = showNextKeyHints,
+        PlaybackStaff = playbackStaff,
+        PlayWithClick = playScoreWithClick,
+        PlayRepeats = playRepeats,
+        NoteChecking = idleNoteReadingMode,
+        PracticeStaff = practiceStaff,
+        PlayOtherStaff = playOtherPracticeStaff,
+        OtherStaffVolume = otherPracticeStaffVolume,
+        RepeatPassage = repeatPracticePassage,
+        IsComputerPianoEnabled = computerPianoState.IsEnabled,
+        TimeSignature = freePlayTiming.TimeSignature,
+        Tempo = freePlayTiming.Tempo,
+        OnTimeToleranceMilliseconds = OnTimeToleranceMilliseconds,
+        ClickVolume = manualMetronomeVolume,
+        ClickTimbre = manualMetronomeTimbre,
+        BeatGrouping = manualMetronomeGrouping,
+        PracticeKind = selectedPracticeKind,
+        Exercise = sightReadingExerciseCoordinator.Settings,
+    };
+
+    private void ApplyOptions(PageOptions options)
+    {
+        isLightMode = options.IsLightMode;
+        showNoteLabels = options.ShowNoteNames;
+        showBeatLines = options.ShowBeatLines;
+        showFingerings = options.ShowFingerings;
+        showLengthBars = options.ShowNoteLengths;
+        visibleMeasureCount = options.VisibleMeasureCount;
+        keyboardState.ChangeOctave(options.Octave, TimeSpan.Zero);
+        keyLabels = options.KeyLabels;
+        showNextKeyHints = options.ShowNextKeys;
+        playbackStaff = options.PlaybackStaff;
+        playScoreWithClick = options.PlayWithClick;
+        playRepeats = options.PlayRepeats;
+        idleNoteReadingMode = options.NoteChecking;
+        practiceStaff = options.PracticeStaff;
+        playOtherPracticeStaff = options.PlayOtherStaff;
+        otherPracticeStaffVolume = options.OtherStaffVolume;
+        repeatPracticePassage = options.RepeatPassage;
+        computerPianoState.SetEnabled(options.IsComputerPianoEnabled);
+        freePlayTiming = (options.TimeSignature, options.Tempo);
+        if (timingBeforeSightReadingExercise is not null && importedScore is null)
+        {
+            timingBeforeSightReadingExercise = freePlayTiming;
+        }
+        else if (importedScore is null)
+        {
+            (displayTimeSignature, displayTempo) = freePlayTiming;
+        }
+
+        onTimeTolerance = TimeSpan.FromMilliseconds(options.OnTimeToleranceMilliseconds);
+        manualMetronomeVolume = options.ClickVolume;
+        manualMetronomeTimbre = options.ClickTimbre;
+        manualMetronomeGrouping = options.BeatGrouping;
+        selectedPracticeKind = options.PracticeKind;
+        sightReadingExerciseCoordinator.ApplySettings(options.Exercise);
+        savedOptions = CaptureOptions();
+    }
+
+    /// <summary>Changes the options of a page that is already open, where a score or an exercise can be on the staff.</summary>
+    private async Task ReplaceOptionsAsync(PageOptions options)
+    {
+        if (options == CaptureOptions())
+        {
+            return;
+        }
+
+        await AbortPracticeAsync(updateStatus: false);
+        await StopScorePlaybackAsync();
+        if (Metronome.IsRunning)
+        {
+            await StopMetronomeAsync();
+        }
+
+        ApplyOptions(options);
+        await SetSelectedScoreAsync(selectedScore);
+        ShowScoreKeys();
+        if (!IsSightReadingExerciseActive)
+        {
+            ResetNoteReadingSession();
+        }
+
+        ResetScoreWindowPair();
+        await RefreshNotationVisibilityAsync();
+    }
+
+    /// <summary>
+    /// Keeps the learner's options for the next visit. Every choice redraws the page, so checking after each render misses
+    /// none, not even those a drill, a guided path or the next scale changes.
+    /// </summary>
+    private async Task SaveChangedOptionsAsync()
+    {
+        PageOptions options = CaptureOptions();
+        if (options == savedOptions)
+        {
+            return;
+        }
+
+        savedOptions = options;
+        hasChangedOptions = true;
+        await pageOptionsStore.SaveLocalAsync(options, LocalLibrary);
     }
 
     private void RefreshProgressViews() =>
@@ -3180,17 +3298,8 @@
         return scorePageVisits;
     }
 
-    private Task OctaveDownAsync() =>
-        ApplyInputCommandAsync(keyboardState.ChangeOctave(keyboardState.CurrentOctave - 1, GetAnchorTime()));
-
-    private Task OctaveUpAsync() =>
-        ApplyInputCommandAsync(keyboardState.ChangeOctave(keyboardState.CurrentOctave + 1, GetAnchorTime()));
-
-    private Task SelectOctaveAsync(ChangeEventArgs eventArgs)
-    {
-        int octave = int.Parse((string)eventArgs.Value!, CultureInfo.InvariantCulture);
-        return ApplyInputCommandAsync(keyboardState.ChangeOctave(octave, GetAnchorTime()));
-    }
+    private Task ChangeOctaveAsync(int octave) =>
+        ApplyInputCommandAsync(keyboardState.ChangeOctave(octave, GetAnchorTime()));
 
     private void RememberTypedMeterNumerator(ChangeEventArgs eventArgs) =>
         typedMeterNumeratorText = eventArgs.Value?.ToString();
@@ -3414,6 +3523,11 @@
 
         displayTimeSignature = timeSignature;
         displayTempo = tempo;
+        if (importedScore is null && !IsSightReadingExerciseActive)
+        {
+            freePlayTiming = (timeSignature, tempo);
+        }
+
         if (importedScore is not null)
         {
             int previousMeasureCount = loadedScore?.Measures.Count ?? 0;

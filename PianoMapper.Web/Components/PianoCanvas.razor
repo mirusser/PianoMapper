@@ -9,7 +9,7 @@
                 <h2 id="piano-view-heading">Grand staff</h2>
                 @if (RunBar is not null && Scene.Kind == PianoCanvasSceneKind.GrandStaff)
                 {
-                    <GrandStaffRunBar State="RunBar" IsLightMode="@isLightMode" OnCommand="OnRunBarCommand" TransportContent="TransportContent" />
+                    <GrandStaffRunBar State="RunBar" IsLightMode="@IsLightMode" OnCommand="OnRunBarCommand" TransportContent="TransportContent" />
                 }
             </div>
             @if (Scene.Kind == PianoCanvasSceneKind.GrandStaff)
@@ -56,10 +56,13 @@
         {
             <div id="grand-staff-view-options" class="view-options" role="group" aria-label="Staff view">
                 <div class="controls view-option-controls staff-view-options">
-                    <label class="control-checkbox">
-                        <input type="checkbox" @bind="isLightMode" />
-                        Light mode
-                    </label>
+                    <button class="button-quiet staff-theme-toggle" type="button"
+                            aria-label="Light mode"
+                            aria-pressed="@(IsLightMode ? "true" : "false")"
+                            title="@(IsLightMode ? "Switch to dark mode" : "Switch to light mode")"
+                            @onclick="() => IsLightModeChanged.InvokeAsync(!IsLightMode)">
+                        <ActionIcon Kind="@(IsLightMode ? ActionIconKind.Sun : ActionIconKind.Moon)" />
+                    </button>
                     @StaffViewOptions
                 </div>
                 @StaffViewDetails
@@ -68,7 +71,7 @@
         @if (isColorKeyOpen)
         {
             <GrandStaffColorKey IsScoreView="@IsScoreView"
-                                IsLightMode="@isLightMode"
+                                IsLightMode="@IsLightMode"
                                 ShowsGrades="@ShowsGradeColors"
                                 ShowsReviewRings="@ShowsReviewRings"
                                 ShowsLengthBars="@(Scene is GrandStaffScene { LengthBars.Count: > 0 } ||
@@ -77,7 +80,7 @@
                                                    SecondaryScoreOverlay is { PlayedBars.Count: > 0 })" />
         }
         <div class="piano-canvas-stack @(UsesRowLayout ? "piano-canvas-stack-score" : null)">
-            <div class="score-sheet @(isLightMode ? "score-sheet-light" : null)">
+            <div class="score-sheet @(IsLightMode ? "score-sheet-light" : null)">
                 @if (IsScoreView && PrimaryScoreRangeLabel is not null)
                 {
                     <div class="score-row-label @(GetCurrentRowClass(PrimaryScoreRowStatus))">
@@ -100,7 +103,7 @@
                             @onclick="SelectPrimaryScoreNoteAsync">
                         Piano visualization.
                     </canvas>
-                    <div @ref="scoreCursorElement" class="score-playback-cursor @(isLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
+                    <div @ref="scoreCursorElement" class="score-playback-cursor @(IsLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
                 </div>
                 @if (ShowsAutoNextCountdown)
                 {
@@ -128,7 +131,7 @@
                                 @onclick="SelectSecondaryScoreNoteAsync">
                             Secondary imported-score grand staff.
                         </canvas>
-                        <div @ref="secondaryScoreCursorElement" class="score-playback-cursor @(isLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
+                        <div @ref="secondaryScoreCursorElement" class="score-playback-cursor @(IsLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
                     </div>
                 </div>
             </div>
@@ -143,6 +146,8 @@
                            NextMidiNumbers="@NextKeyboardMidiNumbers"
                            ShownKeys="@ShownKeys"
                            HintOptions="@KeyboardHintOptions"
+                           KeyLabels="@KeyLabels"
+                           KeyLabelsChanged="KeyLabelsChanged"
                            ScoreKeyHintsChanged="ScoreKeyHintsChanged"
                            ExerciseKeyHintsChanged="ExerciseKeyHintsChanged"
                            PointerNoteOn="PointerNoteOn"
@@ -341,7 +346,6 @@
     private ElementReference spectrumCanvas;
     private FullPianoKeyboard? fullPianoKeyboard;
     private IJSObjectReference? module;
-    private bool isLightMode = true;
     private bool isStaffViewOpen;
     // The color key starts closed on every visit; it is opened to look a color up.
     private bool isColorKeyOpen;
@@ -436,7 +440,7 @@
         return module is null
             ? ValueTask.CompletedTask
             : module.InvokeModuleVoidAsync(
-                "prepareScorePages", canvas, secondaryCanvas, pageCount, lookAheadPageIndices, isLightMode, ShowBeatLines);
+                "prepareScorePages", canvas, secondaryCanvas, pageCount, lookAheadPageIndices, IsLightMode, ShowBeatLines);
     }
 
     internal ValueTask ClearPreparedScorePagesAsync() => PrepareScorePagesAsync(pageCount: 0, []);
@@ -479,6 +483,13 @@
     /// <summary>Whether a finished exercise's review rings can be on the staff, so the color key lists them.</summary>
     [Parameter]
     public bool ShowsReviewRings { get; set; }
+
+    /// <summary>Whether the staff is drawn on white paper instead of the dark page.</summary>
+    [Parameter]
+    public bool IsLightMode { get; set; } = true;
+
+    [Parameter]
+    public EventCallback<bool> IsLightModeChanged { get; set; }
 
     [Parameter]
     public bool ShowBeatLines { get; set; } = true;
@@ -556,6 +567,12 @@
 
     [Parameter]
     public KeyboardHintOptions KeyboardHintOptions { get; set; }
+
+    [Parameter]
+    public KeyLabelMode KeyLabels { get; set; }
+
+    [Parameter]
+    public EventCallback<KeyLabelMode> KeyLabelsChanged { get; set; }
 
     [Parameter]
     public EventCallback<bool> ScoreKeyHintsChanged { get; set; }
@@ -701,7 +718,7 @@
         ScoreNoteAddress? effectiveSelectedScoreNote = CanSelectScoreNotes ? SelectedScoreNote : null;
 
         // Feedback indices and cursor coordinates both belong to the scene drawn in this update.
-        if (!ReferenceEquals(Scene, lastPushedScene) || isLightMode != lastPushedIsLightMode ||
+        if (!ReferenceEquals(Scene, lastPushedScene) || IsLightMode != lastPushedIsLightMode ||
             ShowBeatLines != lastPushedShowBeatLines)
         {
             IPianoCanvasScene scene = Scene;
@@ -714,7 +731,7 @@
                 ShowsWaveform,
                 ShowsFrequencySpectrum,
                 effectiveSelectedScoreNote,
-                isLightMode,
+                IsLightMode,
                 overlay,
                 cursor,
                 ShowBeatLines);
@@ -724,7 +741,7 @@
             lastPushedSelectedScoreNote = effectiveSelectedScoreNote;
             lastPushedIsWaveformVisible = ShowsWaveform;
             lastPushedIsFrequencySpectrumVisible = ShowsFrequencySpectrum;
-            lastPushedIsLightMode = isLightMode;
+            lastPushedIsLightMode = IsLightMode;
             lastPushedShowBeatLines = ShowBeatLines;
             firstSceneRendered.TrySetResult();
         }
@@ -810,7 +827,7 @@
         }
 
         if (!ReferenceEquals(SecondaryScene, lastPushedSecondaryScene) ||
-            isLightMode != lastPushedSecondaryIsLightMode ||
+            IsLightMode != lastPushedSecondaryIsLightMode ||
             ShowBeatLines != lastPushedSecondaryShowBeatLines)
         {
             IPianoCanvasScene scene = SecondaryScene!;
@@ -823,7 +840,7 @@
                 false,
                 false,
                 effectiveSelectedScoreNote,
-                isLightMode,
+                IsLightMode,
                 overlay,
                 cursor,
                 ShowBeatLines);
@@ -831,7 +848,7 @@
             lastPushedSecondaryScoreOverlay = overlay;
             lastPushedSecondaryScoreCursor = cursor;
             lastPushedSecondarySelectedScoreNote = effectiveSelectedScoreNote;
-            lastPushedSecondaryIsLightMode = isLightMode;
+            lastPushedSecondaryIsLightMode = IsLightMode;
             lastPushedSecondaryShowBeatLines = ShowBeatLines;
         }
         else if (!ReferenceEquals(SecondaryScoreOverlay, lastPushedSecondaryScoreOverlay))

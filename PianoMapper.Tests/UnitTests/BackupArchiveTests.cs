@@ -16,6 +16,29 @@ public sealed class BackupArchiveTests
         Assert.Equal("synth", BackupArchive.Validate(archive).Preferences["sound"]);
     }
 
+    [Theory]
+    [InlineData("panels")]
+    [InlineData("options")]
+    [InlineData("fingering")]
+    public void Validate_StoredChoices_KeepsThem(string preference)
+    {
+        var manifest = new BackupManifest(BackupArchive.CurrentVersion, [], [], [],
+            new Dictionary<string, string> { [preference] = """{"IsLightMode":false}""" }, []);
+
+        byte[] archive = BackupArchive.Write(manifest, new Dictionary<Guid, byte[]>());
+
+        Assert.Equal("""{"IsLightMode":false}""", BackupArchive.Validate(archive).Preferences[preference]);
+    }
+
+    [Fact]
+    public void Validate_UnknownPreference_RejectsIt()
+    {
+        var manifest = new BackupManifest(BackupArchive.CurrentVersion, [], [], [],
+            new Dictionary<string, string> { ["unknown"] = "{}" }, []);
+
+        Assert.Throws<InvalidDataException>(() => BackupArchive.Write(manifest, new Dictionary<Guid, byte[]>()));
+    }
+
     [Fact]
     public void Validate_TruncatedArchive_RejectsIt()
     {

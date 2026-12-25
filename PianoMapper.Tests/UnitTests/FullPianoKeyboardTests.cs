@@ -52,20 +52,20 @@ public sealed class FullPianoKeyboardTests
 
             Invoke("ToggleKeyOptions");
             Assert.Contains("aria-expanded=\"true\"", root.ToHtmlString(), StringComparison.Ordinal);
-            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "Names" });
+            Invoke("SelectKeyLabelsAsync", new ChangeEventArgs { Value = "Names" });
             html = root.ToHtmlString();
             Assert.Equal(88, System.Text.RegularExpressions.Regex.Matches(html, "class=\"piano-key-label\"").Count);
             Assert.Contains(">C#</span>", html, StringComparison.Ordinal);
             Assert.DoesNotContain(">C4</span>", html, StringComparison.Ordinal);
 
-            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "NamesWithOctaves" });
+            Invoke("SelectKeyLabelsAsync", new ChangeEventArgs { Value = "NamesWithOctaves" });
             html = root.ToHtmlString();
             Assert.Equal(88, System.Text.RegularExpressions.Regex.Matches(html, "class=\"piano-key-label\"").Count);
             Assert.Contains(">A0</span>", html, StringComparison.Ordinal);
             Assert.Contains(">C#4</span>", html, StringComparison.Ordinal);
             Assert.Contains(">C8</span>", html, StringComparison.Ordinal);
 
-            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "CNotes" });
+            Invoke("SelectKeyLabelsAsync", new ChangeEventArgs { Value = "CNotes" });
             html = root.ToHtmlString();
             Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(html, "class=\"piano-key-label\"").Count);
             Assert.Contains(">C1</span>", html, StringComparison.Ordinal);
@@ -79,7 +79,7 @@ public sealed class FullPianoKeyboardTests
             await keyboard.UpdateNotesAsync(new HashSet<int> { 60 }, new HashSet<int>());
             Assert.Equal("updateNotes", Assert.Single(runtime.Module.Calls).Name);
             Assert.Contains(">C4</span>", root.ToHtmlString(), StringComparison.Ordinal);
-            Invoke("SetNoteLabelMode", new ChangeEventArgs { Value = "None" });
+            Invoke("SelectKeyLabelsAsync", new ChangeEventArgs { Value = "None" });
             Assert.DoesNotContain("piano-key-label", root.ToHtmlString(), StringComparison.Ordinal);
         });
     }
@@ -352,7 +352,21 @@ public sealed class FullPianoKeyboardTests
         });
     }
 
-    private static async Task<string> RenderKeyboardAsync(HashSet<int> nextMidiNumbers)
+    /// <summary>The page remembers the choice, so the piano opens with it, also after it was hidden.</summary>
+    [Theory]
+    [InlineData(KeyLabelMode.None, 0, "full-piano-keyboard ")]
+    [InlineData(KeyLabelMode.CNotes, 8, "full-piano-keyboard ")]
+    [InlineData(KeyLabelMode.Names, 88, "full-piano-keyboard full-piano-keyboard-name-labels")]
+    [InlineData(KeyLabelMode.NamesWithOctaves, 88, "full-piano-keyboard full-piano-keyboard-octave-labels")]
+    public async Task Keyboard_FirstRender_ShowsTheChosenNoteNames(KeyLabelMode labels, int expectedLabels, string expectedClass)
+    {
+        string html = await RenderKeyboardAsync([], labels);
+
+        Assert.Equal(expectedLabels, System.Text.RegularExpressions.Regex.Count(html, "class=\"piano-key-label\""));
+        Assert.Contains($"class=\"{expectedClass}\"", html, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> RenderKeyboardAsync(HashSet<int> nextMidiNumbers, KeyLabelMode labels = KeyLabelMode.None)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -365,6 +379,7 @@ public sealed class FullPianoKeyboardTests
             {
                 [nameof(FullPianoKeyboard.ActiveMidiNumbers)] = new HashSet<int>(),
                 [nameof(FullPianoKeyboard.NextMidiNumbers)] = nextMidiNumbers,
+                [nameof(FullPianoKeyboard.KeyLabels)] = labels,
             }))).ToHtmlString());
     }
 
@@ -377,6 +392,7 @@ public sealed class FullPianoKeyboardTests
         public HashSet<int> Next { get; } = [];
         public KeyboardHintOptions Hints { get; set; }
         public PianoKeyRange Shown { get; set; } = PianoKeyRange.MiddleC;
+        public KeyLabelMode Labels { get; private set; }
         public FullPianoKeyboard? Keyboard { get; private set; }
         public int RenderCount { get; private set; }
 
@@ -391,7 +407,12 @@ public sealed class FullPianoKeyboardTests
             builder.AddComponentParameter(2, nameof(FullPianoKeyboard.NextMidiNumbers), Next);
             builder.AddComponentParameter(3, nameof(FullPianoKeyboard.HintOptions), Hints);
             builder.AddComponentParameter(4, nameof(FullPianoKeyboard.ShownKeys), Shown);
-            builder.AddComponentReferenceCapture(5, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
+            builder.AddComponentParameter(5, nameof(FullPianoKeyboard.KeyLabels), Labels);
+            builder.AddComponentParameter(
+                6,
+                nameof(FullPianoKeyboard.KeyLabelsChanged),
+                EventCallback.Factory.Create<KeyLabelMode>(this, labels => Labels = labels));
+            builder.AddComponentReferenceCapture(7, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
             builder.CloseComponent();
         }
     }

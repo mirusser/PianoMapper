@@ -29,8 +29,8 @@
                     <span>Show note names</span>
                     <DropdownSelect Label="Show note names"
                                     Options="NoteLabelModeOptions"
-                                    Value="@noteLabelMode"
-                                    OnChange="SetNoteLabelMode" />
+                                    Value="@KeyLabels.ToString()"
+                                    OnChange="SelectKeyLabelsAsync" />
                 </div>
                 @if (!HintOptions.IsExerciseInProgress)
                 {
@@ -52,7 +52,7 @@
         </div>
     }
     <div class="full-piano-keyboard-scroll">
-        <div class="full-piano-keyboard @(noteLabelMode == "NamesWithOctaves" ? "full-piano-keyboard-octave-labels" : noteLabelMode == "Names" ? "full-piano-keyboard-name-labels" : null)"
+        <div class="full-piano-keyboard @(KeyLabels == KeyLabelMode.NamesWithOctaves ? "full-piano-keyboard-octave-labels" : KeyLabels == KeyLabelMode.Names ? "full-piano-keyboard-name-labels" : null)"
              @ref="keyboardSurface"
              role="group"
              aria-label="@KeyboardAriaLabel">
@@ -87,10 +87,10 @@
 @code {
     private static readonly DropdownOption[] NoteLabelModeOptions =
     [
-        new("None", "Off"),
-        new("Names", "All notes"),
-        new("NamesWithOctaves", "All notes with octaves"),
-        new("CNotes", "C notes with octaves"),
+        new(nameof(KeyLabelMode.None), "Off"),
+        new(nameof(KeyLabelMode.Names), "All notes"),
+        new(nameof(KeyLabelMode.NamesWithOctaves), "All notes with octaves"),
+        new(nameof(KeyLabelMode.CNotes), "C notes with octaves"),
     ];
 
     private IReadOnlyList<PianoKeyboardKey> keys = [];
@@ -100,7 +100,7 @@
     private bool needsOptionsRender;
     private bool isKeyOptionsOpen;
     private KeyboardHintOptions lastHintOptions;
-    private string noteLabelMode = "None";
+    private KeyLabelMode lastKeyLabels;
     private ElementReference keyboardSurface;
     private ElementReference keyArrows;
     private ElementReference keysInView;
@@ -119,6 +119,13 @@
 
     [Parameter]
     public KeyboardHintOptions HintOptions { get; set; }
+
+    /// <summary>Which keys show their note name. The page remembers it, also while the piano is hidden.</summary>
+    [Parameter]
+    public KeyLabelMode KeyLabels { get; set; }
+
+    [Parameter]
+    public EventCallback<KeyLabelMode> KeyLabelsChanged { get; set; }
 
     [Parameter]
     public EventCallback<bool> ScoreKeyHintsChanged { get; set; }
@@ -149,8 +156,9 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        needsOptionsRender |= isKeyOptionsOpen && lastHintOptions != HintOptions;
+        needsOptionsRender |= (isKeyOptionsOpen && lastHintOptions != HintOptions) || lastKeyLabels != KeyLabels;
         lastHintOptions = HintOptions;
+        lastKeyLabels = KeyLabels;
         if (SetNotes(ActiveMidiNumbers, NextMidiNumbers))
         {
             await PushNotesAsync();
@@ -211,17 +219,16 @@
         needsOptionsRender = true;
     }
 
-    private void SetNoteLabelMode(ChangeEventArgs args)
-    {
-        noteLabelMode = args.Value?.ToString() ?? "None";
-        needsOptionsRender = true;
-    }
+    private Task SelectKeyLabelsAsync(ChangeEventArgs args) =>
+        Enum.TryParse(args.Value?.ToString(), out KeyLabelMode labels) && Enum.IsDefined(labels)
+            ? KeyLabelsChanged.InvokeAsync(labels)
+            : Task.CompletedTask;
 
-    private string? GetNoteLabel(PianoKeyboardKey key) => noteLabelMode switch
+    private string? GetNoteLabel(PianoKeyboardKey key) => KeyLabels switch
     {
-        "Names" => $"{key.Pitch.Letter}{(key.IsBlack ? "#" : string.Empty)}",
-        "NamesWithOctaves" => key.Pitch.ToString(),
-        "CNotes" when key.Pitch.Letter == NoteLetter.C && !key.IsBlack => key.Pitch.ToString(),
+        KeyLabelMode.Names => $"{key.Pitch.Letter}{(key.IsBlack ? "#" : string.Empty)}",
+        KeyLabelMode.NamesWithOctaves => key.Pitch.ToString(),
+        KeyLabelMode.CNotes when key.Pitch.Letter == NoteLetter.C && !key.IsBlack => key.Pitch.ToString(),
         _ => null,
     };
 
