@@ -72,7 +72,7 @@ const run = async (sizes, options, check) => {
     await page.goto(url);
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
@@ -137,7 +137,8 @@ const checkStaffHeaderTools = async (page, hasScore) => {
         assert.equal((await reset.innerText()).trim(), "", "Reset has an icon and a descriptive hover label.");
         assert.equal(await reset.locator("svg.action-icon").count(), 1);
         await reset.click();
-        await page.getByText("Score highlights reset. Play the first highlighted note.").waitFor();
+        await page.locator(".run-bar-grade").waitFor({ state: "detached" });
+        assert.equal(await page.locator(".status-chip").count(), 0, "Resetting highlights is quiet.");
     }
 };
 
@@ -539,10 +540,22 @@ const checkFingeringTools = async page => {
     await page.keyboard.press("Escape");
     await page.locator("#fingering-tools-heading").click();
     await page.getByText("Fingering reach profile").click();
+    const reach = page.getByLabel("Right hand comfortable 1–5 span");
+    const acceptedReach = await reach.inputValue();
+    const setReach = value => reach.evaluate((input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    await setReach("99");
+    await page.locator(".status-chip", { hasText: "Enter a fingering reach between" }).waitFor();
+    await setReach(acceptedReach);
+    await page.getByText("Updated the fingering reach profile.", { exact: true }).waitFor();
+    await page.locator(".status-chip").waitFor({ state: "detached" });
     await page.getByLabel("Edit fingering").check();
     await checkCard("no note chosen", "Lock fingering");
     await page.getByRole("button", { name: "Regenerate all fingerings" }).click();
     await page.getByRole("button", { name: "Alternative 3" }).waitFor({ timeout: 30000 });
+    assert.equal(await page.locator(".status-chip").count(), 0, "Fingering generation reports its result in the panel.");
     alternativeNames = ["Preferred", "Alternative 2", "Alternative 3"];
     await checkCard("three alternatives", "Lock fingering");
     // Blazor keeps its nodes, so a third alternative and the text shown while it works are changed in place and put back.
@@ -667,19 +680,22 @@ const playToTheEnd = async page => {
             key?.dispatchEvent(new PointerEvent("pointerup", { ...press, buttons: 0 }));
         });
         await page.waitForTimeout(80);
+        assert.equal(await page.locator(".status-chip").count(), 0, "Ordinary note grades stay on the staff.");
     }
     await page.getByText("Complete:").first().waitFor({ timeout: 5000 });
+    assert.equal(await page.locator(".status-chip").count(), 0, "The exercise reports completion in its own controls.");
 };
 
 const startExercise = async page => {
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.getByRole("combobox", { name: "Length", exact: true }).click();
     await page.getByRole("option", { name: "8 notes" }).first().click();
     await page.locator(".note-reading-start-actions .button-primary").click();
     await page.locator(".exercise-progress").waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Starting a pitch-only exercise is quiet.");
 };
 
 const runButtons = page => rowsIn(page, ".exercise-progress > .controls");
@@ -923,6 +939,24 @@ const checkCardsOnComputer = async page => {
     assert.ok(rows[0].gaps[1] > 300, "The buttons of a run are as wide as their texts on a computer.");
     await checkPianoHeader(page, 1280, false);
     assert.deepEqual(await keyOptions(), before, "Next keys that light up change nothing in the keyboard header.");
+
+    const playKey = selector => page.evaluate(async selector => {
+        const key = document.querySelector(selector);
+        const press = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, buttons: 1 };
+        key.dispatchEvent(new PointerEvent("pointerdown", press));
+        await new Promise(resolve => setTimeout(resolve, 40));
+        key.dispatchEvent(new PointerEvent("pointerup", { ...press, buttons: 0 }));
+    }, selector);
+    await playKey(".piano-key:not(.piano-key-next)");
+    await page.locator(".run-bar-grade", { hasText: "Wrong pitch" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "A routine wrong pitch is graded without a notice.");
+    await page.getByText("Practice feedback", { exact: true }).click();
+    await page.getByRole("checkbox", { name: "Coach hints" }).check();
+    await playKey(".piano-key:not(.piano-key-next)");
+    await page.locator(".status-chip", { hasText: "is not the highlighted exercise note" }).waitFor();
+    await playKey(".piano-key-next");
+    await page.locator(".status-chip").waitFor({ state: "detached" });
+    await page.locator(".run-bar-grade", { hasText: "Correct" }).waitFor();
 };
 
 // Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows. The tempo is one of
@@ -1028,7 +1062,7 @@ const checkGrandStaffTransport = async () => {
     assert.equal(await stop.isDisabled(), true);
     await page.getByRole("button", { name: "Audio", exact: true }).click();
     await page.getByRole("button", { name: "Enable audio" }).click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     assert.equal(await play.isDisabled(), true, "Free play has no loaded saved score.");
     await checkStaffHeaderTools(page, false);

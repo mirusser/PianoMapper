@@ -62,25 +62,45 @@ p {
     right: 0;
     z-index: 1;
     display: flex;
-    gap: 0.35rem;
+    gap: 0.65rem;
     align-items: center;
-    max-width: 28rem;
-    padding: 0.2rem 0.25rem 0.2rem 0.9rem;
-    border: 1px solid #51436c;
-    border-radius: 1.4rem;
+    max-width: 26rem;
+    padding: 0.2rem 0.25rem 0.2rem 0.75rem;
+    border: 1px solid #65547e;
+    border-radius: 0.7rem;
     background: #251c42;
-    color: #f7eafa;
+    color: #fff8ff;
     font-size: 0.875rem;
+    line-height: 1.4;
     overflow-wrap: anywhere;
+}
+
+.status-chip > .action-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    color: #86e8f3;
+}
+
+.status-chip-warning > .action-icon {
+    color: #fbc86d;
+}
+
+.status-chip > [role="status"] {
+    flex: 1;
+    min-width: 0;
 }
 
 .status-chip > .status-chip-close {
     flex: none;
-    width: 2.2rem;
-    min-height: 2.2rem;
+    width: 2.75rem;
+    min-height: 2.75rem;
     padding: 0;
     border-color: transparent;
-    border-radius: 50%;
+    border-radius: 0.6rem;
+}
+
+.status-chip > .status-chip-close:focus-visible {
+    outline-offset: -3px;
 }
 
 .page-header-top {
@@ -624,6 +644,11 @@ p {
 @media (max-width: 22rem) {
     .midi-status-compact {
         display: none;
+    }
+
+    .status-chip {
+        gap: 0.4rem;
+        padding-left: 0.5rem;
     }
 }
 
@@ -5216,12 +5241,18 @@ kbd {
         border-radius: 0 calc(0.6rem - 1px) 0 0;
     }
 
-    /* The message is as wide as the header at any length. */
+    /* A notice fills the header with a gap below its controls, keeping the decorative staff's space. */
     .status-chip {
-        left: var(--card-inset);
-        right: var(--card-inset);
+        top: 3.35rem;
+        left: 0;
+        right: 0;
+        padding-block: 0.15rem;
         justify-content: space-between;
         max-width: none;
+    }
+
+    .page-header:has(.status-chip) .header-staff {
+        visibility: hidden;
     }
 
     .analysis-grid {

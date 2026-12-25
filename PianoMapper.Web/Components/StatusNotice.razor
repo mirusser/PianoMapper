@@ -4,7 +4,11 @@
 
 @* The page's latest message, in the header's corner. It closes on its own after a while, or with its button. The live
    region stays when it is closed, so a screen reader announces the next message. *@
-<div class="@(isShown ? "status-chip" : null)">
+<div class="@(isShown ? (IsWarning ? "status-chip status-chip-warning" : "status-chip") : null)">
+    @if (isShown)
+    {
+        <ActionIcon Kind="@(IsWarning ? ActionIconKind.Warning : ActionIconKind.Info)" />
+    }
     <span role="status">@(isShown ? Message : null)</span>
     @if (isShown)
     {
@@ -30,6 +34,9 @@
     [Parameter, EditorRequired]
     public string Message { get; set; } = string.Empty;
 
+    [Parameter]
+    public bool IsWarning { get; set; }
+
     /// <summary>
     /// Counts the messages. A changed count shows the message again, also one with the same text as the last (the same
     /// failure twice), while a page render on its own does not bring a closed message back.
@@ -54,7 +61,13 @@
     private void Show()
     {
         shownVersion = Version;
-        isShown = true;
+        isShown = !string.IsNullOrWhiteSpace(Message);
+        if (!isShown)
+        {
+            timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
         timer ??= Time.CreateTimer(_ => _ = InvokeAsync(CloseWhenSeenAsync), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         RestartTimer();
     }

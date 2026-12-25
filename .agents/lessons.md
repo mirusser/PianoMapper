@@ -140,3 +140,4 @@
 
 [copy] Don't call the practice sections "Guided scales" and "Guided chords" — they are "Scales" and "Chords", in the app and in the docs. (cause: the user renamed them)
 [layout] Don't spread the staff header's buttons over two rows on a phone on its side — the run button, Play, Stop, Staff view, Color key and Reset highlights share one row from 640 px, and the run button says Start exercise, since an exercise's name doesn't fit. (cause: the user wanted the space that the tempo left)
+[layout] Don't let the mobile header notice touch the ☰ button — keep at least 8px below the header controls while the staff stays in place. (cause: compact notification mockup touched the menu)

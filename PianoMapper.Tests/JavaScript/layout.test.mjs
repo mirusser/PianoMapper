@@ -123,8 +123,9 @@ test("in a narrow window the message fills its row, whatever its length, with it
 
     assert.match(declarationsOf(rules, ".status-chip"), /position:\s*absolute;/);
     assert.doesNotMatch(message, /position:/);
-    assert.match(message, /left:\s*var\(--card-inset\);/);
-    assert.match(message, /right:\s*var\(--card-inset\);/);
+    assert.match(message, /left:\s*0;/);
+    assert.match(message, /right:\s*0;/);
+    assert.match(message, /top:\s*3\.35rem;/);
     assert.doesNotMatch(message, /(?<![\w-])width:/);
     assert.match(message, /max-width:\s*none;/);
     assert.match(message, /justify-content:\s*space-between;/);

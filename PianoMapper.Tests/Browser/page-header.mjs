@@ -30,7 +30,7 @@ const open = async ([width, height, options], mockMidi = false) => {
     }
     const page = await context.newPage();
     await page.goto(url);
-    await page.locator(".status-chip").waitFor({ timeout: 60000 });
+    await page.locator(".status-chip", { hasText: "Open Audio and select Enable audio." }).waitFor({ timeout: 60000 });
     await page.locator(".saved-score-row").first().waitFor();
     return page;
 };
@@ -83,16 +83,42 @@ const readInk = async page => {
     }, images);
 };
 
+const checkNoticeLayout = async (page, width) => {
+    const notice = page.locator(".status-chip");
+    const { x, y, width: noticeWidth, height } = await notice.boundingBox();
+    const close = await notice.locator(".status-chip-close").boundingBox();
+    const menu = await page.locator(".panel-menu-toggle").boundingBox();
+    const audio = await page.locator(".audio-menu-toggle").boundingBox();
+    const header = await page.locator(".page-header").boundingBox();
+    const panel = await page.locator(".visualization-panel").boundingBox();
+    const at = `at ${width} px`;
+    assert.ok(y >= audio.y + audio.height, `The notice stays below Audio ${at}.`);
+    if (width <= 768) {
+        assert.ok(y - Math.max(menu.y + menu.height, audio.y + audio.height) >= 8,
+            `The notice has at least 8 px of space below the header controls ${at}.`);
+        assert.ok(Math.abs(x - header.x) < 1 && Math.abs(noticeWidth - header.width) < 1,
+            `The notice fills the header ${at}.`);
+        assert.equal(await page.locator(".header-staff").evaluate(element => getComputedStyle(element).visibility), "hidden");
+    } else {
+        assert.ok(noticeWidth <= 416, `The desktop notice is at most 26rem wide ${at}.`);
+        assert.equal(await page.locator(".header-staff").evaluate(element => getComputedStyle(element).visibility), "visible");
+    }
+    assert.ok(close.width >= 44 && close.height >= 44, `The close button has a 44 px touch target ${at}.`);
+    assert.equal(await notice.locator(":scope > .action-icon").count(), 1, `The notice has a leading icon ${at}.`);
+    assert.ok(y + height <= panel.y, `The notice stays clear of the grand staff controls ${at}.`);
+};
+
 const checkPlace = async size => {
     const [width, height] = size;
     const at = `at ${width} x ${height}`;
     const page = await open(size);
-    const { panel: withMessage } = await boxes(page);
+    await checkNoticeLayout(page, width);
+    const withMessage = await page.locator(".visualization-panel").boundingBox();
     await page.locator(".status-chip-close").click();
     // Away from the button, whose look under the pointer would count as a change.
     await page.mouse.move(width - 5, height - 5);
     const { toggle, row, drawings, notes, panel, brand, midi, audio, overflow } = await boxes(page);
-    assert.equal(withMessage.top, panel.top, `The message does not move the grand staff, which comes first on the page ${at}.`);
+    assert.equal(withMessage.y, panel.top, `The message does not move the grand staff, which comes first on the page ${at}.`);
     assert.ok(midi.left >= brand.right && audio.left >= midi.right, `The audio controls follow the brand without overlapping ${at}.`);
     assert.ok(Math.abs(midi.top - toggle.top) < 1 && Math.abs(audio.top - toggle.top) < 1, `Both audio controls share the header row ${at}.`);
     assert.ok(audio.right <= width && midi.height >= 40 && audio.height >= 40, `The header controls fit and are easy to tap ${at}.`);
@@ -119,14 +145,15 @@ const checkPlace = async size => {
 const checkOverStaff = async size => {
     const page = await open(size);
     const at = `at ${size[0]} px`;
-    const { toggle } = await boxes(page);
+    const toggle = await page.locator(".panel-menu-toggle").boundingBox();
     const isOnTop = (selector, x, y) => page.evaluate(([selector, x, y]) => document.elementFromPoint(x, y)?.closest(selector) !== null, [selector, x, y]);
-    assert.ok(await isOnTop(".panel-menu-toggle", toggle.right - 8, toggle.bottom - 1), `The button's lower edge takes a press ${at}.`);
+    assert.ok(await isOnTop(".panel-menu-toggle", toggle.x + toggle.width - 8, toggle.y + toggle.height - 1), `The button's lower edge takes a press ${at}.`);
     const message = await page.locator(".status-chip").boundingBox();
     assert.ok(await isOnTop(".status-chip", message.x + message.width / 2, message.y + message.height / 2), `The message is on top ${at}.`);
     const audio = await page.locator(".audio-menu-toggle").boundingBox();
     assert.ok(message.y >= audio.y + audio.height, `The message stays below the Audio button ${at}.`);
 
+    await page.locator(".status-chip-close").click();
     await page.locator(".panel-menu-toggle").click();
     const menu = await page.locator(".panel-menu").boundingBox();
     const [clef] = await page.locator(".header-staff svg:visible > path:nth-child(2)").all();
@@ -168,10 +195,12 @@ const checkAudioMenu = async size => {
     await audioError.waitFor();
     await page.evaluate(() => { window.AudioContext = window.testAudioContext; });
     await enableAudio.click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await popover.locator("button.button-primary:disabled").waitFor({ timeout: 60000 });
+    await page.locator(".status-chip").waitFor({ state: "detached" });
     assert.equal(await audioError.isVisible(), false, `A successful retry clears the error ${at}.`);
     await midi.click();
-    await page.getByText("Sound plays on the MIDI piano (Roland Test Piano).").waitFor();
+    await popover.locator(".sound-source-option[aria-pressed=true]:enabled", { hasText: "MIDI piano" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Switching sound is quiet.");
     assert.equal(await midi.getAttribute("aria-pressed"), "true");
     await page.evaluate(() => {
         const access = window.testMidiAccess;
@@ -180,9 +209,12 @@ const checkAudioMenu = async size => {
     });
     await disconnected.waitFor();
     await page.getByText("MIDI piano disconnected. Reconnect it or select This device.").waitFor();
+    assert.equal(await page.locator(".status-chip.status-chip-warning > .action-icon").count(), 1,
+        "A MIDI disconnection uses the warning icon.");
     assert.equal(await midi.isEnabled(), false);
     await device.click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await popover.locator(".sound-source-option[aria-pressed=true]:enabled", { hasText: "This device" }).waitFor({ timeout: 60000 });
+    await page.locator(".status-chip").waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     assert.equal(await popover.isVisible(), false, `Escape dismisses Audio ${at}.`);
     await page.evaluate(() => { window.testMidiDenied = true; });
@@ -195,7 +227,7 @@ const checkAudioMenu = async size => {
     });
     await disconnected.click();
     await connected.waitFor();
-    await page.getByText("Sound plays on this device.", { exact: true }).waitFor();
+    await page.locator(".status-chip").waitFor({ state: "detached" });
     await audio.click();
     await page.locator(".panel-menu-toggle").click();
     assert.equal(await popover.isVisible(), false, `Opening Panels dismisses Audio ${at}.`);
@@ -204,19 +236,37 @@ const checkAudioMenu = async size => {
 
 // A press on the message's × or on the staff while a timed run plays: the run goes on, because the play surface keeps the focus.
 const checkRunGoesOn = async size => {
-    const page = await open(size);
+    const page = await open(size, true);
     const at = `at ${size[0]} px`;
+    await page.getByRole("button", { name: /MIDI not connected.*Connect MIDI piano/ }).click();
+    await page.getByRole("button", { name: /MIDI connected.*Reconnect MIDI piano/ }).waitFor();
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: "MIDI piano", exact: true }).click();
+    await page.locator(".sound-source-option[aria-pressed=true]:enabled", { hasText: "MIDI piano" }).waitFor();
+    await page.locator(".status-chip").waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Loading a score is quiet.");
     await page.getByRole("button", { name: "Start practice" }).click();
     await page.locator(".run-bar-progress", { hasText: "Count-in" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "The count-in is shown in the run bar only.");
+
+    await page.evaluate(() => {
+        const access = window.testMidiAccess;
+        for (const port of [...access.inputs.values(), ...access.outputs.values()]) port.state = "disconnected";
+        access.onstatechange();
+    });
+    await page.locator(".status-chip", { hasText: "MIDI piano disconnected" }).waitFor();
     const focus = await page.evaluateHandle(() => document.activeElement);
     assert.equal(await page.evaluate(focus => document.querySelector(".play-surface").contains(focus), focus), true);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await checkNoticeLayout(page, size[0]);
+    const warning = await page.locator(".status-chip").boundingBox();
+    const title = await page.locator(".piece-heading > h2").boundingBox();
+    assert.ok(warning.y + warning.height <= title.y, `The disconnect warning stays clear of the piece title ${at}.`);
     await page.locator(".status-chip-close").click();
     assert.equal(await page.evaluate(focus => document.activeElement === focus, focus), true, `Closing the message does not move the focus ${at}.`);
     const { row } = await boxes(page);
@@ -239,6 +289,8 @@ try {
     for (const size of [phone, desktop]) {
         await checkOverStaff(size);
         await checkAudioMenu(size);
+    }
+    for (const size of [windows[0], phone, windows[2], desktop]) {
         await checkRunGoesOn(size);
     }
     console.log("Header staff, responsive MIDI and Audio controls, MIDI connection and source switching, popovers, messages and timed practice passed.");

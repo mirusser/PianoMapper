@@ -117,15 +117,18 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Audio", exact: true }).click();
     await page.getByRole("button", { name: "Enable audio" }).click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await timing.getByRole("button", { name: "Start metronome" }).click();
     await timing.getByRole("button", { name: "Stop metronome" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Starting the metronome is quiet.");
     await assertCompactLayout();
     await timing.getByRole("button", { name: "Stop metronome" }).click();
     await timing.getByRole("button", { name: "Start metronome" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Stopping the metronome is quiet.");
     await timing.getByRole("button", { name: "Tap tempo (0/4)" }).click();
     await timing.getByRole("button", { name: "Tap tempo (1/4)" }).waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Tap progress appears on the button only.");
 
     for (const [label, value] of [["Beats per measure", "7"], ["Tempo (BPM)", "84"]]) {
         const field = timing.getByRole("spinbutton", { name: label });
@@ -142,6 +145,7 @@ try {
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await timing.getByText("7/8 · 84 BPM").waitFor();
+    assert.equal(await page.locator(".status-chip").count(), 0, "Ordinary timing changes are quiet.");
     await page.waitForFunction(() => {
         const options = JSON.parse(localStorage.getItem("pianomapper-options-v1") ?? "{}");
         return options.BeatsPerMeasure === 7 && options.BeatNote === 8 && options.Tempo === 84;

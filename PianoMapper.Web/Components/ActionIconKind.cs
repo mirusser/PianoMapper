@@ -43,4 +43,5 @@ public enum ActionIconKind
     Sun,
     Moon,
     Hide,
+    Warning,
 }

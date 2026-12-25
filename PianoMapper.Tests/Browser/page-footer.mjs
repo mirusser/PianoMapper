@@ -126,7 +126,7 @@ const checkRunGoesOn = async size => {
     const press = (x, y) => size[2] ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Enable audio" }).click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();

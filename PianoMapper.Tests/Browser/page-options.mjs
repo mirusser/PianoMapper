@@ -78,7 +78,7 @@ const open = async () => {
     await scoreRow("Ode to Joy").waitFor({ timeout: 60000 });
     await page.getByRole("button", { name: "Audio", exact: true }).click();
     await page.getByRole("button", { name: "Enable audio" }).click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 60000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Staff view", exact: true }).click();
     await page.getByRole("button", { name: "Key options", exact: true }).click();

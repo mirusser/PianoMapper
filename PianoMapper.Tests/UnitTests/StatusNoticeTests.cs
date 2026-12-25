@@ -16,6 +16,21 @@ public sealed class StatusNoticeTests
     private static readonly TimeSpan almost = StatusNotice.Duration - TimeSpan.FromMilliseconds(1);
 
     [Fact]
+    public async Task StatusNotice_EmptyOrClearedMessage_KeepsOnlyTheLiveRegion()
+    {
+        await using var page = await NoticePage.OpenAsync(string.Empty);
+        await AssertClosedAsync(page);
+
+        await page.SetAsync(Message);
+        Assert.Contains(Message, await page.GetHtmlAsync(), StringComparison.Ordinal);
+
+        await page.SetAsync(string.Empty);
+        await AssertClosedAsync(page);
+        await page.SetAsync(Message);
+        Assert.Contains(Message, await page.GetHtmlAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task StatusNotice_NewMessage_ShowsItWithACloseButtonForTenSeconds()
     {
         await using var page = await NoticePage.OpenAsync(Message);
@@ -29,6 +44,20 @@ public sealed class StatusNoticeTests
 
         page.Time.Advance(TimeSpan.FromMilliseconds(1));
         await AssertClosedAsync(page);
+    }
+
+    [Fact]
+    public async Task StatusNotice_WarningThenInformation_ChangesTheNoticeStyle()
+    {
+        await using var page = await NoticePage.OpenAsync(Message);
+        await page.SetAsync("MIDI piano disconnected.", isWarning: true);
+        Assert.Contains("class=\"status-chip status-chip-warning\"", await page.GetHtmlAsync(), StringComparison.Ordinal);
+
+        await page.SetAsync(Message);
+        string html = await page.GetHtmlAsync();
+        Assert.Contains("class=\"status-chip\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("status-chip-warning", html, StringComparison.Ordinal);
+        Assert.Contains("role=\"status\"", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -78,6 +107,7 @@ public sealed class StatusNoticeTests
     {
         string html = await page.GetHtmlAsync();
         Assert.DoesNotContain(Message, html, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"status-chip\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<button", html, StringComparison.Ordinal);
         // The live region stays, so a screen reader announces the next message.
         Assert.Contains("role=\"status\"", html, StringComparison.Ordinal);
@@ -117,7 +147,7 @@ public sealed class StatusNoticeTests
             return page;
         }
 
-        public Task SetAsync(string message) => renderer.Dispatcher.InvokeAsync(() => host.Set(message));
+        public Task SetAsync(string message, bool isWarning = false) => renderer.Dispatcher.InvokeAsync(() => host.Set(message, isWarning));
 
         public Task RenderAsync() => renderer.Dispatcher.InvokeAsync(host.Render);
 
@@ -138,15 +168,17 @@ public sealed class StatusNoticeTests
     {
         private string message = string.Empty;
         private int version;
+        private bool isWarning;
 
         [Parameter]
         public Action<NoticeHost>? Created { get; set; }
 
         public StatusNotice? Notice { get; private set; }
 
-        public void Set(string text)
+        public void Set(string text, bool warning)
         {
             message = text;
+            isWarning = warning;
             version++;
             StateHasChanged();
         }
@@ -160,7 +192,8 @@ public sealed class StatusNoticeTests
             builder.OpenComponent<StatusNotice>(0);
             builder.AddComponentParameter(1, nameof(StatusNotice.Message), message);
             builder.AddComponentParameter(2, nameof(StatusNotice.Version), version);
-            builder.AddComponentReferenceCapture(3, notice => Notice = (StatusNotice)notice);
+            builder.AddComponentParameter(3, nameof(StatusNotice.IsWarning), isWarning);
+            builder.AddComponentReferenceCapture(4, notice => Notice = (StatusNotice)notice);
             builder.CloseComponent();
         }
     }

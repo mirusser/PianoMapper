@@ -39,7 +39,7 @@ try {
     const failed = [];
     page.on("requestfailed", request => failed.push(new URL(request.url()).pathname));
     await enableAudio.click();
-    await page.getByText("Sound plays on this device.").waitFor({ timeout: 30000 });
+    await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 30000 });
     await page.keyboard.press("Escape");
     const peaks = await page.evaluate(async () => {
         const audio = await import("/js/audio.js");
