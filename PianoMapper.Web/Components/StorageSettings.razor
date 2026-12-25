@@ -9,9 +9,7 @@
     <summary class="control-card-heading">
         <h2 id="device-storage-heading">Device storage</h2>
         <span role="status">@StatusText</span>
-        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault @onclick:stopPropagation>
-            Hide
-        </button>
+        <PanelHideButton Panel="Device storage" Hide="Hide" />
     </summary>
     <div class="section-pair">
         <section class="section-box" aria-labelledby="this-browser-heading">

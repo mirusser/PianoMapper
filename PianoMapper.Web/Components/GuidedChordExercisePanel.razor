@@ -64,12 +64,9 @@
         new(nameof(ChordExercisePattern.PopProgression), "Pop progression", "I–V–vi–IV"),
     ];
 
-    private static readonly DropdownOption[] HandOptions =
-    [
-        new(nameof(ChordExerciseHands.Right), "Right hand"),
-        new(nameof(ChordExerciseHands.Left), "Left hand"),
-        new(nameof(ChordExerciseHands.Both), "Both hands"),
-    ];
+    private static readonly DropdownOption[] HandOptions = Enum.GetValues<ChordExerciseHands>()
+        .Select(hands => new DropdownOption(hands.ToString(), SightReadingLabels.ChordHands(hands)))
+        .ToArray();
 
     [Parameter, EditorRequired]
     public ChordExerciseOptions Selection { get; set; } = null!;

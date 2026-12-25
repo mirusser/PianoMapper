@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-// Where the page stands after a run starts or a score opens, and which keys the 88-key piano shows while it is wider than its card.
+// Where the staff and its title stand, where the page stands after a run starts or a score opens, and which keys the 88-key piano
+// shows while it is wider than its card.
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
@@ -50,13 +51,14 @@ const place = page => page.evaluate(async () => {
     return {
         scrollY, windowHeight: innerHeight, panel: box(".visualization-panel"), rows: box(".piano-canvas-stack"),
         firstRow: box(".score-canvas-layer"), keys: box(".full-piano-keyboard"),
+        arrows: box(".full-piano-keyboard-scroll + .piano-key-navigation"),
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
 });
 const isInView = ({ top, bottom }, windowHeight) => top >= -0.5 && bottom <= windowHeight + 0.5;
 const fits = (top, bottom, windowHeight) => bottom - top <= windowHeight;
 const assertAtStaff = (seen, at, isWithoutKeys) => {
-    const { windowHeight, panel, rows, firstRow, keys, overflow } = seen;
+    const { windowHeight, panel, rows, firstRow, keys, arrows, overflow } = seen;
     const details = `${at}: ${JSON.stringify(seen)}`;
     if (fits(rows.top, firstRow.bottom, windowHeight)) {
         assert.ok(isInView(firstRow, windowHeight), `The first row is in view ${details}`);
@@ -65,13 +67,16 @@ const assertAtStaff = (seen, at, isWithoutKeys) => {
     }
     if (!isWithoutKeys && keys.bottom !== undefined && fits(firstRow.top, keys.bottom, windowHeight)) {
         assert.ok(isInView({ top: firstRow.top, bottom: keys.bottom }, windowHeight), `Both rows and the keys are in view ${details}`);
+        if (arrows.bottom !== undefined && fits(firstRow.top, arrows.bottom, windowHeight) && !fits(panel.top, keys.bottom, windowHeight)) {
+            assert.ok(isInView(arrows, windowHeight), `The arrows under the keys are in view too ${details}`);
+        }
     } else if (fits(panel.top, panel.bottom, windowHeight)) {
         assert.ok(isInView(rows, windowHeight), `Both rows are in view ${details}`);
     }
     assert.ok(overflow <= 0, `The page is not wider than the window ${details}`);
 };
 
-const keysInView = page => page.locator("#full-piano-keyboard-heading + span").innerText();
+const keysInView = page => page.locator(".piano-key-range").filter({ visible: true }).innerText();
 const pianoLeft = page => page.locator(".full-piano-keyboard-scroll").evaluate(scroller => scroller.scrollLeft);
 // Whether the whole width of every key is in the card.
 const areKeysInView = (page, pitches) => page.evaluate(pitches => {
@@ -126,6 +131,41 @@ const recordWeakNote = page => page.evaluate(async () => {
     }));
 });
 
+// The staff stands at one height in free play, during an exercise and with a score, however long the title above it is.
+const checkStaffKeepsItsPlace = async size => {
+    const [width, height] = size;
+    const page = await open(size);
+    const heading = page.locator(".piece-heading");
+    const command = page.locator(".run-bar-command");
+    const at = `at ${width} x ${height}`;
+    const measure = () => page.evaluate(() => {
+        const top = selector => document.querySelector(selector).getBoundingClientRect().top + scrollY;
+        return [top(".visualization-panel"), top(".score-sheet")];
+    });
+    assert.equal(await heading.innerHTML(), "", `Free play has an empty space above the staff ${at}`);
+    const freePlay = await measure();
+    // By script, because Playwright scrolls to a button that is a pixel out of view.
+    await command.evaluate(button => button.click());
+    await page.locator(".exercise-progress").waitFor();
+    assert.deepEqual((await heading.innerText()).split(/\n+/), ["Five notes · Treble", "Pitch only · Melodic"]);
+    assert.deepEqual(await measure(), freePlay, `An exercise leaves the staff where it was ${at}`);
+    await command.evaluate(button => button.click());
+    await page.locator(".exercise-progress").waitFor({ state: "detached" });
+    assert.equal(await heading.innerHTML(), "", `The name goes with the exercise ${at}`);
+
+    await page.locator(".saved-score-row", { hasText: "Arabesque" }).click();
+    await heading.getByRole("heading", { name: "Burgmüller Arabesque (medium)" }).waitFor();
+    assert.equal(await heading.locator("p").innerText(), "Op. 100 No. 2 · 33 measures · A minor");
+    assert.deepEqual(await measure(), freePlay, `A score leaves the staff where it was ${at}`);
+    await command.evaluate(button => button.click());
+    await page.locator(".run-bar-progress", { hasText: /Count-in/ }).waitFor();
+    assert.deepEqual(await measure(), freePlay, `Practice leaves the staff where it was ${at}`);
+    await heading.locator("h2").evaluate(title => { title.textContent = "A very long title ".repeat(30); });
+    assert.deepEqual(await measure(), freePlay, `A long title is cut off ${at}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `The page is not wider than the window ${at}`);
+    await close(page);
+};
+
 // Every button that starts a run brings the staff back, from wherever on the page it is.
 const checkStarts = async size => {
     const [width, height] = size;
@@ -172,7 +212,7 @@ const checkStarts = async size => {
         scrollBy({ top: top - 20, behavior: "instant" });
     });
     await place(page);
-    // Not by comparing places: the staff header takes another line once a run is on.
+    // Not by comparing places, because the first exercise replaces two rows with one.
     await page.evaluate(() => {
         window.scrolls = [];
         const scroll = window.scrollTo;
@@ -194,11 +234,12 @@ const checkStartsFromTheTop = async size => {
     const command = page.locator(".run-bar-command");
     const progress = page.locator(".exercise-progress");
     const assertPlace = (seen, at) => {
-        const { scrollY, windowHeight, rows, firstRow, keys } = seen;
+        const { scrollY, windowHeight, rows, firstRow, keys, arrows } = seen;
         const details = `${at} at ${width} x ${height}: ${JSON.stringify(seen)}`;
         assert.ok(isInView({ top: firstRow.top, bottom: rows.bottom }, windowHeight), `The staff is in view ${details}`);
         if (isTouchScreen) {
-            assert.ok(isInView(keys, windowHeight) && keys.bottom > windowHeight - 10, `The keys just came into view ${details}`);
+            const piano = { top: keys.top, bottom: arrows.bottom };
+            assert.ok(isInView(piano, windowHeight) && piano.bottom > windowHeight - 10, `The keys and their arrows just came into view ${details}`);
         } else {
             assert.ok(scrollY === 0 && keys.bottom > windowHeight, `The page stays although the keys are cut off ${details}`);
         }
@@ -486,6 +527,9 @@ const checkOtherPages = async () => {
 
 try {
     // One page at a time: when several load at once, some never get past "Loading PianoMapper…".
+    for (const size of [[320, 640, touch], [540, 800, touch], ...windows, [1920, 1080]]) {
+        await checkStaffKeepsItsPlace(size);
+    }
     for (const size of windows) {
         await checkStarts(size);
         await checkLoadedScore(size);
@@ -499,7 +543,7 @@ try {
     await checkPiano([764, 340, touch]);
     await checkPianoOnComputer();
     await checkOtherPages();
-    console.log("Every start and every score from the list brings the staff into view, with the keys where both fit, and the piano shows the keys in use.");
+    console.log("The staff keeps its place under its title. Every start and every score from the list brings the staff into view, with the keys where both fit, and the piano shows the keys in use.");
 } finally {
     await browser.close();
 }

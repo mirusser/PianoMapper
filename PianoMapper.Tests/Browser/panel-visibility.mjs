@@ -76,7 +76,7 @@ const checkChoiceWhileLoading = async options => {
     assert.equal(await withMenu(page, item => item("Device storage").isChecked()), true, "The menu agrees.");
 };
 
-// The staff comes first and the piano right under it. The other panels follow in the menu's order, on screen as in the
+// The staff comes first, under the title of what is on it, and the piano right under it. The other panels follow in the menu's order, on screen as in the
 // document, which the Tab key and screen readers go by, and all as far apart.
 const checkOrder = async options => {
     const at = `at ${options.viewport.width} px`;
@@ -87,13 +87,16 @@ const checkOrder = async options => {
     const readPanels = () => page.evaluate(() => {
         const box = panel => {
             const { top, bottom } = panel.getBoundingClientRect();
-            return { name: (panel.querySelector("h2")?.textContent ?? "Notation & sound help").trim(), top, bottom };
+            const name = panel.matches(".piece-heading") ? "Title" : panel.querySelector("h2")?.textContent ?? "Notation & sound help";
+            return { name: name.trim(), top, bottom };
         };
-        const panels = document.querySelectorAll(".play-surface :is(.visualization-panel, .control-card, .score-card, .visualization-help)");
+        const panels = document.querySelectorAll(".play-surface :is(.piece-heading, .visualization-panel, .control-card, .score-card, .visualization-help)");
         return [document.querySelector(".page-header"), ...panels].filter(panel => panel.checkVisibility()).map(box);
     });
-    const assertDistances = ([header, staff, ...others], shown) => {
-        assert.ok(Math.abs(staff.top - header.bottom - 11.2) < 0.1, `The staff is right under the header ${at}: ${staff.top - header.bottom}`);
+    const assertDistances = ([header, title, staff, ...others], shown) => {
+        assert.ok(Math.abs(title.top - header.bottom - 11.2) < 0.1, `The title is right under the header ${at}: ${title.top - header.bottom}`);
+        const underTitle = options.viewport.width > 512 ? 8.8 : 7.2;
+        assert.ok(Math.abs(staff.top - title.bottom - underTitle) < 0.1, `The staff is right under its title ${at}: ${staff.top - title.bottom}`);
         let above = staff;
         for (const panel of others) {
             // On a computer the two sound views stand side by side.
@@ -116,7 +119,7 @@ const checkOrder = async options => {
         "88-key piano", "Device storage", "Scores", "Loaded score", "Free play", "Fingering tools", "Timing & metronome",
         "Practice", "Progress", "Waveform", "Frequency spectrum", "Notation & sound help",
     ]);
-    assert.deepEqual(panels.map(({ name }) => name), ["Grand staff", ...inMenu]);
+    assert.deepEqual(panels.map(({ name }) => name), ["Title", "Grand staff", ...inMenu]);
     assert.ok(panels.every(({ top }, index) => index === 0 || top >= panels[index - 1].top), `The panels stand in that order ${at}.`);
     assertDistances([header, ...panels], "every panel");
 
@@ -153,7 +156,7 @@ const checkStorageFailure = async (options, choices) => {
     assert.deepEqual(await shown(page), onlyStorage, "Only the panel with the warning is added.");
     assert.equal(await withMenu(page, item => item("Device storage").isChecked()), true, "The menu agrees.");
 
-    await page.locator(".storage-card").getByRole("button", { name: "Hide", exact: true }).click();
+    await page.locator(".storage-card").getByRole("button", { name: "Hide Device storage" }).click();
     assert.deepEqual(await shown(page), every(false), "Hide still works.");
     await withMenu(page, item => item("Device storage").check());
 

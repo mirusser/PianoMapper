@@ -9,7 +9,7 @@ This glossary is the canonical language for the piano-learning domain. Code, tes
 | **TimeSignature** | The number of beats in a measure and the NoteValue that counts as one beat. | Tempo and the notes contained in a measure. |
 | **Tempo** | Beats per minute relative to the TimeSignature's beat NoteValue. | Meter, note values, and a running clock. |
 | **MetronomeGrid** | An audio-clock anchor paired with Tempo and TimeSignature that identifies beat times, nearest beats, and signed timing deviation. | Click synthesis, performed notes, and mutable playback state. |
-| **Score** | The application's imported piece model: title, meter, tempo, key signature, measures, notes, and rests. Importers adapt external formats into it. | MusicXML-specific types, rendered geometry, performed notes, and audio state. |
+| **Score** | The application's imported piece model: title, work number, meter, tempo, key signature, measures, notes, and rests. Importers adapt external formats into it. | MusicXML-specific types, rendered geometry, performed notes, and audio state. |
 | **Written measure** | A measure in the selected score as displayed, addressed and edited. | Repeated visits to the same measure. |
 | **Time axis** | The even mapping from a written measure's beats to positions on the grand staff. The cursor, beat lines and length bars use it. | Adjusted notehead positions and wall-clock timing. |
 | **Beat line** | The gray guide at each whole beat after the opening beat of a measure, on the measure's time axis. | Barlines and subdivisions within a beat. |

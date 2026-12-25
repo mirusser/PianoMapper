@@ -165,12 +165,7 @@
                  hidden="@(!ShowsWaveform)">
             <summary class="control-card-heading">
                 <h2 id="waveform-heading">Waveform</h2>
-                <button class="button-quiet panel-hide-button"
-                        type="button"
-                        @onclick="() => HidePanel.InvokeAsync(PagePanel.Waveform)"
-                        @onclick:preventDefault>
-                    Hide
-                </button>
+                <PanelHideButton Panel="Waveform" Hide="() => HidePanel.InvokeAsync(PagePanel.Waveform)" />
             </summary>
             <canvas @ref="waveformCanvas"
                     class="analysis-canvas"
@@ -199,12 +194,7 @@
                  hidden="@(!ShowsFrequencySpectrum)">
             <summary class="control-card-heading">
                 <h2 id="spectrum-heading">Frequency spectrum</h2>
-                <button class="button-quiet panel-hide-button"
-                        type="button"
-                        @onclick="() => HidePanel.InvokeAsync(PagePanel.FrequencySpectrum)"
-                        @onclick:preventDefault>
-                    Hide
-                </button>
+                <PanelHideButton Panel="Frequency spectrum" Hide="() => HidePanel.InvokeAsync(PagePanel.FrequencySpectrum)" />
             </summary>
             <canvas @ref="spectrumCanvas"
                     class="analysis-canvas"
@@ -230,12 +220,7 @@
     <details class="learning-disclosure visualization-help" hidden="@(!ShowsNotationHelp)">
         <summary>
             Read the notation and sound views
-            <button class="button-quiet panel-hide-button"
-                    type="button"
-                    @onclick="() => HidePanel.InvokeAsync(PagePanel.NotationHelp)"
-                    @onclick:preventDefault>
-                Hide
-            </button>
+            <PanelHideButton Panel="Notation &amp; sound help" Hide="() => HidePanel.InvokeAsync(PagePanel.NotationHelp)" />
         </summary>
         <p>
             Use the grand staff to read written pitch and duration. The waveform and spectrum show two views of the

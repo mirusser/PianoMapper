@@ -4,12 +4,8 @@
 <details class="control-card settings-card piano-keyboard-card" aria-labelledby="full-piano-keyboard-heading" open>
     <summary class="control-card-heading piano-keyboard-heading">
         <h2 id="full-piano-keyboard-heading">88-key piano</h2>
-        <span class="piano-key-range" @ref="keysInView">A0–C8</span>
-        <div class="piano-key-arrows" @ref="keyArrows" role="group" aria-label="Keys in view" hidden>
-            <button class="button-quiet" type="button" aria-label="Lower keys" title="Lower keys" @onclick:preventDefault><ActionIcon Kind="ActionIconKind.ArrowLeft" /></button>
-            <button class="button-quiet" type="button" aria-label="Higher keys" title="Higher keys" @onclick:preventDefault><ActionIcon Kind="ActionIconKind.ArrowRight" /></button>
-        </div>
-        <div class="controls staff-header-tools piano-key-options-toolbar">
+        <div class="piano-key-navigation" @ref="navigationInHeading">@KeyNavigation</div>
+        <div class="controls staff-header-tools card-options-toolbar">
             <button class="button-quiet disclosure-toggle" type="button"
                     aria-expanded="@(isKeyOptionsOpen ? "true" : "false")"
                     aria-controls="piano-key-options"
@@ -19,7 +15,7 @@
                 <span>Key options</span>
             </button>
         </div>
-        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
+        <PanelHideButton Panel="88-key piano" Hide="Hide" />
     </summary>
     @if (isKeyOptionsOpen)
     {
@@ -82,9 +78,21 @@
             }
         </div>
     </div>
+    @* A phone shows this row in place of the one in the heading, within reach of the thumbs. *@
+    <div class="piano-key-navigation" @ref="navigationUnderKeys">@KeyNavigation</div>
 </details>
 
 @code {
+    // The keys in view and the arrows to the others: piano-keyboard-view.js writes the range and shows the arrows.
+    private static readonly RenderFragment KeyNavigation =
+        @<text>
+            <span class="piano-key-range">A0–C8</span>
+            <div class="piano-key-arrows" role="group" aria-label="Keys in view" hidden>
+                <button class="button-quiet" type="button" aria-label="Lower keys" title="Lower keys" @onclick:preventDefault><ActionIcon Kind="ActionIconKind.ArrowLeft" /></button>
+                <button class="button-quiet" type="button" aria-label="Higher keys" title="Higher keys" @onclick:preventDefault><ActionIcon Kind="ActionIconKind.ArrowRight" /></button>
+            </div>
+        </text>;
+
     private static readonly DropdownOption[] NoteLabelModeOptions =
     [
         new(nameof(KeyLabelMode.None), "Off"),
@@ -102,8 +110,8 @@
     private KeyboardHintOptions lastHintOptions;
     private KeyLabelMode lastKeyLabels;
     private ElementReference keyboardSurface;
-    private ElementReference keyArrows;
-    private ElementReference keysInView;
+    private ElementReference navigationInHeading;
+    private ElementReference navigationUnderKeys;
     private PianoKeyRange? lastShownKeys;
     private IJSObjectReference? module;
     private DotNetObjectReference<FullPianoKeyboard>? selfReference;
@@ -263,7 +271,7 @@
         module = await JS.ImportModuleAsync("./js/piano-keyboard-input.js");
         selfReference = DotNetObjectReference.Create(this);
         await module.InvokeModuleVoidAsync("attach", keyboardSurface, selfReference);
-        await module.InvokeModuleVoidAsync("attachView", keyboardSurface, keyArrows, keysInView);
+        await module.InvokeModuleVoidAsync("attachView", keyboardSurface, navigationInHeading, navigationUnderKeys);
         await PushShownKeysAsync();
         await PushNotesAsync();
     }

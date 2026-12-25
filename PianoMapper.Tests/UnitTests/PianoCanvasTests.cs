@@ -61,7 +61,7 @@ public sealed class PianoCanvasTests
         Assert.Contains("control-card-heading", card.Groups[2].Value, StringComparison.Ordinal);
         MatchCollection buttons = Regex.Matches(card.Groups[3].Value, "<button([^>]*)>\\s*(.*?)\\s*</button>", RegexOptions.Singleline);
         Match hide = Assert.Single(buttons, button => button.Groups[1].Value.Contains("panel-hide-button", StringComparison.Ordinal));
-        Assert.Equal("Hide", hide.Groups[2].Value);
+        Assert.Contains($"aria-label=\"Hide {title}\"", hide.Groups[1].Value, StringComparison.Ordinal);
         Assert.Equal(title == "88-key piano" ? 4 : 1, buttons.Count);
     }
 
@@ -77,7 +77,7 @@ public sealed class PianoCanvasTests
             html,
             $"<details id=\"{id}-analysis-panel\"[^>]*>\\s*<summary[^>]*>(?<heading>.*?)</summary>(?<body>.*?)</details>",
             RegexOptions.Singleline);
-        Assert.Matches($"^\\s*<h2[^>]*>{title}</h2>\\s*<button[^>]*>\\s*Hide\\s*</button>\\s*$", card.Groups["heading"].Value);
+        Assert.Matches($"^\\s*<h2[^>]*>{title}</h2>\\s*<button[^>]*aria-label=\"Hide {title}\"[^>]*>(?s:.*?)</button>\\s*$", card.Groups["heading"].Value);
         Assert.Matches(
             new Regex($"^\\s*<canvas.*</canvas>\\s*<div class=\"axis-legend\".*</div>\\s*<div class=\"panel-description\">\\s*<p>.*legend-line-{id}", RegexOptions.Singleline),
             card.Groups["body"].Value);
@@ -219,7 +219,6 @@ public sealed class PianoCanvasTests
 
         Assert.DoesNotContain("Additional views", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Show waveform", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Hide 88-key piano", html, StringComparison.Ordinal);
     }
 
     /// <summary>A start goes on without the scroll to the staff when the browser cannot load it or has an older script.</summary>

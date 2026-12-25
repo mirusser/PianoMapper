@@ -4,9 +4,7 @@
     <summary class="control-card-heading">
         <h2 id="sight-reading-history-heading">Progress</h2>
         <span>@(IsHistoryUnreadable ? "History unavailable" : IsLoaded ? Card.Summary : null)</span>
-        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
-            Hide
-        </button>
+        <PanelHideButton Panel="Progress" Hide="Hide" />
     </summary>
     @if (!IsLoaded)
     {

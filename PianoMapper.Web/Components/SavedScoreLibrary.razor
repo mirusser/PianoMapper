@@ -10,10 +10,24 @@
     <summary class="control-card-heading">
         <h2 id="saved-scores-heading">Scores</h2>
         <span class="saved-score-count">@(savedScores?.TotalCount.ToString(CultureInfo.CurrentCulture) ?? "…")</span>
-        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>
-            Hide
-        </button>
+        <div class="controls staff-header-tools card-options-toolbar">
+            <button class="button-quiet disclosure-toggle" type="button"
+                    aria-expanded="@(isOptionsOpen ? "true" : "false")"
+                    aria-controls="score-options"
+                    @onclick="ToggleOptions"
+                    @onclick:preventDefault>
+                <ActionIcon Kind="ActionIconKind.Sliders" />
+                <span>Options</span>
+            </button>
+        </div>
+        <PanelHideButton Panel="Scores" Hide="Hide" />
     </summary>
+    @if (isOptionsOpen)
+    {
+        <div class="view-options" id="score-options" role="group" aria-label="Scores options">
+            <SectionOutlet SectionId="OptionsSection" />
+        </div>
+    }
     <div class="score-library-column">
         @if (savedScores is null)
         {
@@ -170,6 +184,10 @@
     /// <summary>How long the save button shows a check after a save.</summary>
     internal static readonly TimeSpan SavedCheckDuration = TimeSpan.FromSeconds(2);
 
+    /// <summary>What <see cref="ChildContent"/> puts in the options that the heading opens.</summary>
+    internal static readonly object OptionsSection = new();
+
+    private bool isOptionsOpen;
     private SavedScorePage? savedScores;
     private string searchText = string.Empty;
     private string? status;
@@ -233,6 +251,14 @@
 
     [Parameter]
     public EventCallback<SavedScoreSummary> ScoreRenamed { get; set; }
+
+    private void ToggleOptions() => isOptionsOpen = !isOptionsOpen;
+
+    internal void OpenOptions()
+    {
+        isOptionsOpen = true;
+        StateHasChanged();
+    }
 
     protected override void OnInitialized() => savedCheckTimer = Time.CreateTimer(
         _ => _ = InvokeAsync(EndSavedCheck), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);

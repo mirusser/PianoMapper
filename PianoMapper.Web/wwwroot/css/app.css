@@ -276,15 +276,34 @@ p {
     }
 }
 
-/* Without making the heading taller. */
+/* Icon only, so wider than it is tall to stay easy to hit, and without making the heading taller. */
 .panel-hide-button {
     flex: none;
     order: 1;
-    min-height: 0;
+    width: 3.25rem;
+    min-height: 1.8rem;
     margin-left: auto;
     margin-block: -0.3rem;
-    padding: 0.3rem 0.65rem;
-    font-size: 0.78rem;
+    padding: 0;
+}
+
+/* What opens a card's options, in the heading of the open card, left of Hide. */
+.card-options-toolbar {
+    flex: none;
+    margin-left: auto;
+}
+
+.card-options-toolbar button span {
+    color: inherit;
+    font-size: inherit;
+}
+
+.settings-card:not([open]) .card-options-toolbar {
+    display: none;
+}
+
+.settings-card[open] .card-options-toolbar + .panel-hide-button {
+    margin-left: 0;
 }
 
 .control-card-groups {
@@ -630,6 +649,12 @@ button:active:not(:disabled),
 .button-quiet:hover:not(:disabled) {
     border-color: #8d79ad;
     background: rgb(255 255 255 / 9%);
+}
+
+/* As bare as the chevron beside it: a frame in the heading of every card would draw the eye. */
+.button-quiet.panel-hide-button {
+    border-color: transparent;
+    color: #b9accf;
 }
 
 .button-danger {
@@ -1972,34 +1997,31 @@ kbd {
     font-weight: 700;
 }
 
-.score-file-picker .control-checkbox {
-    flex: 0 1 50%;
-}
-
-/* The AI choice with the learner's OpenRouter key beside it; the key wraps under the choice where the card is narrow.
-   Wide enough for the choice's label on one line, so the two only share a row at the same height. */
 .score-file-picker .ai-import-choice {
-    flex: 1 1 27rem;
+    flex: 1 1 100%;
 }
 
-/* Wide enough for the field, the remember option and submit button on one line, so it only sits beside the choice whole. */
+/* AI review without a key: why it cannot run yet, with the way to the key beside it. */
+.score-file-picker .ai-key-request {
+    flex-basis: auto;
+    font-size: 0.82rem;
+}
+
+/* The learner's OpenRouter key, in the panel's options. */
 .ai-key {
     display: flex;
-    flex: 1 1 34rem;
     flex-wrap: wrap;
     gap: 0.45rem;
     align-items: stretch;
-    min-width: 0;
     margin: 0;
 }
 
-.score-file-picker .ai-key .control-checkbox,
-.ai-key > button {
+.ai-key > :is(.control-checkbox, button) {
     flex: 0 0 auto;
 }
 
 /* The key as one field with its name inside, as tall as the tiles and buttons beside it. */
-.score-file-picker .ai-key-field {
+.ai-key-field {
     display: flex;
     flex: 1 1 16rem;
     align-items: stretch;
@@ -2016,7 +2038,7 @@ kbd {
     transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.score-file-picker .ai-key-field > span:first-child {
+.ai-key-field > span:first-child {
     display: flex;
     flex: none;
     align-items: center;
@@ -2043,7 +2065,7 @@ kbd {
     outline: none;
 }
 
-.score-file-picker .ai-key-field:focus-within {
+.ai-key-field:focus-within {
     border-color: #ff7bd5;
     background: #2d204b;
     box-shadow: 0 0 0 3px rgb(255 123 213 / 22%);
@@ -2054,14 +2076,18 @@ kbd {
 }
 
 /* Saved: the same slot, read-only, on the tiles' quieter surface. */
-.score-file-picker .ai-key-field-saved {
+.ai-key-field-saved {
     border-color: #51436c;
     background: #1d1638;
 }
 
-/* It holds no control to disable, so it takes its look from the zone's. */
-.score-file-picker:has(.score-drop-zone input:disabled) .ai-key-field-saved {
+/* It holds no control to disable, so it takes its look from the buttons beside it. */
+.ai-key-field-saved:has(~ button:disabled) {
     opacity: 0.6;
+}
+
+.ai-key + .inline-alert {
+    margin-top: 0.75rem;
 }
 
 .ai-key-field-saved > span + span {
@@ -2122,6 +2148,7 @@ kbd {
 
 /* Out of the row while there is nothing to say, but still there for a screen reader to watch. */
 .score-import-result:empty,
+.ai-key-request:empty,
 .unsaved-import:empty {
     position: absolute;
 }
@@ -2600,6 +2627,39 @@ kbd {
     border-top: 1px solid #51436c;
 }
 
+/* What is on the staff: the open score's title, or the exercise's name. Its height is fixed and each line stays one line, so the
+   staff below it keeps its place in free play, where this is empty. */
+.piece-heading {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 2.7rem;
+    margin-bottom: 0.55rem;
+    padding-inline: calc(var(--card-inset) + 1px);
+}
+
+.piece-heading > * {
+    flex: none;
+    overflow: hidden;
+    margin: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.piece-heading > h2 {
+    color: #fff8ff;
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.55rem;
+}
+
+.piece-heading > p {
+    color: #b9accf;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15rem;
+}
+
 /* All panels of the page, one under the other. */
 .visualization-stack {
     display: grid;
@@ -2741,6 +2801,38 @@ kbd {
 .run-bar-command {
     min-width: 9.75rem;
     border-color: #65547e;
+}
+
+.run-bar-command-short {
+    display: none;
+}
+
+/* The command and the playback controls take one row whatever the command says, so the staff stays at one height from free
+   play to a loaded score or an exercise. Where an exercise's name has no room, its button does without. */
+@media (max-width: 44rem) {
+    .run-bar-command-long {
+        display: none;
+    }
+
+    .run-bar-command-short {
+        display: inline;
+    }
+}
+
+@media (width > 44rem) {
+    .run-bar-actions {
+        flex-wrap: nowrap;
+    }
+
+    .run-bar-actions > .grand-staff-transport {
+        flex: none;
+    }
+
+    .run-bar-command-long {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }
 
 .run-bar-progress {
@@ -2937,12 +3029,28 @@ kbd {
     line-height: 1.5;
 }
 
-/* Keep the piano's range and navigation in its heading, beside the options and Hide. */
+/* Keep the piano's range and navigation in its heading, beside the options and Hide. A phone, which always needs the
+   arrows, has them in a row of their own under the keys instead, near the thumbs. */
 .piano-keyboard-card > .piano-keyboard-heading {
     --heading-gap: 0.55rem;
 }
 
-.piano-keyboard-heading > .piano-key-range {
+.piano-key-navigation {
+    display: flex;
+    gap: 0.55rem;
+    align-items: center;
+    min-width: 0;
+}
+
+.full-piano-keyboard-scroll + .piano-key-navigation {
+    display: none;
+    justify-content: space-between;
+    margin-top: 0.3rem;
+}
+
+.piano-key-range {
+    color: #b9accf;
+    font-size: 0.78rem;
     font-variant-numeric: tabular-nums;
 }
 
@@ -2950,21 +3058,6 @@ kbd {
     margin-bottom: 0.45rem;
 }
 
-.piano-keyboard-card[open] > summary > .panel-hide-button {
-    margin-left: 0;
-}
-
-.piano-key-options-toolbar {
-    flex: none;
-    margin-left: auto;
-}
-
-.piano-key-options-toolbar button span {
-    color: inherit;
-    font-size: inherit;
-}
-
-.piano-keyboard-card:not([open]) .piano-key-options-toolbar,
 .piano-keyboard-card:not([open]) .piano-key-arrows {
     display: none;
 }
@@ -2987,110 +3080,38 @@ kbd {
     }
 }
 
-/* On the narrowest phones the range and its arrows share a second line inside the header. */
-@media (max-width: 32rem) {
-    .piano-keyboard-card[open] > .piano-keyboard-heading {
-        display: grid;
+@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
+    .piano-keyboard-heading > .piano-key-navigation {
+        display: none;
+    }
+
+    .full-piano-keyboard-scroll + .piano-key-navigation {
+        display: flex;
+    }
+}
+
+/* The narrowest phones have no room to spare beside the title. */
+@media (width < 22.5rem) {
+    .piano-keyboard-card > .piano-keyboard-heading {
         --heading-gap: 0.25rem;
-
-        grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-        row-gap: 0;
-        margin-bottom: 0.15rem;
     }
 
-    .piano-keyboard-card[open] > summary h2 {
-        grid-row: 1;
-        grid-column: 1;
-    }
-
-    .piano-keyboard-card[open] .piano-key-options-toolbar {
-        grid-row: 1;
-        grid-column: 2;
-        margin-left: 0;
-    }
-
-    .piano-keyboard-card[open] .piano-key-options-toolbar > button {
+    .piano-keyboard-heading > .card-options-toolbar > button {
         gap: 0.25rem;
         padding-inline: 0.25rem;
     }
 
-    .piano-keyboard-card[open] > summary > .panel-hide-button {
-        grid-row: 1;
-        grid-column: 3;
-        padding-inline: 0.45rem;
-    }
-
-    .piano-keyboard-card[open] > summary::after {
-        grid-row: 1;
-        grid-column: 4;
-    }
-
-    .piano-keyboard-card[open] .piano-key-range {
-        grid-row: 2;
-        grid-column: 1;
-    }
-
-    .piano-keyboard-card[open] .piano-key-arrows {
-        grid-row: 2;
-        grid-column: 2 / -1;
-        justify-self: end;
+    .piano-keyboard-heading > .panel-hide-button {
+        width: 2.8rem;
     }
 }
 
-/* A wider upright phone can keep every action on one line by stacking the range beneath the title. */
-@media (24.375rem <= width <= 32rem) {
-    .piano-keyboard-card[open] > .piano-keyboard-heading {
-        grid-template-columns: minmax(0, 1fr) max-content max-content max-content max-content;
-        --heading-gap: 0.2rem;
-
-        grid-template-rows: auto auto;
-        margin-bottom: 0.45rem;
-    }
-
-    .piano-keyboard-card[open] > summary h2 {
-        align-self: end;
-        font-size: 0.875rem;
-        white-space: nowrap;
-    }
-
-    .piano-keyboard-card[open] .piano-key-range {
-        align-self: start;
-        font-size: 0.72rem;
-    }
-
-    .piano-keyboard-card[open] .piano-key-arrows {
-        grid-row: 1 / 3;
-        grid-column: 2;
-        gap: 0.15rem;
-    }
-
-    .piano-keyboard-card[open] .piano-key-arrows > button {
-        width: 42px;
-    }
-
-    .piano-keyboard-card[open] .piano-key-options-toolbar {
-        grid-row: 1 / 3;
-        grid-column: 3;
-    }
-
-    .piano-keyboard-card[open] .piano-key-options-toolbar > button {
-        padding-inline: 0.2rem;
-    }
-
-    .piano-keyboard-card[open] > summary > .panel-hide-button {
-        grid-row: 1 / 3;
-        grid-column: 4;
-        padding-inline: 0.35rem;
-    }
-
-    .piano-keyboard-card[open] > summary::after {
-        grid-row: 1 / 3;
-        grid-column: 5;
-    }
-}
-
-#piano-key-options {
+.settings-card > .view-options {
     margin-top: 0;
+}
+
+#score-options {
+    margin-bottom: 0.85rem;
 }
 
 .legend {
@@ -5104,19 +5125,22 @@ kbd {
 }
 
 @media (max-width: 32rem) {
-    .score-file-picker .control-checkbox {
-        flex-basis: 100%;
-    }
-
-    /* Under the full-width key field, the remember option and submit button share the row. */
-    .score-file-picker .ai-key .control-checkbox,
-    .ai-key > button[type="submit"] {
+    /* The key takes the row, also once it is saved. Under it the remember option and the submit button share a row, or
+       Replace and Forget do; Cancel has one of its own. */
+    .ai-key > .control-checkbox,
+    .ai-key > button[type="submit"],
+    .ai-key > .ai-key-field-saved ~ button {
         flex: 1 1 0;
     }
 
-    /* The saved key takes the row, like the field, and Forget goes under it. */
-    .score-file-picker .ai-key-field-saved {
+    .ai-key-field-saved,
+    .ai-key > button[type="submit"] + button {
         flex-basis: 100%;
+    }
+
+    .ai-key-request + button,
+    .score-file-actions > button {
+        flex: 1 0 auto;
     }
 
     .settings-card > summary {
@@ -5242,6 +5266,17 @@ kbd {
         border-top: 1px solid #51436c;
     }
 
+    /* Clear of a message in the header, which takes up to three lines here. */
+    .piece-heading {
+        height: 3.05rem;
+        margin-bottom: 0.45rem;
+    }
+
+    .piece-heading > h2 {
+        font-size: 1.1rem;
+        line-height: 1.35rem;
+    }
+
     /* Keep the count and grade in two fixed rows. The practice and transport controls fill the width below them. */
     .grand-staff-header {
         display: grid;
@@ -5289,14 +5324,6 @@ kbd {
     .grand-staff-header .run-bar-command {
         width: 100%;
         min-width: 0;
-        display: block;
-        text-wrap: balance;
-    }
-
-    /* In the text, so it stays beside the first word when a long exercise name takes two lines. */
-    .grand-staff-header .run-bar-command .action-icon {
-        margin-right: 0.2rem;
-        vertical-align: -0.2rem;
     }
 
     .grand-staff-transport {
@@ -5373,40 +5400,34 @@ kbd {
     }
 }
 
-/* The short command for a loaded score or an active exercise can share a phone's playback row. */
+/* The run's command shares a phone's playback row. */
 @media (22.5rem <= width <= 32rem) {
-    .grand-staff-header .run-bar-actions-compact {
+    .grand-staff-header .run-bar-actions {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.23fr);
     }
 
-    .grand-staff-header .run-bar-actions-compact .run-bar-command {
-        display: flex;
-        justify-content: center;
+    .grand-staff-header .run-bar-actions .run-bar-command {
         gap: 0.3rem;
         padding-inline: 0.35rem;
         white-space: nowrap;
     }
 
-    .grand-staff-header .run-bar-actions-compact .run-bar-command .action-icon {
-        margin-right: 0;
-    }
-
-    .run-bar-actions-compact .grand-staff-transport {
+    .run-bar-actions .grand-staff-transport {
         display: contents;
     }
 
-    .run-bar-actions-compact .staff-transport-play {
+    .run-bar-actions .staff-transport-play {
         min-width: 0;
         padding-inline: 0.35rem;
         gap: 0.3rem;
     }
 
-    .run-bar-actions-compact .staff-transport-playback {
+    .run-bar-actions .staff-transport-playback {
         grid-column: 2;
         grid-row: 1;
     }
 
-    .run-bar-actions-compact .staff-transport-tempo {
+    .run-bar-actions .staff-transport-tempo {
         grid-column: 1 / -1;
         grid-row: 2;
     }

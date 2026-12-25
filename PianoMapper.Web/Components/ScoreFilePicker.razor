@@ -2,51 +2,8 @@
 @inject ISavedScoreStore SavedScores
 @inject ILogger<ScoreFilePicker> Logger
 
-<div class="score-file-picker">
-    @* The file input fills the zone unseen, so a click anywhere opens the file chooser and a file dropped anywhere on it
-       is read through the same OnChange. *@
-    <label class="score-drop-zone@(dragDepth > 0 ? " score-drop-zone-over" : null)"
-           @ondragenter="EnterDrag"
-           @ondragleave="LeaveDrag"
-           @ondrop="EndDrag">
-        <InputFile @key="inputGeneration"
-                   id="score-file"
-                   OnChange="SelectFileAsync"
-                   disabled="@isLoadingScore"
-                   accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
-                   aria-labelledby="@DropLineId"
-                   aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
-        <span class="score-drop-zone-prompt">
-            <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
-            </svg>
-            <span class="score-drop-zone-copy">
-                <strong id="@DropLineId">Import your score</strong>
-                <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
-            </span>
-        </span>
-        @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
-           from the start, so a screen reader announces what appears in it. *@
-        <span class="score-drop-zone-progress" role="status">
-            @if (isLoadingScore)
-            {
-                <span class="score-loading-spinner" aria-hidden="true"></span>
-                <span class="score-drop-zone-copy">
-                    <strong>Importing score…</strong>
-                    <span class="control-note">@loadingNote</span>
-                </span>
-            }
-        </span>
-    </label>
-    @if (error is not null && !isAiRefused)
-    {
-        <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
-    }
-    <label class="control-checkbox ai-import-choice">
-        <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
-        AI review for imports
-    </label>
+@* The key is set once and then left alone, so it is among the options of the Scores panel, away from the import it is for. *@
+<SectionContent SectionId="SavedScoreLibrary.OptionsSection">
     @if (!Importer.HasSecureServer)
     {
         <p class="control-note">OpenRouter keys require HTTPS.</p>
@@ -93,13 +50,78 @@
     {
         <p class="inline-alert" id="@KeyErrorId" role="alert">@keyError</p>
     }
-    @if (error is not null && isAiRefused)
+</SectionContent>
+<div class="score-file-picker">
+    @* The file input fills the zone unseen, so a click anywhere opens the file chooser and a file dropped anywhere on it
+       is read through the same OnChange. *@
+    <label class="score-drop-zone@(dragDepth > 0 ? " score-drop-zone-over" : null)"
+           @ondragenter="EnterDrag"
+           @ondragleave="LeaveDrag"
+           @ondrop="EndDrag">
+        <InputFile @key="inputGeneration"
+                   id="score-file"
+                   OnChange="SelectFileAsync"
+                   disabled="@isLoadingScore"
+                   accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
+                   aria-labelledby="@DropLineId"
+                   aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
+        <span class="score-drop-zone-prompt">
+            <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
+            </svg>
+            <span class="score-drop-zone-copy">
+                <strong id="@DropLineId">Import your score</strong>
+                <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
+            </span>
+        </span>
+        @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
+           from the start, so a screen reader announces what appears in it. *@
+        <span class="score-drop-zone-progress" role="status">
+            @if (isLoadingScore)
+            {
+                <span class="score-loading-spinner" aria-hidden="true"></span>
+                <span class="score-drop-zone-copy">
+                    <strong>Importing score…</strong>
+                    <span class="control-note">@loadingNote</span>
+                </span>
+            }
+        </span>
+    </label>
+    @if (error is not null && refusal is null)
     {
         <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
     }
-    @if (isAiRefused && (aiImport.CanRetry || aiFile is not null))
+    <label class="control-checkbox ai-import-choice" title="@(Importer.HasSecureServer ? null : "AI review needs HTTPS")">
+        <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
+        AI review for imports
+    </label>
+    @* Always here, so a screen reader announces the text that appears in it. *@
+    <p class="ai-key-request" role="status">
+        @if (IsKeyMissing)
+        {
+            <text>AI review needs your OpenRouter key.</text>
+        }
+    </p>
+    @if (IsKeyMissing)
+    {
+        <button class="button-quiet" type="button" @onclick="EnterKeyAsync">Enter key</button>
+    }
+    @if (restoreError is not null)
+    {
+        <p class="inline-alert" role="alert">@restoreError</p>
+    }
+    @if (error is not null && refusal is not null)
+    {
+        <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
+    }
+    @if (refusal is not null && (aiImport.CanRetry || aiFile is not null))
     {
         <div class="controls score-file-actions">
+            @if (refusal.NeedsKey)
+            {
+                <button class="button-quiet" type="button" @onclick="EnterKeyAsync" disabled="@isLoadingScore">Enter key</button>
+            }
             @if (aiImport.CanRetry)
             {
                 <button class="button-quiet" type="button" @onclick="RetryAiImportAsync" disabled="@isLoadingScore">Retry AI import</button>
@@ -134,7 +156,7 @@
         }
     </ul>
 }
-@if (aiImport.OriginalScoreId is not null || (aiImport.CanRetry && !isAiRefused))
+@if (aiImport.OriginalScoreId is not null || (aiImport.CanRetry && refusal is null))
 {
     <div class="controls score-file-actions">
         @if (aiImport.OriginalScoreId is not null)
@@ -143,7 +165,7 @@
                 Open original of last AI import
             </button>
         }
-        @if (aiImport.CanRetry && !isAiRefused)
+        @if (aiImport.CanRetry && refusal is null)
         {
             <button class="button-quiet" type="button" @onclick="RetryAiImportAsync" disabled="@isLoadingScore">
                 @(aiImport.HasReceivedResult ? "Retry local save" : "Retry AI import")
@@ -195,10 +217,12 @@
     private string keyInput = string.Empty;
     private bool isSavingKey;
     private string? keyError;
-    // The file of the last AI import, kept while the server's refusal leaves it ready to import without AI.
+    // Why a key kept from an earlier visit is not back. Shown at the import, because the options are closed by then.
+    private string? restoreError;
+    // The server's refusal of the last AI import, and its file, which is kept ready to import without AI.
+    private AiScoreImportOutcome? refusal;
     private byte[]? aiFile;
     private string? aiFileName;
-    private bool isAiRefused;
     private int inputGeneration;
     // How many parts of the drop zone a dragged file is over: crossing its border on to the file input inside enters the
     // input before it leaves the border. A drop, a refused drop, Escape and leaving the window each end at zero.
@@ -231,6 +255,13 @@
     [Parameter]
     public Func<Task<bool>>? ConfirmReplaceAsync { get; set; }
 
+    /// <summary>Asks for the options with the key settings to open, before the picker moves the focus there.</summary>
+    [Parameter]
+    public EventCallback KeyRequested { get; set; }
+
+    // A refused import asks for the key itself.
+    private bool IsKeyMissing => aiImport.IsRequested && activeKey is null && refusal is not { NeedsKey: true };
+
     private string KeyStatus
     {
         get
@@ -260,12 +291,14 @@
 
         isSavingKey = true;
         keyError = null;
+        restoreError = null;
         try
         {
             Task<ScoreImageAiKey> pending = Importer.SealAiKeyAsync(keyInput, rememberKey);
             keyInput = string.Empty;
             activeKey = await pending;
             isReplacingKey = false;
+            refusal = refusal is null ? null : refusal with { NeedsKey = false };
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -281,12 +314,28 @@
         }
     }
 
+    private Task EnterKeyAsync()
+    {
+        if (activeKey is not null && !isReplacingKey)
+        {
+            StartReplacement();
+        }
+
+        shouldFocusKeyField = true;
+        return KeyRequested.InvokeAsync();
+    }
+
     private void ReplaceKey()
+    {
+        StartReplacement();
+        shouldFocusKeyField = true;
+    }
+
+    private void StartReplacement()
     {
         rememberKey = activeKey!.Remembered;
         isReplacingKey = true;
         keyError = null;
-        shouldFocusKeyField = true;
     }
 
     private void CancelReplacement()
@@ -312,7 +361,9 @@
             }
 
             ClearKey();
-            shouldFocusKeyField = true;
+            // The field can't take the focus while it is disabled.
+            isSavingKey = false;
+            await EnterKeyAsync();
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -339,7 +390,7 @@
                 // A standalone or offline app has no key service. Local score loading must still work.
                 if (exception is AiImportRefusedException)
                 {
-                    keyError = exception.Message;
+                    restoreError = exception.Message;
                 }
             }
             finally
@@ -372,7 +423,7 @@
             manualFixes = [];
             failedImage = null;
             aiFile = null;
-            isAiRefused = false;
+            refusal = null;
             aiImport.Reset();
         }
 
@@ -406,7 +457,7 @@
         manualFixes = [];
         failedImage = null;
         aiFile = null;
-        isAiRefused = false;
+        refusal = null;
         bool isAiImport = aiImport.Handles(file.Name);
         aiImport.Reset();
         StartLoading(isAiImport ? DescribeAiImport(ScoreFileImporter.IsImageFile(file.Name) ? "image" : "PDF") : file.Name);
@@ -553,7 +604,7 @@
             failedImage = null;
         }
 
-        isAiRefused = outcome.IsRefused;
+        refusal = outcome.IsRefused ? outcome : null;
         if (outcome.HasFailed)
         {
             // A problem to act on, shown where the file was chosen. After a refusal the file stays ready to retry or
@@ -570,7 +621,7 @@
         {
             if (activeKey is { Remembered: true })
             {
-                ReplaceKey();
+                StartReplacement();
             }
             else
             {
@@ -596,7 +647,7 @@
 
         byte[] file = aiFile;
         string name = aiFileName;
-        isAiRefused = false;
+        refusal = null;
         manualFixes = [];
         StartLoading(name);
         try

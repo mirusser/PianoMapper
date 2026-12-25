@@ -50,6 +50,8 @@ function createPiano(cardWidth, { reducesMotion = false } = {}) {
     });
     const arrows = { hidden: true, children: [button("lower"), button("higher")] };
     const label = { textContent: "A0–C8" };
+    // The same row once more, for a phone under the keys.
+    const under = { arrows: { hidden: true, children: [button("lower under"), button("higher under")] }, label: { textContent: "A0–C8" } };
     let resized;
     globalThis.ResizeObserver = class {
         constructor(callback) { resized = callback; }
@@ -57,9 +59,9 @@ function createPiano(cardWidth, { reducesMotion = false } = {}) {
         disconnect() { resized = undefined; }
     };
     globalThis.matchMedia = () => ({ matches: reducesMotion });
-    const detach = attach(container, { arrows, label }, () => held);
+    const detach = attach(container, [{ arrows, label }, under], () => held);
     return {
-        container, scroller, arrows, label, moves, detach,
+        container, scroller, arrows, label, under, moves, detach,
         hold(isHeld) {
             held = isHeld;
             listeners.get("piano lostpointercapture")?.listener();
@@ -138,6 +140,23 @@ test("an arrow moves the piano by an octave, and stops at the ends", () => {
     piano.press("lower");
     assert.equal(piano.inView(), "A4–C7");
     assert.equal(higher.attributes["aria-disabled"], "false");
+});
+
+test("the row under the keys names the same keys as the one in the heading, and its arrows work too", () => {
+    const piano = createPiano(340);
+    showKeys(piano.container, 60, 60, true);
+    piano.resize(340);
+
+    piano.press("higher under");
+
+    assert.equal(piano.inView(), "B3–D6");
+    assert.equal(piano.under.label.textContent, "B3–D6");
+    assert.equal(piano.under.arrows.hidden, false);
+    piano.press("higher under");
+    piano.press("higher under");
+    piano.inView();
+    assert.equal(piano.under.arrows.children[1].attributes["aria-disabled"], "true");
+    assert.equal(piano.arrows.children[1].attributes["aria-disabled"], "true");
 });
 
 test("quick presses add up while the piano is still moving", () => {

@@ -324,7 +324,7 @@ public sealed class SavedScoreLibraryTests
         Assert.Single(Regex.Matches(html, "<details"));
         Assert.Equal(!isVisible, card.Groups["attributes"].Value.Contains(" hidden", StringComparison.Ordinal));
         Assert.Matches("<h2[^>]*>Scores</h2>", html);
-        Assert.Contains("panel-hide-button", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Hide Scores\"", html, StringComparison.Ordinal);
         int lastScore = html.LastIndexOf("saved-score-pagination", StringComparison.Ordinal);
         Assert.InRange(lastScore, 0, html.IndexOf("file-loading", StringComparison.Ordinal));
     }

@@ -258,6 +258,43 @@ const savedScoreBar = page => page.evaluate(() => {
     };
 });
 
+// Options stands left of Hide and opens under the heading, and the AI choice is as wide as the box above it. The key's own
+// fields need HTTPS, so AiScoreComponentsTests covers those.
+const checkScoreOptions = async page => {
+    const card = page.locator(".score-card");
+    const toggle = card.getByRole("button", { name: "Options", exact: true });
+    const content = card.locator("#score-options");
+    assert.equal(await toggle.locator("svg.action-icon").count(), 1);
+    for (const isOpen of [false, true]) {
+        assert.equal(await toggle.getAttribute("aria-expanded"), String(isOpen));
+        assert.equal(await content.count(), isOpen ? 1 : 0);
+        for (const [width, height] of [...portrait, ...landscape, [1280, 900], [1920, 1080]]) {
+            await page.setViewportSize({ width, height });
+            const at = `with the options ${isOpen ? "open" : "closed"} at ${width} px`;
+            const { heading, options, hide, title, box, search, zone, choice, isCut, overflow } = await card.evaluate(element => {
+                const box = selector => element.querySelector(selector)?.getBoundingClientRect().toJSON();
+                const parts = [...element.querySelectorAll(":scope > summary :is(h2, button)")];
+                return {
+                    heading: box("summary"), title: box("h2"), options: box("summary [aria-controls='score-options']"),
+                    hide: box(".panel-hide-button"), box: box("#score-options"), search: box(".saved-score-search"),
+                    zone: box(".score-drop-zone"), choice: box(".ai-import-choice"),
+                    isCut: parts.some(part => part.scrollWidth > part.clientWidth), overflow: document.documentElement.scrollWidth - innerWidth,
+                };
+            });
+            const middle = part => part.top + part.height / 2;
+            assert.ok([title, hide].every(part => Math.abs(middle(part) - middle(options)) < 1), `The heading is one line ${at}.`);
+            assert.ok(title.right < options.left && options.right <= hide.left && !isCut && overflow <= 0, `The heading fits ${at}.`);
+            assert.ok(options.height >= (width < 1280 ? 44 : 32), `Options is easy to hit ${at}.`);
+            assert.ok(Math.abs(choice.left - zone.left) < 1 && Math.abs(choice.right - zone.right) < 1 && choice.top > zone.bottom,
+                `The AI choice stands under the box, as wide as it ${at}.`);
+            assert.ok(!box || (box.top >= heading.bottom - 1 && box.bottom < search.top), `The options stand between the heading and the search ${at}.`);
+        }
+        await toggle.click();
+        assert.ok(await card.evaluate(element => element.open), "Options does not fold the card.");
+    }
+    await content.waitFor({ state: "detached" });
+};
+
 const checkSavedScores = async page => {
     const checkBar = async (state, save, pages) => {
         for (const [width, height] of [...portrait, ...landscape]) {
@@ -321,6 +358,7 @@ const checkSavedScores = async page => {
     const zone = page.locator(".score-drop-zone");
     assert.equal(await zone.getByText("Import your score", { exact: true }).count(), 1);
     assert.equal(await zone.getByText("MusicXML, image or PDF, up to 10 MiB", { exact: true }).count(), 1);
+    await checkScoreOptions(page);
     await checkBar("nothing loaded", "Save score", "Page 1 of 1");
     await checkArrows(false, false);
     const search = page.getByRole("searchbox", { name: "Search by title", exact: true });
@@ -477,22 +515,37 @@ const checkPianoHeader = async (page, width, touch) => {
     const boxes = await heading.evaluate(header => {
         const box = element => element.getBoundingClientRect().toJSON();
         const buttons = [...header.querySelectorAll("button")].filter(button => button.checkVisibility());
+        const card = header.parentElement;
         return {
             heading: box(header), options: box(header.querySelector('[aria-controls="piano-key-options"]')),
             hide: box(header.querySelector(".panel-hide-button")),
-            arrows: box(header.querySelector(".piano-key-arrows")),
+            title: box(header.querySelector("h2")),
+            keys: box(card.querySelector(".full-piano-keyboard-scroll")),
+            navigations: [...card.querySelectorAll(".piano-key-navigation")].filter(row => row.checkVisibility()).map(row => ({
+                isInHeading: header.contains(row), range: box(row.querySelector(".piano-key-range")),
+                arrows: [...row.querySelectorAll("button")].filter(button => button.checkVisibility()).map(box),
+            })),
             cut: [...buttons, header.querySelector("h2")].some(element => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight),
             overflow: document.documentElement.scrollWidth - innerWidth,
         };
     });
-    const { options: button, hide, heading: frame, arrows } = boxes;
-    assert.ok(Math.abs((button.top + button.height / 2) - (hide.top + hide.height / 2)) < 1, `Key options shares the Hide row at ${width} px.`);
+    const { options: button, hide, heading: frame, title, keys, navigations } = boxes;
+    const middle = box => box.top + box.height / 2;
+    assert.ok(Math.abs(middle(button) - middle(hide)) < 1, `Key options shares the Hide row at ${width} px.`);
     assert.ok(button.left >= frame.left && hide.right <= frame.right + 1 && !boxes.cut && boxes.overflow <= 0, `The keyboard header fits at ${width} px.`);
+    // One of the two rows that name the keys in view: under the keys on a phone, else in the heading.
+    assert.deepEqual(navigations.map(row => row.isInHeading), [!touch], `The range and its arrows are there once at ${width} px.`);
+    const [{ range, arrows }] = navigations;
     if (touch) {
         assert.ok(button.height >= 44, `Key options is easy to tap at ${width} px.`);
-    }
-    if (width >= 390 && arrows.width > 0) {
-        assert.ok(Math.abs((button.top + button.height / 2) - (arrows.top + arrows.height / 2)) < 1, `The arrows join the header on a wide screen at ${width} px.`);
+        assert.ok(title.height < 30 && frame.height <= 45, `The heading keeps to one line at ${width} px.`);
+        const at = `at ${width} px: ${JSON.stringify({ keys, range, arrows })}`;
+        assert.equal(arrows.length, 2, `Both arrows are there ${at}`);
+        assert.ok(arrows.every(arrow => arrow.top >= keys.bottom && arrow.height >= 44 && Math.abs(middle(arrow) - middle(range)) < 1),
+            `The range and its arrows share a row under the keys ${at}`);
+        assert.ok(Math.abs(range.left - keys.left) < 1 && Math.abs(arrows[1].right - keys.right) < 1, `The row is as wide as the keys ${at}`);
+    } else {
+        assert.ok([range, ...arrows].every(part => Math.abs(middle(part) - middle(button)) < 1), `The range and its arrows are in line with Key options at ${width} px.`);
     }
 };
 
@@ -673,7 +726,8 @@ const checkDeviceStorage = async page => {
     await page.getByText("Restore complete.").waitFor();
 };
 
-// In every card's heading the chevron stands in the right corner and Hide right before it, in line down the page.
+// In every card's heading the chevron stands in the right corner and Hide right before it, in line down the page. Hide is
+// an icon that says its name to a screen reader, and to everyone else in its tooltip.
 const checkCardCorners = async (page, sizes) => {
     await page.getByRole("button", { name: "Panels" }).click({ timeout: 60000 });
     for (const panel of await page.locator("#panel-menu").getByRole("checkbox").all()) {
@@ -687,12 +741,15 @@ const checkCardCorners = async (page, sizes) => {
                 cards: [...document.querySelectorAll("details:has(> summary > .panel-hide-button)")].map(card => {
                     card.open = isOpen;
                     const heading = card.firstElementChild;
-                    const hide = heading.querySelector(".panel-hide-button").getBoundingClientRect();
+                    const button = heading.querySelector(".panel-hide-button");
+                    const hide = button.getBoundingClientRect();
                     const inLine = [...heading.children].filter(part => part.checkVisibility())
                         .map(part => part.getBoundingClientRect())
                         .filter(part => part.width > 0 && part.top < hide.bottom && part.bottom > hide.top);
                     return {
                         name: heading.innerText.split("\n")[0],
+                        hide: [button.getAttribute("aria-label"), button.dataset.tooltip, button.innerText.trim(), button.querySelectorAll("svg").length],
+                        isHideTappable: hide.width >= 44 && hide.height >= 28,
                         corner: Math.round(card.getBoundingClientRect().right - hide.right),
                         isLast: inLine.every(part => part.right <= hide.right),
                         isUncut: heading.scrollWidth <= heading.clientWidth + 1,
@@ -702,6 +759,10 @@ const checkCardCorners = async (page, sizes) => {
             }), isOpen);
             const at = `at ${width} px: ${JSON.stringify(cards)}`;
             assert.equal(cards.length, 11, `Every card can be hidden ${at}`);
+            assert.ok(cards.every(({ hide: [name, tooltip, text, icons] }) => /^Hide \S/.test(name) && tooltip === "Hide" && text === "" && icons === 1),
+                `Hide is an icon with a name ${at}`);
+            assert.equal(new Set(cards.map(card => card.hide[0])).size, 11, `Every card's Hide says which card ${at}`);
+            assert.ok(cards.every(card => card.isHideTappable), `Hide is easy to hit ${at}`);
             assert.ok(cards.every(card => card.isLast && card.isUncut && card.corner >= 24), `The chevron has the corner after Hide ${at}`);
             assert.ok(Math.max(...cards.map(card => card.corner)) - Math.min(...cards.map(card => card.corner)) <= 1, `The Hide buttons are in line ${at}`);
             assert.ok(overflow <= 0, `The headings do not widen the page ${at}`);

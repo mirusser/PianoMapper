@@ -37,7 +37,7 @@
     <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-hands-label">
         <span id="sight-reading-scale-hands-label">Hands</span>
         <div class="segmented-picker segmented-picker-wrap">
-            @foreach ((ScaleHands hands, string label) in ScaleHandsChoices)
+            @foreach (ScaleHands hands in Enum.GetValues<ScaleHands>())
             {
                 <label>
                     <input type="radio"
@@ -45,7 +45,7 @@
                            value="@hands"
                            checked="@(Presentation.ScaleHands == hands)"
                            @onchange="SelectScaleHandsAsync" />
-                    @label
+                    @SightReadingLabels.ScaleHands(hands)
                 </label>
             }
         </div>
@@ -87,7 +87,7 @@
     </div>
     <p class="scale-summary">
         Selected: <strong>@Presentation.SelectedScale.Name</strong>,
-        @SelectedScaleHandsLabel.ToLowerInvariant(),
+        @SightReadingLabels.ScaleHands(Presentation.ScaleHands).ToLowerInvariant(),
         @SightReadingLabels.ScaleOctavesOption(Presentation.ScaleOctaves)
     </p>
     <div class="button-row">
@@ -105,23 +105,11 @@
 @code {
     private bool IsRestart => Presentation.HasProgressToLose && Presentation.RunKind == PracticeExerciseKind.Scales;
 
-    private static readonly (ScaleHands Hands, string Label)[] ScaleHandsChoices =
-    [
-        (ScaleHands.Right, "Right hand"),
-        (ScaleHands.Left, "Left hand"),
-        (ScaleHands.Together, "Both hands"),
-        (ScaleHands.Divergent, "Both hands, divergent"),
-        (ScaleHands.Convergent, "Both hands, convergent"),
-    ];
-
     [Parameter, EditorRequired]
     public SightReadingExercisePresentation Presentation { get; set; } = null!;
 
     [Parameter, EditorRequired]
     public EventCallback<SightReadingExerciseAction> OnAction { get; set; }
-
-    private string SelectedScaleHandsLabel =>
-        ScaleHandsChoices.Single(choice => choice.Hands == Presentation.ScaleHands).Label;
 
     private Task SelectScaleAsync(ChangeEventArgs eventArgs) =>
         eventArgs.Value?.ToString() is { } id && ScaleCatalog.Find(id) is { } scale

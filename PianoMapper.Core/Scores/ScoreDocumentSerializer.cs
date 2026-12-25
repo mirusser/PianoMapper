@@ -22,7 +22,8 @@ public static class ScoreDocumentSerializer
             ToDocument(score.TimeSignature.BeatNoteValue),
             score.Tempo.BeatsPerMinute,
             score.KeyFifths,
-            score.Measures.Select(ToDocument).ToArray());
+            score.Measures.Select(ToDocument).ToArray(),
+            score.WorkNumber);
         return JsonSerializer.Serialize(document, JsonOptions);
     }
 
@@ -51,7 +52,10 @@ public static class ScoreDocumentSerializer
             new TimeSignature(document.TimeSignatureNumerator, FromDocument(document.BeatNoteValue)),
             new Tempo(document.TempoBeatsPerMinute),
             document.KeyFifths,
-            document.Measures.Select(FromDocument).ToArray());
+            document.Measures.Select(FromDocument).ToArray())
+        {
+            WorkNumber = document.WorkNumber,
+        };
     }
 
     private static ScoreMeasureDocument ToDocument(ScoreMeasure measure) =>
@@ -202,7 +206,8 @@ public static class ScoreDocumentSerializer
         NoteValueDocument BeatNoteValue,
         double TempoBeatsPerMinute,
         int KeyFifths,
-        IReadOnlyList<ScoreMeasureDocument> Measures);
+        IReadOnlyList<ScoreMeasureDocument> Measures,
+        string? WorkNumber = null);
 
     private sealed record ScoreMeasureDocument(
         IReadOnlyList<ScoreNoteDocument> Notes,

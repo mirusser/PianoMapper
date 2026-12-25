@@ -2854,6 +2854,116 @@ public sealed class SightReadingExerciseCoordinatorTests
         return summary;
     }
 
+    [Fact]
+    public void RunDescription_NoExercise_IsNull()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.Null(coordinator.RunDescription);
+
+        coordinator.Generate(new Random(11), Tolerance);
+        coordinator.End();
+
+        Assert.Null(coordinator.RunDescription);
+    }
+
+    [Fact]
+    public void RunDescription_NoteReading_KeepsWhatItWasStartedWith()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetPresetId(SightReadingPresetId.OneOctave);
+        coordinator.SetStaff(Staff.Bass);
+        coordinator.SetRhythmPreset(SightReadingRhythmPreset.Basic);
+        coordinator.SetMotion(SightReadingMotion.Intervallic);
+        coordinator.SetMode(NoteReadingMode.PitchAndRhythm);
+        coordinator.SetPacing(ExercisePacing.PlayAlong);
+        coordinator.Generate(new Random(11), Tolerance);
+
+        coordinator.SetPresetId(SightReadingPresetId.GMajor);
+        coordinator.SetStaff(Staff.Treble);
+        coordinator.SetRhythmPreset(SightReadingRhythmPreset.ThreeFour);
+        coordinator.SetMotion(SightReadingMotion.Random);
+        coordinator.SetMode(NoteReadingMode.PitchAndOrder);
+
+        Assert.Equal(
+            new SessionDescription(
+                "One octave · Bass",
+                "Pitch + rhythm · Basic 4/4 · Same interval (Thirds) · Play along"),
+            coordinator.RunDescription);
+    }
+
+    [Fact]
+    public void RunDescription_BothHands_NamesTheGrandStaffAndTheHands()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetIsGrandStaff(true);
+        coordinator.SetHandsTogether(true);
+
+        coordinator.Generate(new Random(11), Tolerance);
+
+        Assert.Equal(
+            new SessionDescription("Five notes · Grand staff", "Hands together · Pitch only · Melodic"),
+            coordinator.RunDescription);
+    }
+
+    /// <summary>One note repeated on the middle line has no range to name.</summary>
+    [Fact]
+    public void RunDescription_RhythmOnly_LeavesTheRangeOut()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetPresetId(SightReadingPresetId.GMajor);
+        coordinator.SetMode(NoteReadingMode.RhythmOnly);
+        coordinator.SetRhythmPreset(SightReadingRhythmPreset.Compound);
+
+        coordinator.Generate(new Random(11), Tolerance);
+
+        Assert.Equal(new SessionDescription("Rhythm only", "Treble · Compound 6/8"), coordinator.RunDescription);
+    }
+
+    [Fact]
+    public void RunDescription_DrillAndMissedNotes_SayWhichNotesTheyHold()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetPromptCountOption(4);
+
+        coordinator.GenerateWeaknessDrill(new Random(5), Tolerance, [WeakNote(new Pitch(NoteLetter.G, 0, 4), Staff.Treble)]);
+        SessionDescription? drill = coordinator.RunDescription;
+        CompleteWaitForMeRunWithOneWrongKey(coordinator);
+        coordinator.RetryMissed(Tolerance);
+
+        Assert.Equal(new SessionDescription("Five notes · Treble", "Pitch only · Weak notes"), drill);
+        Assert.Equal(new SessionDescription("Five notes · Treble", "Pitch only · Missed notes"), coordinator.RunDescription);
+    }
+
+    [Theory]
+    [InlineData(ScaleHands.Right, 1, 1, "Right hand · 1 octave · Pitch only")]
+    [InlineData(ScaleHands.Together, 2, 2, "Both hands · 2 octaves · Hands 2 octaves apart · Pitch only")]
+    [InlineData(ScaleHands.Convergent, 2, 2, "Both hands, convergent · 2 octaves · Pitch only")]
+    public void RunDescription_Scale_NamesTheScaleAndTheHands(ScaleHands hands, int octaves, int octavesApart, string expectedDetails)
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetScale(ScaleCatalog.Scales.Single(scale => scale.Name == "F♯ natural minor"));
+        coordinator.SetScaleHands(hands);
+        coordinator.SetScaleOctaves(octaves);
+        coordinator.SetScaleOctavesApart(octavesApart);
+
+        coordinator.StartScale(Tolerance);
+        coordinator.SetScale(ScaleCatalog.Scales[0]);
+
+        Assert.Equal(new SessionDescription("F♯ natural minor scale", expectedDetails), coordinator.RunDescription);
+    }
+
+    [Fact]
+    public void RunDescription_Chords_NamesThePatternAndTheHands()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both });
+
+        coordinator.StartChords(Tolerance);
+
+        Assert.Equal(new SessionDescription("C major · I–IV–V–I", "Both hands · Pitch only"), coordinator.RunDescription);
+    }
+
     private static void CompleteWaitForMeRunWithOneWrongKey(SightReadingExerciseCoordinator coordinator)
     {
         PlayWrongKeys(coordinator, 1);

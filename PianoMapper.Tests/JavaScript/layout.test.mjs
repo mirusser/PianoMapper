@@ -191,6 +191,32 @@ test("on a phone the staff header keeps the grade's row at one height, with or w
 });
 
 // Browser/staff-controls.mjs measures both of these in a browser.
+test("the title above the staff takes the same height with any text or none, so the staff keeps its place", async () => {
+    const rules = await readRules();
+    const rem = (selector, property, media) => Number(
+        declarationsOf(rules, selector, media).match(new RegExp(`(?<![\\w-])${property}:\\s*([\\d.]+)rem`))?.[1]);
+    const lines = declarationsOf(rules, ".piece-heading > *");
+
+    assert.match(lines, /white-space:\s*nowrap;/);
+    assert.match(lines, /text-overflow:\s*ellipsis;/);
+    for (const media of [undefined, phone]) {
+        const title = rem(".piece-heading > h2", "line-height", media);
+        assert.ok(title + rem(".piece-heading > p", "line-height") <= rem(".piece-heading", "height", media), media);
+    }
+});
+
+test("every run command takes one line, which no exercise name can break", async () => {
+    const rules = await readRules();
+    const narrow = "@media (max-width: 44rem)";
+    const wide = "@media (width > 44rem)";
+
+    assert.match(declarationsOf(rules, ".run-bar-command-short"), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".run-bar-command-long", narrow), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".run-bar-command-short", narrow), /display:\s*inline;/);
+    assert.match(declarationsOf(rules, ".run-bar-actions", wide), /flex-wrap:\s*nowrap;/);
+    assert.match(declarationsOf(rules, ".run-bar-command-long", wide), /text-overflow:\s*ellipsis;/);
+});
+
 test("the staff's own buttons keep their place whatever the run bar shows", async () => {
     const rules = await readRules();
     const narrowerHeader = "@media (32rem < width <= 56rem)";
@@ -298,15 +324,16 @@ test("on a phone every row of Device storage's buttons is as wide as its box", a
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Key options shares the heading with Hide and the range shares the next row with its arrows", async () => {
+test("the piano's range and arrows stand in its heading, and on a phone in a row of their own under the keys", async () => {
     const rules = await readRules();
-    const toggle = ".piano-keyboard-card[open] .piano-key-options-toolbar";
-    const hide = ".piano-keyboard-card[open] > summary > .panel-hide-button";
+    const inHeading = ".piano-keyboard-heading > .piano-key-navigation";
+    const underKeys = ".full-piano-keyboard-scroll + .piano-key-navigation";
 
-    assert.match(declarationsOf(rules, ".piano-key-options-toolbar"), /margin-left:\s*auto;/);
-    assert.match(declarationsOf(rules, toggle, phone), /grid-row:\s*1;/);
-    assert.match(declarationsOf(rules, hide, phone), /grid-row:\s*1;/);
-    assert.match(declarationsOf(rules, ".piano-keyboard-card[open] .piano-key-arrows", phone), /grid-row:\s*2;/);
+    assert.match(declarationsOf(rules, ".card-options-toolbar"), /margin-left:\s*auto;/);
+    assert.doesNotMatch(declarationsOf(rules, inHeading), /display:\s*none;/);
+    assert.match(declarationsOf(rules, inHeading, touchOrNarrow), /display:\s*none;/);
+    assert.match(declarationsOf(rules, underKeys), /display:\s*none;\s*justify-content:\s*space-between;/);
+    assert.match(declarationsOf(rules, underKeys, touchOrNarrow), /display:\s*flex;/);
 });
 
 // Browser/staff-controls.mjs measures every heading in a browser.
@@ -351,6 +378,16 @@ test("the score drop zone's file input fills it and its upload icon stands besid
     assert.match(input, /cursor:\s*pointer;/);
     assert.match(declarationsOf(rules, ".score-drop-zone-prompt"), /display:\s*flex;/);
     assert.match(declarationsOf(rules, ".score-drop-zone-copy"), /display:\s*grid;/);
+});
+
+test("the AI choice takes the whole width of the Scores panel in every window", async () => {
+    const rules = await readRules();
+    const choice = ".score-file-picker .ai-import-choice";
+
+    assert.match(declarationsOf(rules, choice), /flex:\s*1 1 100%;/);
+    for (const { media, body } of rules.filter(rule => rule.media && rule.selectors.includes(choice))) {
+        assert.doesNotMatch(body, /flex/, media);
+    }
 });
 
 test("an import's progress stands over the drop zone's prompt, which keeps its room, so nothing moves", async () => {

@@ -18,6 +18,7 @@ public sealed class GrandStaffRunBarStateTests
         Assert.Null(state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.StartExercise, state.Command);
         Assert.Equal($"Start: {Level}", state.CommandLabel);
+        Assert.Equal("Start exercise", state.ShortCommandLabel);
         Assert.True(state.CanRunCommand);
     }
 
@@ -36,6 +37,7 @@ public sealed class GrandStaffRunBarStateTests
         Assert.Equal(Verdict.Late, state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.EndExercise, state.Command);
         Assert.Equal("End exercise", state.CommandLabel);
+        Assert.Null(state.ShortCommandLabel);
     }
 
     [Fact]

@@ -240,6 +240,25 @@ public sealed class ScoreDocumentSerializerTests
     }
 
     [Fact]
+    public void SerializeDeserialize_WorkNumber_PreservesItAndOlderScoresHaveNone()
+    {
+        var expected = new Score("Arabesque", new TimeSignature(2, new NoteValue(4)), new Tempo(100), 0, [new ScoreMeasure([], [])])
+        {
+            WorkNumber = "Op. 100 No. 2",
+        };
+
+        string json = ScoreDocumentSerializer.Serialize(expected);
+        Score actual = ScoreDocumentSerializer.Deserialize("Arabesque", json, ScoreDocumentSerializer.CurrentVersion);
+        Score older = ScoreDocumentSerializer.Deserialize(
+            "Arabesque",
+            json.Replace(",\"workNumber\":\"Op. 100 No. 2\"", string.Empty, StringComparison.Ordinal),
+            ScoreDocumentSerializer.CurrentVersion);
+
+        Assert.Equal("Op. 100 No. 2", actual.WorkNumber);
+        Assert.Null(older.WorkNumber);
+    }
+
+    [Fact]
     public void SerializeDeserialize_MeasureKeyChange_PreservesItAndOlderMeasuresHaveNone()
     {
         var expected = new Score(

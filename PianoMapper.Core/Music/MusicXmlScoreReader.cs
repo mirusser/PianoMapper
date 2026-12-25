@@ -205,8 +205,18 @@ public sealed partial class MusicXmlScoreReader
 
         ValidateStaffCount(parts);
         var partResults = parts.Select(part => ReadPart(part, warnings)).ToArray();
-        var score = BuildScore(Path.GetFileNameWithoutExtension(sourceName), partResults);
+        var score = BuildScore(Path.GetFileNameWithoutExtension(sourceName), partResults) with
+        {
+            WorkNumber = ReadWorkNumber(root),
+        };
         return new MusicXmlReadResult(score, warnings.ToList());
+    }
+
+    private static string? ReadWorkNumber(XElement root)
+    {
+        string? number = root.Elements().FirstOrDefault(element => element.Name.LocalName == "work")?
+            .Elements().FirstOrDefault(element => element.Name.LocalName == "work-number")?.Value;
+        return string.IsNullOrWhiteSpace(number) ? null : number.Trim();
     }
 
     private static PartResult ReadPart(XElement part, MusicXmlImportWarnings warnings)

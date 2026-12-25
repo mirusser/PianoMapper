@@ -41,6 +41,7 @@
         <StatusNotice Message="@AudioStatus" Version="@audioStatusVersion" />
     </header>
     <section @ref="playSurface" class="play-surface" tabindex="0" aria-label="Piano play surface">
+        <PieceHeading Title="@PieceDescription?.Name" Details="@PieceDescription?.Details" />
         <PianoCanvas @ref="pianoCanvas"
                      Scene="@canvasScene"
                      SecondaryScene="@secondaryCanvasScene"
@@ -231,6 +232,7 @@
                     <ScoreFilePicker @ref="scoreFilePicker"
                                      ScoreLoaded="HandleScoreLoadedAsync"
                                      AiScoreLoaded="HandleAiScoreLoadedAsync"
+                                     KeyRequested="() => savedScoreLibrary?.OpenOptions()"
                                      HasLoadedScore="@(loadedScore is not null)"
                                      ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync" />
                 </SavedScoreLibrary>
@@ -244,12 +246,7 @@
                         <summary class="control-card-heading">
                             <h2 id="loaded-score-heading">Loaded score</h2>
                             <span>@loadedScore.Title · @loadedScore.Measures.Count measure(s)</span>
-                            <button class="button-quiet panel-hide-button"
-                                    type="button"
-                                    @onclick="() => HidePanel(PagePanel.LoadedScore)"
-                                    @onclick:preventDefault>
-                                Hide
-                            </button>
+                            <PanelHideButton Panel="Loaded score" Hide="() => HidePanel(PagePanel.LoadedScore)" />
                         </summary>
                         <div class="loaded-score-top">
                             <button class="button-quiet" type="button" @onclick="HandleScoreUnloadedAsync">
@@ -329,12 +326,7 @@
                          hidden="@(!panelVisibility.IsVisible(PagePanel.FreePlay))">
                     <summary class="control-card-heading">
                         <h2 id="play-controls-heading">Free play</h2>
-                        <button class="button-quiet panel-hide-button"
-                                type="button"
-                                @onclick="() => HidePanel(PagePanel.FreePlay)"
-                                @onclick:preventDefault>
-                            Hide
-                        </button>
+                        <PanelHideButton Panel="Free play" Hide="() => HidePanel(PagePanel.FreePlay)" />
                     </summary>
                     <div class="section-pair">
                         <section class="section-box" aria-labelledby="play-tools-heading">
@@ -395,12 +387,7 @@
                          hidden="@(!panelVisibility.IsVisible(PagePanel.Notation))">
                     <summary class="control-card-heading">
                         <h2 id="fingering-tools-heading">Fingering tools</h2>
-                        <button class="button-quiet panel-hide-button"
-                                type="button"
-                                @onclick="() => HidePanel(PagePanel.Notation)"
-                                @onclick:preventDefault>
-                            Hide
-                        </button>
+                        <PanelHideButton Panel="Fingering tools" Hide="() => HidePanel(PagePanel.Notation)" />
                     </summary>
                     <div class="section-pair">
                         <div class="section-box play-card-full-row">
@@ -542,12 +529,7 @@
                     <summary class="control-card-heading">
                         <h2 id="timing-controls-heading">Timing &amp; metronome</h2>
                         <span>@TimingLabel</span>
-                        <button class="button-quiet panel-hide-button"
-                                type="button"
-                                @onclick="() => HidePanel(PagePanel.TimingAndMetronome)"
-                                @onclick:preventDefault>
-                            Hide
-                        </button>
+                        <PanelHideButton Panel="Timing &amp; metronome" Hide="() => HidePanel(PagePanel.TimingAndMetronome)" />
                     </summary>
                     <div class="timing-metronome-layout">
                         <section class="timing-section timing-grid-section" aria-label="Time grid">
@@ -2021,6 +2003,11 @@
             : TimeSpan.Zero;
         RefreshCanvasScene(currentTime);
     }
+
+    // An exercise takes the open score's place on the staff, and here.
+    private SessionDescription? PieceDescription =>
+        sightReadingExerciseCoordinator.RunDescription ??
+        (loadedScore is { } score ? new SessionDescription(score.Title, ScoreDetails.Describe(score)) : null);
 
     private GrandStaffRunBarState RunBarState => GrandStaffRunBarState.Create(new GrandStaffRunBarInput
     {

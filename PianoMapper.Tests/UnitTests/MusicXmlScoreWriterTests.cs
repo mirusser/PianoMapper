@@ -192,7 +192,7 @@ public sealed class MusicXmlScoreWriterTests
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
     };
 
-    // Every mark a note can carry, chords with arpeggios, a tie into the next measure and a whole-measure rest.
+    // Every mark a note can carry, chords with arpeggios, a tie into the next measure and a whole-measure rest, in a numbered work.
     private static Score NoteMarks()
     {
         var quarter = new NoteValue(4);
@@ -270,7 +270,10 @@ public sealed class MusicXmlScoreWriterTests
                 new ScoreMeasure(
                     [Note(NoteLetter.A, 4, new NoteValue(1), 2, 0) with { Accidental = ScoreAccidental.SharpSharp }],
                     [new ScoreRest(new NoteValue(1), 2, 0, Staff.Bass, IsMeasureRest: true)]),
-            ]);
+            ])
+        {
+            WorkNumber = "Op. 100 No. 2",
+        };
     }
 
     // A pickup, a key change, every barline mark and every kind of direction, including tempo marks and chord symbols.

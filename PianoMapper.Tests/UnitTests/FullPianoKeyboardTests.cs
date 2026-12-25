@@ -38,7 +38,7 @@ public sealed class FullPianoKeyboardTests
             Assert.Contains("aria-controls=\"piano-key-options\"", summary, StringComparison.Ordinal);
             Assert.Contains("Key options", summary, StringComparison.Ordinal);
             Assert.Contains("M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M9 13v4", summary, StringComparison.Ordinal);
-            Assert.Contains("Hide", summary, StringComparison.Ordinal);
+            Assert.Contains("aria-label=\"Hide 88-key piano\"", summary, StringComparison.Ordinal);
             Assert.DoesNotContain("panel-description", html, StringComparison.Ordinal);
             Assert.DoesNotContain("piano-key-label", html, StringComparison.Ordinal);
 
@@ -82,6 +82,21 @@ public sealed class FullPianoKeyboardTests
             Invoke("SelectKeyLabelsAsync", new ChangeEventArgs { Value = "None" });
             Assert.DoesNotContain("piano-key-label", root.ToHtmlString(), StringComparison.Ordinal);
         });
+    }
+
+    /// <summary>The stylesheet shows one of the two: the heading's, or on a phone the one under the keys.</summary>
+    [Fact]
+    public async Task Keyboard_Rendered_HasItsRangeAndArrowsInTheHeadingAndOnceMoreUnderTheKeys()
+    {
+        string html = await RenderKeyboardAsync([]);
+
+        string[] rows = html.Split("<div class=\"piano-key-navigation\">");
+        Assert.Equal(3, rows.Length);
+        Assert.DoesNotContain("</summary>", rows[0], StringComparison.Ordinal);
+        Assert.Contains("data-pitch=\"C8\"", rows[1], StringComparison.Ordinal);
+        Assert.All(rows[1..], row => Assert.Matches(
+            "^\\s*<span class=\"piano-key-range\">A0–C8</span>\\s*<div class=\"piano-key-arrows\"[^>]*hidden[^>]*>\\s*<button[^>]*aria-label=\"Lower keys\"(?s:.*?)<button[^>]*aria-label=\"Higher keys\"",
+            row));
     }
 
     [Fact]

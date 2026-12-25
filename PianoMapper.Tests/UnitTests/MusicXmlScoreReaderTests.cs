@@ -1108,6 +1108,26 @@ public sealed partial class MusicXmlScoreReaderTests
         Assert.False(notes[1].IsChordContinuation);
     }
 
+    /// <summary>An empty element is what notation programs write for a field nobody filled in.</summary>
+    [Theory]
+    [InlineData("<work><work-number> Op. 100 No. 2 </work-number><work-title>Arabesque</work-title></work>", "Op. 100 No. 2")]
+    [InlineData("<work><work-number></work-number><work-title>Arabesque</work-title></work>", null)]
+    [InlineData("<work><work-title>Arabesque</work-title></work>", null)]
+    [InlineData("", null)]
+    public void Read_WorkNumber_KeepsItOnlyWhenTheFileHasOne(string workXml, string? expected)
+    {
+        string scoreXml = $"""
+            <score-partwise>
+              {workXml}
+              <part-list><score-part id="P1"><part-name /></score-part></part-list>
+              <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes></measure></part>
+            </score-partwise>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(scoreXml));
+
+        Assert.Equal(expected, new MusicXmlScoreReader().Read(stream, "test.musicxml").WorkNumber);
+    }
+
     private static void WriteEntry(ZipArchive archive, string name, string contents)
     {
         var entry = archive.CreateEntry(name);

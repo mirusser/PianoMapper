@@ -22,6 +22,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     private ScaleRun? scaleRun;
     private ChordExerciseOptions? chordRun;
 
+    /// <summary>What the generated exercise on screen was composed with. A scale or chords on screen leave it as it was.</summary>
+    private SightReadingExerciseOptions? noteReadingRun;
+
     /// <summary>
     /// Whether the scale or chords on screen are the guided path's recommendation, which the learner repeats to pass a
     /// level. Those chosen in Practice move on to the next key instead.
@@ -110,6 +113,31 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     /// <see cref="Mode"/> is changed to meanwhile. Without an exercise it is just <see cref="Mode"/>.
     /// </summary>
     internal NoteReadingMode RunMode => Score is null ? Mode : runMode;
+
+    /// <summary>
+    /// The full name of the exercise on screen, running or in review, or null without one. Like <see cref="RunMode"/> it stays
+    /// what the exercise was started with while the settings for the next one change.
+    /// </summary>
+    internal SessionDescription? RunDescription
+    {
+        get
+        {
+            if (Score is null)
+            {
+                return null;
+            }
+
+            SessionDescription exercise = scaleRun is { } scale
+                ? SightReadingLabels.DescribeScale(scale.Scale, scale.Hands, scale.Octaves, scale.OctavesApart, RunMode)
+                : chordRun is { } chords
+                    ? SightReadingLabels.DescribeChords(chords, RunMode)
+                    : SightReadingLabels.DescribeExercise(noteReadingRun!, RunMode);
+            return SightReadingLabels.AddDetails(
+                exercise,
+                RunPacing == ExercisePacing.PlayAlong ? SightReadingLabels.Pacing(RunPacing) : null,
+                isMissedNotesExercise ? "Missed notes" : isWeakNoteDrill ? "Weak notes" : null);
+        }
+    }
 
     /// <summary>How the next exercise's notes follow each other: the learner's choice, a durable setting.</summary>
     internal SightReadingMotion Motion { get; private set; } = SightReadingMotion.Melodic;
@@ -803,6 +831,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             composed,
             new ScoreFingeringGenerationOptions(fingeringProfile));
         KeyRange = PianoKeyRange.ForExercise(options);
+        noteReadingRun = options;
         scaleRun = null;
         chordRun = null;
         isMissedNotesExercise = false;

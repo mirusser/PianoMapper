@@ -1,7 +1,7 @@
 <details class="control-card settings-card practice-card" aria-labelledby="practice-heading" open>
     <summary class="control-card-heading">
         <h2 id="practice-heading">Practice</h2>
-        <button class="button-quiet panel-hide-button" type="button" @onclick="Hide" @onclick:preventDefault>Hide</button>
+        <PanelHideButton Panel="Practice" Hide="Hide" />
     </summary>
     <div class="segmented-picker practice-picker" role="radiogroup" aria-label="Practice activity">
         @foreach (PracticeExerciseKind kind in PracticeKinds)

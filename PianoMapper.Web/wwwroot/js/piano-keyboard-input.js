@@ -108,8 +108,10 @@ export function attach(container, dotNetReference) {
     attachedKeyboard = { container, pointerDown, pointerMove, pointerEnd };
 }
 
-export function attachView(container, arrows, keysInView) {
-    detachKeyboardView = attachKeyboardView(container, { arrows, label: keysInView }, () => activePointers.size > 0);
+// navigations are the rows that name the keys in view: one in the card's heading and one under the keys.
+export function attachView(container, ...navigations) {
+    const controls = navigations.map(({ firstElementChild: label, lastElementChild: arrows }) => ({ arrows, label }));
+    detachKeyboardView = attachKeyboardView(container, controls, () => activePointers.size > 0);
 }
 
 export function dispose() {

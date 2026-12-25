@@ -4,17 +4,19 @@ The details behind the [README](../README.md): how exercises judge timing, what 
 
 ## Panels
 
-The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. On a first visit, **Device storage**, **Free play**, **Fingering tools**, Progress, the sound views and **Notation & sound help** are hidden. Each panel's **Hide** button hides it too, and selecting a panel's heading closes or opens it. Audio and the grand staff always stay. The browser remembers your panel choices and the options you set in the panels for your next visit.
+The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. On a first visit, **Device storage**, **Free play**, **Fingering tools**, Progress, the sound views and **Notation & sound help** are hidden. The crossed-out eye in a panel's heading (**Hide**) hides it too, and selecting the heading closes or opens the panel. Audio and the grand staff always stay. The browser remembers your panel choices and the options you set in the panels for your next visit.
 
 ## On-screen piano
 
-Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. The chosen labels stay visible when you close the options and on your next visit. When the piano is wider than the screen, as on a phone, it starts around middle C and moves to the keys of each exercise or score you open. The arrows above the keys move it by an octave, and the heading names the keys in view. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
+Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. The chosen labels stay visible when you close the options and on your next visit. When the piano is wider than the screen, as on a phone, it starts around middle C and moves to the keys of each exercise or score you open. The arrows move it by an octave, and the text beside them names the keys in view. On a phone both stand under the keys, on wider screens in the panel's heading. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
 
 ## Practice
 
 In **Practice**, choose **Note reading**, **Guided scales**, or **Guided chords**. Each activity keeps its own setup, mode, pacing, and tempo, also for your next visit. Changing tabs shows a different setup. The current exercise stays on the grand staff until you start another one or end it. Restarting after playing a key or loading a score during an exercise asks for confirmation. **Retry**, review, and automatic progression follow the exercise on the staff.
 
 Ten seconds after a run ends, the next exercise starts by itself. To repeat the one you just played instead, open **Practice feedback** and tick **Restart the current exercise after 10 seconds**. It does what **Retry same notes** does. Ticking one of the two options unticks the other, and with neither ticked the finished run stays on the staff. **Stay here** stops the countdown for one run. Both options apply to all three activities.
+
+The name of the score or exercise stands over the grand staff. A score also shows its opus or work number if its file has one, its length, and its key if the ending makes it clear. In free play the space stays empty.
 
 The grand staff header shows the run's progress, latest grade and a start or end button. **Play score** becomes available when a saved score is loaded and audio is enabled. It pauses or resumes playback, and the square stop button ends playback. Set the tempo directly in the BPM field or use the minus and plus buttons. Open **Timing & metronome** for the manual click and beat indicators. **Start practice** and **End practice** control the timed run from the staff. Use `P` to play or restart the score, `T` to start or retry timed practice, and `C` to abort it. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
 
@@ -91,7 +93,7 @@ With **MIDI piano** selected in **Audio**, the metronome click goes to the piano
 
 Drop a file on the box at the bottom of the **Scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
 
-While a file is being imported, the box shows a spinner with the file's name, and the box, the AI choice and the OpenRouter key can't be used. The result appears under them, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
+While a file is being imported, the box shows a spinner with the file's name, and the box and the settings for AI review can't be used. The result appears under them, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
 
 An imported score is on the staff but not in your library yet. The bar with **Save score** turns amber and says **Not saved yet** until you save it. After each save, the button shows a check mark for two seconds. An import with AI review saves its versions by itself.
 
@@ -170,9 +172,9 @@ When Audiveris can't read an image, for example because it misses a staff, the a
 
 ### AI review
 
-For optional corrections, open the trusted HTTPS app and enter a dedicated, spending-limited OpenRouter key under **Scores**. Select **Use for one hour** for this visit. To keep it across restarts, tick **Remember on this device** and select **Save key**. Anyone using this browser profile can spend your credit. Access ends after 90 days of inactivity or one year in total. **Replace** changes the key. **Forget** removes the remembered key from the server.
+For optional corrections, open the trusted HTTPS app, open **Options** in the **Scores** panel and enter a dedicated, spending-limited OpenRouter key. Select **Use for one hour** for this visit. To keep it across restarts, tick **Remember on this device** and select **Save key**. Anyone using this browser profile can spend your credit. Access ends after 90 days of inactivity or one year in total. **Replace** changes the key. **Forget** removes the remembered key from the server.
 
-Tick **AI review for imports** before choosing a file. Each review sends screened page images and recognized MusicXML to OpenRouter and can cost credit. See [AI image review](ai-image-review.md).
+Tick **AI review for imports** before choosing a file. If there is no key yet, **Enter key** opens the options. Each review sends screened page images and recognized MusicXML to OpenRouter and can cost credit. See [AI image review](ai-image-review.md).
 
 ## Fingering
 

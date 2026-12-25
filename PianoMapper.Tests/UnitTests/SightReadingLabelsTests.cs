@@ -67,6 +67,17 @@ public sealed class SightReadingLabelsTests
     }
 
     [Fact]
+    public void Hands_EveryMember_HasDistinctNonBlankLabel()
+    {
+        string[] scaleLabels = Enum.GetValues<ScaleHands>().Select(SightReadingLabels.ScaleHands).ToArray();
+        string[] chordLabels = Enum.GetValues<ChordExerciseHands>().Select(SightReadingLabels.ChordHands).ToArray();
+
+        Assert.All([.. scaleLabels, .. chordLabels], label => Assert.False(string.IsNullOrWhiteSpace(label)));
+        Assert.Equal(scaleLabels.Length, scaleLabels.Distinct().Count());
+        Assert.Equal(chordLabels.Length, chordLabels.Distinct().Count());
+    }
+
+    [Fact]
     public void Motion_UndefinedValue_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => SightReadingLabels.Motion((SightReadingMotion)99));

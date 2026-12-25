@@ -1,0 +1,17 @@
+@* The icon in a card's heading that takes the card off the page. The ☰ menu brings it back, under the name in Panel. *@
+<button class="button-quiet panel-hide-button"
+        type="button"
+        aria-label="Hide @Panel"
+        data-tooltip="Hide"
+        @onclick="Hide"
+        @onclick:preventDefault>
+    <ActionIcon Kind="ActionIconKind.Hide" />
+</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Panel { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public EventCallback Hide { get; set; }
+}

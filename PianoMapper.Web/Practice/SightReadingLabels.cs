@@ -71,6 +71,24 @@ internal static class SightReadingLabels
 
     internal static string ScaleOctavesOption(int octaves) => octaves == 1 ? "1 octave" : $"{octaves} octaves";
 
+    internal static string ScaleHands(ScaleHands hands) => hands switch
+    {
+        Music.ScaleHands.Right => "Right hand",
+        Music.ScaleHands.Left => "Left hand",
+        Music.ScaleHands.Together => "Both hands",
+        Music.ScaleHands.Divergent => "Both hands, divergent",
+        Music.ScaleHands.Convergent => "Both hands, convergent",
+        _ => throw new ArgumentOutOfRangeException(nameof(hands)),
+    };
+
+    internal static string ChordHands(ChordExerciseHands hands) => hands switch
+    {
+        ChordExerciseHands.Right => "Right hand",
+        ChordExerciseHands.Left => "Left hand",
+        ChordExerciseHands.Both => "Both hands",
+        _ => throw new ArgumentOutOfRangeException(nameof(hands)),
+    };
+
     internal static string PracticeKind(PracticeExerciseKind kind) => kind switch
     {
         PracticeExerciseKind.NoteReading => "Note reading",
@@ -110,6 +128,10 @@ internal static class SightReadingLabels
         SightReadingMotion.Intervallic => "Same interval",
         _ => throw new ArgumentOutOfRangeException(nameof(motion)),
     };
+
+    /// <summary>The motion with the size of its jumps, e.g. "Same interval (Thirds)".</summary>
+    internal static string MotionWithInterval(SightReadingMotion motion, int intervalSteps) =>
+        WithHint(Motion(motion), motion == SightReadingMotion.Intervallic ? IntervalSize(intervalSteps) : null);
 
     /// <summary>A second line for the Pattern list, or null.</summary>
     internal static string? MotionHint(SightReadingMotion motion) => motion switch
@@ -360,6 +382,52 @@ internal static class SightReadingLabels
             _ => string.Empty,
         };
         return string.Create(CultureInfo.InvariantCulture, $"{pitch.Letter}{accidental}{pitch.Octave}");
+    }
+
+    /// <summary>
+    /// A generated exercise, run in <paramref name="mode"/>: "Five notes · Treble" and "Pitch only · Melodic". What a mode or
+    /// range decides by itself is left out, as in the history.
+    /// </summary>
+    internal static SessionDescription DescribeExercise(SightReadingExerciseOptions options, NoteReadingMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        string staff = options.IsGrandStaff ? "Grand staff" : StaffName(options.Staff);
+        bool isRhythmOnly = mode == NoteReadingMode.RhythmOnly;
+        string how = isRhythmOnly ? staff : Mode(mode);
+        return AddDetails(
+            new SessionDescription(
+                isRhythmOnly ? Mode(mode) : $"{Preset(options.PresetId)}{Separator}{staff}",
+                options.IsHandsTogether ? $"Hands together{Separator}{how}" : how),
+            options.RhythmPreset == SightReadingRhythmPreset.Fixed ? null : RhythmPreset(options.RhythmPreset),
+            options.Motion == SightReadingMotion.Random ? null : MotionWithInterval(options.Motion, options.IntervalSteps));
+    }
+
+    /// <summary>A guided scale, e.g. "F♯ natural minor scale" and "Both hands · 2 octaves · Pitch only".</summary>
+    internal static SessionDescription DescribeScale(
+        Scale scale, ScaleHands hands, int octaves, int octavesApart, NoteReadingMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        return AddDetails(
+            new SessionDescription($"{scale.Name} scale", ScaleHands(hands)),
+            ScaleOctavesOption(octaves),
+            // An octave apart is the usual spacing, and hands moving in opposite directions have none.
+            hands == Music.ScaleHands.Together && octavesApart > 1 ? $"Hands {ScaleOctavesOption(octavesApart)} apart" : null,
+            Mode(mode));
+    }
+
+    /// <summary>Guided chords, e.g. "C major · I–IV–V–I" and "Right hand · Pitch only".</summary>
+    internal static SessionDescription DescribeChords(ChordExerciseOptions options, NoteReadingMode mode) => AddDetails(
+        new SessionDescription(ChordExerciseComposer.GetTitle(options), ChordHands(options.Hands)),
+        Mode(mode));
+
+    /// <summary>Adds the <paramref name="details"/> that are there to those of the <paramref name="description"/>.</summary>
+    internal static SessionDescription AddDetails(SessionDescription description, params string?[] details)
+    {
+        ArgumentNullException.ThrowIfNull(description);
+        return description with
+        {
+            Details = string.Join(Separator, details.Where(detail => detail is not null).Prepend(description.Details)),
+        };
     }
 
     /// <summary>

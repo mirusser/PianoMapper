@@ -63,7 +63,8 @@ public sealed record GrandStaffRunBarState(
     Verdict? LastGrade,
     GrandStaffRunBarCommand Command,
     string CommandLabel,
-    bool CanRunCommand)
+    bool CanRunCommand,
+    string? ShortCommandLabel = null)
 {
     internal static GrandStaffRunBarState Create(GrandStaffRunBarInput input)
     {
@@ -85,7 +86,8 @@ public sealed record GrandStaffRunBarState(
                 LastGrade: null,
                 GrandStaffRunBarCommand.StartExercise,
                 $"Start: {input.RecommendedLevelName}",
-                CanRunCommand: true);
+                CanRunCommand: true,
+                ShortCommandLabel: "Start exercise");
         }
 
         return input.PracticeState switch

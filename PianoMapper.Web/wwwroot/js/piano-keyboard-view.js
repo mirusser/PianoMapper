@@ -3,8 +3,8 @@
 const whiteKeysPerOctave = 7;
 const views = new WeakMap();
 
-// controls has the arrows' row and the text in the card's heading that names the keys in view.
-export function attach(container, { arrows, label }, isPlayed) {
+// Each of controls has the two arrows and the text that names the keys in view. The card shows one of them at a time.
+export function attach(container, controls, isPlayed) {
     const scroller = container.parentElement;
     const view = {
         container,
@@ -16,10 +16,12 @@ export function attach(container, { arrows, label }, isPlayed) {
         left: 0,
         isWaiting: false,
     };
-    const [lower, higher] = arrows.children;
-    const describe = () => describeKeysInView(view, lower, higher, label);
-    lower.addEventListener("click", () => moveByOctave(view, -1));
-    higher.addEventListener("click", () => moveByOctave(view, 1));
+    const describe = () => describeKeysInView(view, controls);
+    for (const { arrows: { children: [lower, higher] } } of controls) {
+        lower.addEventListener("click", () => moveByOctave(view, -1));
+        higher.addEventListener("click", () => moveByOctave(view, 1));
+    }
+
     scroller.addEventListener("scroll", describe);
     scroller.addEventListener("scrollend", () => {
         if (Math.abs(scroller.scrollLeft - view.left) >= 1) {
@@ -34,7 +36,10 @@ export function attach(container, { arrows, label }, isPlayed) {
     // Also called once at the start, when the closed card is opened, and when the phone is turned or the key names change.
     const observer = new ResizeObserver(() => {
         if (scroller.clientWidth > 0) {
-            arrows.hidden = container.offsetWidth <= scroller.clientWidth;
+            for (const { arrows } of controls) {
+                arrows.hidden = container.offsetWidth <= scroller.clientWidth;
+            }
+
             place(view);
             describe();
         }
@@ -91,17 +96,19 @@ function limit(scroller, left) {
     return Math.min(Math.max(Math.round(left), 0), Math.max(0, scroller.scrollWidth - scroller.clientWidth));
 }
 
-function describeKeysInView({ container, scroller, whiteKeys }, lower, higher, label) {
+function describeKeysInView({ container, scroller, whiteKeys }, controls) {
     const keyWidth = container.offsetWidth / whiteKeys.length;
     // A key counts when at least half of it is in view.
     const first = Math.max(0, Math.round(scroller.scrollLeft / keyWidth));
     const end = Math.min(whiteKeys.length, Math.round((scroller.scrollLeft + scroller.clientWidth) / keyWidth));
     const text = `${whiteKeys[first].dataset.pitch}–${whiteKeys[end - 1].dataset.pitch}`;
-    if (label.textContent !== text) {
-        label.textContent = text;
-    }
+    for (const { arrows: { children: [lower, higher] }, label } of controls) {
+        if (label.textContent !== text) {
+            label.textContent = text;
+        }
 
-    // Not disabled: the button would lose the focus, and that stops a timed run.
-    lower.setAttribute("aria-disabled", String(scroller.scrollLeft < 1));
-    higher.setAttribute("aria-disabled", String(scroller.scrollLeft > scroller.scrollWidth - scroller.clientWidth - 1));
+        // Not disabled: the button would lose the focus, and that stops a timed run.
+        lower.setAttribute("aria-disabled", String(scroller.scrollLeft < 1));
+        higher.setAttribute("aria-disabled", String(scroller.scrollLeft > scroller.scrollWidth - scroller.clientWidth - 1));
+    }
 }

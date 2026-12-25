@@ -2,7 +2,7 @@
    so a learner whose eyes are on the staff never has to look for the page's status or scroll to a card. The button comes
    first, so it stays where it is while the figures after it come and go. *@
 <div class="run-bar" role="group" aria-label="Run">
-    <div class="run-bar-actions @(State.Command != GrandStaffRunBarCommand.StartExercise ? "run-bar-actions-compact" : null)">
+    <div class="run-bar-actions">
         <button class="run-bar-command"
                 type="button"
                 disabled="@(!State.CanRunCommand)"
@@ -15,7 +15,16 @@
                 @onclick="() => OnCommand.InvokeAsync(State.Command)">
             <ActionIcon Kind="@(State.Command is GrandStaffRunBarCommand.EndExercise or GrandStaffRunBarCommand.EndPractice
                 ? ActionIconKind.Stop : ActionIconKind.Play)" />
-            <span>@State.CommandLabel</span>
+            @* A phone shows the short label where there is one: a second line of text would push the staff down. *@
+            @if (State.ShortCommandLabel is { } shortLabel)
+            {
+                <span class="run-bar-command-long">@State.CommandLabel</span>
+                <span class="run-bar-command-short">@shortLabel</span>
+            }
+            else
+            {
+                <span>@State.CommandLabel</span>
+            }
         </button>
         @TransportContent
     </div>

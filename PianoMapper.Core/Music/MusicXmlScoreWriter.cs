@@ -55,7 +55,10 @@ public sealed partial class MusicXmlScoreWriter
             new XElement(
                 "score-partwise",
                 new XAttribute("version", MusicXmlVersion),
-                new XElement("work", new XElement("work-title", score.Title)),
+                new XElement(
+                    "work",
+                    score.WorkNumber is null ? null : new XElement("work-number", score.WorkNumber),
+                    new XElement("work-title", score.Title)),
                 new XElement(
                     "part-list",
                     new XElement("score-part", new XAttribute("id", PartId), new XElement("part-name", PartName))),

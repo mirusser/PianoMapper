@@ -40,8 +40,11 @@ test("Back to top leaves the focus alone when it was clicked, because losing it 
 });
 
 // A page where the staff panel starts at top, in the sizes measured at 360 px: 168 px of header, the first row's label and
-// row, the second row, and the piano's keys. Tells where the page scrolled to, or null when it stayed.
-function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, reducesMotion = false, isTouchScreen = false }) {
+// row, the second row, and the piano's keys. What is played has its title 52 px above the panel, and a phone has a row with
+// the arrows under the keys. Tells where the page scrolled to, or null when it stayed.
+function startRun({
+    top, windowHeight, keysAreShown = true, arrowsAreUnderKeys = false, rowHeight = 240, reducesMotion = false, isTouchScreen = false,
+}) {
     const box = (start, height) => ({ getBoundingClientRect: () => ({ top: top + start, bottom: top + start + height, height }) });
     const first = 218;
     const second = first + rowHeight + 38;
@@ -51,13 +54,15 @@ function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, red
         ".score-canvas-layer": box(first, rowHeight),
     };
     const keys = { ...box(second + rowHeight + 121, 128), checkVisibility: () => keysAreShown };
+    const arrows = { ...box(second + rowHeight + 254, 44), checkVisibility: () => keysAreShown && arrowsAreUnderKeys };
+    const pianoParts = { ".full-piano-keyboard": keys, ".full-piano-keyboard-scroll + .piano-key-navigation": arrows };
     Object.assign(panel, {
         querySelector: selector => parts[selector],
-        parentElement: { querySelector: selector => selector === ".full-piano-keyboard" ? keys : null },
+        parentElement: { querySelector: selector => pianoParts[selector] },
     });
     const scrolled = [];
     const page = {
-        document: { documentElement: { clientHeight: windowHeight } },
+        document: { documentElement: { clientHeight: windowHeight }, querySelector: selector => ({ ".piece-heading": box(-52, 43) })[selector] },
         matchMedia: query => ({ matches: query === "(pointer: coarse)" ? isTouchScreen : reducesMotion }),
         scrollY: 2000,
         scrollTo: options => scrolled.push(options),
@@ -73,8 +78,22 @@ function startRun({ top, windowHeight, keysAreShown = true, rowHeight = 240, red
     }
 }
 
-test("a start shows the whole staff panel and the piano's keys in a window that holds both", () => {
-    assert.deepEqual(startRun({ top: -1200, windowHeight: 1200 }), { panelTop: 8, behavior: "smooth" });
+test("a start shows the title, the whole staff panel and the piano's keys in a window that holds them", () => {
+    assert.deepEqual(startRun({ top: -1200, windowHeight: 1200 }), { panelTop: 52 + 8, behavior: "smooth" });
+});
+
+test("a start leaves out the title first", () => {
+    // The panel and the keys take 985 px.
+    assert.equal(startRun({ top: -1200, windowHeight: 1030 }).panelTop, 8);
+    assert.equal(startRun({ top: -1200, windowHeight: 810, keysAreShown: false }).panelTop, 52 + 6, "Without the keys");
+});
+
+test("a start brings the arrows under the keys along where they fit", () => {
+    const start = { top: -1200, arrowsAreUnderKeys: true };
+    assert.equal(startRun({ ...start, windowHeight: 1040 }).panelTop, 3, "The panel with everything under it takes 1034 px.");
+    assert.equal(startRun({ ...start, windowHeight: 1000 }).panelTop, 7.5, "The panel with the keys");
+    assert.equal(startRun({ ...start, windowHeight: 820 }).panelTop, -218 + 2, "Both rows, the keys and the arrows");
+    assert.equal(startRun({ ...start, windowHeight: 780 }).panelTop, -218 + 6.5, "Both rows and the keys");
 });
 
 test("a start leaves out the staff's header when only the rows fit together with the keys", () => {
@@ -106,6 +125,9 @@ test("a start on a touch screen moves on to the piano's keys while the rows are 
     assert.deepEqual(startRun({ top: -100, windowHeight: 860, isTouchScreen: true }), { panelTop: 860 - 8 - 985, behavior: "smooth" });
     assert.equal(startRun({ top: -100, windowHeight: 780, isTouchScreen: true }).panelTop, -218 + 6.5, "The rows stay in view.");
     assert.equal(startRun({ top: -100, windowHeight: 860, isTouchScreen: true, reducesMotion: true }).behavior, "instant");
+    assert.equal(
+        startRun({ top: -100, windowHeight: 860, isTouchScreen: true, arrowsAreUnderKeys: true }).panelTop,
+        860 - 8 - 1034, "The arrows end 49 px below the keys.");
     assert.equal(startRun({ top: -100, windowHeight: 860 }), null, "With a mouse the page stays.");
 });
 

@@ -4,7 +4,9 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.RenderTree;
+using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -28,6 +30,8 @@ public sealed class AiScoreComponentsTests
     private const string AlternateRecognizerButton = "Try alternate recognizer (slower, less precise)";
     private const string ImprovedTitle = "prelude - AI-improved";
     private const string ManualFix = "Measure 3: the bass E should be a dotted half note.";
+    // What focusing an element through its reference calls.
+    private const string FocusFunction = "Blazor._internal.domWrapper.focus";
 
     [Fact]
     public async Task ScoreFilePicker_NoKeySaved_ShowsTheAiChoiceAndAKeyFieldWithoutAskingTheServer()
@@ -37,7 +41,7 @@ public sealed class AiScoreComponentsTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
+            (await renderer.RenderComponentAsync<PickerWithOptions>()).ToHtmlString());
 
         Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*AI review for imports\\s*</label>", html);
         Assert.Contains("OpenRouter key", html, StringComparison.Ordinal);
@@ -57,7 +61,7 @@ public sealed class AiScoreComponentsTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
+            (await renderer.RenderComponentAsync<PickerWithOptions>()).ToHtmlString());
 
         Assert.Matches("type=\"checkbox\"[^>]*disabled", html);
         Assert.DoesNotContain("type=\"password\"", html);
@@ -89,7 +93,7 @@ public sealed class AiScoreComponentsTests
         await using var services = CreateServices(handler, browser);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderAsync<PickerWithOptions>();
         await renderer.RememberAsync();
         await renderer.RaiseAsync("oninput", new ChangeEventArgs { Value = "sk-or-v1-test-0123456789abcdef" });
         await renderer.RaiseAsync("onsubmit", EventArgs.Empty);
@@ -108,7 +112,7 @@ public sealed class AiScoreComponentsTests
         await using var services = CreateServices(handler, browser);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderAsync<PickerWithOptions>();
         Assert.Contains(renderer.Elements(), e => e.Name == "span" && e.Text == "Saved");
         Assert.DoesNotContain(renderer.Elements(), e => e.Attribute("type") == "password" || e.Text.Contains(SealedKey));
         await renderer.ClickAsync("Replace");
@@ -133,7 +137,7 @@ public sealed class AiScoreComponentsTests
         await using var services = CreateServices(handler, browser);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderAsync<PickerWithOptions>();
         Task forgetting = renderer.ClickAsync("Forget");
         await renderer.AnswerAsync(browser.ConfirmDialog, isConfirmed: true);
         await forgetting;
@@ -143,7 +147,7 @@ public sealed class AiScoreComponentsTests
 
     private static async Task EnterKeyAsync(InteractiveRenderer renderer)
     {
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderAsync<PickerWithOptions>();
         await renderer.RaiseAsync("oninput", new ChangeEventArgs { Value = "sk-or-v1-test-0123456789abcdef" });
         await renderer.RaiseAsync("onsubmit", EventArgs.Empty);
     }
@@ -209,9 +213,167 @@ public sealed class AiScoreComponentsTests
 
         IReadOnlyList<RenderedElement> page = renderer.Elements();
         Assert.Empty(browser.Items);
-        RenderedElement keyField = Assert.Single(page, element => element.Name == "input" && element.Attribute("type") == "password");
+        Assert.Single(page, element => element.Name == "input" && element.Attribute("type") == "password");
         Assert.DoesNotContain(page, element => element.Name == "button" && element.Text == "Forget");
-        Assert.Equal(keyField.ReferenceId, Assert.Single(browser.Focused).Id);
+        Assert.Single(browser.Focused);
+    }
+
+    /// <summary>A disabled tile says why, because the note about HTTPS is among the options.</summary>
+    [Theory]
+    [InlineData("http", "AI review needs HTTPS")]
+    [InlineData("https", null)]
+    public async Task ScoreFilePicker_AiChoice_SaysWhyItIsDisabled(string scheme, string? expected)
+    {
+        await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), new BrowserRuntime(), scheme);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.RenderAsync<ScoreFilePicker>();
+
+        RenderedElement choice = Assert.Single(renderer.Elements(), element => element.Attribute("class") == "control-checkbox ai-import-choice");
+        Assert.Equal(expected, choice.Attribute("title"));
+    }
+
+    [Fact]
+    public async Task Piano_ScoresOptions_HoldTheKeyAndNotTheAiChoice()
+    {
+        await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)) { Remembered = true }, MinuetStore());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+
+        RenderedElement closed = Assert.Single(renderer.Elements(), IsScoresOptions);
+        Assert.Contains("Options", closed.Text, StringComparison.Ordinal);
+        Assert.Equal("false", closed.Attribute("aria-expanded"));
+        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("id") == "score-options" || element.Text == "Saved");
+        Assert.Contains(renderer.Elements(), element => element.Attribute("class") == "control-checkbox ai-import-choice");
+
+        await renderer.ClickAsync(IsScoresOptions);
+
+        Assert.Equal("true", Assert.Single(renderer.Elements(), IsScoresOptions).Attribute("aria-expanded"));
+        RenderedElement[] options = [.. renderer.Elements()
+            .SkipWhile(element => element.Attribute("id") != "score-options")
+            .TakeWhile(element => element.Attribute("class") != "score-library-column")];
+        Assert.Contains(options, element => element.Text == "Saved");
+        Assert.Equal(["Replace", "Forget"], options.Where(element => element.Name == "button").Select(element => element.Text));
+        Assert.DoesNotContain(options, element => element.Text.Contains("AI review for imports", StringComparison.Ordinal));
+
+        await renderer.ClickAsync(IsScoresOptions);
+
+        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("id") == "score-options");
+    }
+
+    /// <summary>The key is among the panel's options, so the choice that needs one leads there. It never moves the focus itself.</summary>
+    [Fact]
+    public async Task Piano_AiReviewTickedWithoutAKey_OffersTheWayToTheKeyField()
+    {
+        await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)), MinuetStore());
+        var browser = (SilentPageRuntime)services.GetRequiredService<IJSRuntime>();
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+        Assert.DoesNotContain(renderer.Elements(), IsEnterKey);
+
+        await renderer.RequestAiAsync();
+
+        Assert.Contains(renderer.Elements(), element => element.Attribute("role") == "status" && element.Text.Trim() == "AI review needs your OpenRouter key.");
+        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("id") == "score-options");
+        Assert.Empty(browser.Focused);
+
+        await renderer.ClickAsync("Enter key");
+
+        // The key field's reference id is gone by now: the renderer drops it when it draws the same element again.
+        Assert.Contains(renderer.Elements(), element => element.Attribute("type") == "password");
+        Assert.Single(browser.Focused);
+
+        await renderer.TypeKeyAsync("sk-or-v1-test-0123456789abcdef");
+        await renderer.RaiseAsync("onsubmit", EventArgs.Empty);
+        Assert.DoesNotContain(renderer.Elements(), IsEnterKey);
+    }
+
+    /// <summary>The file waits with its two ways on, and the way to the key comes first.</summary>
+    [Theory]
+    [InlineData(true, "OpenRouter did not accept your key. Enter it again.")]
+    [InlineData(false, "Enter your OpenRouter key to import with AI.")]
+    public async Task Piano_ImportRefusedForItsKey_OffersTheWayToTheKeyFieldAndKeepsTheFile(bool hasRememberedKey, string expectedAlert)
+    {
+        var refusal = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        refusal.Headers.Add(ScoreImageApi.AiRefusalHeader, nameof(ScoreImageAiRefusal.KeyRejected));
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = hasRememberedKey, Conversion = Task.FromResult(refusal) };
+        await using var services = CreatePageServices(handler, MinuetStore());
+        var browser = (SilentPageRuntime)services.GetRequiredService<IJSRuntime>();
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await ImportWithAiAsync(renderer);
+
+        string[] expected = ["Enter key", "Retry AI import", "Import without AI"];
+        Assert.Equal(expected, renderer.Elements().Where(element => element.Name == "button").Select(element => element.Text.Trim()).Intersect(expected));
+        Assert.Contains(renderer.Elements(), element => element.Attribute("id") == "score-file-error" && element.Text == expectedAlert);
+        Assert.Empty(browser.Focused);
+
+        await renderer.ClickAsync("Enter key");
+
+        // The key field's reference id is gone by now: the renderer drops it when it draws the same element again.
+        Assert.Contains(renderer.Elements(), element => element.Attribute("type") == "password");
+        Assert.Single(browser.Focused);
+
+        await renderer.TypeKeyAsync("sk-or-v1-test-0123456789abcdef");
+        await renderer.RaiseAsync("onsubmit", EventArgs.Empty);
+
+        Assert.Equal(expected[1..], renderer.Elements().Where(element => element.Name == "button").Select(element => element.Text.Trim()).Intersect(expected));
+    }
+
+    /// <summary>Cancel leaves the refused key in place, without a field to focus until the next press brings it back.</summary>
+    [Fact]
+    public async Task Piano_NewKeyCancelledAfterARefusal_EnterKeyBringsTheFieldBack()
+    {
+        var refusal = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        refusal.Headers.Add(ScoreImageApi.AiRefusalHeader, nameof(ScoreImageAiRefusal.KeyRejected));
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(refusal) };
+        await using var services = CreatePageServices(handler, MinuetStore());
+        var browser = (SilentPageRuntime)services.GetRequiredService<IJSRuntime>();
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await ImportWithAiAsync(renderer);
+        await renderer.ClickAsync("Enter key");
+        await renderer.ClickAsync("Cancel");
+        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("type") == "password");
+
+        await renderer.ClickAsync("Enter key");
+
+        Assert.Contains(renderer.Elements(), element => element.Attribute("type") == "password");
+        Assert.Equal(2, browser.Focused.Count);
+    }
+
+    /// <summary>The key field takes the focus after Forget, so options closed while the server answered open again.</summary>
+    [Fact]
+    public async Task ScoreFilePicker_OptionsClosedWhileForgetting_OpenAgainForTheFocus()
+    {
+        var browser = new BrowserRuntime();
+        var answer = new TaskCompletionSource();
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Forgetting = answer.Task };
+        await using var services = CreateServices(handler, browser);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        PickerWithOptions picker = await renderer.RenderAsync<PickerWithOptions>();
+        Task forgetting = renderer.ClickAsync("Forget");
+        await renderer.AnswerAsync(browser.ConfirmDialog, isConfirmed: true);
+        await renderer.Dispatcher.InvokeAsync(() => picker.Show(areOptionsOpen: false));
+        browser.Focused.Clear();
+
+        answer.SetResult();
+        await forgetting;
+
+        Assert.Contains(renderer.Elements(), element => element.Attribute("type") == "password");
+        Assert.Single(browser.Focused);
+    }
+
+    /// <summary>What went wrong with a key kept from an earlier visit shows without opening the options.</summary>
+    [Fact]
+    public async Task ScoreFilePicker_RememberedKeyUnavailable_SaysSoBesideTheAiChoice()
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0)) { RestoreRefusal = ScoreImageAiRefusal.StorageUnavailable };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.RenderAsync<ScoreFilePicker>();
+
+        Assert.Equal("Remembered key storage is unavailable. Try again later.", Alert(renderer).Text);
     }
 
     [Fact]
@@ -317,7 +479,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = hasRememberedKey, Conversion = conversion.Task };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderAsync<PickerWithOptions>();
         Assert.Contains(Controls(renderer), control => !IsDisabled(control));
         Assert.Empty(DropZoneProgress(renderer).Text);
 
@@ -762,6 +924,36 @@ public sealed class AiScoreComponentsTests
         return services.BuildServiceProvider();
     }
 
+    private static bool IsScoresOptions(RenderedElement element) => element.Attribute("aria-controls") == "score-options";
+
+    private static bool IsEnterKey(RenderedElement element) => element.Name == "button" && element.Text.Trim() == "Enter key";
+
+    /// <summary>The score picker, and before it the options of the Scores panel, where the picker puts its key settings.</summary>
+    private sealed class PickerWithOptions : ComponentBase
+    {
+        private bool areOptionsOpen = true;
+
+        internal void Show(bool areOptionsOpen)
+        {
+            this.areOptionsOpen = areOptionsOpen;
+            StateHasChanged();
+        }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            if (areOptionsOpen)
+            {
+                builder.OpenComponent<SectionOutlet>(0);
+                builder.AddComponentParameter(1, nameof(SectionOutlet.SectionId), SavedScoreLibrary.OptionsSection);
+                builder.CloseComponent();
+            }
+
+            builder.OpenComponent<ScoreFilePicker>(2);
+            builder.AddComponentParameter(3, nameof(ScoreFilePicker.KeyRequested), EventCallback.Factory.Create(this, () => Show(areOptionsOpen: true)));
+            builder.CloseComponent();
+        }
+    }
+
     /// <summary>The saved scores the library lists, and a server that records every request it gets.</summary>
     private sealed class PageHandler(SavedScorePage page) : HttpMessageHandler
     {
@@ -770,6 +962,11 @@ public sealed class AiScoreComponentsTests
         internal bool RejectKey { get; init; }
         internal bool Remembered { get; init; }
         internal bool FailForget { get; init; }
+
+        /// <summary>The server forgets a key once this is done; at once if a test sets nothing.</summary>
+        internal Task Forgetting { get; init; } = Task.CompletedTask;
+
+        internal ScoreImageAiRefusal? RestoreRefusal { get; init; }
         /// <summary>The answer to an image sent for recognition: by either recognizer, with or without AI review.</summary>
         internal Task<HttpResponseMessage>? Conversion { get; init; }
         internal ScoreImageAiKeyRequest? Submission { get; private set; }
@@ -784,6 +981,13 @@ public sealed class AiScoreComponentsTests
             {
                 case "/" + ScoreImageApi.RestoreAiKeyRoute:
                     Assert.Equal("restore", request.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single());
+                    if (RestoreRefusal is { } refusal)
+                    {
+                        var refused = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                        refused.Headers.Add(ScoreImageApi.AiRefusalHeader, refusal.ToString());
+                        return refused;
+                    }
+
                     return Remembered
                         ? new HttpResponseMessage(HttpStatusCode.OK)
                         {
@@ -792,6 +996,7 @@ public sealed class AiScoreComponentsTests
                         : new HttpResponseMessage(HttpStatusCode.NoContent);
                 case "/" + ScoreImageApi.ForgetAiKeyRoute:
                     Forgotten = request.Headers.GetValues(ScoreImageApi.AiKeyHeader).Single();
+                    await Forgetting;
                     return new HttpResponseMessage(FailForget ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NoContent);
                 case "/" + ScoreImageApi.AiKeyRoute:
                     Submission = await request.Content!.ReadFromJsonAsync<ScoreImageAiKeyRequest>(cancellationToken);
@@ -814,13 +1019,22 @@ public sealed class AiScoreComponentsTests
         /// <summary>How often the page was asked to go to the staff.</summary>
         internal int StaffScrolls { get; private set; }
 
+        internal List<ElementReference> Focused { get; } = [];
+
         /// <summary>The storage fails once this is done; at once if a test sets nothing.</summary>
         internal Task StorageAnswer { get; set; } = Task.CompletedTask;
 
         public TResult Invoke<TResult>(string identifier, params object?[]? args) => default!;
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            ValueTask.FromResult(this is TValue module ? module : default!);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            if (identifier == FocusFunction)
+            {
+                Focused.Add((ElementReference)args![0]!);
+            }
+
+            return ValueTask.FromResult(this is TValue module ? module : default!);
+        }
 
         // Modules are imported, and their functions called, with a cancellation token.
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
@@ -1035,6 +1249,13 @@ public sealed class AiScoreComponentsTests
             return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs { Value = true }));
         }
 
+        /// <summary>Types the OpenRouter key, on a page with other text fields too.</summary>
+        internal Task TypeKeyAsync(string key)
+        {
+            ulong handler = Elements().Single(element => element.Attribute("type") == "password").Handlers["oninput"];
+            return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs { Value = key }));
+        }
+
         /// <summary>Ticks "AI review for imports", on a page with other checkboxes too.</summary>
         internal Task RequestAiAsync()
         {
@@ -1056,13 +1277,9 @@ public sealed class AiScoreComponentsTests
             return Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, new ChangeEventArgs()));
         }
 
-        /// <summary>Clicks Hide on the Scores panel, one of many buttons with that text.</summary>
         internal Task HideScoresPanelAsync()
         {
-            ulong onClick = Elements()
-                .SkipWhile(element => element.Attribute("aria-labelledby") != "saved-scores-heading")
-                .First(element => element.Name == "button")
-                .Handlers["onclick"];
+            ulong onClick = Elements().Single(element => element.Attribute("aria-label") == "Hide Scores").Handlers["onclick"];
             return Dispatcher.InvokeAsync(() => DispatchEventAsync(onClick, null, new MouseEventArgs()));
         }
 
@@ -1160,8 +1377,6 @@ public sealed class AiScoreComponentsTests
     /// </summary>
     private sealed class BrowserRuntime : IJSInProcessRuntime
     {
-        private const string FocusFunction = "Blazor._internal.domWrapper.focus";
-
         internal Dictionary<string, string> Items { get; } = [];
 
         internal List<ElementReference> Focused { get; } = [];

@@ -7,7 +7,7 @@ Direct MusicXML imports, the standalone PWA, and the [alternate recognizer](user
 ## Using it
 
 1. Create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) just for PianoMapper and give it a low credit limit.
-2. Open the HTTPS app on a server you trust. In **Scores**, paste the key into **OpenRouter key**. **Use for one hour** keeps it active until you reload or close the page, the server restarts, or the hour ends. On a private device, you can instead select **Remember on this device** and **Save key**. The app clears the field when you submit it.
+2. Open the HTTPS app on a server you trust. In the **Scores** panel, open **Options** and paste the key into **OpenRouter key**. **Use for one hour** keeps it active until you reload or close the page, the server restarts, or the hour ends. On a private device, you can instead select **Remember on this device** and **Save key**. The app clears the field when you submit it.
 3. Select **AI review for imports** before choosing a file. The choice resets after that file. MusicXML remains available without the server.
 
 Use a dedicated [OpenRouter key with a low spending limit](https://openrouter.ai/docs/api/reference/authentication). A compromised server or script running on this site could use your credit. If you suspect exposure, delete the key at OpenRouter and create another.
@@ -24,14 +24,14 @@ Every AI import first checks that the server has AI review set up, that it can a
 | --- | --- | --- |
 | AI review is not set up on this server. | AI review is off, or no model is set. | **Import without AI**, or ask whoever runs the server. |
 | AI review needs a secure (HTTPS) connection to the server. | The page was opened over plain HTTP, for example `http://192.168.1.20:5080` on a phone. | Open the HTTPS address. Over plain HTTP, AI import isn't available. |
-| Enter your OpenRouter key to import with AI. | The session ended, the cookie is missing or another tab started a new session. | Reload to restore a remembered key or enter a new one, then **Retry AI import**. |
+| Enter your OpenRouter key to import with AI. | The session ended, the cookie is missing or another tab started a new session. | Reload to restore a remembered key, or select **Enter key**, then **Retry AI import**. |
 | Remembered key storage is unavailable. Try again later. | PostgreSQL or the key directory is unavailable. | Check the database, directory permissions and original key ring. |
-| OpenRouter did not accept your key. Enter it again. | The key was revoked or mistyped. | Enter it again, then **Retry AI import**. |
+| OpenRouter did not accept your key. Enter it again. | The key was revoked or mistyped. | Select **Enter key** and enter it again, then **Retry AI import**. |
 | Your OpenRouter key has no credit left. | Nothing is left of the key's limit or the account's credit. | Add credit or raise the limit at openrouter.ai, then **Retry AI import**. |
 | OpenRouter could not be reached to check your key. | OpenRouter didn't answer within 15 seconds. | **Retry AI import**. |
 | Could not reach the server, so images and PDFs can't be imported right now. | No connection to the server. | Check your connection, then **Retry AI import**. |
 
-The file stays ready either way: **Retry AI import** sends it again under the same import ID, and **Import without AI** reads it with Audiveris alone. A key the server couldn't open or OpenRouter refused is forgotten, so the key field comes back.
+The file stays ready either way: **Retry AI import** sends it again under the same import ID, and **Import without AI** reads it with Audiveris alone. A key the server couldn't open or OpenRouter refused is forgotten. **Enter key** opens the panel's options at the key field.
 
 If the credit runs out during the review itself, the import still saves the original, with "Your OpenRouter credit ran out during the AI review. The original was saved."
 

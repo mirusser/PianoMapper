@@ -176,10 +176,7 @@
             parts.Add(SightReadingLabels.PromptCountOption(Presentation.PromptCountOption));
             if (Presentation.IsMotionAvailable)
             {
-                string motion = SightReadingLabels.Motion(Presentation.Motion);
-                parts.Add(Presentation.Motion == SightReadingMotion.Intervallic
-                    ? $"{motion} ({SightReadingLabels.IntervalSize(Presentation.IntervalSteps)})"
-                    : motion);
+                parts.Add(SightReadingLabels.MotionWithInterval(Presentation.Motion, Presentation.IntervalSteps));
             }
 
             parts.Add(SightReadingLabels.RhythmPreset(Presentation.RhythmPreset));

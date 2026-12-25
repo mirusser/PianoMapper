@@ -12,4 +12,7 @@ public sealed record Score(
     /// pitch, because an imported score's staff says which hand plays a note, not always where it reads best.
     /// </summary>
     public bool KeepsWrittenStaves { get; init; }
+
+    /// <summary>The number of the work as its file gives it, e.g. "Op. 100 No. 2", or null when the file has none.</summary>
+    public string? WorkNumber { get; init; }
 }

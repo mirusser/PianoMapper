@@ -53,6 +53,21 @@ public sealed class StarterScoresTests
             played.Select(measure => measure + 1));
     }
 
+    /// <summary>What stands under the title above the staff. A work number the title has already is not stored once more.</summary>
+    [Fact]
+    public async Task StarterScores_Opened_HaveTheirWorkNumbersAndTheKeysTheyEndIn()
+    {
+        Assert.Equal(
+            [
+                (null, "C major"),
+                (null, null),
+                ("Op. 100 No. 2", "A minor"),
+                (null, "C major"),
+                ("Op. 10 No. 12", "C minor"),
+            ],
+            (await ReadAsync()).Select(starter => starter.Open()).Select(score => (score.WorkNumber, ScoreKey.FindName(score))));
+    }
+
     private static async Task<StarterScore[]> ReadAsync()
     {
         await using FileStream file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "starter-scores.json"));

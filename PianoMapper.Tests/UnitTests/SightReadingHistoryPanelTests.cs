@@ -32,7 +32,7 @@ public sealed class SightReadingHistoryPanelTests
         Assert.Contains("control-card-heading", card.Groups[2].Value, StringComparison.Ordinal);
         Assert.Contains("Progress</h2>", card.Groups[3].Value, StringComparison.Ordinal);
         Assert.Contains("<span>No runs yet</span>", card.Groups[3].Value, StringComparison.Ordinal);
-        Assert.Matches("<button[^>]*panel-hide-button[^>]*>\\s*Hide\\s*</button>", card.Groups[3].Value);
+        Assert.Contains("aria-label=\"Hide Progress\"", card.Groups[3].Value, StringComparison.Ordinal);
         Assert.EndsWith("</details>", html.TrimEnd(), StringComparison.Ordinal);
     }
 

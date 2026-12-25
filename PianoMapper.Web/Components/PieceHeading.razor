@@ -1,0 +1,12 @@
+@* Above the grand staff: the open score, or the exercise. It takes the same room without either, so the staff never moves. *@
+<div class="piece-heading">@if (!string.IsNullOrWhiteSpace(Title))
+{<h2 title="@Title">@Title</h2><p title="@Details">@Details</p>}</div>
+
+@code {
+    /// <summary>The score's title or the exercise's name, or null for free play.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public string? Details { get; set; }
+}
