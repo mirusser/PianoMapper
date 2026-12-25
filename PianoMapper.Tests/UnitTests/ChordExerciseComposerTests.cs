@@ -1,4 +1,5 @@
 using PianoMapper.Music;
+using PianoMapper.Rendering;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -37,6 +38,33 @@ public sealed class ChordExerciseComposerTests
             });
         });
     }
+
+    /// <summary>
+    /// Written out by hand from the thirds of each quality (Hutchinson, p. 32-33). The roots are the tonics of the major keys
+    /// for a major or augmented triad and of the minor keys for a minor or diminished one, so C♯ minor is not D♭ F♭ A♭: no
+    /// key signature belongs to D♭ minor (p. 12).
+    /// </summary>
+    [Theory]
+    [InlineData(
+        ChordExercisePattern.MajorTriad,
+        "C E G|G B D|D F# A|A C# E|E G# B|B D# F#|F# A# C#|Db F Ab|Ab C Eb|Eb G Bb|Bb D F|F A C")]
+    [InlineData(
+        ChordExercisePattern.AugmentedTriad,
+        "C E G#|G B D#|D F# A#|A C# E#|E G# B#|B D# Fx|F# A# Cx|Db F A|Ab C E|Eb G B|Bb D F#|F A C#")]
+    [InlineData(
+        ChordExercisePattern.MinorTriad,
+        "A C E|E G B|B D F#|F# A C#|C# E G#|G# B D#|Eb Gb Bb|Bb Db F|F Ab C|C Eb G|G Bb D|D F A")]
+    [InlineData(
+        ChordExercisePattern.DiminishedTriad,
+        "A C Eb|E G Bb|B D F|F# A C|C# E G|G# B D|Eb Gb Bbb|Bb Db Fb|F Ab Cb|C Eb Gb|G Bb Db|D F Ab")]
+    public void Compose_TriadOnEveryRoot_IsSpelledInThirds(ChordExercisePattern pattern, string expected) =>
+        Assert.Equal(
+            expected.Split('|'),
+            ChordExerciseComposer.GetKeys(pattern).Select(key => string.Join(
+                ' ',
+                ChordExerciseComposer
+                    .Compose(new ChordExerciseOptions(pattern, key, ChordExerciseHands.Right, FitsOneOctave: false), 60)
+                    .Measures.Single().Notes.Select(note => note.Pitch.ToString()[..^1]))));
 
     [Fact]
     public void Compose_MinorDominant_PrintsTheRaisedLeadingToneAgainstTheKeySignature()
@@ -78,6 +106,63 @@ public sealed class ChordExerciseComposerTests
         }));
     }
 
+    /// <summary>
+    /// Root position, first inversion with the third at the bottom, second with the fifth (Hutchinson, p. 41), and back. The
+    /// tonic of a sharp or flat key takes its notes from the key signature, so nothing has an accidental of its own.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        ChordExercisePattern.MajorInversions, "C", ChordExerciseHands.Right, 0,
+        "C4 E4 G4|E4 G4 C5|G4 C5 E5|E4 G4 C5|C4 E4 G4", "C → C/E → C/G → C/E → C")]
+    [InlineData(
+        ChordExercisePattern.MajorInversions, "D♭", ChordExerciseHands.Left, -5,
+        "Db3 F3 Ab3|F3 Ab3 Db4|Ab3 Db4 F4|F3 Ab3 Db4|Db3 F3 Ab3", "D♭ → D♭/F → D♭/A♭ → D♭/F → D♭")]
+    [InlineData(
+        ChordExercisePattern.MinorInversions, "A", ChordExerciseHands.Left, 0,
+        "A2 C3 E3|C3 E3 A3|E3 A3 C4|C3 E3 A3|A2 C3 E3", "Am → Am/C → Am/E → Am/C → Am")]
+    [InlineData(
+        ChordExercisePattern.MinorInversions, "F♯", ChordExerciseHands.Both, 3,
+        "F#4 A4 C#5 F#3|A4 C#5 F#5 A3|C#5 F#5 A5 C#4|A4 C#5 F#5 A3|F#4 A4 C#5 F#3", "F♯m → F♯m/A → F♯m/C♯ → F♯m/A → F♯m")]
+    public void Compose_Inversions_MovesTheLowestNoteUpAndBack(
+        ChordExercisePattern pattern,
+        string tonic,
+        ChordExerciseHands hands,
+        int expectedKeyFifths,
+        string expected,
+        string expectedDescription)
+    {
+        Scale key = ChordExerciseComposer.GetKeys(pattern).Single(scale => scale.TonicName == tonic);
+        // The choice stays on for the other patterns, but one octave would make all three the same chord.
+        var options = new ChordExerciseOptions(pattern, key, hands, FitsOneOctave: true);
+
+        Score score = ChordExerciseComposer.Compose(options, 60);
+
+        Assert.Equal(
+            expected.Split('|'),
+            score.Measures.Select(measure => string.Join(' ', measure.Notes.Select(note => note.Pitch))));
+        Assert.Equal(expectedKeyFifths, score.KeyFifths);
+        Assert.All(score.Measures.SelectMany(measure => measure.Notes), note => Assert.Null(note.Accidental));
+        Assert.Equal(expectedDescription, ChordExerciseComposer.DescribeChords(options));
+        Assert.Equal(
+            $"{tonic} {(pattern == ChordExercisePattern.MajorInversions ? "major" : "minor")} · Inversions",
+            ChordExerciseComposer.GetTitle(options));
+    }
+
+    /// <summary>As the other chords: B3 to F♯4 in root position already goes just over the bass staff's second ledger line.</summary>
+    [Fact]
+    public void Compose_InversionsInEveryKey_NeedAtMostTwoLedgerLines()
+    {
+        ChordExercisePattern[] patterns = [ChordExercisePattern.MajorInversions, ChordExercisePattern.MinorInversions];
+        Assert.All(
+            from pattern in patterns
+            from key in ChordExerciseComposer.GetKeys(pattern)
+            from hands in Enum.GetValues<ChordExerciseHands>()
+            from measure in ChordExerciseComposer.Compose(new ChordExerciseOptions(pattern, key, hands, FitsOneOctave: false), 60).Measures
+            from note in measure.Notes
+            select note,
+            note => Assert.InRange(GrandStaffLayout.GetStaffPosition(note.Pitch, note.Staff).LedgerLineOffsets.Count, 0, 2));
+    }
+
     [Theory]
     [InlineData(ChordExerciseHands.Right, Staff.Treble, 60)]
     [InlineData(ChordExerciseHands.Left, Staff.Bass, 48)]
@@ -86,7 +171,11 @@ public sealed class ChordExerciseComposerTests
         Staff staff,
         int lowestMidi)
     {
-        foreach (ChordExercisePattern pattern in Enum.GetValues<ChordExercisePattern>())
+        ChordExercisePattern[] patterns = Enum.GetValues<ChordExercisePattern>()
+            .Where(pattern => (ChordExerciseOptions.Default with { Pattern = pattern }).CanFitOneOctave)
+            .ToArray();
+        Assert.Equal(7, patterns.Length);
+        foreach (ChordExercisePattern pattern in patterns)
         {
             Assert.Equal(12, ChordExerciseComposer.GetKeys(pattern).Count);
             foreach (Scale key in ChordExerciseComposer.GetKeys(pattern))

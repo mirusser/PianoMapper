@@ -155,6 +155,20 @@ public sealed class SightReadingLabelsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SightReadingLabels.ScaleType((ScaleType)999));
     }
 
+    /// <summary>The Range and Rhythm lists. Their members are enumerated so that a new one cannot be left out of its list.</summary>
+    [Fact]
+    public void LadderPresetsAndRhythms_ListEveryMemberInTheOrderOfTheGuidedPath()
+    {
+        Assert.Equal(Enum.GetValues<SightReadingPresetId>().Order(), SightReadingLabels.LadderPresets.Order());
+        Assert.Equal(Enum.GetValues<SightReadingRhythmPreset>().Order(), SightReadingLabels.LadderRhythms.Order());
+        Assert.Equal(
+            ExerciseLevelCatalog.NoteReadingLevels.Select(level => level.PresetId).Distinct(),
+            SightReadingLabels.LadderPresets);
+        Assert.Equal(
+            ExerciseLevelCatalog.NoteReadingLevels.Where(level => level.IsTimed).Select(level => level.RhythmPreset).Distinct(),
+            SightReadingLabels.LadderRhythms);
+    }
+
     [Fact]
     public void LadderModes_ListTheFiveSelectableModesInLearningOrder()
     {
@@ -328,8 +342,9 @@ public sealed class SightReadingLabelsTests
     [Theory]
     [InlineData(1, "Five notes", "Treble")]
     [InlineData(3, "Five notes", "Grand staff")]
-    [InlineData(6, "Rhythm only", "Quarter notes")]
-    [InlineData(15, "Five notes", "Pitch + hold + rhythm · Basic 4/4")]
+    [InlineData(7, "Rhythm only", "Quarter notes")]
+    [InlineData(18, "Five notes", "Pitch + hold + rhythm · Basic 4/4")]
+    [InlineData(22, "Five notes", "Grand staff · Hands together")]
     public void DescribeLevel_SplitsTheNameAndLeavesOutPitchOnly(int number, string expectedName, string expectedDetails)
     {
         NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.Number == number);
@@ -345,15 +360,18 @@ public sealed class SightReadingLabelsTests
             SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ScaleLevels[2]));
         Assert.Equal(
             new SessionDescription("A minor", "i–iv–V–i · Both\u00a0hands"),
-            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[4]));
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[6]));
+        Assert.Equal(
+            new SessionDescription("C major", "Inversions · Right\u00a0hand"),
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[3]));
     }
 
     [Fact]
     public void LevelExercise_AwayFromItsPath_SaysWhichLevelsAreScales()
     {
         Assert.Equal("C major scale · Both hands, divergent", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ScaleLevels[2]));
-        Assert.Equal("G major · I–V–vi–IV · Both hands", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ChordLevels[7]));
-        Assert.Equal("G major · Treble · Pitch only", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.NoteReadingLevels[8]));
+        Assert.Equal("G major · I–V–vi–IV · Both hands", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ChordLevels[11]));
+        Assert.Equal("G major · Treble · Pitch only", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.NoteReadingLevels[11]));
     }
 
     [Fact]
@@ -470,6 +488,17 @@ public sealed class SightReadingLabelsTests
         SightReadingSessionSummary summary = CreateSummary() with { IsGrandStaff = true };
 
         Assert.Equal("Five notes · Grand staff", SightReadingLabels.DescribeSession(summary).Name);
+    }
+
+    [Theory]
+    [InlineData(true, "Hands together · Pitch only")]
+    [InlineData(false, "Pitch only")]
+    [InlineData(null, "Pitch only")]
+    public void DescribeSession_GrandStaffEntry_SaysWhenTheHandsPlayedTogether(bool? isHandsTogether, string expected)
+    {
+        SightReadingSessionSummary summary = CreateSummary() with { IsGrandStaff = true, IsHandsTogether = isHandsTogether };
+
+        Assert.Equal(expected, SightReadingLabels.DescribeSession(summary).Details);
     }
 
     [Fact]

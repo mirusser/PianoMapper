@@ -35,9 +35,9 @@ public sealed class LevelPictureTests
     [InlineData(1, "50.5 47.5 44.5 41.5 38.5")]
     [InlineData(2, "35.5 32.5 29.5 26.5 23.5")]
     [InlineData(3, "28.5 26.5 24.5 22.5 20.5 50.5 48.5 46.5 44.5 42.5")]
-    [InlineData(6, "32.5 32.5 32.5 32.5")]
-    [InlineData(11, "56.5 50.5 14.5 8.5")]
-    [InlineData(12, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5")]
+    [InlineData(7, "32.5 32.5 32.5 32.5")]
+    [InlineData(25, "56.5 50.5 14.5 8.5")]
+    [InlineData(31, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5")]
     public async Task Head_SitsOnItsLineOrSpace(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -49,8 +49,8 @@ public sealed class LevelPictureTests
     [InlineData(1, "50.5")]
     [InlineData(4, "50.5")]
     [InlineData(5, "14.5")]
-    [InlineData(11, "50.5 56.5 50.5 14.5 14.5 8.5")]
-    [InlineData(17, "14.5 14.5")]
+    [InlineData(25, "50.5 56.5 50.5 14.5 14.5 8.5")]
+    [InlineData(23, "14.5 14.5")]
     public async Task HeadOffTheStaff_HasItsLedgerLines(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -88,7 +88,7 @@ public sealed class LevelPictureTests
     /// </summary>
     [Theory]
     [InlineData(3, 4, 8.5, 40.5)]
-    [InlineData(6, 6, 20.5, null)]
+    [InlineData(7, 6, 20.5, null)]
     public async Task ClefsAndMeter_StandInTheStaffAsOnTheGrandStaff(int number, double space, double trebleTop, double? bassTop)
     {
         XElement picture = await RenderAsync(number);
@@ -111,10 +111,10 @@ public sealed class LevelPictureTests
 
     /// <summary>The first sharp is on the top line and the second in the third space; flats start on the middle line.</summary>
     [Theory]
-    [InlineData(9, "20.5")]
-    [InlineData(16, "20.5 29.5")]
-    [InlineData(10, "32.5")]
-    [InlineData(17, "32.5 23.5")]
+    [InlineData(12, "20.5")]
+    [InlineData(20, "20.5 29.5")]
+    [InlineData(14, "32.5")]
+    [InlineData(23, "32.5 23.5")]
     public async Task KeySignature_StandsWhereItIsPrinted(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -123,9 +123,9 @@ public sealed class LevelPictureTests
     }
 
     [Theory]
-    [InlineData(6, false)]
-    [InlineData(8, true)]
-    [InlineData(20, false)]
+    [InlineData(7, false)]
+    [InlineData(10, true)]
+    [InlineData(19, false)]
     public async Task Stem_GoesTowardsTheMiddleLine_OnTheRightWhenItGoesUp(int number, bool isUp)
     {
         XElement picture = await RenderAsync(number);
@@ -142,11 +142,11 @@ public sealed class LevelPictureTests
     }
 
     [Theory]
-    [InlineData(7, 1, 0)]
     [InlineData(8, 1, 0)]
-    [InlineData(13, 1, 0)]
-    [InlineData(20, 0, 1)]
-    [InlineData(23, 0, 2)]
+    [InlineData(10, 1, 0)]
+    [InlineData(27, 1, 0)]
+    [InlineData(19, 0, 1)]
+    [InlineData(33, 0, 2)]
     public async Task EighthNotes_AreBeamedByTheBeat_AndOnlyLoneOnesHaveAFlag(int number, int expectedBeams, int expectedFlags)
     {
         XElement picture = await RenderAsync(number);
@@ -157,10 +157,10 @@ public sealed class LevelPictureTests
 
     /// <summary>A beam joins stems: every stem of its group ends on the beam's outer edge, whatever the slope.</summary>
     [Theory]
-    [InlineData(7, 2)]
     [InlineData(8, 2)]
-    [InlineData(13, 3)]
-    [InlineData(14, 3)]
+    [InlineData(10, 2)]
+    [InlineData(27, 3)]
+    [InlineData(28, 3)]
     public async Task Beam_JoinsTheStemsOfItsGroup(int number, int expectedStems)
     {
         XElement picture = await RenderAsync(number);
@@ -181,9 +181,9 @@ public sealed class LevelPictureTests
 
     /// <summary>A dot on a line is barely visible, so it moves up into the space, clear of the head.</summary>
     [Theory]
-    [InlineData(13, 29.5)]
-    [InlineData(14, 41.5)]
-    [InlineData(20, 29.5)]
+    [InlineData(27, 29.5)]
+    [InlineData(28, 41.5)]
+    [InlineData(19, 29.5)]
     public async Task Dot_IsInASpaceClearOfItsHead(int number, double expectedY)
     {
         XElement dot = Assert.Single((await RenderAsync(number)).Descendants("circle"));
@@ -195,7 +195,7 @@ public sealed class LevelPictureTests
     [Fact]
     public async Task HalfNote_IsHollow()
     {
-        XElement[] prompts = Prompts(await RenderAsync(15));
+        XElement[] prompts = Prompts(await RenderAsync(18));
 
         Assert.Equal([1, 0, 0], prompts.Select(prompt => prompt.Elements("path").Count(path => path.Attribute("d")!.Value == StaffGlyph.HalfHead.Outline)));
         Assert.Equal([0, 1, 1], prompts.Select(prompt => prompt.Elements("ellipse").Count()));
@@ -253,7 +253,7 @@ public sealed class LevelPictureTests
     [Fact]
     public async Task Accidental_IsClearOfItsHeadAndLedgerLine()
     {
-        XElement picture = await RenderAsync(19);
+        XElement picture = await RenderAsync(29);
 
         Assert.Equal(
             [CanvasOutline.Sharp.Outline, CanvasOutline.Flat.Outline, CanvasOutline.Sharp.Outline, CanvasOutline.Flat.Outline],
@@ -324,11 +324,11 @@ public sealed class LevelPictureTests
     public async Task Picture_IsAlwaysTheSame_AndNeverUsesTheLearnersDecimalComma()
     {
         CultureInfo original = CultureInfo.CurrentCulture;
-        string first = (await RenderAsync(17)).ToString();
+        string first = (await RenderAsync(23)).ToString();
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pl-PL");
-            Assert.Equal(first, (await RenderAsync(17)).ToString());
+            Assert.Equal(first, (await RenderAsync(23)).ToString());
         }
         finally
         {

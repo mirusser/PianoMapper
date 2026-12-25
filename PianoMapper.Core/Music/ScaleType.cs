@@ -11,4 +11,9 @@ public enum ScaleType
 
     /// <summary>The natural minor with its seventh note raised a half step, written as an accidental beside the note.</summary>
     HarmonicMinor,
+
+    /// <summary>
+    /// The natural minor with its sixth and seventh notes raised a half step on the way up. The way down is the natural minor.
+    /// </summary>
+    MelodicMinor,
 }

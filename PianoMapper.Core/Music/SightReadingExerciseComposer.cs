@@ -514,9 +514,12 @@ public static partial class SightReadingExerciseComposer
     // only be followed by one that starts with a continuation (and the reverse), see ComposeVariableRhythmScore.
     private static readonly IReadOnlyList<IReadOnlyList<RhythmEvent>> SyncopatedRhythmPatterns =
     [
+        // The third attack is as long as a quarter note, but one written across beat 3 would hide that beat.
         [
-            new(false, QuarterNote), new(false, EighthNote), new(false, QuarterNote),
-            new(false, EighthNote), new(false, QuarterNote),
+            new(false, QuarterNote),
+            new(false, EighthNote, BeamState.Begin), new(false, EighthNote, BeamState.End, TiesToNext: true),
+            new(false, EighthNote, BeamState.Begin, IsTiedContinuation: true), new(false, EighthNote, BeamState.End),
+            new(false, QuarterNote),
         ],
         [
             new(false, EighthNote), new(false, QuarterNote), new(false, EighthNote),
@@ -933,17 +936,18 @@ public static partial class SightReadingExerciseComposer
     /// the same glyph from the pitch alone.
     /// </summary>
     internal static ScoreAccidental? GetPrintedAccidental(Pitch pitch, int keyFifths) =>
-        pitch.Alter == GetKeySignatureAlter(pitch.Letter, keyFifths)
-            ? null
-            : pitch.Alter switch
-            {
-                0 => ScoreAccidental.Natural,
-                1 => ScoreAccidental.Sharp,
-                -1 => ScoreAccidental.Flat,
-                2 => ScoreAccidental.DoubleSharp,
-                -2 => ScoreAccidental.DoubleFlat,
-                _ => null,
-            };
+        pitch.Alter == GetKeySignatureAlter(pitch.Letter, keyFifths) ? null : GetAccidental(pitch);
+
+    /// <summary>The accidental that names the note whatever the key signature: ♮ for a white key.</summary>
+    internal static ScoreAccidental? GetAccidental(Pitch pitch) => pitch.Alter switch
+    {
+        0 => ScoreAccidental.Natural,
+        1 => ScoreAccidental.Sharp,
+        -1 => ScoreAccidental.Flat,
+        2 => ScoreAccidental.DoubleSharp,
+        -2 => ScoreAccidental.DoubleFlat,
+        _ => null,
+    };
 
     private static int GetStaffBaseOctave(Staff staff) => staff switch
     {

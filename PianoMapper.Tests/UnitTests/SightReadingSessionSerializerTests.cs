@@ -86,6 +86,22 @@ public sealed class SightReadingSessionSerializerTests
     [InlineData(true)]
     [InlineData(false)]
     [InlineData(null)]
+    public void Serialize_ThenTryParse_KeepsWhetherTheHandsPlayedTogether(bool? isHandsTogether)
+    {
+        SightReadingSessionSummary run = ParseFixture("sight-reading-history-v3.json")[0] with { IsHandsTogether = isHandsTogether };
+
+        string json = SightReadingSessionSerializer.Serialize(run);
+
+        SightReadingSessionSummary? reparsed = SightReadingSessionSerializer.TryParse(json);
+        Assert.NotNull(reparsed);
+        Assert.Equal(isHandsTogether, reparsed.IsHandsTogether);
+        Assert.Equal(isHandsTogether is not null, json.Contains("isHandsTogether", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Serialize_ThenTryParse_KeepsWhetherItIsAWeakNoteDrill(bool? isWeakNoteDrill)
     {
         SightReadingSessionSummary run = ParseFixture("sight-reading-history-v3.json")[0] with { IsWeakNoteDrill = isWeakNoteDrill };

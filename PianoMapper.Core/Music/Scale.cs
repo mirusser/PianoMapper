@@ -3,7 +3,10 @@ namespace PianoMapper.Music;
 /// <summary>One scale of <see cref="ScaleCatalog"/>: its key and the conventional fingering of one octave.</summary>
 /// <param name="TonicAlter">-1 for a flat tonic, 1 for a sharp one, 0 for a white key.</param>
 /// <param name="KeyFifths">The key signature: sharps positive, flats negative.</param>
-/// <param name="RightHandFingering">One digit per note from the tonic up to the tonic above; the way down mirrors it.</param>
+/// <param name="RightHandFingering">
+/// One digit per note from the tonic up to the tonic above. The way down mirrors it, except in a melodic minor, which comes
+/// down as the natural minor (<see cref="ScaleCatalog.GetWayDown"/>).
+/// </param>
 /// <param name="LeftHandFingering">The same for the left hand, also from the lowest note up.</param>
 public sealed record Scale(
     ScaleType Type,
@@ -32,6 +35,7 @@ public sealed record Scale(
                 ScaleType.Major => "major",
                 ScaleType.NaturalMinor => "natural minor",
                 ScaleType.HarmonicMinor => "harmonic minor",
+                ScaleType.MelodicMinor => "melodic minor",
                 _ => throw new InvalidOperationException($"Unsupported scale type: {Type}."),
             };
             return $"{TonicName} {type}";

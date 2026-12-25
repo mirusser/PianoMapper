@@ -18,6 +18,8 @@ public static class ScaleExerciseComposer
 
     private const int BeatsPerMeasure = 4;
 
+    private const int SixthDegree = 5;
+
     private const int SeventhDegree = 6;
 
     private static readonly NoteValue QuarterNote = new(4);
@@ -61,8 +63,10 @@ public static class ScaleExerciseComposer
         // A left hand that climbs more octaves than it is below the right would run up into the treble staff, so its top
         // octave, from the middle tonic up and back down to it, is written an octave lower under an 8va line.
         bool writesLeftHandsTopOctaveLower = hands == ScaleHands.Together && octaves > octavesApart;
-        IEnumerable<ScoreNote> notes = degrees.SelectMany((degree, index) => staves.Select(staff => CreateNote(
-            scale,
+        Scale wayDown = ScaleCatalog.GetWayDown(scale);
+        IEnumerable<ScoreNote> notes = staves.SelectMany(staff => CancelAccidentals(degrees.Select((degree, index) => CreateNote(
+            // A note where the hand turns round belongs to the way it leaves.
+            GoesDown(hands, staff, index, topDegree) ? wayDown : scale,
             staff,
             GetLowestOctave(scale, staff, hands, octaves, octavesApart),
             StartsAtTheTop(hands, staff) ? topDegree - degree : degree,
@@ -71,7 +75,7 @@ public static class ScaleExerciseComposer
             index == degrees.Length - 1 ? lastNoteValue : QuarterNote,
             soundingOctavesAboveNotated: writesLeftHandsTopOctaveLower && staff == Staff.Bass && degree >= LettersPerOctave
                 ? 1
-                : 0)));
+                : 0)))).OrderBy(note => (note.MeasureIndex, note.BeatOffset));
         return new Score(
             $"{scale.Name} scale",
             new TimeSignature(BeatsPerMeasure, QuarterNote),
@@ -92,6 +96,30 @@ public static class ScaleExerciseComposer
     /// </summary>
     private static bool StartsAtTheTop(ScaleHands hands, Staff staff) =>
         (hands == ScaleHands.Divergent && staff == Staff.Bass) || (hands == ScaleHands.Convergent && staff == Staff.Treble);
+
+    /// <summary>Whether the hand moves down from the note at <paramref name="index"/>, or to it when it is the last one.</summary>
+    private static bool GoesDown(ScaleHands hands, Staff staff, int index, int topDegree) =>
+        (index >= topDegree) != StartsAtTheTop(hands, staff);
+
+    /// <summary>
+    /// Writes an accidental on a note without one that follows the same line or space with another alteration, in its own
+    /// measure or the one before. Only a melodic minor has such notes: it lowers on the way down what it raised on the way up.
+    /// </summary>
+    private static IEnumerable<ScoreNote> CancelAccidentals(IEnumerable<ScoreNote> notes)
+    {
+        var lastByPosition = new Dictionary<int, ScoreNote>();
+        foreach (ScoreNote note in notes)
+        {
+            int position = note.Pitch.DiatonicIndex - (LettersPerOctave * note.SoundingOctavesAboveNotated);
+            bool isChanged = lastByPosition.TryGetValue(position, out ScoreNote? last) &&
+                last.Pitch.Alter != note.Pitch.Alter &&
+                note.MeasureIndex - last.MeasureIndex <= 1;
+            lastByPosition[position] = note;
+            yield return isChanged && note.Accidental is null
+                ? note with { Accidental = SightReadingExerciseComposer.GetAccidental(note.Pitch) }
+                : note;
+        }
+    }
 
     private static ScoreNote CreateNote(
         Scale scale,
@@ -133,7 +161,12 @@ public static class ScaleExerciseComposer
     {
         int letterIndex = (int)scale.TonicLetter + degree;
         var letter = (NoteLetter)(letterIndex % LettersPerOctave);
-        bool isRaised = scale.Type == ScaleType.HarmonicMinor && degree % LettersPerOctave == SeventhDegree;
+        bool isRaised = scale.Type switch
+        {
+            ScaleType.HarmonicMinor => degree % LettersPerOctave == SeventhDegree,
+            ScaleType.MelodicMinor => degree % LettersPerOctave is SixthDegree or SeventhDegree,
+            _ => false,
+        };
         return new Pitch(
             letter,
             SightReadingExerciseComposer.GetKeySignatureAlter(letter, scale.KeyFifths) + (isRaised ? 1 : 0),

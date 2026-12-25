@@ -26,6 +26,9 @@ internal sealed class LevelPictureLayout
     /// <summary>As in print, a longer note takes more room than a shorter one, but less than its length would.</summary>
     private const double SpacingExponent = 0.6;
 
+    /// <summary>The extra room, as a part of a quarter note's, after a flag, which hangs towards the next note.</summary>
+    private const double RoomAfterFlag = 0.25;
+
     /// <summary>The part of the room that would follow the last note which is kept, so that it does not end the staff.</summary>
     private const double RoomAfterLastNote = 0.4;
 
@@ -195,7 +198,10 @@ internal sealed class LevelPictureLayout
     {
         (double BeatOffset, double Room)[] beats = exampleNotes
             .DistinctBy(note => note.BeatOffset)
-            .Select(note => (note.BeatOffset, Math.Pow(MusicalTime.GetBeats(note.NoteValue, timeSignature), SpacingExponent)))
+            .Select(note => (
+                note.BeatOffset,
+                Math.Pow(MusicalTime.GetBeats(note.NoteValue, timeSignature), SpacingExponent) +
+                    (note is { NoteValue.Denominator: 8, BeamState: BeamState.None } ? RoomAfterFlag : 0)))
             .ToArray();
         double roomBeforeSign = beats.Length > MostNotesWithAir ? RoomBeforeSign : RoomBeforeSign / 2;
         for (int index = 1; index < beats.Length; index++)

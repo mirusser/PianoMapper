@@ -10,6 +10,10 @@ public sealed record ChordExerciseOptions(ChordExercisePattern Pattern, Scale Ke
 
     public bool IsGrandStaff => Hands == ChordExerciseHands.Both;
 
+    /// <summary>Whether <see cref="FitsOneOctave"/> applies: folded into one octave, the inversions would all be the same chord.</summary>
+    public bool CanFitOneOctave =>
+        !IsGrandStaff && Pattern is not (ChordExercisePattern.MajorInversions or ChordExercisePattern.MinorInversions);
+
     public Staff TriadStaff => Hands switch
     {
         ChordExerciseHands.Right or ChordExerciseHands.Both => Staff.Treble,

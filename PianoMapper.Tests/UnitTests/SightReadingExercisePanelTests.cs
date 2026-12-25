@@ -115,6 +115,23 @@ public sealed class SightReadingExercisePanelTests
     }
 
     [Fact]
+    public async Task GuidedChords_Inversions_HasNoOneOctaveChoice()
+    {
+        string section = await RenderChordsSectionAsync(
+            ChordExerciseOptions.Default with { Pattern = ChordExercisePattern.MajorInversions, FitsOneOctave = true });
+
+        Assert.Equal(("Major inversions", false), GetListControl(section, "Chord pattern"));
+        Assert.Contains("C → C/E → C/G → C/E → C", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fit within one octave for computer keys", section, StringComparison.Ordinal);
+    }
+
+    /// <summary>The list is written by hand, so a new pattern could be left out of it.</summary>
+    [Fact]
+    public void GuidedChords_Patterns_ListsEachOnce() => Assert.Equal(
+        Enum.GetNames<ChordExercisePattern>().Order(),
+        GuidedChordExercisePanel.PatternOptions.Select(option => option.Value).Order());
+
+    [Fact]
     public async Task GuidedChords_BothHands_ShowsBothHandsWithoutTheOneOctaveChoice()
     {
         string section = await RenderChordsSectionAsync(
@@ -147,7 +164,7 @@ public sealed class SightReadingExercisePanelTests
             "Scale");
 
         Assert.Equal(
-            [("Major", "Major"), ("NaturalMinor", "Natural minor"), ("HarmonicMinor", "Harmonic minor")],
+            [("Major", "Major"), ("NaturalMinor", "Natural minor"), ("HarmonicMinor", "Harmonic minor"), ("MelodicMinor", "Melodic minor")],
             radios.Select(radio => (radio.Value, radio.Text)));
         Assert.Equal(expectedChecked, Assert.Single(radios, radio => radio.IsChecked).Value);
     }
@@ -470,8 +487,8 @@ public sealed class SightReadingExercisePanelTests
         string[] pictures = Regex.Matches(html, $"role=\"option\".*?({PicturePattern})", RegexOptions.Singleline)
             .Select(option => option.Groups[1].Value)
             .ToArray();
-        SightReadingPresetId[] ranges = Enum.GetValues<SightReadingPresetId>();
-        Assert.Equal(ranges.Length, pictures.Distinct().Count());
+        IReadOnlyList<SightReadingPresetId> ranges = SightReadingLabels.LadderPresets;
+        Assert.Equal(ranges.Count, pictures.Distinct().Count());
         foreach ((SightReadingPresetId range, string picture) in ranges.Zip(pictures))
         {
             string aboveStart = Regex.Match(await RenderAsync(Choose(range)), PicturePattern, RegexOptions.Singleline).Value;

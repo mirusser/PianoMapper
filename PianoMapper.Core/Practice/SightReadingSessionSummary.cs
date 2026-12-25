@@ -43,6 +43,9 @@ public sealed record SightReadingSessionSummary(
     /// <summary>Whether the exercise alternated staves (then <see cref="Staff"/> is meaningless); null before version 2.</summary>
     public bool? IsGrandStaff { get; init; }
 
+    /// <summary>Whether both hands played every prompt of a grand staff together; null before this was tracked.</summary>
+    public bool? IsHandsTogether { get; init; }
+
     /// <summary>The learner-facing tempo in pulses per minute (quarter, or dotted quarter in 6/8); null when untracked.</summary>
     public int? TempoBeatsPerMinute { get; init; }
 

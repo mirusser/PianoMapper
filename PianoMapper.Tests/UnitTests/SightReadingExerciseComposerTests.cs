@@ -2268,7 +2268,7 @@ public sealed class SightReadingExerciseComposerTests
     {
         string[] expectedPatterns =
         [
-            "Q 8 Q 8 Q", "8 Q 8 Q Q", "Q Q~ Q Q", "Q 8 8~ Q Q", "Q Q Q 8 8~", "H Q Q~", "Q Q H", "H Q Q",
+            "Q 8 8~ 8 8 Q", "8 Q 8 Q Q", "Q Q~ Q Q", "Q 8 8~ Q Q", "Q Q Q 8 8~", "H Q Q~", "Q Q H", "H Q Q",
         ];
 
         Score score = ComposeSyncopated(promptCount: 100, seed: 8);
@@ -2280,6 +2280,30 @@ public sealed class SightReadingExerciseComposerTests
         int[] counts = patterns.GroupBy(pattern => pattern).Select(group => group.Count()).ToArray();
         Assert.True(counts.Max() - counts.Min() <= 1, $"Pattern usage is unbalanced: {string.Join(",", counts)}");
         Assert.All(patterns.Zip(patterns.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+    }
+
+    /// <summary>
+    /// The reader has to see beat 3 of a 4/4 measure, so a note that starts off the beat before it is tied across it
+    /// instead of written as one longer note (Hutchinson, p. 21-22).
+    /// </summary>
+    [Theory]
+    [InlineData(SightReadingRhythmPreset.Basic)]
+    [InlineData(SightReadingRhythmPreset.Extended)]
+    [InlineData(SightReadingRhythmPreset.Syncopated)]
+    public void Compose_FourFourRhythm_NoNoteThatStartsOffTheBeatHidesBeatThree(SightReadingRhythmPreset rhythmPreset)
+    {
+        Score score = SightReadingExerciseComposer.Compose(
+            new SightReadingExerciseOptions(
+                Staff.Treble,
+                SightReadingPresetId.OneOctave,
+                PromptCount: 100,
+                NoteReadingMode.PitchAndRhythm,
+                RhythmPreset: rhythmPreset),
+            new Random(8));
+
+        Assert.All(
+            score.Measures.SelectMany(measure => measure.Notes).Where(note => note.BeatOffset < 2 && note.BeatOffset % 1 != 0),
+            note => Assert.True(note.BeatOffset + MusicalTime.GetBeats(note.NoteValue, score.TimeSignature) <= 2));
     }
 
     [Fact]

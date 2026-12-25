@@ -13,6 +13,8 @@ internal static class SightReadingLabels
 {
     private const string Separator = " · ";
 
+    private const string HandsTogether = "Hands together";
+
     internal static string Preset(SightReadingPresetId presetId) => presetId switch
     {
         SightReadingPresetId.FiveNote => "Five notes",
@@ -27,6 +29,21 @@ internal static class SightReadingLabels
         SightReadingPresetId.Accidentals => "Accidentals",
         _ => throw new ArgumentOutOfRangeException(nameof(presetId)),
     };
+
+    /// <summary>The ranges in learning order, easiest first, as on the guided path. The enum keeps the order they shipped in.</summary>
+    internal static IReadOnlyList<SightReadingPresetId> LadderPresets { get; } =
+    [
+        SightReadingPresetId.FiveNote,
+        SightReadingPresetId.OneOctave,
+        SightReadingPresetId.GMajor,
+        SightReadingPresetId.FMajor,
+        SightReadingPresetId.AMinor,
+        SightReadingPresetId.DMajor,
+        SightReadingPresetId.BFlatMajor,
+        SightReadingPresetId.LedgerLines,
+        SightReadingPresetId.Accidentals,
+        SightReadingPresetId.Chords,
+    ];
 
     /// <summary>A second line for the Range list, or null.</summary>
     internal static string? PresetHint(SightReadingPresetId presetId) => presetId switch
@@ -47,6 +64,7 @@ internal static class SightReadingLabels
         Music.ScaleType.Major => "Major",
         Music.ScaleType.NaturalMinor => "Natural minor",
         Music.ScaleType.HarmonicMinor => "Harmonic minor",
+        Music.ScaleType.MelodicMinor => "Melodic minor",
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
@@ -309,6 +327,18 @@ internal static class SightReadingLabels
         _ => null,
     };
 
+    /// <summary>The rhythms in learning order, easiest first, as on the guided path. The enum keeps the order they shipped in.</summary>
+    internal static IReadOnlyList<SightReadingRhythmPreset> LadderRhythms { get; } =
+    [
+        SightReadingRhythmPreset.Fixed,
+        SightReadingRhythmPreset.Basic,
+        SightReadingRhythmPreset.TwoFour,
+        SightReadingRhythmPreset.ThreeFour,
+        SightReadingRhythmPreset.Extended,
+        SightReadingRhythmPreset.Compound,
+        SightReadingRhythmPreset.Syncopated,
+    ];
+
     internal static string RhythmPreset(SightReadingRhythmPreset rhythmPreset) => rhythmPreset switch
     {
         SightReadingRhythmPreset.Fixed => "Fixed quarter notes",
@@ -397,7 +427,7 @@ internal static class SightReadingLabels
         return AddDetails(
             new SessionDescription(
                 isRhythmOnly ? Mode(mode) : $"{Preset(options.PresetId)}{Separator}{staff}",
-                options.IsHandsTogether ? $"Hands together{Separator}{how}" : how),
+                options.IsHandsTogether ? $"{HandsTogether}{Separator}{how}" : how),
             options.RhythmPreset == SightReadingRhythmPreset.Fixed ? null : RhythmPreset(options.RhythmPreset),
             options.Motion == SightReadingMotion.Random ? null : MotionWithInterval(options.Motion, options.IntervalSteps));
     }
@@ -443,7 +473,13 @@ internal static class SightReadingLabels
         // Rhythm only repeats one note on the middle line, so a stored pitch range would be misleading: the mode names it.
         bool isRhythmOnly = summary.Mode == NoteReadingMode.RhythmOnly;
         string name = isRhythmOnly ? mode : $"{DescribeNotes(summary.PresetId)}{Separator}{staff}";
-        var details = new List<string> { isRhythmOnly ? staff : mode };
+        var details = new List<string>();
+        if (summary.IsHandsTogether == true)
+        {
+            details.Add(HandsTogether);
+        }
+
+        details.Add(isRhythmOnly ? staff : mode);
 
         SightReadingRhythmPreset? rhythmPreset = null;
         if (summary.RhythmPreset is { } rhythmName)

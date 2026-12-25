@@ -169,6 +169,8 @@ internal static class PageOptionsJson
     private static ExerciseSettings ReadExercise(JsonElement stored, ExerciseSettings defaults)
     {
         JsonElement chords = Get(stored, nameof(ExerciseSettings.Chords));
+        ChordExercisePattern chordPattern =
+            ReadName<ChordExercisePattern>(chords, nameof(ChordExerciseOptions.Pattern)) ?? defaults.Chords.Pattern;
         bool isAutoRestart = Read(stored, nameof(ExerciseSettings.AutoRestart), defaults.AutoRestart);
         return new ExerciseSettings
         {
@@ -198,8 +200,10 @@ internal static class PageOptionsJson
                 octaves => octaves is >= 1 and <= ScaleExerciseComposer.MaximumOctavesApart)
                 ?? defaults.ScaleOctavesApart,
             Chords = new ChordExerciseOptions(
-                ReadName<ChordExercisePattern>(chords, nameof(ChordExerciseOptions.Pattern)) ?? defaults.Chords.Pattern,
-                ReadScale(chords, nameof(ChordExerciseOptions.Key)) ?? defaults.Chords.Key,
+                chordPattern,
+                // Minor and diminished triads were stored with major keys until 2026-12-25.
+                ChordExerciseComposer.GetKey(
+                    chordPattern, ReadScale(chords, nameof(ChordExerciseOptions.Key)) ?? defaults.Chords.Key),
                 ReadName<ChordExerciseHands>(chords, nameof(ChordExerciseOptions.Hands)) ?? defaults.Chords.Hands,
                 Read(chords, nameof(ChordExerciseOptions.FitsOneOctave), defaults.Chords.FitsOneOctave)),
             NoteReadingTiming = ReadTiming(stored, nameof(ExerciseSettings.NoteReadingTiming), isGuided: false),

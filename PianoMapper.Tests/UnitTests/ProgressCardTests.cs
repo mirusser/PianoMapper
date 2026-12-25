@@ -21,7 +21,7 @@ public sealed class ProgressCardTests
         Assert.Equal("No runs yet", card.Summary);
         Assert.False(card.HasRuns);
         Assert.Equal(1, card.NextSteps[PracticeExerciseKind.NoteReading].Level.Number);
-        Assert.Equal("Level 1 of 23", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
+        Assert.Equal("Level 1 of 33", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
         Assert.Empty(card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
         Assert.Empty(card.WeakNotes);
         Assert.All(card.ThenAndNow, row => Assert.Null(row.First));
@@ -97,15 +97,15 @@ public sealed class ProgressCardTests
     [Fact]
     public void NextStep_RhythmOnlyLevel_CountsNotesOnTimeAndNamesTheTempo()
     {
-        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels[5];
+        NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels[6];
         ProgressCardView card = Build(
         [
-            .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(5)),
+            .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(6)),
             RunOf(level, DaysAgo(0)) with { FirstTryCorrectCount = 6, EarlyCount = 1, LateCount = 1 },
         ]);
 
         Assert.Equal(level, card.NextSteps[PracticeExerciseKind.NoteReading].Level);
-        Assert.StartsWith("Level 6 of 23 · ♩ = ", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
+        Assert.StartsWith("Level 7 of 33 · ♩ = ", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
         Assert.Equal("passes at 80% on time in all three", card.NextSteps[PracticeExerciseKind.NoteReading].Rule);
         Assert.Equal([new NextStepRun(false, "6 of 8", "on time · Today")], card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
     }
@@ -113,15 +113,15 @@ public sealed class ProgressCardTests
     [Fact]
     public void NextStep_LevelThatAlsoGradesTime_ShowsBothCounts()
     {
-        NoteReadingLevel rhythm = ExerciseLevelCatalog.NoteReadingLevels[7];
-        NoteReadingLevel hold = ExerciseLevelCatalog.NoteReadingLevels[14];
+        NoteReadingLevel rhythm = ExerciseLevelCatalog.NoteReadingLevels[9];
+        NoteReadingLevel hold = ExerciseLevelCatalog.NoteReadingLevels[17];
 
         ProgressCardView rhythmCard = Build(
         [
-            .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(7)),
+            .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(9)),
             RunOf(rhythm, DaysAgo(0)) with { TimingMistakeCount = 1, LateCount = 1 },
         ]);
-        ProgressCardView holdCard = Build(PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(14)));
+        ProgressCardView holdCard = Build(PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(17)));
 
         Assert.Equal("passes at 90% pitch and 80% on time in all three", rhythmCard.NextSteps[PracticeExerciseKind.NoteReading].Rule);
         Assert.Equal([new NextStepRun(true, "8 of 8", "7 of 8 on time · Today")], rhythmCard.NextSteps[PracticeExerciseKind.NoteReading].Runs);
@@ -140,11 +140,11 @@ public sealed class ProgressCardTests
         ProgressCardView card = Build(scale, Run(DaysAgo(0), pitchCorrect: 3, promptCount: 4) with { PresetId = "C major · I–IV–V–I" });
 
         NextStepView scales = card.NextSteps[PracticeExerciseKind.Scales];
-        Assert.Equal(("C major · Right hand", "Level 1 of 12 · 1 octave", "passes at 90% in all three"), (scales.Level.Name, scales.Detail, scales.Rule));
+        Assert.Equal(("C major · Right hand", "Level 1 of 19 · 1 octave", "passes at 90% in all three"), (scales.Level.Name, scales.Detail, scales.Rule));
         Assert.Equal([new NextStepRun(true, "14 of 15", "Yesterday")], scales.Runs);
         NextStepView chords = card.NextSteps[PracticeExerciseKind.Chords];
         Assert.Equal(
-            ("C major · I–IV–V–I · Right hand", "Level 1 of 8", "passes at 4 of 4 chords in all three"),
+            ("C major · I–IV–V–I · Right hand", "Level 1 of 12", "passes at 4 of 4 chords in all three"),
             (chords.Level.Name, chords.Detail, chords.Rule));
         Assert.Equal([new NextStepRun(false, "3 of 4", "Today")], chords.Runs);
 

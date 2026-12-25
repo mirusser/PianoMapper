@@ -353,6 +353,32 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.Contains(coordinator.Score.Measures.SelectMany(measure => measure.Notes), note => note.Staff == Staff.Treble);
     }
 
+    /// <summary>
+    /// One note a hand at a time or both at once is what tells the two grand-staff levels apart, so the level decides on it
+    /// whatever the learner chose. A level on one staff leaves the choice alone.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GenerateRecommended_GrandStaffLevel_DecidesWhetherTheHandsPlayTogether(bool isChosen)
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetHandsTogether(isChosen);
+
+        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
+        Assert.Equal(isChosen, coordinator.HandsTogether);
+
+        foreach (NoteReadingLevel level in ExerciseLevelCatalog.NoteReadingLevels.Where(level => level.IsGrandStaff))
+        {
+            coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, null));
+
+            Assert.Equal(level.IsHandsTogether, coordinator.EffectiveHandsTogether);
+            Assert.All(
+                ScoreDerivation.Flatten(coordinator.Score!).GroupBy(note => note.OnsetBeats),
+                prompt => Assert.Equal(level.IsHandsTogether ? 2 : 1, prompt.Count()));
+        }
+    }
+
     [Fact]
     public void GenerateRecommended_CompoundLevel_UsesDottedQuarterPulses()
     {
@@ -2109,6 +2135,47 @@ public sealed class SightReadingExerciseCoordinatorTests
             RhythmPreset: SightReadingRhythmPreset.Fixed,
         });
         Assert.Equal(1, quarterNoteRhythm.WindowSessionCount);
+    }
+
+    /// <summary>
+    /// The setup stays open during a run, where it is already the next exercise's. Recording it would count five notes
+    /// for a level in D major.
+    /// </summary>
+    [Fact]
+    public void ConsumeCompletionSummary_SetupChangedDuringTheRun_RecordsWhatWasPlayed()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetMode(NoteReadingMode.PitchAndHold);
+        coordinator.SetTempoPulsesPerMinute(70);
+        coordinator.SetPromptCountOption(4);
+        coordinator.SetMotion(SightReadingMotion.Melodic);
+        coordinator.Generate(new Random(11), Tolerance);
+
+        coordinator.SetPresetId(SightReadingPresetId.DMajor);
+        coordinator.SetStaff(Staff.Bass);
+        coordinator.SetRhythmPreset(SightReadingRhythmPreset.Basic);
+        coordinator.SetMotion(SightReadingMotion.Random);
+        coordinator.SetIsGrandStaff(true);
+        coordinator.SetTempoPulsesPerMinute(90);
+        TimeSpan start = TimeSpan.FromSeconds(10);
+        foreach (ScoreEvent scoreEvent in ScoreDerivation.Flatten(coordinator.Score!))
+        {
+            TimeSpan onset = start + MusicalTime.BeatsToDuration(scoreEvent.OnsetBeats, coordinator.Score!.Tempo);
+            coordinator.Session.Check(scoreEvent.Pitch, onset);
+            coordinator.Session.Release(
+                scoreEvent.Pitch,
+                onset + MusicalTime.BeatsToDuration(scoreEvent.DurationBeats, coordinator.Score.Tempo));
+        }
+
+        SightReadingSessionSummary? summary = coordinator.ConsumeCompletionSummary();
+
+        Assert.NotNull(summary);
+        Assert.Equal(nameof(SightReadingPresetId.FiveNote), summary.PresetId);
+        Assert.Equal(Staff.Treble, summary.Staff);
+        Assert.Equal(nameof(SightReadingRhythmPreset.Fixed), summary.RhythmPreset);
+        Assert.Equal(nameof(SightReadingMotion.Melodic), summary.Motion);
+        Assert.False(summary.IsGrandStaff);
+        Assert.Equal(70, summary.TempoBeatsPerMinute);
     }
 
     [Fact]

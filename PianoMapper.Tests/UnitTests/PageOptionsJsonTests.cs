@@ -110,6 +110,25 @@ public sealed class PageOptionsJsonTests
         Assert.Equal(new PracticeTimingOptions(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 50), options.Exercise.ScaleTiming);
     }
 
+    /// <summary>
+    /// An earlier version kept a major key with a minor triad. The key that is not among the pattern's own moves to the one
+    /// with the same sounding tonic.
+    /// </summary>
+    [Theory]
+    [InlineData("MinorTriad", "DFlatMajorScale", "CSharpHarmonicMinorScale")]
+    [InlineData("DiminishedTriad", "CMajorScale", "CHarmonicMinorScale")]
+    [InlineData("MajorCadence", "AHarmonicMinorScale", "AMajorScale")]
+    [InlineData("MinorCadence", "GSharpHarmonicMinorScale", "GSharpHarmonicMinorScale")]
+    public void Parse_ChordKeyOfAnotherPattern_TakesTheSameTonic(string pattern, string key, string expected)
+    {
+        Music.ChordExerciseOptions chords = PageOptionsJson.Parse(
+            $$"""{"Exercise":{"Chords":{"Pattern":"{{pattern}}","Key":"{{key}}"} } }""").Exercise.Chords;
+
+        Assert.Equal(pattern, chords.Pattern.ToString());
+        Assert.Equal(expected, chords.Key.Id);
+        Assert.Contains(chords.Key, Music.ChordExerciseComposer.GetKeys(chords.Pattern));
+    }
+
     private static void AssertEveryPropertyDiffers<T>(T defaults, T changed) => Assert.All(
         typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(property => property.Name != "EqualityContract"),

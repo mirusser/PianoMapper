@@ -96,12 +96,12 @@ public sealed class SightReadingHistoryPanelTests
 
         Match picker = Regex.Match(html, "<div[^>]*role=\"radiogroup\" aria-label=\"Guided path\">(.*?)</div>", RegexOptions.Singleline);
         Assert.True(picker.Success);
-        Assert.Equal(["Reading 1/23", "Scales 0/12", "Chords 0/8"], Matches(picker.Value, "<input[^>]*>\\s*(.*?)\\s*</label>"));
+        Assert.Equal(["Reading 1/33", "Scales 0/19", "Chords 0/12"], Matches(picker.Value, "<input[^>]*>\\s*(.*?)\\s*</label>"));
         Assert.Equal(
-            ["Reading 1/23 levels passed", "Scales 0/12 levels passed", "Chords 0/8 levels passed"],
+            ["Reading 1/33 levels passed", "Scales 0/19 levels passed", "Chords 0/12 levels passed"],
             Matches(picker.Value, "aria-label=\"([^\"]*passed)\""));
-        Assert.Equal(["Scales 0/12 levels passed"], Matches(picker.Value, "aria-label=\"([^\"]*passed)\"[^>]*checked"));
-        Assert.Contains("C major · Right hand<small>Level 1 of 12 · 1 octave</small>", html, StringComparison.Ordinal);
+        Assert.Equal(["Scales 0/19 levels passed"], Matches(picker.Value, "aria-label=\"([^\"]*passed)\"[^>]*checked"));
+        Assert.Contains("C major · Right hand<small>Level 1 of 19 · 1 octave</small>", html, StringComparison.Ordinal);
         Assert.Equal(1, Regex.Count(html, "Start recommended"));
         Assert.DoesNotContain("levels passed", Regex.Match(html, "<summary.*?</summary>", RegexOptions.Singleline).Value, StringComparison.Ordinal);
     }

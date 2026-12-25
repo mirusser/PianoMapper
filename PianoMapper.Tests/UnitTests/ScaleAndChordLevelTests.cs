@@ -25,13 +25,20 @@ public sealed class ScaleAndChordLevelTests
                 (3, "C major · Both hands, divergent", "CMajorScale", ScaleHands.Divergent),
                 (4, "G major · Right hand", "GMajorScale", ScaleHands.Right),
                 (5, "G major · Left hand", "GMajorScale", ScaleHands.Left),
-                (6, "A minor · Right hand", "ANaturalMinorScale", ScaleHands.Right),
-                (7, "A minor · Left hand", "ANaturalMinorScale", ScaleHands.Left),
+                (6, "A natural minor · Right hand", "ANaturalMinorScale", ScaleHands.Right),
+                (7, "A natural minor · Left hand", "ANaturalMinorScale", ScaleHands.Left),
                 (8, "C major · Both hands", "CMajorScale", ScaleHands.Together),
                 (9, "F major · Right hand", "FMajorScale", ScaleHands.Right),
                 (10, "F major · Left hand", "FMajorScale", ScaleHands.Left),
-                (11, "D harmonic minor · Right hand", "DHarmonicMinorScale", ScaleHands.Right),
-                (12, "D harmonic minor · Left hand", "DHarmonicMinorScale", ScaleHands.Left),
+                (11, "A harmonic minor · Right hand", "AHarmonicMinorScale", ScaleHands.Right),
+                (12, "A harmonic minor · Left hand", "AHarmonicMinorScale", ScaleHands.Left),
+                (13, "D harmonic minor · Right hand", "DHarmonicMinorScale", ScaleHands.Right),
+                (14, "D harmonic minor · Left hand", "DHarmonicMinorScale", ScaleHands.Left),
+                (15, "D major · Right hand", "DMajorScale", ScaleHands.Right),
+                (16, "D major · Left hand", "DMajorScale", ScaleHands.Left),
+                (17, "A melodic minor · Right hand", "AMelodicMinorScale", ScaleHands.Right),
+                (18, "A melodic minor · Left hand", "AMelodicMinorScale", ScaleHands.Left),
+                (19, "G major · Both hands", "GMajorScale", ScaleHands.Together),
             ],
             ExerciseLevelCatalog.ScaleLevels.Select(level => (level.Number, level.Name, level.Scale.Id, level.Hands)));
     }
@@ -44,19 +51,24 @@ public sealed class ScaleAndChordLevelTests
                 (1, "C major · I–IV–V–I · Right hand", "C major · I–IV–V–I", ChordExerciseHands.Right),
                 (2, "C major · I–IV–V–I · Left hand", "C major · I–IV–V–I", ChordExerciseHands.Left),
                 (3, "C major · I–IV–V–I · Both hands", "C major · I–IV–V–I", ChordExerciseHands.Both),
-                (4, "G major · I–IV–V–I · Both hands", "G major · I–IV–V–I", ChordExerciseHands.Both),
-                (5, "A minor · i–iv–V–i · Both hands", "A minor · i–iv–V–i", ChordExerciseHands.Both),
-                (6, "F major · I–IV–V–I · Both hands", "F major · I–IV–V–I", ChordExerciseHands.Both),
-                (7, "C major · I–V–vi–IV · Both hands", "C major · I–V–vi–IV", ChordExerciseHands.Both),
-                (8, "G major · I–V–vi–IV · Both hands", "G major · I–V–vi–IV", ChordExerciseHands.Both),
+                (4, "C major · Inversions · Right hand", "C major · Inversions", ChordExerciseHands.Right),
+                (5, "C major · Inversions · Left hand", "C major · Inversions", ChordExerciseHands.Left),
+                (6, "G major · I–IV–V–I · Both hands", "G major · I–IV–V–I", ChordExerciseHands.Both),
+                (7, "A minor · i–iv–V–i · Both hands", "A minor · i–iv–V–i", ChordExerciseHands.Both),
+                (8, "A minor · Inversions · Right hand", "A minor · Inversions", ChordExerciseHands.Right),
+                (9, "A minor · Inversions · Left hand", "A minor · Inversions", ChordExerciseHands.Left),
+                (10, "F major · I–IV–V–I · Both hands", "F major · I–IV–V–I", ChordExerciseHands.Both),
+                (11, "C major · I–V–vi–IV · Both hands", "C major · I–V–vi–IV", ChordExerciseHands.Both),
+                (12, "G major · I–V–vi–IV · Both hands", "G major · I–V–vi–IV", ChordExerciseHands.Both),
             ],
             ExerciseLevelCatalog.ChordLevels.Select(level =>
                 (level.Number, level.Name, ChordExerciseComposer.GetTitle(level.Exercise), level.Exercise.Hands)));
     }
 
     [Theory]
-    [InlineData(PracticeExerciseKind.Scales, 12)]
-    [InlineData(PracticeExerciseKind.Chords, 8)]
+    [InlineData(PracticeExerciseKind.NoteReading, 33)]
+    [InlineData(PracticeExerciseKind.Scales, 19)]
+    [InlineData(PracticeExerciseKind.Chords, 12)]
     public void Evaluate_EveryLevelPlayedRightThreeTimes_PassesThatLevelAndNoOther(PracticeExerciseKind path, int levelCount)
     {
         IReadOnlyList<ExerciseLevel> levels = ExerciseLevelCatalog.GetLevels(path);
@@ -67,7 +79,10 @@ public sealed class ScaleAndChordLevelTests
 
             LevelProgressionReport report = LevelProgression.Evaluate(history, path);
 
-            Assert.Equal(LevelStatus.Passed, report.Levels.Single(progress => progress.Level == level).Status);
+            // The keys come without any delay here, which is not on the beat a timed level asks for.
+            Assert.Equal(
+                level.IsTimed ? LevelStatus.InProgress : LevelStatus.Passed,
+                report.Levels.Single(progress => progress.Level == level).Status);
             Assert.All(
                 Enum.GetValues<PracticeExerciseKind>().SelectMany(kind => LevelProgression.Evaluate(history, kind).Levels),
                 progress => Assert.Equal(progress.Level == level ? 3 : 0, progress.WindowSessionCount));
@@ -148,7 +163,7 @@ public sealed class ScaleAndChordLevelTests
             PlayScale(scale, ScaleHands.Right, octaves: 2),
             PlayScale(scale, ScaleHands.Together, octavesApart: 2),
             PlayScale(scale, ScaleHands.Convergent),
-            PlayScale(ScaleCatalog.Scales.Single(candidate => candidate.Id == "AHarmonicMinorScale"), ScaleHands.Right),
+            PlayScale(ScaleCatalog.Scales.Single(candidate => candidate.Id == "EHarmonicMinorScale"), ScaleHands.Right),
             // The levels are pitch only, like the note reading levels without a tempo.
             PlayScale(scale, ScaleHands.Right) with { Mode = NoteReadingMode.PitchAndHold },
         ]);

@@ -62,7 +62,7 @@ public sealed class GuidedPathTests
     public async Task ScaleAndChordLevels_AreNamedByTheirKeyWithTheHandsBelow()
     {
         string scale = Items(await RenderAsync(ExerciseLevelCatalog.ScaleLevels, (LevelStatus.Passed, [true, true, true])))[2];
-        string chords = Items(await RenderAsync(ExerciseLevelCatalog.ChordLevels))[4];
+        string chords = Items(await RenderAsync(ExerciseLevelCatalog.ChordLevels))[6];
 
         Assert.Equal("3. C major · Both hands, divergent. Not tried yet.", Text(scale, "progress-path-spoken"));
         Assert.Contains("<strong>C major</strong>", scale, StringComparison.Ordinal);

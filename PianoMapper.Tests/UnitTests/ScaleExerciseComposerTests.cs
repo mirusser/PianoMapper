@@ -55,6 +55,121 @@ public sealed class ScaleExerciseComposerTests
         { "D harmonic minor", "D E F G A Bb C# D" },
     };
 
+    /// <summary>
+    /// Up with the sixth and seventh raised, down as the natural minor (Hutchinson, p. 11 and 13). The notes down are the
+    /// ones of <see cref="SpelledScales"/>.
+    /// </summary>
+    public static TheoryData<string, string> SpelledMelodicMinors => new()
+    {
+        { "A", "A B C D E F# G# A" },
+        { "E", "E F# G A B C# D# E" },
+        { "B", "B C# D E F# G# A# B" },
+        { "F♯", "F# G# A B C# D# E# F#" },
+        { "C♯", "C# D# E F# G# A# B# C#" },
+        { "G♯", "G# A# B C# D# E# Fx G#" },
+        { "E♭", "Eb F Gb Ab Bb C D Eb" },
+        { "B♭", "Bb C Db Eb F G A Bb" },
+        { "F", "F G Ab Bb C D E F" },
+        { "C", "C D Eb F G A B C" },
+        { "G", "G A Bb C D E F# G" },
+        { "D", "D E F G A B C# D" },
+    };
+
+    [Theory]
+    [MemberData(nameof(SpelledMelodicMinors))]
+    public void Compose_MelodicMinor_ClimbsWithTheRaisedNotesAndFallsAsTheNaturalMinor(string tonic, string expectedUp)
+    {
+        string expectedNatural = (string)SpelledScales.Single(row => $"{tonic} natural minor".Equals(row[0]))[1];
+
+        foreach (int octaves in new[] { 1, 2 })
+        {
+            string[] up = Repeat(expectedUp, octaves);
+            string[] down = Repeat(expectedNatural, octaves).Reverse().ToArray();
+            foreach ((ScaleHands hand, _) in OneHand)
+            {
+                Score score = ScaleExerciseComposer.Compose(GetScale($"{tonic} melodic minor"), hand, Tempo, octaves);
+
+                Assert.Equal([.. up, .. down.Skip(1)], GetNotes(score).Select(note => note.Pitch.ToString()[..^1]));
+                Assert.Equal($"{tonic} melodic minor scale", score.Title);
+            }
+        }
+
+        static string[] Repeat(string octave, int octaves) =>
+            [.. Enumerable.Repeat(octave.Split(' ').SkipLast(1), octaves).SelectMany(notes => notes), octave.Split(' ')[^1]];
+    }
+
+    /// <summary>
+    /// The fourth finger on the key the University of Miami chart names for each direction, and the ascending patterns of
+    /// Robert T. Kelley's chart. The top note takes the finger the hand leaves it with.
+    /// </summary>
+    [Theory]
+    [InlineData("A", ScaleHands.Right, "1231234", "54321321")]
+    [InlineData("A", ScaleHands.Left, "5432132", "12312345")]
+    [InlineData("B", ScaleHands.Left, "4321432", "12341234")]
+    [InlineData("F♯", ScaleHands.Right, "2312341", "32132143")]
+    [InlineData("F♯", ScaleHands.Left, "4321321", "41231234")]
+    [InlineData("C♯", ScaleHands.Right, "2312341", "32132143")]
+    [InlineData("C♯", ScaleHands.Left, "3214321", "31234123")]
+    [InlineData("G♯", ScaleHands.Right, "3412312", "32132143")]
+    [InlineData("G♯", ScaleHands.Left, "3214321", "34123123")]
+    [InlineData("E♭", ScaleHands.Right, "3123412", "32143213")]
+    [InlineData("E♭", ScaleHands.Left, "2143213", "23123412")]
+    [InlineData("B♭", ScaleHands.Right, "4123123", "43213214")]
+    [InlineData("B♭", ScaleHands.Left, "2132143", "23412312")]
+    [InlineData("F", ScaleHands.Right, "1234123", "43214321")]
+    public void Compose_MelodicMinor_FingersEachDirectionOnItsOwn(
+        string tonic, ScaleHands hand, string expectedUp, string expectedFromTheTop)
+    {
+        ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(GetScale($"{tonic} melodic minor"), hand, Tempo));
+
+        Assert.Equal(expectedUp + expectedFromTheTop, string.Concat(notes.Select(note => note.Fingering!.Number)));
+    }
+
+    /// <summary>
+    /// The raised notes have their accidentals, and the lowered ones that soon follow on the same line or space have one that
+    /// cancels it. Over two octaves the first of them is in the same measure as the raised one, where it would otherwise be
+    /// read as raised.
+    /// </summary>
+    [Theory]
+    [InlineData("A", 1, "A4 B4 C5 D5 E5 F#5# G#5# A5 G5♮ F5♮ E5 D5 C5 B4 A4")]
+    [InlineData("C", 1, "C4 D4 Eb4 F4 G4 A4♮ B4♮ C5 Bb4b Ab4b G4 F4 Eb4 D4 C4")]
+    [InlineData("G♯", 1, "G#4 A#4 B4 C#5 D#5 E#5# Fx5x G#5 F#5# E5♮ D#5 C#5 B4 A#4 G#4")]
+    [InlineData(
+        "A", 2,
+        "A3 B3 C4 D4 E4 F#4# G#4# A4 B4 C5 D5 E5 F#5# G#5# A5 G5♮ F5♮ E5 D5 C5 B4 A4 G4 F4 E4 D4 C4 B3 A3")]
+    public void Compose_MelodicMinor_PrintsTheRaisedNotesAndCancelsThem(string tonic, int octaves, string expected)
+    {
+        Score score = ScaleExerciseComposer.Compose(GetScale($"{tonic} melodic minor"), ScaleHands.Right, Tempo, octaves);
+
+        Assert.Equal(expected.Split(' '), GetNotes(score).Select(note => note.Pitch + note.Accidental switch
+        {
+            null => string.Empty,
+            ScoreAccidental.Natural => "♮",
+            ScoreAccidental.Sharp => "#",
+            ScoreAccidental.Flat => "b",
+            ScoreAccidental.DoubleSharp => "x",
+            _ => "?",
+        }));
+    }
+
+    /// <summary>In contrary motion one hand is on the way up while the other is on the way down, each with its own notes.</summary>
+    [Fact]
+    public void Compose_DivergentMelodicMinor_RaisesTheNotesOfTheClimbingHandOnly()
+    {
+        ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(GetScale("F♯ melodic minor"), ScaleHands.Divergent, Tempo));
+        ScoreNote[] right = notes.Where(note => note.Staff == Staff.Treble).ToArray();
+        ScoreNote[] left = notes.Where(note => note.Staff == Staff.Bass).ToArray();
+
+        Assert.Equal(
+            "F#4 G#4 A4 B4 C#5 D#5 E#5 F#5 E5 D5 C#5 B4 A4 G#4 F#4".Split(' '),
+            right.Select(note => note.Pitch.ToString()));
+        Assert.Equal(
+            "F#4 E4 D4 C#4 B3 A3 G#3 F#3 G#3 A3 B3 C#4 D#4 E#4 F#4".Split(' '),
+            left.Select(note => note.Pitch.ToString()));
+        Assert.Equal("231234132132143", string.Concat(right.Select(note => note.Fingering!.Number)));
+        Assert.Equal("412312343213214", string.Concat(left.Select(note => note.Fingering!.Number)));
+    }
+
     [Theory]
     [MemberData(nameof(SpelledScales))]
     public void Compose_EveryScale_GoesUpAndBackDownInItsOwnSpelling(string name, string expectedUp)
@@ -94,9 +209,11 @@ public sealed class ScaleExerciseComposerTests
     [InlineData(ScaleType.Major, 1, new[] { 2, 2, 1, 2, 2, 2, 1 })]
     [InlineData(ScaleType.NaturalMinor, 1, new[] { 2, 1, 2, 2, 1, 2, 2 })]
     [InlineData(ScaleType.HarmonicMinor, 1, new[] { 2, 1, 2, 2, 1, 3, 1 })]
+    [InlineData(ScaleType.MelodicMinor, 1, new[] { 2, 1, 2, 2, 2, 2, 1 })]
     [InlineData(ScaleType.Major, 2, new[] { 2, 2, 1, 2, 2, 2, 1 })]
     [InlineData(ScaleType.NaturalMinor, 2, new[] { 2, 1, 2, 2, 1, 2, 2 })]
     [InlineData(ScaleType.HarmonicMinor, 2, new[] { 2, 1, 2, 2, 1, 3, 1 })]
+    [InlineData(ScaleType.MelodicMinor, 2, new[] { 2, 1, 2, 2, 2, 2, 1 })]
     public void Compose_EveryKeyOfAType_ClimbsInTheTypesHalfSteps(ScaleType type, int octaves, int[] expectedOctaveHalfSteps)
     {
         Scale[] scales = ScaleCatalog.Scales.Where(scale => scale.Type == type).ToArray();
@@ -230,7 +347,8 @@ public sealed class ScaleExerciseComposerTests
 
     /// <summary>
     /// What every scale fingering has in common, checked on all of them so a mistyped digit cannot hide: the thumb stays
-    /// off the black keys, and each step either moves to the next finger or passes the thumb by finger 3 or 4.
+    /// off the black keys, and each step either moves to the next finger or passes the thumb by finger 3 or 4. Read from the
+    /// bottom up in both directions; the top note belongs to the way down, whose finger it has.
     /// </summary>
     [Theory]
     [InlineData(1)]
@@ -241,20 +359,27 @@ public sealed class ScaleExerciseComposerTests
         {
             foreach ((ScaleHands hand, Staff staff) in OneHand)
             {
-                ScoreNote[] up = GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo, octaves))[..((7 * octaves) + 1)];
-                for (int index = 0; index < up.Length; index++)
+                ScoreNote[] notes = GetNotes(ScaleExerciseComposer.Compose(scale, hand, Tempo, octaves));
+                int topIndex = 7 * octaves;
+                AssertClimbs(notes[..topIndex], staff, $"{scale.Name}, {hand}, {octaves} octaves up");
+                AssertClimbs(notes[topIndex..].Reverse().ToArray(), staff, $"{scale.Name}, {hand}, {octaves} octaves down");
+            }
+        }
+
+        static void AssertClimbs(ScoreNote[] notes, Staff staff, string name)
+        {
+            for (int index = 0; index < notes.Length; index++)
+            {
+                int finger = notes[index].Fingering!.Number;
+                string description = $"{name}, note {index + 1} from the bottom";
+                Assert.False(finger == 1 && IsBlackKey(notes[index].Pitch), $"Thumb on a black key: {description}.");
+                if (index > 0)
                 {
-                    int finger = up[index].Fingering!.Number;
-                    string description = $"{scale.Name}, {hand}, {octaves} octaves, note {index + 1}";
-                    Assert.False(finger == 1 && IsBlackKey(up[index].Pitch), $"Thumb on a black key: {description}.");
-                    if (index > 0)
-                    {
-                        int previous = up[index - 1].Fingering!.Number;
-                        bool isLegal = staff == Staff.Treble
-                            ? finger == previous + 1 || (finger == 1 && previous is 3 or 4)
-                            : finger == previous - 1 || (previous == 1 && finger is 3 or 4);
-                        Assert.True(isLegal, $"{previous} to {finger} is not a scale step: {description}.");
-                    }
+                    int previous = notes[index - 1].Fingering!.Number;
+                    bool isLegal = staff == Staff.Treble
+                        ? finger == previous + 1 || (finger == 1 && previous is 3 or 4)
+                        : finger == previous - 1 || (previous == 1 && finger is 3 or 4);
+                    Assert.True(isLegal, $"{previous} to {finger} is not a scale step: {description}.");
                 }
             }
         }
@@ -482,10 +607,15 @@ public sealed class ScaleExerciseComposerTests
                     ? (right, similarRight, left, similarLeft)
                     : (left, similarLeft, right, similarRight);
             Assert.Equal(similarClimbing, climbing);
-            ScoreNote[] up = similarFalling[..(topIndex + 1)];
-            Assert.Equal(
-                [.. up.Reverse().Select(Played), .. up.Skip(1).Select(Played)],
-                falling.Select(Played));
+            // Its way down first, then its way up.
+            ScoreNote[] expectedFalling = [.. similarFalling[topIndex..], .. similarFalling[1..(topIndex + 1)]];
+            Assert.Equal(expectedFalling.Select(note => note.Pitch), falling.Select(note => note.Pitch));
+            if (scale.Type != ScaleType.MelodicMinor)
+            {
+                // A melodic minor turns round on another finger, and other notes have to cancel an accidental.
+                Assert.Equal(expectedFalling.Select(Played), falling.Select(Played));
+            }
+
             Assert.Equal(
                 similarClimbing.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)),
                 falling.Select(note => (note.MeasureIndex, note.BeatOffset, note.NoteValue)));
@@ -494,7 +624,7 @@ public sealed class ScaleExerciseComposerTests
             Assert.All(GetNotes(score), note => Assert.Equal(0, note.SoundingOctavesAboveNotated));
         });
 
-        static (Pitch, ScoreFingering?, ScoreAccidental?) Played(ScoreNote note) => (note.Pitch, note.Fingering, note.Accidental);
+        static (ScoreFingering?, ScoreAccidental?) Played(ScoreNote note) => (note.Fingering, note.Accidental);
     }
 
     /// <summary>

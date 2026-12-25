@@ -15,14 +15,18 @@ public sealed class SightReadingExerciseExampleTests
     [InlineData(3, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3")]
     [InlineData(4, "C4 D4 E4 F4 G4 A4 B4 C5")]
     [InlineData(5, "C3 D3 E3 F3 G3 A3 B3 C4")]
-    [InlineData(9, "G4 A4 B4 C5 D5 E5 F#5 G5")]
-    [InlineData(10, "F4 G4 A4 Bb4 C5 D5 E5 F5")]
-    [InlineData(11, "A3 C4 A5 C6")]
-    [InlineData(12, "C4,E4,G4 F4,A4,C5 G4,B4,D5")]
-    [InlineData(16, "D4 E4 F#4 G4 A4 B4 C#5 D5")]
-    [InlineData(17, "Bb4 C5 D5 Eb5 F5 G5 A5 Bb5")]
-    [InlineData(18, "A4 B4 C5 D5 E5 F5 G5 A5")]
-    [InlineData(19, "C#4 Eb4 F#4 Bb4")]
+    [InlineData(12, "G4 A4 B4 C5 D5 E5 F#5 G5")]
+    [InlineData(14, "F4 G4 A4 Bb4 C5 D5 E5 F5")]
+    [InlineData(25, "A3 C4 A5 C6")]
+    [InlineData(31, "C4,E4,G4 F4,A4,C5 G4,B4,D5")]
+    [InlineData(6, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3 A4,A3 B4,B3 C5,C4")]
+    [InlineData(22, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3")]
+    [InlineData(26, "C2 E2 C4 E4")]
+    [InlineData(30, "C#3 Eb3 F#3 Bb3")]
+    [InlineData(20, "D4 E4 F#4 G4 A4 B4 C#5 D5")]
+    [InlineData(23, "Bb4 C5 D5 Eb5 F5 G5 A5 Bb5")]
+    [InlineData(16, "A4 B4 C5 D5 E5 F5 G5 A5")]
+    [InlineData(29, "C#4 Eb4 F#4 Bb4")]
     public void ComposeExample_LevelAtYourOwnPace_ShowsItsNotes(int number, string expected)
     {
         Assert.Equal(expected, string.Join(' ', GetPrompts(ComposeExample(number)).Select(Name)));
@@ -30,16 +34,16 @@ public sealed class SightReadingExerciseExampleTests
 
     /// <summary>On the beat a level is one measure of its rhythm, on the notes it is played on.</summary>
     [Theory]
-    [InlineData(6, "4/4", "B4:4 B4:4 B4:4 B4:4")]
-    [InlineData(7, "4/4", "B4:8[ B4:8] B4:4 B4:4 B4:4")]
-    [InlineData(8, "4/4", "C4:8[ D4:8] E4:4 F4:4 G4:4")]
-    [InlineData(13, "6/8", "B4:8[ B4:8- B4:8] B4:4.")]
-    [InlineData(14, "6/8", "C4:8[ D4:8- E4:8] F4:4.")]
-    [InlineData(15, "4/4", "C4:2 D4:4 E4:4")]
-    [InlineData(20, "4/4", "B4:4. B4:8 B4:2")]
-    [InlineData(21, "3/4", "B4:8[ B4:8] B4:4 B4:4")]
-    [InlineData(22, "2/4", "B4:8[ B4:8] B4:4")]
-    [InlineData(23, "4/4", "B4:4 B4:8 B4:4 B4:8 B4:4")]
+    [InlineData(7, "4/4", "B4:4 B4:4 B4:4 B4:4")]
+    [InlineData(8, "4/4", "B4:8[ B4:8] B4:4 B4:4 B4:4")]
+    [InlineData(10, "4/4", "C4:8[ D4:8] E4:4 F4:4 G4:4")]
+    [InlineData(27, "6/8", "B4:8[ B4:8- B4:8] B4:4.")]
+    [InlineData(28, "6/8", "C4:8[ D4:8- E4:8] F4:4.")]
+    [InlineData(18, "4/4", "C4:2 D4:4 E4:4")]
+    [InlineData(19, "4/4", "B4:4. B4:8 B4:2")]
+    [InlineData(11, "3/4", "B4:8[ B4:8] B4:4 B4:4")]
+    [InlineData(9, "2/4", "B4:8[ B4:8] B4:4")]
+    [InlineData(33, "4/4", "B4:8 B4:4 B4:8 B4:4 B4:4")]
     public void ComposeExample_LevelOnTheBeat_ShowsOneMeasureOfItsRhythm(int number, string expectedMeter, string expected)
     {
         Score example = ComposeExample(number);
@@ -69,12 +73,12 @@ public sealed class SightReadingExerciseExampleTests
 
     [Theory]
     [InlineData(1, 0)]
-    [InlineData(9, 1)]
-    [InlineData(10, -1)]
-    [InlineData(16, 2)]
-    [InlineData(17, -2)]
-    [InlineData(18, 0)]
-    [InlineData(19, 0)]
+    [InlineData(12, 1)]
+    [InlineData(14, -1)]
+    [InlineData(20, 2)]
+    [InlineData(23, -2)]
+    [InlineData(16, 0)]
+    [InlineData(29, 0)]
     public void ComposeExample_HasTheKeyOfTheLevel(int number, int expectedKeyFifths)
     {
         Assert.Equal(expectedKeyFifths, ComposeExample(number).KeyFifths);

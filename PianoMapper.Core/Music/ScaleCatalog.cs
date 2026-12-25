@@ -1,7 +1,7 @@
 namespace PianoMapper.Music;
 
 /// <summary>
-/// The scales of the guided scale exercises: all 12 major, natural minor and harmonic minor keys, each type in
+/// The scales of the guided scale exercises: all 12 major, natural, harmonic and melodic minor keys, each type in
 /// circle-of-fifths order from the key without sharps or flats. They are fixed music theory, so they live in code and are
 /// composed on demand (<see cref="ScaleExerciseComposer"/>) instead of being stored with the learner's saved scores.
 /// <para>Sources, checked 2026-12-14:</para>
@@ -16,6 +16,9 @@ namespace PianoMapper.Music;
 /// <item>The natural minor scales take the harmonic minor fingering, since only the seventh note differs. The exception is
 /// the left hand of G♯, whose seventh becomes a black key the thumb should not land on; its fingering is from
 /// Robert T. Kelley's scale fingering chart.</item>
+/// <item>The melodic minor scales, added 2026-12-25: notes from Hutchinson, "Music Theory for the 21st-Century Classroom",
+/// p. 11 and 13; fingering up from Kelley's chart, checked against the piano fingering chart of the University of Miami, which
+/// names the key the fourth finger plays in each direction.</item>
 /// </list>
 /// </summary>
 public static class ScaleCatalog
@@ -63,6 +66,19 @@ public static class ScaleCatalog
         new(ScaleType.HarmonicMinor, NoteLetter.C, 0, -3, WhiteKeyRightHand, WhiteKeyLeftHand),
         new(ScaleType.HarmonicMinor, NoteLetter.G, 0, -2, WhiteKeyRightHand, WhiteKeyLeftHand),
         new(ScaleType.HarmonicMinor, NoteLetter.D, 0, -1, WhiteKeyRightHand, WhiteKeyLeftHand),
+
+        new(ScaleType.MelodicMinor, NoteLetter.A, 0, 0, WhiteKeyRightHand, WhiteKeyLeftHand),
+        new(ScaleType.MelodicMinor, NoteLetter.E, 0, 1, WhiteKeyRightHand, WhiteKeyLeftHand),
+        new(ScaleType.MelodicMinor, NoteLetter.B, 0, 2, WhiteKeyRightHand, "43214321"),
+        new(ScaleType.MelodicMinor, NoteLetter.F, 1, 3, "23123412", "43213214"),
+        new(ScaleType.MelodicMinor, NoteLetter.C, 1, 4, "23123412", "32143213"),
+        new(ScaleType.MelodicMinor, NoteLetter.G, 1, 5, "34123123", "32143213"),
+        new(ScaleType.MelodicMinor, NoteLetter.E, -1, -6, "31234123", "21432132"),
+        new(ScaleType.MelodicMinor, NoteLetter.B, -1, -5, "41231234", "21321432"),
+        new(ScaleType.MelodicMinor, NoteLetter.F, 0, -4, "12341234", WhiteKeyLeftHand),
+        new(ScaleType.MelodicMinor, NoteLetter.C, 0, -3, WhiteKeyRightHand, WhiteKeyLeftHand),
+        new(ScaleType.MelodicMinor, NoteLetter.G, 0, -2, WhiteKeyRightHand, WhiteKeyLeftHand),
+        new(ScaleType.MelodicMinor, NoteLetter.D, 0, -1, WhiteKeyRightHand, WhiteKeyLeftHand),
     ];
 
     private static readonly Dictionary<string, Scale> ScalesById = Scales.ToDictionary(scale => scale.Id);
@@ -72,7 +88,7 @@ public static class ScaleCatalog
 
     /// <summary>
     /// The scale of <paramref name="type"/> written with the key signature of <paramref name="scale"/>: its relative
-    /// major or minor, or between the two minors the same tonic. Six sharps and six flats sound the same, and the catalog
+    /// major or minor, or between two minors the same tonic. Six sharps and six flats sound the same, and the catalog
     /// writes F♯ major and E♭ minor, so each of those two gets the other.
     /// </summary>
     public static Scale GetSameKeySignature(Scale scale, ScaleType type)
@@ -82,6 +98,15 @@ public static class ScaleCatalog
         Scale[] sameType = Scales.Where(candidate => candidate.Type == type).ToArray();
         return sameType.FirstOrDefault(candidate => candidate.KeyFifths == scale.KeyFifths)
             ?? sameType.First(candidate => candidate.KeyFifths == enharmonicFifths);
+    }
+
+    /// <summary>
+    /// The scale whose notes and fingers the way down takes: the natural minor for a melodic minor, itself for the others.
+    /// </summary>
+    public static Scale GetWayDown(Scale scale)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        return scale.Type == ScaleType.MelodicMinor ? GetSameKeySignature(scale, ScaleType.NaturalMinor) : scale;
     }
 
     /// <summary>The next key of the same type; the last one is followed by the first.</summary>

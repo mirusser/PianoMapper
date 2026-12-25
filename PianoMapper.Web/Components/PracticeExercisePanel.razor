@@ -221,7 +221,7 @@
             SightReadingLabels.PacingHint(pacing)))
         .ToArray();
 
-    private static readonly DropdownOption[] RhythmPresetOptions = Enum.GetValues<SightReadingRhythmPreset>()
+    private static readonly DropdownOption[] RhythmPresetOptions = SightReadingLabels.LadderRhythms
         .Select(rhythm => new DropdownOption(
             rhythm.ToString(),
             SightReadingLabels.RhythmPreset(rhythm),

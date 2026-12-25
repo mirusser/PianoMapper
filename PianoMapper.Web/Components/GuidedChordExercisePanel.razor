@@ -32,7 +32,7 @@
             }
         </div>
     </div>
-    @if (!Selection.IsGrandStaff)
+    @if (Selection.CanFitOneOctave)
     {
         <label class="control-checkbox">
             <input type="checkbox" checked="@Selection.FitsOneOctave" @onchange="SelectVoicingAsync" />
@@ -53,12 +53,14 @@
 </section>
 
 @code {
-    private static readonly DropdownOption[] PatternOptions =
+    internal static readonly DropdownOption[] PatternOptions =
     [
         new(nameof(ChordExercisePattern.MajorTriad), "Major triad"),
         new(nameof(ChordExercisePattern.MinorTriad), "Minor triad"),
         new(nameof(ChordExercisePattern.DiminishedTriad), "Diminished triad"),
         new(nameof(ChordExercisePattern.AugmentedTriad), "Augmented triad"),
+        new(nameof(ChordExercisePattern.MajorInversions), "Major inversions", "root position, 1st, 2nd"),
+        new(nameof(ChordExercisePattern.MinorInversions), "Minor inversions", "root position, 1st, 2nd"),
         new(nameof(ChordExercisePattern.MajorCadence), "Major cadence", "I–IV–V–I"),
         new(nameof(ChordExercisePattern.MinorCadence), "Minor cadence", "i–iv–V–i"),
         new(nameof(ChordExercisePattern.PopProgression), "Pop progression", "I–V–vi–IV"),
@@ -101,10 +103,7 @@
         }
 
         // Keep the sounding tonic when crossing between the major and minor key lists (e.g. D♭ to C♯).
-        Pitch tonic = new(Selection.Key.TonicLetter, Selection.Key.TonicAlter, 4);
-        Scale key = ChordExerciseComposer.GetKeys(pattern).Single(candidate =>
-            new Pitch(candidate.TonicLetter, candidate.TonicAlter, 4).MidiNumber == tonic.MidiNumber);
-        return SelectAsync(Selection with { Pattern = pattern, Key = key });
+        return SelectAsync(Selection with { Pattern = pattern, Key = ChordExerciseComposer.GetKey(pattern, Selection.Key) });
     }
 
     private Task SelectHandAsync(ChangeEventArgs args) =>

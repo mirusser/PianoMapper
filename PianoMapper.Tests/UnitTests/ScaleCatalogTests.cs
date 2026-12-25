@@ -8,7 +8,7 @@ public sealed class ScaleCatalogTests
     [Fact]
     public void Scales_EveryId_IsUniqueAndFindsItsScale()
     {
-        Assert.Equal(36, ScaleCatalog.Scales.Select(scale => scale.Id).Distinct().Count());
+        Assert.Equal(48, ScaleCatalog.Scales.Select(scale => scale.Id).Distinct().Count());
         Assert.All(ScaleCatalog.Scales, scale =>
         {
             Assert.Same(scale, ScaleCatalog.Find(scale.Id));
@@ -26,6 +26,7 @@ public sealed class ScaleCatalogTests
     [InlineData(ScaleType.Major)]
     [InlineData(ScaleType.NaturalMinor)]
     [InlineData(ScaleType.HarmonicMinor)]
+    [InlineData(ScaleType.MelodicMinor)]
     public void GetNext_FromAnyKey_VisitsAllTwelveKeysOfItsTypeAndReturns(ScaleType type)
     {
         Scale first = ScaleCatalog.Scales.First(scale => scale.Type == type);
@@ -48,6 +49,8 @@ public sealed class ScaleCatalogTests
     [InlineData("C♯ harmonic minor", ScaleType.Major, "E major")]
     [InlineData("F♯ natural minor", ScaleType.HarmonicMinor, "F♯ harmonic minor")]
     [InlineData("G♯ harmonic minor", ScaleType.NaturalMinor, "G♯ natural minor")]
+    [InlineData("G major", ScaleType.MelodicMinor, "E melodic minor")]
+    [InlineData("C melodic minor", ScaleType.HarmonicMinor, "C harmonic minor")]
     [InlineData("E♭ major", ScaleType.Major, "E♭ major")]
     public void GetSameKeySignature_OtherType_KeepsTheKeySignature(string from, ScaleType type, string expected)
     {
@@ -61,6 +64,7 @@ public sealed class ScaleCatalogTests
     [Theory]
     [InlineData("F♯ major", ScaleType.NaturalMinor, "E♭ natural minor")]
     [InlineData("F♯ major", ScaleType.HarmonicMinor, "E♭ harmonic minor")]
+    [InlineData("F♯ major", ScaleType.MelodicMinor, "E♭ melodic minor")]
     [InlineData("E♭ natural minor", ScaleType.Major, "F♯ major")]
     [InlineData("E♭ harmonic minor", ScaleType.Major, "F♯ major")]
     public void GetSameKeySignature_SixAccidentals_TakesTheEnharmonicSpelling(string from, ScaleType type, string expected)
@@ -72,7 +76,8 @@ public sealed class ScaleCatalogTests
     [Theory]
     [InlineData(ScaleType.Major, ScaleType.NaturalMinor)]
     [InlineData(ScaleType.NaturalMinor, ScaleType.HarmonicMinor)]
-    [InlineData(ScaleType.HarmonicMinor, ScaleType.Major)]
+    [InlineData(ScaleType.HarmonicMinor, ScaleType.MelodicMinor)]
+    [InlineData(ScaleType.MelodicMinor, ScaleType.Major)]
     public void GetSameKeySignature_EveryKey_KeepsItsPlaceInItsTypesOrder(ScaleType from, ScaleType to)
     {
         Scale[] fromScales = ScaleCatalog.Scales.Where(scale => scale.Type == from).ToArray();

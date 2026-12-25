@@ -138,7 +138,7 @@ public sealed class ProgressViewsTests
         ProgressViews views = Build(History(PassingSessions(ExerciseLevelCatalog.NoteReadingLevels.Take(5))));
 
         Assert.Equal([5, 0, 0], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].PassedLevelCount));
-        Assert.Equal([23, 12, 8], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].Levels.Count));
+        Assert.Equal([33, 19, 12], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].Levels.Count));
         Assert.Equal([6, 1, 1], Enum.GetValues<PracticeExerciseKind>().Select(path => views.Paths[path].Recommended.Level.Number));
     }
 

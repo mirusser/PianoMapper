@@ -114,7 +114,7 @@
         new(nameof(Staff.Bass), "Bass / left hand"),
     ];
 
-    private static readonly DropdownOption[] PresetOptions = Enum.GetValues<SightReadingPresetId>()
+    private static readonly DropdownOption[] PresetOptions = SightReadingLabels.LadderPresets
         .Select(preset => new DropdownOption(
             preset.ToString(),
             SightReadingLabels.Preset(preset),

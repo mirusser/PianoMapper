@@ -1,5 +1,6 @@
 using PianoMapper.Music;
 using PianoMapper.Practice;
+using PianoMapper.Web.Practice;
 
 namespace PianoMapper.Tests.UnitTests;
 
@@ -270,7 +271,7 @@ public sealed class LevelProgressionTests
             Session(2, pitchCorrect: 8, isGrandStaff: true),
             Session(3, pitchCorrect: 8, isGrandStaff: true)));
 
-        NoteReadingLevel grand = ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.IsGrandStaff && level.PresetId == SightReadingPresetId.FiveNote);
+        NoteReadingLevel grand = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.IsGrandStaff && level.PresetId == SightReadingPresetId.FiveNote);
         Assert.Equal(LevelStatus.Passed, report.Levels.Single(level => level.Level == grand).Status);
         Assert.Equal(1, report.Recommended.Level.Number);
     }
@@ -541,47 +542,126 @@ public sealed class LevelProgressionTests
     [Fact]
     public void Catalog_FollowsTheBeginnerLadder()
     {
-        string[] expectedFirstFive =
-        [
-            "FiveNote/Treble", "FiveNote/Bass", "FiveNote/Grand", "OneOctave/Treble", "OneOctave/Bass",
-        ];
-
         Assert.Equal(
-            expectedFirstFive,
-            ExerciseLevelCatalog.NoteReadingLevels.Take(5)
-                .Select(level => $"{level.PresetId}/{(level.IsGrandStaff ? "Grand" : level.Staff.ToString())}"));
-        Assert.All(ExerciseLevelCatalog.NoteReadingLevels.Take(5), level => Assert.Equal(NoteReadingMode.PitchAndOrder, level.Mode));
-        Assert.Equal(NoteReadingMode.RhythmOnly, ExerciseLevelCatalog.NoteReadingLevels[5].Mode);
-        Assert.Equal(SightReadingRhythmPreset.Fixed, ExerciseLevelCatalog.NoteReadingLevels[5].RhythmPreset);
-        Assert.Equal(60, ExerciseLevelCatalog.NoteReadingLevels[5].StartTempoPulsesPerMinute);
-        Assert.Equal(SightReadingRhythmPreset.Basic, ExerciseLevelCatalog.NoteReadingLevels[6].RhythmPreset);
-        Assert.Equal(
-            [SightReadingPresetId.GMajor, SightReadingPresetId.FMajor, SightReadingPresetId.LedgerLines, SightReadingPresetId.Chords],
-            ExerciseLevelCatalog.NoteReadingLevels.Skip(8).Take(4).Select(level => level.PresetId));
-        // Level 15 closes the original beginner ladder; levels for presets shipped later are appended after it.
-        Assert.Equal(NoteReadingMode.PitchHoldAndRhythm, ExerciseLevelCatalog.NoteReadingLevels[14].Mode);
-        Assert.Equal(70, ExerciseLevelCatalog.NoteReadingLevels[14].StartTempoPulsesPerMinute);
+            """
+            1 Five notes · Treble · Pitch only
+            2 Five notes · Bass · Pitch only
+            3 Five notes · Grand staff · Pitch only
+            4 One octave · Treble · Pitch only
+            5 One octave · Bass · Pitch only
+            6 One octave · Grand staff · Pitch only
+            7 Rhythm only · Quarter notes
+            8 Rhythm only · Basic 4/4
+            9 Rhythm only · 2/4 time
+            10 Five notes · Pitch + rhythm · Basic 4/4
+            11 Rhythm only · 3/4 time
+            12 G major · Treble · Pitch only
+            13 G major · Bass · Pitch only
+            14 F major · Treble · Pitch only
+            15 F major · Bass · Pitch only
+            16 A minor · Treble · Pitch only
+            17 A minor · Bass · Pitch only
+            18 Five notes · Pitch + hold + rhythm · Basic 4/4
+            19 Rhythm only · Extended 4/4
+            20 D major · Treble · Pitch only
+            21 D major · Bass · Pitch only
+            22 Five notes · Grand staff · Hands together · Pitch only
+            23 B♭ major · Treble · Pitch only
+            24 B♭ major · Bass · Pitch only
+            25 Ledger lines · Treble · Pitch only
+            26 Ledger lines · Bass · Pitch only
+            27 Rhythm only · 6/8
+            28 Five notes · Pitch + rhythm · 6/8
+            29 Accidentals · Treble · Pitch only
+            30 Accidentals · Bass · Pitch only
+            31 Chords · Treble · Pitch only
+            32 Chords · Bass · Pitch only
+            33 Rhythm only · Syncopated 4/4
+            """.ReplaceLineEndings("\n"),
+            string.Join('\n', ExerciseLevelCatalog.NoteReadingLevels.Select(level => $"{level.Number} {level.Name}")));
     }
 
+    /// <summary>A name is all the learner sees of the settings, so it has to agree with them.</summary>
     [Fact]
-    public void Catalog_AppendsOneUntimedTrebleLevelPerRangePresetShippedAfterTheOriginalLadder()
+    public void Catalog_EveryName_SaysWhatTheLevelAsksFor()
     {
-        Assert.Equal(
-            [
-                SightReadingPresetId.DMajor,
-                SightReadingPresetId.BFlatMajor,
-                SightReadingPresetId.AMinor,
-                SightReadingPresetId.Accidentals,
-            ],
-            ExerciseLevelCatalog.NoteReadingLevels.Skip(15).Take(4).Select(level => level.PresetId));
-        Assert.All(
-            ExerciseLevelCatalog.NoteReadingLevels.Skip(15).Take(4),
-            level =>
+        Assert.All(ExerciseLevelCatalog.NoteReadingLevels, level =>
+        {
+            string staff = level.IsGrandStaff ? "Grand staff" : SightReadingLabels.StaffName(level.Staff);
+            string notes = $"{SightReadingLabels.Preset(level.PresetId)} · {staff}{(level.IsHandsTogether ? " · Hands together" : string.Empty)}";
+            string rhythm = level.RhythmPreset switch
             {
-                Assert.Equal(Staff.Treble, level.Staff);
-                Assert.Equal(NoteReadingMode.PitchAndOrder, level.Mode);
-                Assert.False(level.IsTimed);
-            });
+                SightReadingRhythmPreset.Fixed => "Quarter notes",
+                SightReadingRhythmPreset.Compound => "6/8",
+                _ => SightReadingLabels.RhythmPreset(level.RhythmPreset),
+            };
+            string mode = SightReadingLabels.Mode(level.Mode);
+            Assert.Equal(
+                level.Mode switch
+                {
+                    NoteReadingMode.PitchAndOrder => $"{notes} · {mode}",
+                    NoteReadingMode.RhythmOnly => $"{mode} · {rhythm}",
+                    _ => $"{SightReadingLabels.Preset(level.PresetId)} · {mode} · {rhythm}",
+                },
+                level.Name);
+        });
+    }
+
+    /// <summary>
+    /// The 23 levels as they were until 2026-12-25, each with the run it stored. Levels were added between them and some
+    /// moved, but three passing runs from before still pass the same exercise, and no other.
+    /// </summary>
+    [Theory]
+    [InlineData("Five notes · Treble · Pitch only", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Five notes · Bass · Pitch only", "FiveNote", Staff.Bass, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Five notes · Grand staff · Pitch only", "FiveNote", Staff.Treble, true, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("One octave · Treble · Pitch only", "OneOctave", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("One octave · Bass · Pitch only", "OneOctave", Staff.Bass, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Rhythm only · Quarter notes", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Fixed")]
+    [InlineData("Rhythm only · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Basic")]
+    [InlineData("Five notes · Pitch + rhythm · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndRhythm, "Basic")]
+    [InlineData("G major · Treble · Pitch only", "GMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("F major · Treble · Pitch only", "FMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Ledger lines · Treble · Pitch only", "LedgerLines", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Chords · Treble · Pitch only", "Chords", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Rhythm only · 6/8", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Compound")]
+    [InlineData("Five notes · Pitch + rhythm · 6/8", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndRhythm, "Compound")]
+    [InlineData("Five notes · Pitch + hold + rhythm · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchHoldAndRhythm, "Basic")]
+    [InlineData("D major · Treble · Pitch only", "DMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("B♭ major · Treble · Pitch only", "BFlatMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("A minor · Treble · Pitch only", "AMinor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Accidentals · Treble · Pitch only", "Accidentals", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
+    [InlineData("Rhythm only · Extended 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Extended")]
+    [InlineData("Rhythm only · 3/4 time", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "ThreeFour")]
+    [InlineData("Rhythm only · 2/4 time", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "TwoFour")]
+    [InlineData("Rhythm only · Syncopated 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Syncopated")]
+    public void Evaluate_RunsStoredByAnEarlierLadder_StillPassTheirLevel(
+        string name, string presetId, Staff staff, bool isGrandStaff, NoteReadingMode mode, string rhythmPreset)
+    {
+        SightReadingSessionSummary[] runs = Enumerable.Range(1, 3)
+            .Select(index => Session(index, staff: staff, isGrandStaff: isGrandStaff, mode: mode, rhythmPreset: rhythmPreset) with
+            {
+                PresetId = presetId,
+            })
+            .ToArray();
+        Assert.All(runs, run => Assert.Null(run.IsHandsTogether));
+
+        LevelProgressionReport report = LevelProgression.Evaluate(SightReadingHistory.FromJson(History(runs).ToJson()));
+
+        Assert.Equal(name, Assert.Single(report.Levels, level => level.Status == LevelStatus.Passed).Level.Name);
+    }
+
+    /// <summary>The same notes, but both staves at once is another exercise than one after the other.</summary>
+    [Theory]
+    [InlineData(null, "Five notes · Grand staff · Pitch only")]
+    [InlineData(false, "Five notes · Grand staff · Pitch only")]
+    [InlineData(true, "Five notes · Grand staff · Hands together · Pitch only")]
+    public void Evaluate_GrandStaffRun_CountsWhereItsHandsBelong(bool? isHandsTogether, string expected)
+    {
+        LevelProgressionReport report = LevelProgression.Evaluate(History(
+            Session(1, isGrandStaff: true) with { IsHandsTogether = isHandsTogether }));
+
+        Assert.Equal(expected, Assert.Single(report.Levels, level => level.WindowSessionCount == 1).Level.Name);
     }
 
     [Fact]
@@ -659,6 +739,7 @@ public sealed class LevelProgressionTests
             level.Mode,
             level.RhythmPreset.ToString()) with
         {
+            IsHandsTogether = level.IsHandsTogether,
             TempoBeatsPerMinute = tempo,
             TimingMistakeCount = timingMistakes,
             FirstTryCorrectCount = firstTryCorrect ?? (promptCount - timingMistakes),
