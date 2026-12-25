@@ -39,6 +39,17 @@
         <ProjectReference Include="..\PianoMapper.Web\PianoMapper.Web.csproj" />
     </ItemGroup>
 
+    <!--
+        The source map that blazor.webassembly.js names and a browser's developer tools ask for. The .NET 11 package
+        gives it only to the WebAssembly project itself, so the server had the script without its map and answered 404.
+    -->
+    <Target Name="AddBlazorSourceMap" BeforeTargets="AssignLinkMetadata;ResolveProjectStaticWebAssets">
+        <ItemGroup>
+            <_BlazorPackage Include="@(StaticWebAssetPackageManifest->'%(PackageRoot)')" Condition="'%(SourceId)' == 'Microsoft.AspNetCore.Components.WebAssembly'" />
+            <Content Include="@(_BlazorPackage->'%(FullPath)/staticwebassets/_framework/blazor.webassembly.js.map')" Link="wwwroot/_framework/blazor.webassembly.js.map" />
+        </ItemGroup>
+    </Target>
+
     <ItemGroup>
         <InternalsVisibleTo Include="PianoMapper.Tests" />
     </ItemGroup>

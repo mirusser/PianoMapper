@@ -190,17 +190,12 @@ p {
 
 .panel-menu-items {
     display: grid;
-    gap: 0.55rem;
+    gap: 0.85rem;
 }
 
 .panel-menu-group {
     display: grid;
     gap: 0.2rem;
-}
-
-.panel-menu-group + .panel-menu-group {
-    padding-top: 0.45rem;
-    border-top: 1px solid #51436c;
 }
 
 .panel-menu-group-heading {
@@ -4909,7 +4904,7 @@ kbd {
     background: #7f1d1d;
 }
 
-/* At narrower desktop and landscape sizes, give the staff-view buttons their own stable row. */
+/* In narrower windows and on the smallest phones on their side, give the staff-view buttons their own stable row. */
 @media (32rem < width <= 56rem) {
     .grand-staff-header > .controls {
         display: contents;
@@ -4927,6 +4922,51 @@ kbd {
         justify-self: end;
     }
 
+}
+
+/* A phone on its side has the tempo in Staff view, which leaves room for all the header's buttons on one row: the run's and
+   the playback's share what the staff's leave them. An exercise's name has no room there. */
+@media (40rem <= width <= 60rem) and (pointer: coarse) {
+    .grand-staff-header > .controls {
+        display: contents;
+    }
+
+    .grand-staff-header .panel-context {
+        grid-row: 1;
+        grid-column: 3;
+        justify-self: end;
+    }
+
+    .grand-staff-header > .controls > .controls {
+        grid-row: 2;
+        grid-column: 3;
+    }
+
+    .run-bar-actions {
+        display: grid;
+        grid-column: 1 / 3;
+    }
+
+    .run-bar-command {
+        min-width: 0;
+    }
+
+    .staff-transport-play {
+        flex: 1;
+    }
+
+    .run-bar-command,
+    .grand-staff-transport :is(.staff-transport-play, .staff-transport-stop) {
+        min-height: 44px;
+    }
+
+    .run-bar-command-long {
+        display: none;
+    }
+
+    .run-bar-command-short {
+        display: inline;
+    }
 }
 
 @media (max-width: 56rem) {
@@ -5481,8 +5521,8 @@ kbd {
     }
 }
 
-/* The run's command shares a phone's playback row. */
-@media (22.5rem <= width <= 32rem) {
+/* The run's command shares a phone's playback row, also on its side. */
+@media (22.5rem <= width <= 32rem), (40rem <= width <= 60rem) and (pointer: coarse) {
     .grand-staff-header .run-bar-actions {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.23fr);
     }

@@ -6,8 +6,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
 assert.ok(url, "Set PIANOMAPPER_URL to a running PianoMapper, also the one that make starts.");
 const portrait = [[320, 640], [360, 700], [390, 760], [412, 840]];
-const landscape = [[667, 340], [740, 340], [764, 340], [844, 390], [915, 412]];
+const landscape = [[640, 360], [667, 340], [740, 340], [764, 340], [844, 390], [915, 412]];
 const desktop = [[700, 900], [1000, 900], [1090, 900], [1280, 900], [1920, 1000]];
+// Every text of the run button on a phone, and of the playback button beside it.
+const commands = ["Start exercise", "End exercise", "Start practice", "End practice", "Practice again"];
+const playbacks = ["Play score", "Pause score", "Resume score"];
 // The texts a run shows in turn, with the longest count and the longest grade.
 const texts = [["Count-in 1 of 4", null], ["9 of 120", "Missed"], ["10 of 120", "Too short"], ["100 of 120", "Wrong pitch"], ["Accuracy 88.8%", "Wrong pitch"]];
 
@@ -157,6 +160,39 @@ const checkStaffToolsLayout = async (page, width, touch) => {
     if (touch) {
         assert.ok(result.buttons.every(button => button.width >= 44 && button.height >= 44), `The toolbar has finger-sized targets at ${width} px.`);
     }
+};
+
+// On a phone on its side the run button, the playback buttons and the staff's own ones share one row, and no text is cut.
+const checkHeaderOnItsSide = async (page, width) => {
+    const { buttons, cut, overlap } = await page.evaluate(([commands, playbacks]) => {
+        const header = document.querySelector(".grand-staff-header");
+        const shown = [...header.querySelectorAll("button")].filter(button => button.checkVisibility());
+        const boxes = shown.map(button => button.getBoundingClientRect());
+        // Blazor keeps writing to its own text nodes, so they are changed in place and put back.
+        const cut = [[".run-bar-command", commands], [".staff-transport-play", playbacks]].flatMap(([selector, texts]) => {
+            const button = header.querySelector(selector);
+            const label = [...button.querySelectorAll("span")].find(span => span.checkVisibility());
+            const node = [...label.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
+            const written = node.data;
+            const height = button.offsetHeight;
+            const cut = texts.filter(text => {
+                node.data = text;
+                return button.scrollWidth > button.clientWidth || button.offsetHeight !== height;
+            });
+            node.data = written;
+            return cut;
+        });
+        return {
+            cut,
+            buttons: boxes.map(({ top, height }) => [top - header.getBoundingClientRect().top, height].map(Math.round)),
+            overlap: boxes.some((box, index) => index > 0 && box.left < boxes[index - 1].right - 1),
+        };
+    }, [commands, playbacks]);
+    assert.ok(buttons.length >= 5 && buttons.every(button => button.join() === buttons[0].join()),
+        `The staff header's buttons share one row and one height at ${width} px: ${JSON.stringify(buttons)}`);
+    assert.ok(buttons[0][1] >= 44, `They are tall enough for a finger at ${width} px.`);
+    assert.equal(overlap, false, `They stand side by side at ${width} px.`);
+    assert.deepEqual(cut, [], `Every text of the run and playback buttons fits at ${width} px.`);
 };
 
 const navigation = page => page.evaluate(() => {
@@ -920,6 +956,9 @@ const checkStaffView = async state => {
             `A screen reader finds one tempo on the staff ${at}.`);
         const steps = await page.locator(".staff-view-tempo button").evaluateAll(buttons => buttons.map(button => [button.offsetWidth, button.offsetHeight]));
         assert.ok(steps.length === 2 && steps.flat().every(size => size >= 40), `The tempo's buttons are easy to hit ${at}: ${steps}.`);
+        if (width >= 640) {
+            await checkHeaderOnItsSide(page, width);
+        }
     }
 
     for (const [width, height] of [...portrait, ...landscape.filter(([width]) => width <= 768)]) {

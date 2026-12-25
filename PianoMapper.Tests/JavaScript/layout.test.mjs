@@ -70,6 +70,13 @@ test("page, cards and boxes share their insets", async () => {
     assert.match(menu, /width:[^;]*var\(--page-inset\)/);
 });
 
+test("the panel menu's groups are told apart by space, without lines between them", async () => {
+    const rules = (await readRules()).filter(({ selectors }) => selectors.some(selector => selector.includes(".panel-menu-group")));
+
+    assert.ok(rules.length > 0);
+    assert.ok(rules.every(({ body }) => !body.includes("border")));
+});
+
 // Browser/panel-visibility.mjs measures the distances on the page.
 test("one gap sets the distance between all panels, so none of them adds its own", async () => {
     const rules = await readRules();
@@ -231,6 +238,19 @@ test("the staff's own buttons keep their place whatever the run bar shows", asyn
     assert.match(declarationsOf(rules, ".grand-staff-header > .controls"), /flex:\s*none;/);
     assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", narrowerHeader), /grid-row:\s*3;/);
     assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", narrowerHeader), /justify-self:\s*end;/);
+});
+
+// Browser/staff-controls.mjs measures this row in a browser.
+test("on a phone on its side the staff header's buttons share one row", async () => {
+    const rules = await readRules();
+    const onItsSide = "@media (40rem <= width <= 60rem) and (pointer: coarse)";
+    const sharedWithUpright = "@media (22.5rem <= width <= 32rem), (40rem <= width <= 60rem) and (pointer: coarse)";
+
+    assert.match(declarationsOf(rules, ".run-bar-actions"), /grid-row:\s*2;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", onItsSide), /grid-row:\s*2;/);
+    assert.match(declarationsOf(rules, ".run-bar-command-long", onItsSide), /display:\s*none;/, "An exercise's name has no room there.");
+    assert.match(declarationsOf(rules, ".run-bar-command-short", onItsSide), /display:\s*inline;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header .run-bar-actions", sharedWithUpright), /grid-template-columns:/);
 });
 
 test("measure navigation is compact on a computer and fills its row on a phone", async () => {

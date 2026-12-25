@@ -139,3 +139,4 @@
 [layout] Don't put the tempo in the grand staff header on a phone, upright or on its side — Staff view has it there. `StaffTempo` is drawn in both places from one value, and `app.css` shows one. (cause: the user wants the BPM controls in Staff view on mobile)
 
 [copy] Don't call the practice sections "Guided scales" and "Guided chords" — they are "Scales" and "Chords", in the app and in the docs. (cause: the user renamed them)
+[layout] Don't spread the staff header's buttons over two rows on a phone on its side — the run button, Play, Stop, Staff view, Color key and Reset highlights share one row from 640 px, and the run button says Start exercise, since an exercise's name doesn't fit. (cause: the user wanted the space that the tempo left)
