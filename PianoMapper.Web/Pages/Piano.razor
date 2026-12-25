@@ -209,11 +209,6 @@
                 }
             </ScoreNavigation>
             <PanelContent>
-                <StorageSettings IsVisible="@panelVisibility.IsVisible(PagePanel.DeviceStorage)"
-                                 Hide="() => HidePanel(PagePanel.DeviceStorage)"
-                                 StorageFailed="ShowStorageFailure"
-                                 Restored="RefreshAfterRestoreAsync" />
-
                 <SavedScoreLibrary @ref="savedScoreLibrary"
                                    IsVisible="@panelVisibility.IsVisible(PagePanel.ImportedScore)"
                                    Hide="() => HidePanel(PagePanel.ImportedScore)"
@@ -668,6 +663,12 @@
                     </div>
                 }
             </PanelContent>
+            <TrailingPanelContent>
+                <StorageSettings IsVisible="@panelVisibility.IsVisible(PagePanel.DeviceStorage)"
+                                 Hide="() => HidePanel(PagePanel.DeviceStorage)"
+                                 StorageFailed="ShowStorageFailure"
+                                 Restored="RefreshAfterRestoreAsync" />
+            </TrailingPanelContent>
         </PianoCanvas>
         <ConfirmDialog @ref="confirmDialog" />
     </section>

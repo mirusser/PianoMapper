@@ -109,6 +109,18 @@ const checkOrder = async options => {
 
     const items = page.locator("#panel-menu label");
     const inMenu = await withMenu(page, async () => {
+        const groups = page.locator("#panel-menu > .panel-menu-items > [role='group']");
+        assert.deepEqual(await groups.evaluateAll(elements => elements.map(group => ({
+            name: group.getAttribute("aria-label"),
+            panels: [...group.querySelectorAll("label")].map(label => label.textContent.trim()),
+        }))), [
+            { name: "Play & scores", panels: ["88-key piano", "Scores", "Loaded score", "Free play"] },
+            { name: "Practice tools", panels: ["Fingering tools", "Timing & metronome", "Practice", "Progress"] },
+            { name: "Analysis & help", panels: ["Waveform", "Frequency spectrum", "Notation & sound help", "Device storage"] },
+        ]);
+        const menu = page.locator("#panel-menu");
+        const bounds = await menu.boundingBox();
+        assert.ok(bounds.y + bounds.height <= options.viewport.height, `The menu fits the viewport ${at}.`);
         for (const item of await items.all()) {
             await item.getByRole("checkbox").check();
         }
@@ -116,8 +128,8 @@ const checkOrder = async options => {
     });
     const [header, ...panels] = await readPanels();
     assert.deepEqual(inMenu, [
-        "88-key piano", "Device storage", "Scores", "Loaded score", "Free play", "Fingering tools", "Timing & metronome",
-        "Practice", "Progress", "Waveform", "Frequency spectrum", "Notation & sound help",
+        "88-key piano", "Scores", "Loaded score", "Free play", "Fingering tools", "Timing & metronome",
+        "Practice", "Progress", "Waveform", "Frequency spectrum", "Notation & sound help", "Device storage",
     ]);
     assert.deepEqual(panels.map(({ name }) => name), ["Title", "Grand staff", ...inMenu]);
     assert.ok(panels.every(({ top }, index) => index === 0 || top >= panels[index - 1].top), `The panels stand in that order ${at}.`);

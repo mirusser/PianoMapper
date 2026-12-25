@@ -326,6 +326,8 @@
             on MusicTheory.net.
         </p>
     </details>
+
+    @TrailingPanelContent
 </div>
 
 @code {
@@ -585,9 +587,13 @@
     [Parameter]
     public EventCallback<BrowserPointerNoteOffEvent> PointerNoteOff { get; set; }
 
-    /// <summary>The page's own panels, from Device storage to Progress. They follow the staff and the piano's keys.</summary>
+    /// <summary>The page's own panels, from Scores to Progress. They follow the staff and the piano's keys.</summary>
     [Parameter]
     public RenderFragment? PanelContent { get; set; }
+
+    /// <summary>The page's panels after the sound views and notation help.</summary>
+    [Parameter]
+    public RenderFragment? TrailingPanelContent { get; set; }
 
     [Parameter]
     public bool ShowsKeyboard { get; set; }

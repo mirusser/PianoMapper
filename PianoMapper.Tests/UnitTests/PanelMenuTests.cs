@@ -12,7 +12,6 @@ public sealed class PanelMenuTests
     private static readonly string[] PanelsInPageOrder =
     [
         "88-key piano",
-        "Device storage",
         "Scores",
         "Loaded score",
         "Free play",
@@ -23,6 +22,7 @@ public sealed class PanelMenuTests
         "Waveform",
         "Frequency spectrum",
         "Notation &amp; sound help",
+        "Device storage",
     ];
 
     [Fact]
@@ -34,6 +34,32 @@ public sealed class PanelMenuTests
         Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
         Assert.Equal(positions.Order(), positions);
         Assert.Equal(PanelsInPageOrder.Length, CountCheckboxes(html));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PanelMenu_Rendered_GroupsPanelsByPurpose(bool hasLoadedScore)
+    {
+        string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore);
+
+        MatchCollection groups = Regex.Matches(html,
+            "<div class=\"panel-menu-group\" role=\"group\" aria-label=\"(?<heading>[^\"]+)\"[^>]*>(?<items>.*?)</div>",
+            RegexOptions.Singleline);
+        Assert.Equal(new[] { "Play &amp; scores", "Practice tools", "Analysis &amp; help" },
+            groups.Select(group => group.Groups["heading"].Value));
+        string[][] expected =
+        [
+            hasLoadedScore ? ["88-key piano", "Scores", "Loaded score", "Free play"] : ["88-key piano", "Scores", "Free play"],
+            ["Fingering tools", "Timing &amp; metronome", "Practice", "Progress"],
+            ["Waveform", "Frequency spectrum", "Notation &amp; sound help", "Device storage"],
+        ];
+        for (int index = 0; index < expected.Length; index++)
+        {
+            string items = groups[index].Groups["items"].Value;
+            Assert.All(expected[index], label => Assert.True(FindItem(items, label).Success, label));
+            Assert.Equal(expected[index].Length, CountCheckboxes(items));
+        }
     }
 
     [Fact]
@@ -76,7 +102,7 @@ public sealed class PanelMenuTests
     {
         string html = await RenderMenuAsync(new PagePanelVisibility(), hasLoadedScore: true);
 
-        Assert.Matches("id=\"panel-menu-heading\"[^>]*>Panels</span>", html);
+        Assert.Matches("id=\"panel-menu-heading\"[^>]*>Panels</h2>", html);
         string[] icons = PanelsInPageOrder.Select(label => FindItem(html, label).Groups["icon"].Value).ToArray();
         Assert.All(icons, icon => Assert.Matches("<(path|circle)", icon));
         Assert.Equal(icons.Length, icons.Distinct().Count());

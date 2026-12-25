@@ -157,8 +157,14 @@ p {
     top: 4rem;
     left: var(--page-inset);
     width: min(19rem, calc(100vw - 2 * var(--page-inset)));
+    max-height: calc(100dvh - 4.5rem);
     margin: 0;
-    padding: 0.85rem;
+    padding: 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 0.5rem;
+    scrollbar-width: thin;
+    scrollbar-color: #65547e transparent;
     border: 1px solid #51436c;
     border-radius: 0.75rem;
     background: #1d1638;
@@ -175,10 +181,56 @@ p {
     }
 }
 
+.panel-menu-heading {
+    margin: 0 0 0.4rem;
+    padding-inline: 0.25rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
 .panel-menu-items {
     display: grid;
-    gap: 0.4rem;
-    margin-top: 0.55rem;
+    gap: 0.55rem;
+}
+
+.panel-menu-group {
+    display: grid;
+    gap: 0.2rem;
+}
+
+.panel-menu-group + .panel-menu-group {
+    padding-top: 0.45rem;
+    border-top: 1px solid #51436c;
+}
+
+.panel-menu-group-heading {
+    padding: 0.15rem 0.25rem 0.25rem;
+    color: #65e8f0;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.panel-menu .control-checkbox {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.65rem;
+    gap: 0.65rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    border-radius: 0.45rem;
+}
+
+.panel-menu .control-checkbox:not(:has(input:checked)) {
+    border-color: transparent;
+    background: #251c42;
+}
+
+.panel-menu .control-checkbox:not(:has(input:checked)):hover {
+    border-color: #8d79ad;
+}
+
+.panel-menu .action-icon {
+    width: 1.15rem;
+    height: 1.15rem;
 }
 
 .play-surface {

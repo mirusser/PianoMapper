@@ -6,37 +6,55 @@
     <span class="panel-menu-icon" aria-hidden="true"></span>
 </button>
 <div id="panel-menu" class="panel-menu" popover aria-labelledby="panel-menu-heading">
-    <span class="section-box-kicker" id="panel-menu-heading">Panels</span>
+    <h2 class="panel-menu-heading" id="panel-menu-heading">Panels</h2>
     <div class="panel-menu-items">
-        @foreach ((PagePanel panel, string label, ActionIconKind icon) in Items)
+        @foreach (var group in Groups)
         {
-            <label class="control-checkbox">
-                <input type="checkbox"
-                       checked="@Visibility.IsVisible(panel)"
-                       @onchange="() => PanelToggled.InvokeAsync(panel)" />
-                <ActionIcon Kind="@icon" />
-                @label
-            </label>
+            <div class="panel-menu-group" role="group" aria-label="@group.Heading">
+                <span class="panel-menu-group-heading">@group.Heading</span>
+                @foreach ((PagePanel panel, string label, ActionIconKind icon) in group.Items)
+                {
+                    @if (HasLoadedScore || panel != PagePanel.LoadedScore)
+                    {
+                        <label class="control-checkbox">
+                            <input type="checkbox"
+                                   checked="@Visibility.IsVisible(panel)"
+                                   @onchange="() => PanelToggled.InvokeAsync(panel)" />
+                            <ActionIcon Kind="@icon" />
+                            @label
+                        </label>
+                    }
+                }
+            </div>
         }
     </div>
 </div>
 
 @code {
     // In page order. The loaded-score card exists only while a score is loaded.
-    private static readonly (PagePanel Panel, string Label, ActionIconKind Icon)[] AllItems =
+    private static readonly (string Heading, (PagePanel Panel, string Label, ActionIconKind Icon)[] Items)[] Groups =
     [
-        (PagePanel.PianoKeyboard, "88-key piano", ActionIconKind.PianoKeys),
-        (PagePanel.DeviceStorage, "Device storage", ActionIconKind.Drive),
-        (PagePanel.ImportedScore, "Scores", ActionIconKind.Folder),
-        (PagePanel.LoadedScore, "Loaded score", ActionIconKind.ScorePage),
-        (PagePanel.FreePlay, "Free play", ActionIconKind.Notes),
-        (PagePanel.Notation, "Fingering tools", ActionIconKind.Hand),
-        (PagePanel.TimingAndMetronome, "Timing & metronome", ActionIconKind.Metronome),
-        (PagePanel.NoteReadingExercise, "Practice", ActionIconKind.Target),
-        (PagePanel.Progress, "Progress", ActionIconKind.Trend),
-        (PagePanel.Waveform, "Waveform", ActionIconKind.Wave),
-        (PagePanel.FrequencySpectrum, "Frequency spectrum", ActionIconKind.Bars),
-        (PagePanel.NotationHelp, "Notation & sound help", ActionIconKind.Help),
+        ("Play & scores",
+        [
+            (PagePanel.PianoKeyboard, "88-key piano", ActionIconKind.PianoKeys),
+            (PagePanel.ImportedScore, "Scores", ActionIconKind.Folder),
+            (PagePanel.LoadedScore, "Loaded score", ActionIconKind.ScorePage),
+            (PagePanel.FreePlay, "Free play", ActionIconKind.Notes),
+        ]),
+        ("Practice tools",
+        [
+            (PagePanel.Notation, "Fingering tools", ActionIconKind.Hand),
+            (PagePanel.TimingAndMetronome, "Timing & metronome", ActionIconKind.Metronome),
+            (PagePanel.NoteReadingExercise, "Practice", ActionIconKind.Target),
+            (PagePanel.Progress, "Progress", ActionIconKind.Trend),
+        ]),
+        ("Analysis & help",
+        [
+            (PagePanel.Waveform, "Waveform", ActionIconKind.Wave),
+            (PagePanel.FrequencySpectrum, "Frequency spectrum", ActionIconKind.Bars),
+            (PagePanel.NotationHelp, "Notation & sound help", ActionIconKind.Help),
+            (PagePanel.DeviceStorage, "Device storage", ActionIconKind.Drive),
+        ]),
     ];
 
     [Parameter, EditorRequired]
@@ -47,7 +65,4 @@
 
     [Parameter]
     public EventCallback<PagePanel> PanelToggled { get; set; }
-
-    private IEnumerable<(PagePanel Panel, string Label, ActionIconKind Icon)> Items =>
-        AllItems.Where(item => HasLoadedScore || item.Panel != PagePanel.LoadedScore);
 }
