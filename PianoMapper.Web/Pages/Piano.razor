@@ -266,14 +266,11 @@
                                                         Value="@((selectedLastMeasure + 1).ToString(CultureInfo.InvariantCulture))"
                                                         OnChange="SelectLastMeasureAsync" />
                                     </div>
-                                    <div class="timing-field">
-                                        <span>Playback staff</span>
-                                        <DropdownSelect Label="Playback staff"
-                                                        Options="StaffOptions"
-                                                        Value="@(playbackStaff?.ToString() ?? string.Empty)"
-                                                        Disabled="@ScorePlaybackSession.IsActive"
-                                                        OnChange="SetPlaybackStaff" />
-                                    </div>
+                                    <SegmentedPicker Label="Playback staff"
+                                                     Options="StaffOptions"
+                                                     Value="@(playbackStaff?.ToString() ?? string.Empty)"
+                                                     Disabled="@ScorePlaybackSession.IsActive"
+                                                     OnChange="SetPlaybackStaff" />
                                     <label class="control-checkbox">
                                         <input type="checkbox"
                                                @bind="playScoreWithClick"
@@ -437,19 +434,20 @@
                             @if (fingeringSession.Alternatives.Count > 1)
                             {
                                 <div class="fingering-editor" aria-label="Fingering alternatives">
-                                    <span class="control-group-label" id="fingering-alternatives-heading">Fingering alternatives</span>
-                                    <div class="controls" role="group" aria-labelledby="fingering-alternatives-heading">
-                                        @for (int alternativeIndex = 0; alternativeIndex < fingeringSession.Alternatives.Count; alternativeIndex++)
-                                        {
-                                            int selectedAlternativeIndex = alternativeIndex;
-                                            <button class="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "true" : "false")"
-                                                    disabled="@isFingeringGenerating"
-                                                    @onclick="() => ApplyFingeringAlternativeAsync(selectedAlternativeIndex)">
-                                                @(alternativeIndex == 0 ? "Preferred" : $"Alternative {alternativeIndex + 1}")
-                                            </button>
-                                        }
+                                    <div class="segmented-picker labelled-picker" role="group" aria-labelledby="fingering-alternatives-heading">
+                                        <span class="segmented-picker-caption" id="fingering-alternatives-heading">Fingering alternatives</span>
+                                        <div class="segmented-picker-options">
+                                            @for (int alternativeIndex = 0; alternativeIndex < fingeringSession.Alternatives.Count; alternativeIndex++)
+                                            {
+                                                int selectedAlternativeIndex = alternativeIndex;
+                                                <button type="button"
+                                                        aria-pressed="@(fingeringSession.SelectedAlternativeIndex == alternativeIndex ? "true" : "false")"
+                                                        disabled="@isFingeringGenerating"
+                                                        @onclick="() => ApplyFingeringAlternativeAsync(selectedAlternativeIndex)">
+                                                    @(alternativeIndex == 0 ? "Preferred" : $"Alternative {alternativeIndex + 1}")
+                                                </button>
+                                            }
+                                        </div>
                                     </div>
                                     <p class="control-note" role="status">@fingeringSession.Alternatives[fingeringSession.SelectedAlternativeIndex].Explanation</p>
                                 </div>
@@ -465,20 +463,21 @@
                                                         OnChange="SelectVisibleScoreNote" />
                                     </div>
                                     <div>
-                                        <span class="control-group-label" id="fingering-number-heading">Finger</span>
                                         <div class="controls fingering-number-controls" role="group" aria-labelledby="fingering-number-heading">
-                                            <div class="controls">
-                                                @for (int number = 1; number <= 5; number++)
-                                                {
-                                                    int fingerNumber = number;
-                                                    <button class="@(SelectedFingeringNumber == fingerNumber ? "button-primary" : null)"
-                                                            type="button"
-                                                            aria-pressed="@(SelectedFingeringNumber == fingerNumber ? "true" : "false")"
-                                                            disabled="@(selectedScoreNoteAddress is null)"
-                                                            @onclick="() => SetSelectedFingeringAsync(fingerNumber)">
-                                                        @fingerNumber
-                                                    </button>
-                                                }
+                                            <div class="segmented-picker labelled-picker">
+                                                <span class="segmented-picker-caption" id="fingering-number-heading">Finger</span>
+                                                <div class="segmented-picker-options">
+                                                    @for (int number = 1; number <= 5; number++)
+                                                    {
+                                                        int fingerNumber = number;
+                                                        <button type="button"
+                                                                aria-pressed="@(SelectedFingeringNumber == fingerNumber ? "true" : "false")"
+                                                                disabled="@(selectedScoreNoteAddress is null)"
+                                                                @onclick="() => SetSelectedFingeringAsync(fingerNumber)">
+                                                            @fingerNumber
+                                                        </button>
+                                                    }
+                                                </div>
                                             </div>
                                             <button type="button"
                                                     disabled="@(SelectedFingeringNumber is null)"
@@ -493,22 +492,22 @@
                                         </div>
                                     </div>
                                     <div>
-                                        <span class="control-group-label" id="fingering-hand-heading">Hand</span>
-                                        <div class="controls" role="group" aria-labelledby="fingering-hand-heading">
-                                            <button class="@(SelectedHand == Staff.Treble ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(SelectedHand == Staff.Treble ? "true" : "false")"
-                                                    disabled="@(selectedScoreNoteAddress is null)"
-                                                    @onclick="() => SetSelectedHandAsync(Staff.Treble)">
-                                                Right hand
-                                            </button>
-                                            <button class="@(SelectedHand == Staff.Bass ? "button-primary" : null)"
-                                                    type="button"
-                                                    aria-pressed="@(SelectedHand == Staff.Bass ? "true" : "false")"
-                                                    disabled="@(selectedScoreNoteAddress is null)"
-                                                    @onclick="() => SetSelectedHandAsync(Staff.Bass)">
-                                                Left hand
-                                            </button>
+                                        <div class="segmented-picker labelled-picker" role="group" aria-labelledby="fingering-hand-heading">
+                                            <span class="segmented-picker-caption" id="fingering-hand-heading">Hand</span>
+                                            <div class="segmented-picker-options">
+                                                <button type="button"
+                                                        aria-pressed="@(SelectedHand == Staff.Treble ? "true" : "false")"
+                                                        disabled="@(selectedScoreNoteAddress is null)"
+                                                        @onclick="() => SetSelectedHandAsync(Staff.Treble)">
+                                                    Right hand
+                                                </button>
+                                                <button type="button"
+                                                        aria-pressed="@(SelectedHand == Staff.Bass ? "true" : "false")"
+                                                        disabled="@(selectedScoreNoteAddress is null)"
+                                                        @onclick="() => SetSelectedHandAsync(Staff.Bass)">
+                                                    Left hand
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                     <p class="control-note" role="status">@FingeringEditStatus</p>
@@ -569,13 +568,10 @@
                                            disabled="@(!CanChangeTempo)"
                                            @oninput="RememberTypedTempo" />
                                 </label>
-                                <div class="timing-field">
-                                    <span>On-time tolerance</span>
-                                    <DropdownSelect Label="On-time tolerance"
-                                                    Options="ToleranceOptions"
-                                                    Value="@OnTimeToleranceMilliseconds.ToString(CultureInfo.InvariantCulture)"
-                                                    OnChange="SelectOnTimeToleranceAsync" />
-                                </div>
+                                <SegmentedPicker Label="On-time tolerance"
+                                                 Options="ToleranceOptions"
+                                                 Value="@OnTimeToleranceMilliseconds.ToString(CultureInfo.InvariantCulture)"
+                                                 OnChange="SelectOnTimeToleranceAsync" />
                             </div>
                             <div class="metronome-actions">
                                 <button type="button"
@@ -589,32 +585,23 @@
                         <section class="timing-section manual-metronome-section" aria-label="Manual metronome">
                             <span class="timing-section-kicker">Manual metronome</span>
                             <div class="timing-controls" aria-label="Manual metronome options">
-                                <div class="timing-field">
-                                    <span>Click volume</span>
-                                    <DropdownSelect Label="Click volume"
-                                                    Options="ClickVolumeOptions"
-                                                    Value="@manualMetronomeVolume.ToString(CultureInfo.InvariantCulture)"
-                                                    Disabled="@(!CanChangeManualMetronomeSound)"
-                                                    OnChange="SelectManualMetronomeVolume" />
-                                </div>
-                                <div class="timing-field">
-                                    <span>Click timbre</span>
-                                    <DropdownSelect Label="Click timbre"
-                                                    Options="ClickTimbreOptions"
-                                                    Value="@manualMetronomeTimbre.ToString()"
-                                                    Disabled="@(!CanChangeManualMetronomeSound)"
-                                                    OnChange="SelectManualMetronomeTimbre" />
-                                </div>
+                                <SegmentedPicker Label="Click volume"
+                                                 Options="ClickVolumeOptions"
+                                                 Value="@manualMetronomeVolume.ToString(CultureInfo.InvariantCulture)"
+                                                 Disabled="@(!CanChangeManualMetronomeSound)"
+                                                 OnChange="SelectManualMetronomeVolume" />
+                                <SegmentedPicker Label="Click timbre"
+                                                 Options="ClickTimbreOptions"
+                                                 Value="@manualMetronomeTimbre.ToString()"
+                                                 Disabled="@(!CanChangeManualMetronomeSound)"
+                                                 OnChange="SelectManualMetronomeTimbre" />
                                 @if (ManualMetronomeGroupingOptions.Count > 0)
                                 {
-                                    <div class="timing-field">
-                                        <span>Beat grouping</span>
-                                        <DropdownSelect Label="Beat grouping"
-                                                        Options="ManualMetronomeGroupingDropdownOptions"
-                                                        Value="@SelectedManualMetronomeGrouping"
-                                                        Disabled="@(!CanConfigureManualMetronome)"
-                                                        OnChange="SelectManualMetronomeGrouping" />
-                                    </div>
+                                    <SegmentedPicker Label="Beat grouping"
+                                                     Options="ManualMetronomeGroupingDropdownOptions"
+                                                     Value="@SelectedManualMetronomeGrouping"
+                                                     Disabled="@(!CanConfigureManualMetronome)"
+                                                     OnChange="SelectManualMetronomeGrouping" />
                                 }
                             </div>
                             <MetronomeControls IsRunning="@Metronome.IsRunning"
@@ -706,9 +693,9 @@
     ];
     private static readonly DropdownOption[] ToleranceOptions =
     [
-        new(StrictToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Strict", "30 ms"),
-        new(NormalToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Normal", "60 ms"),
-        new(RelaxedToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Relaxed", "100 ms"),
+        new(StrictToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Strict (30\u00A0ms)"),
+        new(NormalToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Normal (60\u00A0ms)"),
+        new(RelaxedToleranceMilliseconds.ToString(CultureInfo.InvariantCulture), "Relaxed (100\u00A0ms)"),
     ];
     private static readonly DropdownOption[] ClickVolumeOptions =
     [
@@ -2581,6 +2568,10 @@
                 break;
             case SightReadingExerciseAction.SelectStaff selectStaff:
                 sightReadingExerciseCoordinator.SetStaff(selectStaff.Value);
+                if (!sightReadingExerciseCoordinator.IsPitchSetupIgnored)
+                {
+                    sightReadingExerciseCoordinator.SetIsGrandStaff(false);
+                }
                 break;
             case SightReadingExerciseAction.SelectPreset selectPreset:
                 sightReadingExerciseCoordinator.SetPresetId(selectPreset.Value);

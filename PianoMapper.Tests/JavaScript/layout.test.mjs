@@ -328,7 +328,7 @@ test("on a phone every group of buttons in Fingering tools is as wide as its col
     assert.match(group, /grid-auto-columns:\s*minmax\(0, 1fr\);/);
     assert.match(group, /grid-auto-flow:\s*column;/);
     assert.match(declarationsOf(rules, ".fingering-editor .fingering-number-controls", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-    assert.match(declarationsOf(rules, ".fingering-number-controls > .controls", touchOrNarrow), /grid-column:\s*1 \/ -1;/);
+    assert.match(declarationsOf(rules, ".fingering-number-controls > .segmented-picker", touchOrNarrow), /grid-column:\s*1 \/ -1;/);
     for (const columns of [".fingering-editor", ".fingering-tools-card .section-box > .control-grid"]) {
         assert.match(declarationsOf(rules, columns, onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/, columns);
     }

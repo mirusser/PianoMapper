@@ -494,11 +494,14 @@ const fingeringTools = page => page.evaluate(() => {
     return {
         actions: measure(card.querySelector(".section-box"), ":scope > .control-grid > *"),
         reach: measure(card.querySelector(".learning-disclosure .fingering-editor"), ".timing-field"),
-        alternatives: measure(groupOf("fingering-alternatives-heading")?.closest(".fingering-editor"), "button"),
+        alternatives: measure(groupOf("fingering-alternatives-heading")?.querySelector(".segmented-picker-options"), "button"),
         note: measure(editor, ".dropdown-select-control"),
-        columns: measure(editor, ":scope > div:has(> .control-group-label)"),
-        fingers: measure(groupOf("fingering-number-heading"), "button"),
-        hands: measure(groupOf("fingering-hand-heading"), "button"),
+        columns: measure(editor, ":scope > div:has(> .fingering-number-controls, > .labelled-picker)"),
+        fingers: [
+            ...measure(groupOf("fingering-number-heading")?.querySelector(".segmented-picker-options"), "button"),
+            ...measure(groupOf("fingering-number-heading"), ":scope > button"),
+        ],
+        hands: measure(groupOf("fingering-hand-heading")?.querySelector(".segmented-picker-options"), "button"),
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
 });

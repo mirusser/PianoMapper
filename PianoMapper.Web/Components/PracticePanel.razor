@@ -8,14 +8,11 @@
                             Disabled="@IsActive"
                             OnChange="SetIdleNoteReadingModeAsync" />
         </div>
-        <div class="timing-field">
-            <span>Practice staff</span>
-            <DropdownSelect Label="Practice staff"
-                            Options="StaffOptions"
-                            Value="@(SelectedStaff?.ToString() ?? string.Empty)"
-                            Disabled="@(!CanChangeStaff)"
-                            OnChange="SetStaffAsync" />
-        </div>
+        <SegmentedPicker Label="Practice staff"
+                         Options="StaffOptions"
+                         Value="@(SelectedStaff?.ToString() ?? string.Empty)"
+                         Disabled="@(!CanChangeStaff)"
+                         OnChange="SetStaffAsync" />
         <label class="control-checkbox">
             <input type="checkbox"
                    checked="@PlayOtherStaff"
@@ -23,14 +20,11 @@
                    @onchange="SetPlayOtherStaffAsync" />
             Play the other staff in timed practice
         </label>
-        <div class="timing-field">
-            <span>Other staff volume</span>
-            <DropdownSelect Label="Other staff volume"
-                            Options="VolumeOptions"
-                            Value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
-                            Disabled="@(!CanPlayOtherStaff || !PlayOtherStaff)"
-                            OnChange="SetOtherStaffVolumeAsync" />
-        </div>
+        <SegmentedPicker Label="Other staff volume"
+                         Options="VolumeOptions"
+                         Value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
+                         Disabled="@(!CanPlayOtherStaff || !PlayOtherStaff)"
+                         OnChange="SetOtherStaffVolumeAsync" />
         <label class="control-checkbox">
             <input type="checkbox" checked="@RepeatPassage" @onchange="SetRepeatPassageAsync" />
             Repeat selected measures when complete

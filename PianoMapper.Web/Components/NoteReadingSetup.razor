@@ -1,14 +1,11 @@
 <section class="section-box" aria-labelledby="sight-reading-setup-heading">
     <span class="section-box-kicker" id="sight-reading-setup-heading">Notes</span>
     <div class="control-grid control-grid-pairs">
-        <div class="timing-field">
-            <span>Staff</span>
-            <DropdownSelect Label="Staff"
-                            Options="StaffOptions"
-                            Value="@Presentation.SelectedStaff.ToString()"
-                            Disabled="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
-                            OnChange="SelectStaffAsync" />
-        </div>
+        <SegmentedPicker Label="Staff"
+                         Options="StaffOptions"
+                         Value="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored ? BothStaffValue : Presentation.SelectedStaff.ToString())"
+                         DisabledValue="@(Presentation.IsPitchSetupIgnored ? BothStaffValue : null)"
+                         OnChange="SelectStaffAsync" />
         <div class="timing-field">
             <span>Range</span>
             <DropdownSelect Label="Range"
@@ -21,14 +18,11 @@
                 </OptionPicture>
             </DropdownSelect>
         </div>
-        <div class="timing-field">
-            <span>Pattern</span>
-            <DropdownSelect Label="Pattern"
-                            Options="MotionOptions"
-                            Value="@Presentation.Motion.ToString()"
-                            Disabled="@(!Presentation.IsMotionAvailable)"
-                            OnChange="SelectMotionAsync" />
-        </div>
+        <SegmentedPicker Label="Pattern"
+                         Options="MotionOptions"
+                         Value="@Presentation.Motion.ToString()"
+                         Disabled="@(!Presentation.IsMotionAvailable)"
+                         OnChange="SelectMotionAsync" />
         @if (Presentation.Motion == SightReadingMotion.Intervallic)
         {
             <div class="timing-field">
@@ -48,13 +42,6 @@
         </div>
     </div>
     <div class="control-grid control-grid-pairs control-grid-tiles">
-        <label class="control-checkbox">
-            <input type="checkbox"
-                   checked="@(Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored)"
-                   disabled="@Presentation.IsPitchSetupIgnored"
-                   @onchange="SelectIsGrandStaffAsync" />
-            Grand staff (both hands)
-        </label>
         <label class="control-checkbox">
             <input type="checkbox"
                    checked="@Presentation.IsHandsTogether"
@@ -108,10 +95,12 @@
 </section>
 
 @code {
+    private const string BothStaffValue = "Both";
     private static readonly DropdownOption[] StaffOptions =
     [
-        new(nameof(Staff.Treble), "Treble / right hand"),
-        new(nameof(Staff.Bass), "Bass / left hand"),
+        new(nameof(Staff.Treble), "Treble", "Right hand"),
+        new(nameof(Staff.Bass), "Bass", "Left hand"),
+        new(BothStaffValue, "Both", "Grand staff"),
     ];
 
     private static readonly DropdownOption[] PresetOptions = SightReadingLabels.LadderPresets
@@ -204,10 +193,17 @@
         Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored && range != SightReadingPresetId.Chords,
         Presentation.ChosenRhythmPreset);
 
-    private Task SelectStaffAsync(ChangeEventArgs eventArgs) =>
-        Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
+    private Task SelectStaffAsync(ChangeEventArgs eventArgs)
+    {
+        if (eventArgs.Value?.ToString() == BothStaffValue)
+        {
+            return OnAction.InvokeAsync(new SightReadingExerciseAction.SelectGrandStaff(true));
+        }
+
+        return Enum.TryParse(eventArgs.Value?.ToString(), out Staff staff) && Enum.IsDefined(staff)
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectStaff(staff))
             : Task.CompletedTask;
+    }
 
     private Task SelectPresetIdAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out SightReadingPresetId presetId) && Enum.IsDefined(presetId)
@@ -230,9 +226,6 @@
         steps is >= SightReadingExerciseOptions.MinimumIntervalSteps and <= SightReadingExerciseOptions.MaximumIntervalSteps
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectIntervalSteps(steps))
             : Task.CompletedTask;
-
-    private Task SelectIsGrandStaffAsync(ChangeEventArgs eventArgs) =>
-        OnAction.InvokeAsync(new SightReadingExerciseAction.SelectGrandStaff(eventArgs.Value is true));
 
     private Task SelectHandsTogetherAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetHandsTogether(eventArgs.Value is true));

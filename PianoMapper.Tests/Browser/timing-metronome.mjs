@@ -140,7 +140,7 @@ try {
     }
     await timeGrid.getByRole("combobox", { name: "One beat is a" }).click();
     await timeGrid.getByRole("option", { name: /Eighth note/ }).click();
-    await manual.getByRole("combobox", { name: "Beat grouping" }).waitFor();
+    await manual.getByRole("radiogroup", { name: "Beat grouping" }).waitFor();
     for (const width of [1440, 1000, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await assertCompactLayout();
@@ -161,7 +161,7 @@ try {
     await restoredTiming.getByText("7/8 · 84 BPM").waitFor();
     assert.equal(await restoredTiming.getByRole("spinbutton", { name: "Beats per measure" }).inputValue(), "7");
     assert.equal(await restoredTiming.getByRole("spinbutton", { name: "Tempo (BPM)" }).inputValue(), "84");
-    await restoredTiming.getByRole("combobox", { name: "Beat grouping" }).waitFor();
+    await restoredTiming.getByRole("radiogroup", { name: "Beat grouping" }).waitFor();
 
     // Staff view's field follows the same rules with a score on the staff.
     await reopened.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();

@@ -1,0 +1,45 @@
+@* A small set of mutually exclusive choices, with the caption and every option inside one control. *@
+<div class="timing-field segmented-picker labelled-picker" role="radiogroup" aria-label="@Label">
+    <span class="segmented-picker-caption" aria-hidden="true">@(Caption ?? Label)</span>
+    <div class="segmented-picker-options">
+        @foreach (DropdownOption option in Options)
+        {
+            <label @key="option.Value" title="@option.Hint">
+                <input type="radio"
+                       name="@id"
+                       value="@option.Value"
+                       checked="@(option.Value == Value)"
+                       disabled="@(Disabled || option.Value == DisabledValue)"
+                       aria-description="@option.Hint"
+                       @onchange="OnChange" />
+                @option.Label
+            </label>
+        }
+    </div>
+</div>
+
+@code {
+    private static int lastId;
+    private readonly string id = $"segmented-picker-{Interlocked.Increment(ref lastId)}";
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Caption { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DropdownOption> Options { get; set; } = [];
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? DisabledValue { get; set; }
+
+    [Parameter]
+    public EventCallback<ChangeEventArgs> OnChange { get; set; }
+}

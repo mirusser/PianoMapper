@@ -8,13 +8,11 @@
                             Value="@Selection.Pattern.ToString()"
                             OnChange="SelectPatternAsync" />
         </div>
-        <div class="timing-field">
-            <span>Hands</span>
-            <DropdownSelect Label="Chord hands"
-                            Options="HandOptions"
-                            Value="@Selection.Hands.ToString()"
-                            OnChange="SelectHandAsync" />
-        </div>
+        <SegmentedPicker Label="Chord hands"
+                         Caption="Hands"
+                         Options="HandOptions"
+                         Value="@Selection.Hands.ToString()"
+                         OnChange="SelectHandAsync" />
     </div>
     <div class="timing-field" role="radiogroup" aria-labelledby="guided-chords-key-label">
         <span id="guided-chords-key-label">@KeyLabel</span>

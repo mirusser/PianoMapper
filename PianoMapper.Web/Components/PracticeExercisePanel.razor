@@ -123,14 +123,11 @@
                                     Value="@Presentation.Mode.ToString()"
                                     OnChange="SelectModeAsync" />
                 </div>
-                <div class="timing-field">
-                    <span>Pacing</span>
-                    <DropdownSelect Label="Pacing"
-                                    Options="PacingOptions"
-                                    Value="@Presentation.Pacing.ToString()"
-                                    Disabled="@(!Presentation.IsPacingAvailable)"
-                                    OnChange="SelectPacingAsync" />
-                </div>
+                <SegmentedPicker Label="Pacing"
+                                 Options="PacingOptions"
+                                 Value="@Presentation.Pacing.ToString()"
+                                 Disabled="@(!Presentation.IsPacingAvailable)"
+                                 OnChange="SelectPacingAsync" />
                 @if (IsNoteReading)
                 {
                     <div class="timing-field">

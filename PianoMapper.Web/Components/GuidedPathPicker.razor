@@ -1,17 +1,20 @@
 @* The switch between the guided paths, with the levels passed on each. *@
-<div class="segmented-picker" role="radiogroup" aria-label="Guided path">
-    @foreach ((PracticeExerciseKind choice, LevelProgressionReport report) in Paths)
-    {
-        string label = $"{SightReadingLabels.GuidedPath(choice)} {report.PassedLevelCount}/{report.Levels.Count}";
-        <label @key="choice">
-            <input type="radio"
-                   name="@Name"
-                   aria-label="@label levels passed"
-                   checked="@(choice == Path)"
-                   @onchange="() => PathChanged.InvokeAsync(choice)" />
-            @label
-        </label>
-    }
+<div class="segmented-picker labelled-picker" role="radiogroup" aria-label="Guided path">
+    <span class="segmented-picker-caption" aria-hidden="true">Guided path</span>
+    <div class="segmented-picker-options">
+        @foreach ((PracticeExerciseKind choice, LevelProgressionReport report) in Paths)
+        {
+            string label = $"{SightReadingLabels.GuidedPath(choice)} {report.PassedLevelCount}/{report.Levels.Count}";
+            <label @key="choice">
+                <input type="radio"
+                       name="@Name"
+                       aria-label="@label levels passed"
+                       checked="@(choice == Path)"
+                       @onchange="() => PathChanged.InvokeAsync(choice)" />
+                @label
+            </label>
+        }
+    </div>
 </div>
 
 @code {

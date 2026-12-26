@@ -1,8 +1,8 @@
 <section class="section-box" aria-labelledby="sight-reading-scales-heading">
     <span class="section-box-kicker" id="sight-reading-scales-heading">Scales</span>
-    <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-type-label">
-        <span id="sight-reading-scale-type-label">Scale</span>
-        <div class="segmented-picker">
+    <div class="timing-field segmented-picker labelled-picker" role="radiogroup" aria-labelledby="sight-reading-scale-type-label">
+        <span class="segmented-picker-caption" id="sight-reading-scale-type-label">Scale</span>
+        <div class="segmented-picker-options">
             @foreach (ScaleType scaleType in Enum.GetValues<ScaleType>())
             {
                 <label>
@@ -34,9 +34,9 @@
             }
         </div>
     </div>
-    <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-hands-label">
-        <span id="sight-reading-scale-hands-label">Hands</span>
-        <div class="segmented-picker segmented-picker-wrap">
+    <div class="timing-field segmented-picker labelled-picker" role="radiogroup" aria-labelledby="sight-reading-scale-hands-label">
+        <span class="segmented-picker-caption" id="sight-reading-scale-hands-label">Hands</span>
+        <div class="segmented-picker-options">
             @foreach (ScaleHands hands in Enum.GetValues<ScaleHands>())
             {
                 <label>
@@ -51,9 +51,9 @@
         </div>
     </div>
     <div class="control-grid control-grid-pairs">
-        <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-octaves-label">
-            <span id="sight-reading-scale-octaves-label">Octaves</span>
-            <div class="segmented-picker">
+        <div class="timing-field segmented-picker labelled-picker" role="radiogroup" aria-labelledby="sight-reading-scale-octaves-label">
+            <span class="segmented-picker-caption" id="sight-reading-scale-octaves-label">Octaves</span>
+            <div class="segmented-picker-options">
                 @foreach (int octaves in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctaves))
                 {
                     <label>
@@ -67,9 +67,9 @@
                 }
             </div>
         </div>
-        <div class="timing-field" role="radiogroup" aria-labelledby="sight-reading-scale-apart-label">
-            <span id="sight-reading-scale-apart-label">Hands apart</span>
-            <div class="segmented-picker">
+        <div class="timing-field segmented-picker labelled-picker" role="radiogroup" aria-labelledby="sight-reading-scale-apart-label">
+            <span class="segmented-picker-caption" id="sight-reading-scale-apart-label">Hands apart</span>
+            <div class="segmented-picker-options">
                 @foreach (int octavesApart in Enumerable.Range(1, ScaleExerciseComposer.MaximumOctavesApart))
                 {
                     <label>

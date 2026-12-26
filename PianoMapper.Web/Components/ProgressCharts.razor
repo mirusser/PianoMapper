@@ -2,14 +2,17 @@
     <summary>Charts</summary>
     @if (isDrawn)
     {
-        <div class="segmented-picker practice-picker" role="radiogroup" aria-label="Kind of practice">
-            @foreach (PracticeExerciseKind choice in Card.Charts.Keys)
-            {
-                <label @key="choice">
-                    <input type="radio" name="progress-charts-kind" checked="@(choice == kind)" @onchange="() => kind = choice" />
-                    @SightReadingLabels.PracticeKind(choice)
-                </label>
-            }
+        <div class="segmented-picker labelled-picker" role="radiogroup" aria-label="Kind of practice">
+            <span class="segmented-picker-caption" aria-hidden="true">Practice</span>
+            <div class="segmented-picker-options">
+                @foreach (PracticeExerciseKind choice in Card.Charts.Keys)
+                {
+                    <label @key="choice">
+                        <input type="radio" name="progress-charts-kind" checked="@(choice == kind)" @onchange="() => kind = choice" />
+                        @SightReadingLabels.PracticeKind(choice)
+                    </label>
+                }
+            </div>
         </div>
         <div class="progress-charts">
             @foreach (ProgressChart chart in Card.Charts[kind])

@@ -85,7 +85,7 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.PlayOtherStaff)] = playOtherStaff,
         });
 
-        Assert.Equal(!expectedEnabled, GetListControl(html, OtherStaffVolumeLabel).IsDisabled);
+        Assert.Equal(!expectedEnabled, GetSelectedSegment(html, OtherStaffVolumeLabel).IsDisabled);
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.OtherStaffVolume)] = volume,
         });
 
-        Assert.Equal(expectedOption, GetListControl(html, OtherStaffVolumeLabel).Text);
+        Assert.Equal(expectedOption, GetSelectedSegment(html, OtherStaffVolumeLabel).Text);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.PlayOtherStaff)] = true,
         });
 
-        Assert.Equal("Medium", GetListControl(html, OtherStaffVolumeLabel).Text);
+        Assert.Equal("Medium", GetSelectedSegment(html, OtherStaffVolumeLabel).Text);
     }
 
     [Theory]
@@ -129,7 +129,7 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.CanChangeStaff)] = true,
         });
 
-        Assert.Equal(expected, GetListControl(html, "Practice staff").Text);
+        Assert.Equal(expected, GetSelectedSegment(html, "Practice staff").Text);
         Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
     }
 
@@ -215,6 +215,15 @@ public sealed class PracticePanelTests
         return (
             Regex.Replace(control.Groups[2].Value, "<[^>]+>", string.Empty).Trim(),
             control.Groups[1].Value.Contains("aria-disabled=\"true\"", StringComparison.Ordinal));
+    }
+
+    private static (string Text, bool IsDisabled) GetSelectedSegment(string html, string label)
+    {
+        Match group = Regex.Match(html, $"""role="radiogroup" aria-label="{label}">(.*?)</div>""", RegexOptions.Singleline);
+        Assert.True(group.Success, $"No segmented picker for {label}.");
+        Match option = Assert.Single(Regex.Matches(group.Value, "<label[^>]*>\\s*(<input[^>]*type=\"radio\"[^>]*>)(.*?)</label>", RegexOptions.Singleline)
+            .Where(match => Regex.IsMatch(match.Groups[1].Value, @"\schecked[\s>=/]")));
+        return (option.Groups[2].Value.Trim(), Regex.IsMatch(option.Groups[1].Value, @"\sdisabled[\s>=/]"));
     }
 
     private static string GetCheckboxBefore(string html, string label)

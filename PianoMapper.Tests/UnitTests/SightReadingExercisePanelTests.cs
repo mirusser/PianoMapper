@@ -147,7 +147,7 @@ public sealed class SightReadingExercisePanelTests
     {
         string section = await RenderChordsSectionAsync(ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both });
 
-        Assert.Equal(("Both hands", false), GetListControl(section, "Chord hands"));
+        Assert.Equal(("Both hands", false), GetSelectedSegment(section, "Hands"));
     }
 
     /// <summary>How to play the chords is in the user guide.</summary>
@@ -430,13 +430,10 @@ public sealed class SightReadingExercisePanelTests
 
     /// <summary>The closed lists show the short name only; a hint such as "self-paced" is for the open list.</summary>
     [Theory]
-    [InlineData("Staff", "Bass / left hand")]
     [InlineData("Range", "Five notes")]
-    [InlineData("Pattern", "Same interval")]
     [InlineData("Interval", "Thirds")]
     [InlineData("Length", "16 notes")]
     [InlineData("Mode", "Pitch + rhythm")]
-    [InlineData("Pacing", "Play along")]
     [InlineData("Rhythm", "3/4 time")]
     public async Task ListControl_Closed_ShowsTheChosenOptionsShortLabel(string label, string expected)
     {
@@ -453,6 +450,41 @@ public sealed class SightReadingExercisePanelTests
         });
 
         Assert.Equal(expected, GetListControl(html, label).Text);
+    }
+
+    [Theory]
+    [InlineData(false, false, "Bass", false)]
+    [InlineData(true, false, "Both", false)]
+    [InlineData(true, true, "Bass", true)]
+    public async Task StaffPicker_OffersBothStavesAndKeepsTheSingleStaffForRhythmOnly(
+        bool grandStaff, bool rhythmOnly, string selected, bool bothDisabled)
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedStaff = Staff.Bass,
+            IsGrandStaff = grandStaff,
+            IsPitchSetupIgnored = rhythmOnly,
+        });
+
+        IReadOnlyList<Radio> choices = GetRadios(html, "Staff");
+        Assert.Equal(["Treble", "Bass", "Both"], choices.Select(choice => choice.Text));
+        Assert.Equal(selected, Assert.Single(choices.Where(choice => choice.IsChecked)).Text);
+        Assert.Equal(bothDisabled, choices.Single(choice => choice.Text == "Both").IsDisabled);
+        Assert.DoesNotContain("Grand staff (both hands)</label>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SegmentedControls_ShowTheChosenPatternAndPacing()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            Motion = SightReadingMotion.Intervallic,
+            Pacing = ExercisePacing.PlayAlong,
+            IsPacingAvailable = true,
+        });
+
+        Assert.Equal(("Same interval", false), GetSelectedSegment(html, "Pattern"));
+        Assert.Equal(("Play along", false), GetSelectedSegment(html, "Pacing"));
     }
 
     [Theory]
@@ -548,7 +580,7 @@ public sealed class SightReadingExercisePanelTests
     {
         string html = await RenderAsync(CreatePresentation() with { IsPacingAvailable = isPacingAvailable });
 
-        Assert.Equal(expectedDisabled, GetListControl(html, "Pacing").IsDisabled);
+        Assert.Equal(expectedDisabled, GetSelectedSegment(html, "Pacing").IsDisabled);
     }
 
     /// <summary>Like the Loaded score card, the panel folds away from its heading and starts open.</summary>
@@ -599,6 +631,12 @@ public sealed class SightReadingExercisePanelTests
     }
 
     private sealed record Radio(string Value, string Text, bool IsChecked, bool IsDisabled);
+
+    private static (string Text, bool IsDisabled) GetSelectedSegment(string html, string label)
+    {
+        Radio selected = Assert.Single(GetRadios(html, label).Where(radio => radio.IsChecked));
+        return (WebUtility.HtmlDecode(selected.Text), selected.IsDisabled);
+    }
 
     private static string[] GetButtonTexts(string html) =>
         Regex.Matches(html, "<button[^>]*>(.*?)</button>", RegexOptions.Singleline)

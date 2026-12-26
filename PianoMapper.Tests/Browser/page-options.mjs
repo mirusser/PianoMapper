@@ -42,7 +42,7 @@ const readShown = async names => {
                     const text = node => node?.textContent.trim().replace(/\s+/g, " ");
                     const label = element.getAttribute("aria-label") ?? element.closest(".octave-controls")?.getAttribute("aria-label") ??
                         text(element.closest("label")?.querySelector("span") ?? element.closest("label"));
-                    return element.type === "radio" ? [`${name}: ${element.name}`, text(element.closest("label"))]
+                    return element.type === "radio" ? [`${name}: ${element.closest(".labelled-picker")?.getAttribute("aria-label") ?? element.name}`, text(element.closest("label"))]
                         : [`${name}: ${label}`, element.type === "checkbox" ? element.checked
                             : element.getAttribute("aria-pressed") ?? element.value ?? text(element)];
                 })), name));
@@ -96,6 +96,14 @@ const tick = async (name, label) => {
     assert.equal(await box.locator("input").isChecked(), !wasChecked, label);
 };
 const choose = async (name, label, option) => {
+    const picker = card(name).getByRole("radiogroup", { name: label, exact: true });
+    if (await picker.count()) {
+        const radio = picker.getByRole("radio", { name: option }).first();
+        await radio.locator("..").click();
+        await settled();
+        assert.equal(await radio.isChecked(), true, label);
+        return;
+    }
     const list = card(name).getByRole("combobox", { name: label, exact: true });
     await list.click();
     // The name alone, without the hint that some options have.
@@ -166,7 +174,7 @@ try {
     await choose("Practice", "Rhythm", /3\/4/);
     await type("Practice", "Tempo", 75);
     await tick("Practice", /click/i);
-    await tick("Practice", "Grand staff (both hands)");
+    await choose("Practice", "Staff", /^Both$/);
     await tick("Practice", "Hands together");
     await openTab("Scales");
     await pick("Practice", /^\s*Harmonic minor/);
@@ -193,9 +201,9 @@ try {
     assert.equal(await page.locator(".score-sheet-light").count(), 0);
     assert.equal(await card("Piano").locator(".piano-key-label").count(), 8);
     await openTab("Note reading");
-    await tick("Practice", "Grand staff (both hands)");
+    await choose("Practice", "Staff", /^Bass$/);
     assert.equal((await readShown(["Practice"]))["Practice: Rhythm"], "3/4 time", "The rhythm behind the grand staff is kept.");
-    await tick("Practice", "Grand staff (both hands)");
+    await choose("Practice", "Staff", /^Both$/);
     await openTab("Chords");
 
     // Hiding the piano does not forget them either.

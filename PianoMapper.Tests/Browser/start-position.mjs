@@ -92,6 +92,11 @@ const pianoStandsStill = page => page.evaluate(async () => {
     }
 });
 const choose = async (page, list, option) => {
+    const picker = page.locator(".practice-card").getByRole("radiogroup", { name: list, exact: true });
+    if (await picker.count()) {
+        await picker.getByRole("radio", { name: option }).first().locator("..").click();
+        return;
+    }
     await page.locator(".practice-card").getByRole("combobox", { name: list, exact: true }).click();
     await page.getByRole("option", { name: option }).first().click();
 };
@@ -421,7 +426,7 @@ const checkPiano = async size => {
 
     // Both hands on ledger lines: C2 to C6, which is more than a phone shows upright.
     await choose(page, "Range", /Ledger/);
-    await page.getByText("Grand staff (both hands)").click();
+    await choose(page, "Staff", "Both");
     await startButton(page).click();
     await pianoStandsStill(page);
     const cdp = await page.context().newCDPSession(page);

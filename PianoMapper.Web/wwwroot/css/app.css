@@ -589,16 +589,6 @@ p {
     color: #ea6a64;
 }
 
-.sound-source-picker {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    overflow: hidden;
-    border: 1px solid #65547e;
-    border-radius: 0.6rem;
-    background: #251c42;
-}
-
 @media (max-width: 28rem) {
     .page-header-top {
         gap: 0.35rem;
@@ -649,28 +639,6 @@ p {
         gap: 0.4rem;
         padding-left: 0.5rem;
     }
-}
-
-.sound-source-option {
-    min-height: 2.35rem;
-    padding: 0.5rem 0.65rem;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-}
-
-.sound-source-option + .sound-source-option {
-    border-left: 1px solid #65547e;
-}
-
-.sound-source-option:hover:not(:disabled) {
-    background: #463264;
-    transform: none;
-}
-
-.sound-source-option-active,
-.sound-source-option-active:hover:not(:disabled) {
-    background: #bd338f;
 }
 
 button,
@@ -1138,6 +1106,7 @@ kbd {
 }
 
 .fingering-editor > .fingering-note-picker,
+.fingering-editor > .segmented-picker,
 .fingering-editor > .control-note {
     grid-column: 1 / -1;
 }
@@ -1154,19 +1123,23 @@ kbd {
     margin: 0;
 }
 
+@media (width > 32rem) {
+    .fingering-editor[aria-label="Fingering editor"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.fingering-editor .fingering-number-controls {
+    align-items: end;
+}
+
+.fingering-number-controls > .segmented-picker {
+    flex: 1 1 16rem;
+}
+
 /* On a phone, upright or on its side, each group of buttons is as wide as its column: the five fingers on one row, with
    Remove and Lock sharing the next, and the hands and the alternatives on a row each, however many there are. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    .fingering-editor > .control-group-label,
-    .fingering-editor > .controls {
-        grid-column: 1 / -1;
-    }
-
-    /* As close to its buttons as the other two headings. */
-    .fingering-editor > .control-group-label {
-        margin-bottom: -0.4rem;
-    }
-
     .fingering-editor .controls {
         display: grid;
         grid-auto-columns: minmax(0, 1fr);
@@ -1179,7 +1152,7 @@ kbd {
         grid-auto-flow: row;
     }
 
-    .fingering-number-controls > .controls {
+    .fingering-number-controls > .segmented-picker {
         grid-column: 1 / -1;
     }
 
@@ -1205,6 +1178,7 @@ kbd {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     gap: 0.6rem;
+    align-items: start;
     container: timing-fields / inline-size;
 }
 
@@ -1212,10 +1186,16 @@ kbd {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-/* The four fields share two complete rows when their group is too narrow for four 9.5rem fields and three gaps. */
-@container timing-fields (19.6rem <= width < 39.8rem) {
+/* Allow enough width for all three tolerance choices when the four fields share one row. */
+@container timing-fields (19.6rem <= width < 57rem) {
     .timing-grid-section .timing-field {
         grid-column: span 2;
+    }
+}
+
+@container timing-fields (19.6rem <= width < 41rem) {
+    .timing-grid-section .timing-field:nth-child(n + 3) {
+        grid-column: 1 / -1;
     }
 }
 
@@ -1225,7 +1205,11 @@ kbd {
     }
 }
 
-@container timing-fields (width < 29.7rem) {
+.manual-metronome-section .timing-controls {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+@container timing-fields (width < 37.2rem) {
     .manual-metronome-section .timing-controls > :last-child:nth-child(3) {
         grid-column: 1 / -1;
     }
@@ -1341,10 +1325,6 @@ kbd {
     color: #fff8ff;
 }
 
-.segmented-picker:has(input:disabled) {
-    opacity: 0.5;
-}
-
 .segmented-picker label:has(input:disabled) {
     cursor: not-allowed;
 }
@@ -1394,6 +1374,135 @@ kbd {
     background: linear-gradient(90deg, #ff7bd5, #86e8f3) bottom / 100% 3px no-repeat, #251c42;
     box-shadow: none;
     color: #fff8ff;
+}
+
+/* Like the other fields, the caption sits above the control and the choices share an input-sized frame. */
+.segmented-picker.labelled-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: #ded1eb;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: left;
+}
+
+.segmented-picker-caption {
+    overflow-wrap: anywhere;
+}
+
+.segmented-picker-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem;
+    min-width: 0;
+    min-height: 2.55rem;
+    padding: 0.125rem;
+    border: 1px solid #65547e;
+    border-radius: 0.6rem;
+    background: #251c42;
+}
+
+.labelled-picker .segmented-picker-options > :is(label, button) {
+    flex: 1 1 auto;
+    min-width: min(2.75rem, 100%);
+    max-width: 100%;
+    min-height: calc(2.55rem - 0.25rem - 2px);
+    padding: 0 0.4rem;
+    border: 1px solid transparent;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: #ded1eb;
+    font-size: inherit;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-shadow: none;
+    transform: none;
+}
+
+/* The short button choices (sound source, hand, finger and alternatives) share the available row evenly. */
+.labelled-picker .segmented-picker-options > button {
+    flex-basis: 0;
+}
+
+.labelled-picker .segmented-picker-options > :is(label:has(input:checked), button[aria-pressed="true"]) {
+    border-color: #ff7bd5;
+    background: #251c42;
+    color: #fff8ff;
+    box-shadow: none;
+}
+
+.labelled-picker .segmented-picker-options > :is(label:not(:has(input:disabled, input:checked)), button:not(:disabled, [aria-pressed="true"])):hover {
+    background: #2d2250;
+    color: #fff8ff;
+}
+
+.labelled-picker .segmented-picker-options > :is(label:has(input:disabled), button:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.labelled-picker .segmented-picker-options > :is(label:has(input:focus-visible), button:focus-visible) {
+    outline: 3px solid #fbc86d;
+    outline-offset: -3px;
+}
+
+.labelled-picker input[type="radio"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Keep all three tolerances on one row; their time values can wrap onto a second line. */
+.timing-grid-section .labelled-picker .segmented-picker-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Four scale types form two balanced rows when space is narrow. */
+.labelled-picker[aria-labelledby="sight-reading-scale-type-label"] {
+    container: scale-type-picker / inline-size;
+}
+
+@container scale-type-picker (width < 32rem) {
+    .segmented-picker-options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Keep the three short hand choices together and the two longer choices on a second row. */
+.labelled-picker[aria-labelledby="sight-reading-scale-hands-label"] {
+    container: scale-hands-picker / inline-size;
+}
+
+@container scale-hands-picker (width < 32rem) {
+    .segmented-picker-options {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .segmented-picker-options > label {
+        grid-column: span 2;
+    }
+
+    .segmented-picker-options > label:nth-child(n + 4) {
+        grid-column: span 3;
+    }
 }
 
 /* The 12 keys of one scale type in circle-of-fifths order, each with its key signature under its tonic. */
@@ -4485,6 +4594,10 @@ kbd {
     min-width: 0;
 }
 
+.progress-fold > .labelled-picker {
+    margin-top: 0.75rem;
+}
+
 .progress-charts {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5195,37 +5308,6 @@ kbd {
 
     .scale-key-picker {
         grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-
-    /* Five hands do not fit one row: two to a row, the last one across. */
-    .segmented-picker-wrap {
-        grid-auto-flow: row;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .segmented-picker-wrap label + label {
-        border-left: 0;
-    }
-
-    .segmented-picker-wrap label:nth-child(even) {
-        border-left: 1px solid #65547e;
-    }
-
-    .segmented-picker-wrap label:nth-child(n + 3) {
-        border-top: 1px solid #65547e;
-    }
-
-    .segmented-picker-wrap label:last-child:nth-child(odd) {
-        grid-column: 1 / -1;
-        border-radius: 0 0 calc(0.6rem - 1px) calc(0.6rem - 1px);
-    }
-
-    .segmented-picker-wrap label:first-child {
-        border-radius: calc(0.6rem - 1px) 0 0 0;
-    }
-
-    .segmented-picker-wrap label:nth-child(2) {
-        border-radius: 0 calc(0.6rem - 1px) 0 0;
     }
 
     /* A notice fills the header with a gap below its controls, keeping the decorative staff's space. */
