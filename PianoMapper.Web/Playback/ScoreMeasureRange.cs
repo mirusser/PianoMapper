@@ -37,6 +37,7 @@ internal static class ScoreMeasureRange
 
         int[] keyFifthsByMeasure = ScoreKeys.GetKeyFifthsByMeasure(score);
         TimeSignature openingMeter = ScoreMeters.GetMetersByMeasure(score)[firstMeasureIndex];
+        ScoreTimeSymbol? openingSymbol = ScoreMeters.GetSymbolsByMeasure(score)[firstMeasureIndex];
         var measures = score.Measures
             .Skip(firstMeasureIndex)
             .Take(lastMeasureIndex - firstMeasureIndex + 1)
@@ -54,9 +55,17 @@ internal static class ScoreMeasureRange
                 TimeSignature = index > 0 ? measure.TimeSignature
                     : openingMeter == score.TimeSignature ? null
                     : openingMeter,
+                TimeSymbol = index > 0 ? measure.TimeSymbol
+                    : openingMeter == score.TimeSignature ? null
+                    : openingSymbol,
             })
             .ToArray();
 
-        return score with { KeyFifths = keyFifthsByMeasure[firstMeasureIndex], Measures = measures };
+        return score with
+        {
+            KeyFifths = keyFifthsByMeasure[firstMeasureIndex],
+            TimeSymbol = openingMeter == score.TimeSignature ? openingSymbol : score.TimeSymbol,
+            Measures = measures,
+        };
     }
 }

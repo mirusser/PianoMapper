@@ -31,6 +31,9 @@ public sealed partial class MusicXmlScoreReader
 
         internal TimeSignature TimeSignature { get; set; } = new(4, new NoteValue(4));
 
+        /// <summary>The sign the opening <see cref="TimeSignature"/> is printed as.</summary>
+        internal ScoreTimeSymbol? TimeSymbol { get; set; }
+
         internal TimeSignature CurrentTimeSignature { get; set; } = new(4, new NoteValue(4));
 
         internal bool TimeSpecified { get; set; }
@@ -69,6 +72,8 @@ public sealed partial class MusicXmlScoreReader
 
         internal List<ScoreRest> Rests { get; } = [];
 
+        internal List<ScoreGraceNote> GraceNotes { get; } = [];
+
         internal int CursorDivisions;
 
         internal int LastNoteOnsetDivisions;
@@ -79,6 +84,7 @@ public sealed partial class MusicXmlScoreReader
         internal int? KeyFifths { get; set; }
 
         internal TimeSignature? TimeSignature { get; set; }
+        internal ScoreTimeSymbol? TimeSymbol { get; set; }
         internal bool HasWrittenTimeSignature { get; set; }
 
         /// <summary>Whether a key change was given after this measure's first note and not yet followed by a note.</summary>
@@ -148,6 +154,22 @@ public sealed partial class MusicXmlScoreReader
                     }
 
                     Staff staff = ResolveStaff(element, state);
+                    if (FindChild(element, GraceElementName) is { } graceElement)
+                    {
+                        if (ParseGraceNote(
+                                element,
+                                graceElement,
+                                DivisionsToBeats(measure.CursorDivisions, state.Divisions, state.TimeSignature),
+                                staff,
+                                state.ActiveOctaveShiftOctaves,
+                                warnings) is { } graceNote)
+                        {
+                            measure.GraceNotes.Add(graceNote);
+                        }
+
+                        break;
+                    }
+
                     ParseNote(
                         element,
                         measureIndex,
@@ -219,6 +241,14 @@ public sealed partial class MusicXmlScoreReader
             }
         }
 
+        for (int index = 0; index < measure.GraceNotes.Count; index++)
+        {
+            if (singleVoiceStaves.Contains(measure.GraceNotes[index].Staff))
+            {
+                measure.GraceNotes[index] = measure.GraceNotes[index] with { Voice = null };
+            }
+        }
+
         return new ScoreMeasure(
             measure.Notes,
             measure.Rests,
@@ -227,7 +257,11 @@ public sealed partial class MusicXmlScoreReader
             measure.RightBarline,
             measure.Directions.Count == 0 ? null : measure.Directions,
             GetMeasureLength(measureElement, measure, state),
-            measure.TimeSignature);
+            measure.TimeSignature)
+        {
+            TimeSymbol = measure.TimeSymbol,
+            GraceNotes = measure.GraceNotes,
+        };
     }
 
     private static double? GetMeasureLength(
@@ -360,6 +394,13 @@ public sealed partial class MusicXmlScoreReader
                     break;
                 case TimeElementName:
                     var parsedTimeSignature = ParseTime(element, warnings);
+                    ScoreTimeSymbol? timeSymbol = ParseTimeSymbol(element, warnings);
+                    bool isOpeningTime = measure.MeasureIndex == 0 && !state.TimeSpecified;
+                    if (isOpeningTime)
+                    {
+                        state.TimeSymbol = timeSymbol;
+                    }
+
                     if (parsedTimeSignature != state.CurrentTimeSignature)
                     {
                         if (measure.HasWrittenTimeSignature)
@@ -372,13 +413,14 @@ public sealed partial class MusicXmlScoreReader
                             throw new NotSupportedException("Unsupported MusicXML <time>: mid-measure meter change.");
                         }
 
-                        if (measure.MeasureIndex == 0 && !state.TimeSpecified)
+                        if (isOpeningTime)
                         {
                             state.TimeSignature = parsedTimeSignature;
                         }
                         else
                         {
                             measure.TimeSignature = parsedTimeSignature;
+                            measure.TimeSymbol = timeSymbol;
                             warnings.Add("meter change (practice metronome uses opening meter)");
                         }
                     }

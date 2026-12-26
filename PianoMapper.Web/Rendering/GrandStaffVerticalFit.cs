@@ -113,6 +113,7 @@ internal sealed class GrandStaffVerticalFit
                 TupletBrackets = parts.TupletBrackets,
                 Directions = parts.Directions,
                 LengthBars = parts.LengthBars,
+                GraceGroups = parts.GraceGroups,
             },
             topEdges,
             bottomEdges);
@@ -207,6 +208,11 @@ internal sealed class GrandStaffVerticalFit
                 AddInk(stemEndY, stemEndY, strokeReach);
             }
 
+            if (note.Tremolo is { } tremolo)
+            {
+                AddInk(tremolo.Y, tremolo.Y, GrandStaffTremoloPlacement.GetHeight(tremolo.Marks) / 2 * staffSpace);
+            }
+
             if (note.FingeringY is { } fingeringY)
             {
                 AddInk(fingeringY, fingeringY, 0, FingeringInkReachPixels);
@@ -217,6 +223,13 @@ internal sealed class GrandStaffVerticalFit
                 topEdges.Add(new InkEdge(labelY));
                 bottomEdges.Add(new InkEdge(labelY, NoteNameInkPixels));
             }
+        }
+
+        foreach (var chord in scene.GraceGroups.SelectMany(group => group.Chords))
+        {
+            var (top, bottom) = GrandStaffGraceNoteBuilder.GetInk(chord, staffSpace);
+            topEdges.Add(new InkEdge(top));
+            bottomEdges.Add(new InkEdge(bottom));
         }
 
         foreach (var bar in scene.LengthBars)
@@ -247,7 +260,7 @@ internal sealed class GrandStaffVerticalFit
 
         foreach (var direction in scene.Directions)
         {
-            AddInk(direction.Y, direction.Y, GrandStaffDirectionBuilder.MarkReachInStaffSpaces * staffSpace);
+            AddInk(direction.Y, direction.Y, GrandStaffDirectionBuilder.GetReachInStaffSpaces(direction.Kind) * staffSpace);
         }
 
         foreach (var tie in scene.Ties)
@@ -273,6 +286,7 @@ internal sealed class GrandStaffVerticalFit
                 StemEndY = note.StemEndY is { } stemEndY ? Map(stemEndY) : null,
                 LabelY = note.LabelY is { } labelY ? Map(labelY) : null,
                 FingeringY = note.FingeringY is { } fingeringY ? Map(fingeringY) : null,
+                Tremolo = note.Tremolo is { } tremolo ? tremolo with { Y = Map(tremolo.Y) } : null,
             }),
         ],
         Beams = [.. parts.Beams.Select(beam => beam with { Y0 = Map(beam.Y0), Y1 = Map(beam.Y1) })],
@@ -286,6 +300,21 @@ internal sealed class GrandStaffVerticalFit
         TupletBrackets = [.. parts.TupletBrackets.Select(bracket => bracket with { Y = Map(bracket.Y) })],
         Directions = [.. parts.Directions.Select(direction => direction with { Y = Map(direction.Y) })],
         LengthBars = [.. parts.LengthBars.Select(bar => bar with { Y = Map(bar.Y) })],
+        GraceGroups =
+        [
+            .. parts.GraceGroups.Select(group => group with
+            {
+                Chords =
+                [
+                    .. group.Chords.Select(chord => chord with
+                    {
+                        Heads = [.. chord.Heads.Select(head => head with { Y = Map(head.Y) })],
+                        LedgerLineYs = [.. chord.LedgerLineYs.Select(Map)],
+                        StemEndY = Map(chord.StemEndY),
+                    }),
+                ],
+            }),
+        ],
         VerticalFit = this,
     };
 }

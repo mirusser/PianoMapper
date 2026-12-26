@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using PianoMapper.Music;
 using PianoMapper.Server.Omr;
 
@@ -78,13 +79,15 @@ public sealed class ComplexPdfScoreImportTests
     }
 
     [Fact]
-    public void Read_MozartReferenceWithGraceNotes_ReportsUnsupportedGraceNotes()
+    public void Read_MozartReferenceWithGraceNotes_KeepsThemOutOfTheNotes()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "complex-score-import", "Mozart_K331_1st-mov.musicxml");
+        XElement[] written = [.. XDocument.Load(path).Descendants("note").Where(note => note.Element("rest") is null)];
 
-        var exception = Assert.Throws<NotSupportedException>(() => new MusicXmlScoreReader().Read(path));
+        Score score = new MusicXmlScoreReader().Read(path);
 
-        Assert.Contains("<grace>", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(written.Count(note => note.Element("grace") is null), score.Measures.Sum(measure => measure.Notes.Count));
+        Assert.Equal(4, score.Measures.Sum(measure => measure.GraceNotes.Count));
     }
 
     private static IEnumerable<string?> GetWords(ScoreMeasure measure) => (measure.Directions ?? [])

@@ -39,7 +39,8 @@ internal sealed record ScoreTupletGroup(
                     AddGroup(groups, current);
                 }
 
-                if (item.Value.TupletActualNotes == item.Value.TupletNormalNotes)
+                if (item.Value.TupletActualNotes == item.Value.TupletNormalNotes ||
+                    item.Notes.Any(GrandStaffTremoloPlacement.IsOfAPair))
                 {
                     continue;
                 }

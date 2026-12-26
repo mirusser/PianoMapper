@@ -57,6 +57,50 @@ public sealed class ScoreTimingTests
     }
 
     [Fact]
+    public void Apply_TimeSymbol_StaysWithItsMeterAndGoesWithAnother()
+    {
+        var fourFour = new TimeSignature(4, new NoteValue(4));
+        var source = new Score("Signs", fourFour, new Tempo(120), 0, [new ScoreMeasure([], [])])
+        {
+            TimeSymbol = ScoreTimeSymbol.Common,
+        };
+
+        Assert.Equal(ScoreTimeSymbol.Common, ScoreTiming.Apply(source, fourFour, new Tempo(90)).TimeSymbol);
+        Assert.Null(ScoreTiming.Apply(source, new TimeSignature(2, new NoteValue(2)), new Tempo(90)).TimeSymbol);
+    }
+
+    [Fact]
+    public void Apply_AnotherMeter_KeepsGraceNotesBeforeTheirNotesAndBarlines()
+    {
+        var quarter = new NoteValue(4);
+        ScoreGraceNote Grace(NoteLetter letter, double beat) =>
+            new(new Pitch(letter, 0, 5), new NoteValue(8), beat, Staff.Treble);
+        var source = new Score(
+            "Grace notes",
+            new TimeSignature(4, quarter),
+            new Tempo(120),
+            0,
+            [
+                new ScoreMeasure(
+                    [
+                        .. Enumerable.Range(0, 4).Select(beat =>
+                            new ScoreNote(new Pitch(NoteLetter.C, 0, 5), quarter, 0, beat, Staff.Treble)),
+                    ],
+                    [])
+                {
+                    GraceNotes = [Grace(NoteLetter.D, 0), Grace(NoteLetter.E, 3), Grace(NoteLetter.F, 4)],
+                },
+            ]);
+
+        Score result = ScoreTiming.Apply(source, new TimeSignature(2, quarter), new Tempo(120));
+
+        Assert.Equal(
+            [(0, NoteLetter.D, 0d), (1, NoteLetter.E, 1d), (1, NoteLetter.F, 2d)],
+            result.Measures.SelectMany((measure, index) =>
+                measure.GraceNotes.Select(note => (index, note.Pitch.Letter, note.BeatOffset))));
+    }
+
+    [Fact]
     public void Apply_TempoOnly_PreservesMeasures()
     {
         var measures = new[] { new ScoreMeasure([], []) };

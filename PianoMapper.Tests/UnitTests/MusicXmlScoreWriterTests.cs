@@ -64,7 +64,7 @@ public sealed class MusicXmlScoreWriterTests
         Assert.Empty(result.Warnings);
     }
 
-    public static TheoryData<string> FeatureScores() => new() { nameof(NoteMarks), nameof(DirectionsAndBarlines), nameof(Timing) };
+    public static TheoryData<string> FeatureScores() => new() { nameof(NoteMarks), nameof(DirectionsAndBarlines), nameof(Timing), nameof(GraceNotesAndTremolos) };
 
     [Fact]
     public void Write_OnsetWithRoundingNoise_ReadsBackOnTheIntendedBeat()
@@ -143,6 +143,34 @@ public sealed class MusicXmlScoreWriterTests
     }
 
     [Fact]
+    public void Write_TimeSymbols_ReadBackAsTheSameSigns()
+    {
+        var score = new Score(
+            "Signs",
+            FourFour,
+            new Tempo(100),
+            0,
+            [
+                new ScoreMeasure([Note(NoteLetter.C, 5, new NoteValue(1), 0, 0)], []),
+                new ScoreMeasure([Note(NoteLetter.C, 5, new NoteValue(1), 1, 0)], [], TimeSignature: new TimeSignature(2, new NoteValue(2)))
+                {
+                    TimeSymbol = ScoreTimeSymbol.Cut,
+                },
+                new ScoreMeasure([Note(NoteLetter.C, 5, new NoteValue(1), 2, 0)], [], TimeSignature: FourFour),
+            ])
+        {
+            TimeSymbol = ScoreTimeSymbol.Common,
+        };
+
+        Score read = RoundTrip(score).Score;
+
+        Assert.Equal(Describe(score), Describe(read));
+        Assert.Equal(
+            ["common", "cut", null],
+            WrittenDocument(score).Descendants("time").Select(time => time.Attribute("symbol")?.Value));
+    }
+
+    [Fact]
     public void Write_Score_IsACompressedMusicXmlArchiveNamingItsTitle()
     {
         Score score = SingleMeasure(FourFour, [Note(NoteLetter.C, 4, new NoteValue(1), 0, 0)]);
@@ -189,6 +217,7 @@ public sealed class MusicXmlScoreWriterTests
         nameof(NoteMarks) => NoteMarks(),
         nameof(DirectionsAndBarlines) => DirectionsAndBarlines(),
         nameof(Timing) => Timing(),
+        nameof(GraceNotesAndTremolos) => GraceNotesAndTremolos(),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
     };
 
@@ -352,6 +381,60 @@ public sealed class MusicXmlScoreWriterTests
                     [],
                     LeftBarline: new ScoreBarline(),
                     RightBarline: new ScoreBarline(ScoreBarlineStyle.Final)),
+            ]);
+    }
+
+    // Grace notes of every kind: slashed, beamed, in a chord, of a second voice, under an octave line and before the barline.
+    private static Score GraceNotesAndTremolos()
+    {
+        var quarter = new NoteValue(4);
+        var half = new NoteValue(2);
+        ScoreGraceNote Grace(NoteLetter letter, int octave, double beat, Staff staff = Staff.Treble) =>
+            new(new Pitch(letter, 0, octave), new NoteValue(16), beat, staff);
+        ScoreBeam[] Beam(ScoreBeamKind kind) => [new ScoreBeam(1, kind), new ScoreBeam(2, kind)];
+        return new Score(
+            "Grace notes and tremolos",
+            FourFour,
+            new Tempo(96),
+            0,
+            [
+                new ScoreMeasure(
+                    [
+                        Note(NoteLetter.C, 5, quarter, 0, 0) with { Tremolo = new ScoreTremolo(2, ScoreTremoloKind.Single), Voice = "1" },
+                        Note(NoteLetter.G, 5, quarter, 0, 1) with { Slur = new ScoreSlur(false, 1), Voice = "1" },
+                        Note(NoteLetter.B, 5, quarter, 0, 1) with { IsChordContinuation = true, Voice = "1" },
+                        Note(NoteLetter.C, 6, half, 0, 2) with { Voice = "1", SoundingOctavesAboveNotated = 1 },
+                        Note(NoteLetter.E, 4, new NoteValue(1), 0, 0) with { Voice = "2" },
+                        Note(NoteLetter.C, 3, new NoteValue(2, 0, 2, 1), 0, 0, Staff.Bass) with
+                        {
+                            Tremolo = new ScoreTremolo(3, ScoreTremoloKind.Start),
+                        },
+                        Note(NoteLetter.G, 3, new NoteValue(2, 0, 2, 1), 0, 1, Staff.Bass) with
+                        {
+                            Tremolo = new ScoreTremolo(3, ScoreTremoloKind.Stop),
+                        },
+                    ],
+                    [new ScoreRest(half, 0, 2, Staff.Bass)])
+                {
+                    GraceNotes =
+                    [
+                        Grace(NoteLetter.D, 5, 0) with
+                        {
+                            Voice = "1",
+                            HasSlash = true,
+                            Accidental = ScoreAccidental.Natural,
+                            StemDirection = ScoreStemDirection.Up,
+                        },
+                        Grace(NoteLetter.D, 5, 1) with { Voice = "1", Beams = Beam(ScoreBeamKind.Begin), Slur = new ScoreSlur(true, 1) },
+                        Grace(NoteLetter.F, 5, 1) with { Voice = "1", IsChordContinuation = true },
+                        Grace(NoteLetter.E, 5, 1) with { Voice = "1", Beams = Beam(ScoreBeamKind.End) },
+                        Grace(NoteLetter.B, 5, 2) with { Voice = "1", SoundingOctavesAboveNotated = 1 },
+                        Grace(NoteLetter.F, 4, 0) with { Voice = "2", StemDirection = ScoreStemDirection.Down },
+                        Grace(NoteLetter.B, 2, 2, Staff.Bass),
+                        Grace(NoteLetter.A, 2, 4, Staff.Bass),
+                    ],
+                },
+                new ScoreMeasure([Note(NoteLetter.C, 5, new NoteValue(1), 1, 0)], []),
             ]);
     }
 

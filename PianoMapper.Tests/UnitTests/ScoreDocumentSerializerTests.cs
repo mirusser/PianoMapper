@@ -259,6 +259,75 @@ public sealed class ScoreDocumentSerializerTests
     }
 
     [Fact]
+    public void SerializeDeserialize_TimeSymbols_PreservesThemAndOlderScoresHaveNone()
+    {
+        var expected = new Score(
+            "Signs",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(100),
+            0,
+            [
+                new ScoreMeasure([], []),
+                new ScoreMeasure([], [], TimeSignature: new TimeSignature(2, new NoteValue(2))) { TimeSymbol = ScoreTimeSymbol.Cut },
+            ])
+        {
+            TimeSymbol = ScoreTimeSymbol.Common,
+        };
+
+        string json = ScoreDocumentSerializer.Serialize(expected);
+        Score actual = ScoreDocumentSerializer.Deserialize("Signs", json, ScoreDocumentSerializer.CurrentVersion);
+        Score older = ScoreDocumentSerializer.Deserialize(
+            "Signs", json.Replace("\"timeSymbol\"", "\"unrelated\"", StringComparison.Ordinal), ScoreDocumentSerializer.CurrentVersion);
+
+        Assert.Equal(ScoreTimeSymbol.Common, actual.TimeSymbol);
+        Assert.Equal([null, ScoreTimeSymbol.Cut], actual.Measures.Select(measure => measure.TimeSymbol));
+        Assert.Null(older.TimeSymbol);
+        Assert.All(older.Measures, measure => Assert.Null(measure.TimeSymbol));
+    }
+
+    [Fact]
+    public void SerializeDeserialize_GraceNotesAndTremolos_PreservesThemAndOlderScoresHaveNone()
+    {
+        var grace = new ScoreGraceNote(
+            new Pitch(NoteLetter.F, 1, 5),
+            new NoteValue(16),
+            1.5,
+            Staff.Treble,
+            HasSlash: true,
+            IsChordContinuation: true,
+            ScoreStemDirection.Down,
+            ScoreAccidental.Sharp,
+            new ScoreSlur(true, 2),
+            SoundingOctavesAboveNotated: 1)
+        {
+            Beams = [new ScoreBeam(1, ScoreBeamKind.Begin), new ScoreBeam(2, ScoreBeamKind.ForwardHook)],
+            Voice = "2",
+        };
+        var note = new ScoreNote(new Pitch(NoteLetter.G, 0, 5), new NoteValue(4), 0, 1.5, Staff.Treble)
+        {
+            Tremolo = new ScoreTremolo(3, ScoreTremoloKind.Start),
+        };
+        var expected = new Score(
+            "Small notes", new TimeSignature(4, new NoteValue(4)), new Tempo(100), 0, [new ScoreMeasure([note], []) { GraceNotes = [grace] }]);
+
+        string json = ScoreDocumentSerializer.Serialize(expected);
+        ScoreMeasure actual = Assert.Single(ScoreDocumentSerializer.Deserialize(
+            "Small notes", json, ScoreDocumentSerializer.CurrentVersion).Measures);
+        ScoreMeasure older = Assert.Single(ScoreDocumentSerializer.Deserialize(
+            "Small notes",
+            json.Replace("\"graceNotes\"", "\"unrelated\"", StringComparison.Ordinal)
+                .Replace("\"tremolo\"", "\"unknown\"", StringComparison.Ordinal),
+            ScoreDocumentSerializer.CurrentVersion).Measures);
+
+        Assert.Equal(note, Assert.Single(actual.Notes));
+        ScoreGraceNote actualGrace = Assert.Single(actual.GraceNotes);
+        Assert.Equal(grace.Beams, actualGrace.Beams);
+        Assert.Equal(grace, actualGrace with { Beams = grace.Beams });
+        Assert.Null(Assert.Single(older.Notes).Tremolo);
+        Assert.Empty(older.GraceNotes);
+    }
+
+    [Fact]
     public void SerializeDeserialize_MeasureKeyChange_PreservesItAndOlderMeasuresHaveNone()
     {
         var expected = new Score(

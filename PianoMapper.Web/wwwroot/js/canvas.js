@@ -2,8 +2,9 @@ import { getAnalyserNode, getCurrentTime, isAudioActive } from "./audio.js";
 import { toAudioTime } from "./audio-clock.js";
 import { grandStaffBraceAspect, grandStaffBraceOutline } from "./grand-staff-brace.js";
 import { noteFlagLengthInStaffSpaces, noteFlagOutline } from "./grand-staff-flag.js";
-import { grandStaffMarks } from "./grand-staff-marks.js";
+import { dynamicLetters, grandStaffMarks } from "./grand-staff-marks.js";
 import { grandStaffSigns } from "./grand-staff-signs.js";
+import { findFreeRow, getNameBox, spreadCrowdedNames } from "./note-name-rows.js";
 
 const canvases = new Map();
 let scoreFrameTimestamp;
@@ -34,6 +35,7 @@ export const timeSignatureGlyphKind = 3; // GrandStaffGlyphKind.TimeSignature
 export const accidentalMarkGlyphKind = 8; // GrandStaffGlyphKind.AccidentalMark
 export const octaveShiftNumeralGlyphKind = 9; // GrandStaffGlyphKind.OctaveShiftNumeral
 export const directionKinds = { text: 0, expression: 1, boxedText: 2, dynamics: 3, pedal: 4, hairpin: 5 }; // GrandStaffDirectionKind
+export const tremoloSpans = { none: 0, betweenStems: 1, betweenHeads: 2 }; // PianoMapper.Web.Rendering.GrandStaffTremoloSpan
 export const restGlyphKind = 10; // GrandStaffGlyphKind.Rest
 // Review marks are their own channel (GrandStaffNote.reviewMark), never a Verdict: do not index verdictColors with them.
 export const reviewMarkClean = 0; // PianoMapper.Web.Rendering.ReviewMark.Clean
@@ -208,6 +210,36 @@ const beamThicknessInStaffSpaces = 0.5;
 const beamSpacingInStaffSpaces = 0.75;
 // A partial beam (hook) is as long as in the engraved reference score, unless the scene leaves it less room than that.
 const beamHookLengthInStaffSpaces = 1;
+// Grace notes have 0.6 of the usual size in everything but their lines, as in the music-theory book (p. 145), where the rest
+// is measured too; GrandStaffGraceNoteBuilder has the same scale. The gaps are in staff spaces: between two heads, after the
+// last head of a beam, after a flag, and what is left of them in a tight spot.
+const graceNoteScale = 0.6;
+const graceNoteGapInStaffSpaces = 0.56;
+const graceNoteGapToMainNoteInStaffSpaces = 0.61;
+const graceNoteGapAfterFlagInStaffSpaces = 1.1;
+const graceNoteMinimumGapInStaffSpaces = 0.12;
+const graceNoteGapBeforeInStaffSpaces = 0.25;
+const graceNoteAccidentalGapInStaffSpaces = 0.25;
+const graceNoteMinimumShare = 0.65;
+// From the stem's X and end to both ends of the slash, along the stem towards the head.
+const graceNoteSlash = { x0: -0.29, y0: 1.38, x1: 0.88, y1: 0.62 };
+// The book has no slash through a beam: this one crosses the corner that the first stem makes with it, as usual in print.
+const graceNoteBeamSlash = { x0: -0.45, y0: 1.05, x1: 0.6, y1: -0.15 };
+const slurTipOffsetFromGraceNoteInStaffSpaces = 0.85;
+const slurTipOffsetFromGraceStemInStaffSpaces = 0.4;
+// A slur between a grace note and its main note ends beside that note's head.
+const graceSlurTipBesideHeadInStaffSpaces = { x: 0.37, y: 0.66 };
+// After a leap it ends lower or higher than that, at the main note's stem: a steeper one runs through the grace note's flag.
+const graceSlurMaximumSlope = 2;
+// The strokes of a tremolo across a stem, measured in the music-theory book (pp. 122 and 307). GrandStaffTremoloPlacement keeps
+// the room for them.
+const tremoloStrokeWidthInStaffSpaces = 1.12;
+const tremoloStrokeRiseInStaffSpaces = 0.55;
+const tremoloStrokeSpacingInStaffSpaces = 0.73;
+// The strokes between two notes keep off the stems, or off the heads of whole notes, unless that leaves too little of them.
+const tremoloStemGapInStaffSpaces = 0.6;
+const tremoloHeadGapInStaffSpaces = 0.4;
+const tremoloMinimumShareOfRoom = 0.5;
 // Review marks (the halo): a ring around the heads of one prompt on one staff. The ring stays outside the head by
 // this much (never less than the pixel floor, so it still clears the head on a very short canvas).
 const reviewMarkHaloPaddingInStaffSpaces = 0.4;
@@ -239,6 +271,7 @@ const noteLabelMinimumFitScale = 0.5;
 // shrink the same way note names do; a fingering that a barline would cross moves just clear of it, keeping this much air.
 const fingeringFontSizePixels = 15;
 const annotationBarlineGapPixels = 2;
+const fingeringDigitWidthInSizes = 0.6;
 // A stack of note names that hangs down into a fingering closes up to keep this much air from the fingering's ink.
 const noteNameFingeringGapPixels = 2;
 // Labels this close are the same moment drawn a little apart (a chord's notes, a live note and the one it overlaps), not a
@@ -248,6 +281,8 @@ const noteLabelSameMomentPixels = 4;
 // for that take less of it, so a tie between two neighbouring sixteenths still reads as an arc: it is never shorter than
 // this, or than the notes are apart.
 const tieMinimumVisibleLengthInStaffSpaces = 1;
+// The air between a barline and a head left of its stem, when free play has to make room for it.
+const liveHeadBarlineGapInStaffSpaces = 0.25;
 const tieMinimumHeightInStaffSpaces = 0.3;
 const tieMaximumHeightInStaffSpaces = 0.45;
 const tieHeightToLengthRatio = 0.04;
@@ -316,6 +351,8 @@ const directionSignMaximumHeightInStaffSpaces = 2.1;
 // grand-staff-marks.js.
 const textFontFamily = "'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif";
 const directionSignPattern = /([𝆮𝆯𝄋𝄌])/u;
+// The words of a dynamic that are all letters with an outline: the "p" of "subito p".
+const dynamicLettersPattern = new RegExp(`(?<!\\S)([${Object.keys(dynamicLetters).join("")}]+)(?!\\S)`, "u");
 const directionTextOutdentInStaffSpaces = 0.6;
 const directionGapInStaffSpaces = 0.5;
 const directionBoxPaddingInStaffSpaces = 0.3;
@@ -1271,6 +1308,8 @@ function drawGrandStaff(context, state, width, height) {
         }
     }
 
+    const gracePlaces = getGracePlaces(scene, accidentalPlaces, signaturePlaces, width, height, staffSpace);
+
     // Under the ties and notes: a ring never covers the notation it surrounds.
     drawReviewMarks(context, scene, accidentalPlaces, width, height, staffSpace, palette);
 
@@ -1279,7 +1318,7 @@ function drawGrandStaff(context, state, width, height) {
     }
 
     for (const slur of scene.slurs ?? []) {
-        drawSlur(context, slur, width, height, staffSpace, palette);
+        drawSlur(context, slur, gracePlaces, width, height, staffSpace, palette);
     }
 
     for (const arpeggioMark of scene.arpeggioMarks ?? []) {
@@ -1290,7 +1329,9 @@ function drawGrandStaff(context, state, width, height) {
         drawEndingBracket(context, bracket, scene, width, height, staffSpace, palette);
     }
 
-    drawDirections(context, scene.directions ?? [], width, height, staffSpace, palette);
+    if (scene.directions?.length > 0) {
+        drawDirections(context, scene, width, height, staffSpace, palette);
+    }
 
     for (const bracket of scene.tupletBrackets ?? []) {
         drawTupletBracket(context, bracket, width, height, staffSpace, palette);
@@ -1305,7 +1346,7 @@ function drawGrandStaff(context, state, width, height) {
         }
     }
     for (const beam of scene.beams ?? []) {
-        drawBeam(context, beam, width, height, staffSpace, palette);
+        drawBeam(context, beam, accidentalPlaces, width, height, staffSpace, palette);
     }
     for (const note of scene.notes) {
         if (note.isActive) {
@@ -1323,6 +1364,9 @@ function drawGrandStaff(context, state, width, height) {
         }
     }
     drawLedgerLines(context, scene, width, height, staffSpace, palette);
+    for (const place of gracePlaces) {
+        drawGraceGroup(context, place, height, staffSpace, palette);
+    }
 
     if (shouldClipNoteElements) {
         context.restore();
@@ -1833,39 +1877,79 @@ function drawReviewMarkHalo(context, style, memberBoxes, otherBoxes, bands, widt
 // The heads that stand beside their stem's column (GrandStaffHeadShift): a 2nd touches its stem from both sides, which is a
 // distance on the staff and not in the scene's X. Everything the scene has at such a head's X goes with it.
 function placeShiftedHeads(scene, width, staffSpace) {
+    if (!scene.headShifts?.length) {
+        return;
+    }
+
     const pixelsPerSceneX = mapX(1, width) - mapX(0, width);
-    for (const shift of scene.headShifts ?? []) {
-        const side = Math.sign(shift.distanceInStaffSpaces);
+    const headWidth = 2 * getHeadReach(filledNoteHead) * staffSpace / pixelsPerSceneX;
+    const wantedDistance = shift =>
+        ((Math.abs(shift.distanceInStaffSpaces) * staffSpace) - getRuledLineWidth(staffSpace)) / pixelsPerSceneX;
+    placeLiveColumns(scene, wantedDistance, headWidth, staffSpace / pixelsPerSceneX);
+    for (const shift of scene.headShifts) {
         shift.sceneDistance ??= Math.abs(shift.x - shift.columnX);
-        const wanted = ((Math.abs(shift.distanceInStaffSpaces) * staffSpace) - getRuledLineWidth(staffSpace)) / pixelsPerSceneX;
-        const room = Math.abs(shift.limitX - shift.columnX) - (2 * getHeadReach(filledNoteHead) * staffSpace / pixelsPerSceneX);
-        const from = shift.x;
-        const to = shift.columnX + (side * Math.min(wanted, Math.max(room, shift.sceneDistance)));
-        if (Math.abs(to - from) < sameSceneX) {
+        const room = Math.abs(shift.limitX - shift.columnX) - (shift.clearance ?? headWidth);
+        const to = shift.columnX +
+            (Math.sign(shift.distanceInStaffSpaces) * Math.min(wantedDistance(shift), Math.max(room, shift.sceneDistance)));
+        if (Math.abs(to - shift.x) >= sameSceneX) {
+            moveSceneX(scene, shift.x, to);
+            shift.x = to;
+        }
+    }
+}
+
+// A chord played live stands where its keys were pressed, which can leave no room for a head on that side of its stem: the
+// first one of all stands right behind a barline. The whole chord then moves the other way, as far as the next head is off.
+function placeLiveColumns(scene, wantedDistance, headWidth, staffSpaceInSceneX) {
+    const moves = new Map();
+    for (const shift of scene.headShifts) {
+        if (!Number.isFinite(shift.columnLimitX)) {
             continue;
         }
 
-        const move = (items, ...keys) => {
-            for (const item of items ?? []) {
-                for (const key of keys) {
-                    if (Number.isFinite(item[key]) && Math.abs(item[key] - from) < sameSceneX) {
-                        item[key] = to;
-                    }
-                }
-            }
-        };
-        move(scene.notes, "x", "dotAnchorX", "dotLimitX");
-        move(scene.glyphs, "x", "noteX", "anchorX");
-        move(scene.ties, "x0", "x1");
-        move(scene.slurs, "x0", "x1");
-        move(scene.beams, "x0", "x1");
-        for (const line of scene.lines) {
-            if (line.kind === ledgerLineKind && Math.abs(((line.x0 + line.x1) / 2) - from) < sameSceneX) {
-                line.x0 += to - from;
-                line.x1 += to - from;
+        shift.sceneColumnX ??= shift.columnX;
+        const isAtBarline = scene.lines.some(line => isBarline(line) && Math.abs(line.x0 - shift.limitX) < sameSceneX);
+        shift.clearance = isAtBarline ? (headWidth / 2) + (liveHeadBarlineGapInStaffSpaces * staffSpaceInSceneX) : headWidth;
+        const missing = wantedDistance(shift) + shift.clearance - Math.abs(shift.limitX - shift.sceneColumnX);
+        const available = Math.abs(shift.columnLimitX - shift.sceneColumnX) - headWidth;
+        const move = -Math.sign(shift.distanceInStaffSpaces) * Math.max(0, Math.min(missing, available));
+        // Both staves' chords of one moment move together.
+        if (Math.abs(move) >= Math.abs(moves.get(shift.sceneColumnX)?.move ?? 0)) {
+            moves.set(shift.sceneColumnX, { move, from: shift.columnX });
+        }
+    }
+
+    for (const [sceneColumnX, { move, from }] of moves) {
+        moveSceneX(scene, from, sceneColumnX + move);
+        for (const shift of scene.headShifts) {
+            if (shift.sceneColumnX === sceneColumnX) {
+                shift.columnX = sceneColumnX + move;
             }
         }
-        shift.x = to;
+    }
+}
+
+function moveSceneX(scene, from, to) {
+    const move = (items, ...keys) => {
+        for (const item of items ?? []) {
+            for (const key of keys) {
+                if (Number.isFinite(item[key]) && Math.abs(item[key] - from) < sameSceneX) {
+                    item[key] = to;
+                }
+            }
+        }
+    };
+    move(scene.notes, "x", "dotAnchorX", "dotLimitX");
+    move(scene.glyphs, "x", "noteX", "anchorX");
+    move(scene.ties, "x0", "x1");
+    move(scene.slurs, "x0", "x1");
+    move(scene.beams, "x0", "x1");
+    move(scene.graceGroups, "anchorX");
+    for (const line of scene.lines) {
+        if (line.kind === ledgerLineKind && Math.abs(((line.x0 + line.x1) / 2) - from) < sameSceneX) {
+            line.x0 += to - from;
+            line.x1 += to - from;
+        }
     }
 }
 
@@ -2611,12 +2695,15 @@ function findMeasureIndex(absoluteBeat, beatsPerMeasure, measureStartBeats) {
 // A fit is a pure function of the scene and the canvas size, and playback highlights redraw labels every frame, so the last
 // result is kept per notes array.
 const textFitCache = new WeakMap();
+const annotationMetrics = new WeakMap();
+const annotationMetricsLimit = 1000;
 
 /**
  * What each note's text needs so it stays readable at this canvas size: labelScale and fingeringScale shrink crowded
  * neighbours (see getNoteLabelFitScales and getFingeringFitScales), offsets keep annotations clear of barlines, and
- * stackScale with labelY (a pixel row) close a note-name stack up above a fingering. dotLimit is the left edge of the
- * accidental that a dot gives way to. Only notes that need a fit get one.
+ * stackScale with labelY (a pixel row) close a note-name stack up above a fingering. Names that would still run into each
+ * other get a size and a row of their own from note-name-rows.js, or isLabelHidden when there is no room at all. dotLimit
+ * is the left edge of the accidental that a dot gives way to. Only notes that need a fit get one.
  */
 function getTextFits(context, scene, width, height) {
     const cached = textFitCache.get(scene.notes);
@@ -2636,6 +2723,10 @@ function getTextFits(context, scene, width, height) {
 function getLiveLabelFits(context, scene, width, height) {
     const fits = new Map();
     const lanes = new Map();
+    const columns = [];
+    // A head beside its stem belongs to the chord of that stem.
+    const columnXs = new Map((scene.headShifts ?? []).map(shift => [shift.x, shift.columnX]));
+    const columnX = note => columnXs.get(note.x) ?? note.x;
     for (const note of scene.notes) {
         if (note.label && Number.isFinite(note.labelY)) {
             if (!lanes.has(note.labelY)) {
@@ -2647,6 +2738,7 @@ function getLiveLabelFits(context, scene, width, height) {
 
     for (const [labelY, notes] of lanes) {
         if (notes.length < 2) {
+            columns.push(notes);
             continue;
         }
         const top = mapY(labelY, height);
@@ -2658,19 +2750,21 @@ function getLiveLabelFits(context, scene, width, height) {
         }
 
         const rows = [[]];
-        notes.sort((a, b) => a.x - b.x);
+        notes.sort((a, b) => columnX(a) - columnX(b));
         for (let first = 0; first < notes.length;) {
-            const limit = mapX(notes[first].x, width) + noteLabelSameMomentPixels;
+            const limit = mapX(columnX(notes[first]), width) + noteLabelSameMomentPixels;
             let end = first + 1;
-            while (end < notes.length && mapX(notes[end].x, width) <= limit) {
+            while (end < notes.length && mapX(columnX(notes[end]), width) <= limit) {
                 end++;
             }
             if (end === first + 1) {
                 rows[0].push(notes[first]);
+                columns.push([notes[first]]);
             } else {
                 const chord = notes.slice(first, end).sort((a, b) => b.y - a.y);
                 const step = Math.min(noteLabelFontSizePixels + noteLabelMinimumGapPixels, (bottom - top) / chord.length);
                 const scale = Math.max(noteLabelMinimumFitScale, (step - noteLabelMinimumGapPixels) / noteLabelFontSizePixels);
+                columns.push(chord);
                 chord.forEach((note, index) => {
                     (rows[index] ??= []).push(note);
                     fits.set(note, { labelScale: scale, labelY: top + index * step });
@@ -2696,6 +2790,8 @@ function getLiveLabelFits(context, scene, width, height) {
     for (const [note, labelOffset] of getNameBarlineOffsets(context, scene, scales, rows, barlines, width, height)) {
         fits.set(note, { ...fits.get(note), labelOffset });
     }
+
+    spreadNames(context, scene, columns, fits, barlines, width, height);
     return fits;
 }
 
@@ -2723,7 +2819,202 @@ function getScoreTextFits(context, scene, width, height) {
         }
     }
 
+    const moments = new Map();
+    const heldNotes = [];
+    for (const note of scene.notes) {
+        if (!note.label || !Number.isFinite(note.labelY)) {
+            continue;
+        }
+
+        if (!Number.isFinite(note.scoreOnsetBeats)) {
+            heldNotes.push(note);
+            continue;
+        }
+
+        const key = `${note.scoreOnsetBeats}:${getNameLaneBottom(scene, note, height)}`;
+        moments.set(key, [...(moments.get(key) ?? []), note]);
+    }
+
+    const columns = [...moments.values()].map(notes => notes.sort((first, second) => second.labelY - first.labelY));
+    spreadNames(context, scene, columns, fits, barlines, width, height);
+    if (heldNotes.length > 0) {
+        placeHeldNames(context, scene, heldNotes, columns.flat(), fits, width, height);
+    }
+
     return fits;
+}
+
+// A name as note-name-rows.js wants it, where its fit has it.
+function getPlacedName(context, note, fit, width, height) {
+    const metrics = measureAnnotation(context, getNameFont(noteLabelFontSizePixels), note.label);
+    return {
+        x: mapX(note.x, width),
+        offset: fit?.labelOffset ?? 0,
+        y: fit?.labelY ?? mapY(note.labelY, height),
+        size: noteLabelFontSizePixels * getNameScale(note, fit),
+        normalSize: noteLabelFontSizePixels,
+        isSquashed: fit?.labelScale < 1,
+        width: metrics.width / noteLabelFontSizePixels,
+        inkTop: -metrics.ascent / noteLabelFontSizePixels,
+        inkBottom: metrics.descent / noteLabelFontSizePixels,
+    };
+}
+
+// What a name's size is of the normal one. LabelFontScale is the scene's, for a tall stack of names in a low gap.
+function getNameScale(note, fit) {
+    return (note.labelFontScale ?? 1) * (fit?.labelScale ?? 1) * (fit?.stackScale ?? 1);
+}
+
+function getNameFont(size) {
+    return `${size}px system-ui, sans-serif`;
+}
+
+// Names that the fits leave over each other take turns in more rows (note-name-rows.js). columns holds the names of each
+// moment and staff, from the top down.
+function spreadNames(context, scene, columns, fits, barlines, width, height) {
+    context.save();
+    const lanes = Map.groupBy(columns, ([note]) => getNameLaneBottom(scene, note, height));
+    const staffLineYs = scene.lines.filter(line => line.kind === staffLineKind).map(line => mapY(line.y0, height));
+    let obstacles;
+    for (const [bottom, laneColumns] of lanes) {
+        const notes = new Map();
+        const names = laneColumns
+            .map(column => column.map(note => {
+                const name = getPlacedName(context, note, fits.get(note), width, height);
+                notes.set(name, note);
+                return name;
+            }))
+            .sort(([first], [second]) => first.x - second.x);
+        const firstRowY = Math.min(...names.map(([name]) => name.y));
+        const spread = spreadCrowdedNames(names, {
+            top: Math.max(...staffLineYs.filter(y => y < firstRowY)) + noteLabelMinimumGapPixels,
+            bottom,
+            barlines,
+            getObstacles: () => obstacles ??= getNameObstacles(context, scene, fits, barlines, width, height),
+        });
+        for (const [name, place] of spread) {
+            const note = notes.get(name);
+            fits.set(note, place === null ? { ...fits.get(note), isLabelHidden: true } : {
+                ...fits.get(note),
+                labelScale: place.size / (noteLabelFontSizePixels * (note.labelFontScale ?? 1)),
+                stackScale: undefined,
+                labelY: place.y,
+                labelOffset: place.offset,
+            });
+        }
+    }
+    context.restore();
+}
+
+// Where the room for the names under a staff ends: at the staff below, or else at the end of the canvas.
+function getNameLaneBottom(scene, note, height) {
+    const band = scene.bands?.find(({ y0, y1 }) => note.labelY >= y0 && note.labelY <= y1);
+    const topY = band?.y1 ?? note.labelY;
+    const staffLines = scene.lines.filter(line => line.kind === staffLineKind && line.y0 < topY);
+    return Math.min(height, ...staffLines.map(line => mapY(line.y0, height))) - noteLabelMinimumGapPixels;
+}
+
+// The boxes of what a name in a further row could run into: the notes of the staff below with what belongs to them, and the
+// marks and texts of the rows under the names.
+function getNameObstacles(context, scene, fits, barlines, width, height) {
+    const staffSpace = getStaffSpace(scene, height);
+    const boxes = [...getAccidentalPlaces(scene, width, height, staffSpace).values()].map(({ box }) => box);
+    const add = (x0, x1, y0, y1, isThin = false) => boxes.push({
+        left: Math.min(x0, x1), right: Math.max(x0, x1), top: Math.min(y0, y1), bottom: Math.max(y0, y1), isThin,
+    });
+    for (const note of scene.notes) {
+        boxes.push(getHeadBox(note, width, height, staffSpace));
+        if (note.hasStem) {
+            const { x, startY, endY, goesUp } = getStem(note, width, height, staffSpace);
+            const flagWidth = note.flagCount > 0 ? noteFlagWidthInStaffSpaces * staffSpace : 0;
+            add(x, x + (goesUp ? flagWidth : 0), startY, endY);
+        }
+
+        if (typeof note.fingering === "string" && Number.isFinite(note.fingeringY)) {
+            const fit = fits.get(note);
+            const size = fingeringFontSizePixels * (fit?.fingeringScale ?? 1);
+            const x = mapX(note.x, width) + (fit?.fingeringOffset ?? 0);
+            const y = mapY(note.fingeringY, height);
+            const halfWidth = size * note.fingering.length * fingeringDigitWidthInSizes / 2;
+            add(x - halfWidth, x + halfWidth, y - (size / 2), y + (size / 2));
+        }
+    }
+
+    for (const beam of scene.beams ?? []) {
+        const inwards = beam.stemDirection === stemDirectionUp ? 1 : -1;
+        const depth = staffSpace * (beamThicknessInStaffSpaces + ((beam.count - 1) * beamSpacingInStaffSpaces));
+        const [y0, y1] = [mapY(beam.y0, height), mapY(beam.y1, height)];
+        add(mapX(beam.x0, width), mapX(beam.x1, width), y0, y0 + (inwards * depth));
+        add(mapX(beam.x0, width), mapX(beam.x1, width), y1, y1 + (inwards * depth));
+    }
+
+    for (const glyph of scene.glyphs) {
+        if (![clefGlyphKind, accidentalGlyphKind, keySignatureGlyphKind, timeSignatureGlyphKind].includes(glyph.kind)) {
+            const x = mapX(glyph.x, width);
+            const y = mapY(glyph.y, height);
+            const halfHeight = (Number.isFinite(glyph.height) ? mapHeight(glyph.height, height) : staffSpace * 1.5) / 2;
+            add(x - halfHeight, x + halfHeight, y - halfHeight, y + halfHeight);
+        }
+    }
+
+    // An arc is highest in its middle.
+    for (const arc of [...scene.slurs ?? [], ...scene.ties ?? []]) {
+        const [x0, x1, y0, y1] = [mapX(arc.x0, width), mapX(arc.x1, width), mapY(arc.y0, height), mapY(arc.y1, height)];
+        const outwards = (arc.curveDirection === stemDirectionUp ? -1 : 1) * staffSpace;
+        const tipOffset = outwards * (arc.tipOffsetInStaffSpaces ?? slurTipOffsetInStaffSpaces);
+        const rise = outwards *
+            Math.min(slurMaximumHeightInStaffSpaces, Math.abs(x1 - x0) / staffSpace * slurHeightToLengthRatio);
+        const getY = share => y0 + ((y1 - y0) * share) + tipOffset + (rise * 3 * share * (1 - share));
+        const parts = 8;
+        for (let part = 0; part < parts; part++) {
+            const [from, to] = [part / parts, (part + 1) / parts];
+            add(x0 + ((x1 - x0) * from), x0 + ((x1 - x0) * to), getY(from), getY(to), true);
+        }
+    }
+
+    for (const lane of Map.groupBy(scene.directions ?? [], direction => direction.y).values()) {
+        const y = mapY(lane[0].y, height);
+        for (const { left, width: textWidth } of placeDirectionTexts(context, lane, barlines, y, width, staffSpace)) {
+            add(left, left + textWidth, y - staffSpace, y + staffSpace);
+        }
+
+        for (const { x, endX } of lane.filter(direction => direction.kind === directionKinds.hairpin)) {
+            add(mapX(x, width), mapX(endX, width), y - (staffSpace / 2), y + (staffSpace / 2));
+        }
+    }
+
+    return boxes;
+}
+
+// A key held over the score has no place of its own among the names: its name goes over the same one, or else under the
+// ones that are there.
+function placeHeldNames(context, scene, heldNotes, scoreNotes, fits, width, height) {
+    const placed = scoreNotes.filter(note => !fits.get(note)?.isLabelHidden)
+        .map(note => ({ note, name: getPlacedName(context, note, fits.get(note), width, height) }));
+    for (const note of heldNotes) {
+        const name = getPlacedName(context, note, fits.get(note), width, height);
+        const bottom = getNameLaneBottom(scene, note, height);
+        const same = placed.find(other => other.note.label === note.label &&
+            Math.abs(other.name.x - name.x) <= noteLabelSameMomentPixels && other.name.y >= name.y && other.name.y < bottom);
+        if (same) {
+            const { x, offset, y, size } = same.name;
+            fits.set(note, {
+                ...fits.get(note), labelScale: size / noteLabelFontSizePixels, labelY: y, labelOffset: x + offset - name.x,
+            });
+            continue;
+        }
+
+        const y = findFreeRow(name, placed.map(other => getNameBox(other.name)), bottom);
+        if (y === undefined) {
+            fits.set(note, { ...fits.get(note), isLabelHidden: true });
+            continue;
+        }
+
+        if (y !== name.y) {
+            fits.set(note, { ...fits.get(note), labelY: y });
+        }
+        placed.push({ note, name: { ...name, y } });
+    }
 }
 
 /**
@@ -2765,16 +3056,36 @@ function getFingeringFont(scale) {
     return `600 ${fingeringFontSizePixels * scale}px system-ui, sans-serif`;
 }
 
+/** The size of a name or fingering drawn centred under its place. Free play asks for the same ones again with every key. */
+function measureAnnotation(context, font, text) {
+    let known = annotationMetrics.get(context);
+    if (known === undefined || known.size >= annotationMetricsLimit) {
+        known = new Map();
+        annotationMetrics.set(context, known);
+    }
+
+    const key = `${font} ${text}`;
+    let metrics = known.get(key);
+    if (metrics === undefined) {
+        context.save();
+        context.font = font;
+        context.textAlign = "center";
+        context.textBaseline = "top";
+        const { width, actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = context.measureText(text);
+        context.restore();
+        metrics = { width, ascent, descent };
+        known.set(key, metrics);
+    }
+
+    return metrics;
+}
+
 function getTextFitScales(context, notes, width, { text, rowY, font, sharesRow }) {
     const labelled = notes
         .filter(note => Number.isFinite(rowY(note)) && typeof text(note) === "string" && text(note).length > 0)
         .sort((first, second) => first.x - second.x);
     const scales = new Map();
-    context.save();
-    const textWidths = new Map(labelled.map(note => {
-        context.font = font(note);
-        return [note, context.measureText(text(note)).width];
-    }));
+    const textWidths = new Map(labelled.map(note => [note, measureAnnotation(context, font(note), text(note)).width]));
     for (let index = 0; index < labelled.length; index++) {
         const note = labelled[index];
         let next = index + 1;
@@ -2801,7 +3112,6 @@ function getTextFitScales(context, notes, width, { text, rowY, font, sharesRow }
         }
     }
 
-    context.restore();
     return scales;
 }
 
@@ -2868,9 +3178,6 @@ function getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines
     }
 
     const stacks = new Map();
-    context.save();
-    context.textAlign = "center";
-    context.textBaseline = "top";
     for (const note of scene.notes) {
         const onset = scene.shouldClipNotesAtClefs ? note.x : note.scoreOnsetBeats;
         if (!Number.isFinite(onset) || !Number.isFinite(note.labelY) || !note.label) {
@@ -2882,19 +3189,17 @@ function getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines
         const stack = stacks.get(key) ?? [];
         const fit = nameStacks.get(note);
         const scale = (note.labelFontScale ?? 1) * (labelScales.get(note) ?? 1) * (fit?.scale ?? 1);
-        context.font = `${noteLabelFontSizePixels * scale}px system-ui, sans-serif`;
-        const metrics = context.measureText(note.label);
+        const metrics = measureAnnotation(context, getNameFont(noteLabelFontSizePixels * scale), note.label);
         const y = fit?.y ?? mapY(note.labelY, height);
         stack.push({
             note,
             x: mapX(note.x, width),
-            top: y - metrics.actualBoundingBoxAscent,
-            bottom: y + metrics.actualBoundingBoxDescent,
+            top: y - metrics.ascent,
+            bottom: y + metrics.descent,
             halfWidth: metrics.width / 2,
         });
         stacks.set(key, stack);
     }
-    context.restore();
 
     for (const stack of stacks.values()) {
         const xs = stack.map(member => member.x);
@@ -3240,13 +3545,20 @@ function drawTupletBracket(context, bracket, width, height, staffSpace, palette)
 
 /**
  * The parts of a direction's text: signs with an outline (a pedal mark, a segno, a coda), which stand in the middle of the
- * lane, and runs of text, each with how far its baseline is under it.
+ * lane, the engraved letters of a dynamic, and runs of text, each with how far its baseline is under the middle.
  */
 function getDirectionTextParts(context, { kind, text }, staffSpace) {
-    const style = kind === directionKinds.dynamics ? "italic bold " : kind === directionKinds.expression ? "italic " : "bold ";
-    const runs = text.split(directionSignPattern).filter(run => run !== "");
+    const isDynamics = kind === directionKinds.dynamics;
+    const style = isDynamics ? "italic bold " : kind === directionKinds.expression ? "italic " : "bold ";
+    const runs = text.split(isDynamics ? dynamicLettersPattern : directionSignPattern).filter(run => run !== "");
     const signScale = sign => staffSpace * Math.min(1, directionSignMaximumHeightInStaffSpaces / (sign.bottom - sign.top));
+    const baseline = staffSpace * directionFontSizeInStaffSpaces * 0.3;
     return runs.map(run => {
+        if (isDynamics && dynamicLettersPattern.test(run)) {
+            const letters = [...run].map(letter => dynamicLetters[letter]);
+            return { letters, width: getDynamicWidth(letters) * staffSpace, baseline };
+        }
+
         const sign = grandStaffMarks[run];
         if (sign) {
             return { sign, scale: signScale(sign), width: sign.width * signScale(sign) };
@@ -3258,7 +3570,7 @@ function getDirectionTextParts(context, { kind, text }, staffSpace) {
                 text: run,
                 font: context.font,
                 width: context.measureText(run).width,
-                baseline: staffSpace * directionFontSizeInStaffSpaces * 0.3,
+                baseline,
             };
         }
 
@@ -3280,11 +3592,25 @@ function getDirectionTextParts(context, { kind, text }, staffSpace) {
     });
 }
 
+// From the first letter's ink to the last one's, in staff spaces.
+function getDynamicWidth(letters) {
+    const last = letters.at(-1);
+    return letters.slice(0, -1).reduce((width, letter) => width + letter.advance, 0) - letters[0].left + last.left + last.width;
+}
+
+function drawDynamicLetters(context, letters, left, baselineY, staffSpace) {
+    let place = left - (letters[0].left * staffSpace);
+    for (const letter of letters) {
+        drawSigns(context, { outlines: [letter] }, place + (letter.left * staffSpace), baselineY, staffSpace);
+        place += letter.advance * staffSpace;
+    }
+}
+
 /**
  * Where the texts of one lane go, left to right: each at its onset, pushed on just far enough to clear the one before it,
- * and back again where that would run past the end of the staff.
+ * and back again where that would run past the end of the staff. A dynamic also stands clear of a barline beside its onset.
  */
-function placeDirectionTexts(context, lane, width, staffSpace) {
+function placeDirectionTexts(context, lane, barlines, y, width, staffSpace) {
     const gap = staffSpace * directionGapInStaffSpaces;
     context.textBaseline = "alphabetic";
     const texts = lane
@@ -3292,12 +3618,19 @@ function placeDirectionTexts(context, lane, width, staffSpace) {
         .map(direction => {
             const parts = getDirectionTextParts(context, direction, staffSpace);
             const textWidth = parts.reduce((width, part) => width + part.width, 0);
-            const isCentered = direction.kind === directionKinds.dynamics || direction.kind === directionKinds.pedal;
+            const isDynamics = direction.kind === directionKinds.dynamics;
+            const isCentered = isDynamics || direction.kind === directionKinds.pedal;
+            const x = mapX(direction.x, width);
+            const barlineOffset = isDynamics
+                ? barlines
+                    .map(barline => getAnnotationBarlineOffset(barline, x, y, y, textWidth / 2, x >= barline.x))
+                    .find(offset => offset !== 0) ?? 0
+                : 0;
             return {
                 direction,
                 parts,
                 width: textWidth,
-                left: mapX(direction.x, width) - (isCentered ? textWidth / 2 : staffSpace * directionTextOutdentInStaffSpaces),
+                left: x + barlineOffset - (isCentered ? textWidth / 2 : staffSpace * directionTextOutdentInStaffSpaces),
             };
         })
         // At one onset the dynamic keeps its place, and the words follow it ("p dolce").
@@ -3318,10 +3651,11 @@ function placeDirectionTexts(context, lane, width, staffSpace) {
     return texts;
 }
 
-function drawDirections(context, directions, width, height, staffSpace, palette) {
-    for (const lane of Map.groupBy(directions, direction => direction.y).values()) {
+function drawDirections(context, scene, width, height, staffSpace, palette) {
+    const barlines = getAnnotationBarlines(scene, width, height);
+    for (const lane of Map.groupBy(scene.directions, direction => direction.y).values()) {
         const y = mapY(lane[0].y, height);
-        const texts = placeDirectionTexts(context, lane, width, staffSpace);
+        const texts = placeDirectionTexts(context, lane, barlines, y, width, staffSpace);
         context.fillStyle = palette.glyph;
         context.strokeStyle = palette.glyph;
         context.lineWidth = getRuledLineWidth(staffSpace);
@@ -3329,7 +3663,9 @@ function drawDirections(context, directions, width, height, staffSpace, palette)
         for (const { direction, parts, left, width: textWidth } of texts) {
             let partLeft = left;
             for (const part of parts) {
-                if (part.sign) {
+                if (part.letters) {
+                    drawDynamicLetters(context, part.letters, partLeft, y + part.baseline, staffSpace);
+                } else if (part.sign) {
                     drawMark(context, part.sign, partLeft + (part.width / 2), y, part.scale);
                 } else {
                     context.font = part.font;
@@ -3847,6 +4183,10 @@ function drawNoteBody(
     }
 
     drawNoteFlags(context, stemX, stemEndY, stemGoesUp, note.flagCount, staffSpace);
+    if (note.tremolo) {
+        const middleX = note.hasStem ? stemX : x + (staffSpace * head.offsetX);
+        drawTremolo(context, note.tremolo.marks, middleX, mapY(note.tremolo.y, height), staffSpace);
+    }
 
     if (note.hasDot) {
         let dotRadius = getDotRadius(staffSpace);
@@ -3866,7 +4206,7 @@ function drawNoteBody(
         context.fill();
     }
 
-    if (Number.isFinite(note.labelY)) {
+    if (Number.isFinite(note.labelY) && !textFit.isLabelHidden) {
         // Shrinks in lockstep with GrandStaffSceneBuilder's compressed row spacing for a severely crowded
         // label stack (e.g. a 3-note chord) — 1 (full 16px) for the overwhelmingly common, uncompressed case.
         const labelFontScale = Number.isFinite(note.labelFontScale) ? note.labelFontScale : 1;
@@ -4085,7 +4425,42 @@ function drawNoteFlags(context, stemX, stemEndY, stemGoesUp, flagCount, staffSpa
     }
 }
 
-function drawBeam(context, beam, width, height, staffSpace, palette = darkGrandStaffPalette) {
+// The strokes that repeat a note, one over the other around their middle.
+function drawTremolo(context, marks, x, y, staffSpace) {
+    const halfWidth = tremoloStrokeWidthInStaffSpaces * staffSpace / 2;
+    const halfRise = tremoloStrokeRiseInStaffSpaces * staffSpace / 2;
+    const thickness = beamThicknessInStaffSpaces * staffSpace;
+    for (let index = 0; index < marks; index++) {
+        const topY = y - (thickness / 2) + ((index - ((marks - 1) / 2)) * tremoloStrokeSpacingInStaffSpaces * staffSpace);
+        fillStroke(context, x - halfWidth, topY + halfRise, x + halfWidth, topY - halfRise, thickness);
+    }
+}
+
+// A slanted stroke with vertical ends, from the line between two points as far down as it is thick.
+function fillStroke(context, x0, y0, x1, y1, thickness) {
+    context.beginPath();
+    context.moveTo(x0, y0);
+    context.lineTo(x1, y1);
+    context.lineTo(x1, y1 + thickness);
+    context.lineTo(x0, y0 + thickness);
+    context.closePath();
+    context.fill();
+}
+
+// Where the strokes between two whole notes may start and end: past the first one's head, and before the second one's head and
+// accidentals.
+function getRoomBetweenHeads(beam, accidentalPlaces, width, staffSpace) {
+    const accidentalLefts = [...accidentalPlaces]
+        .filter(([glyph]) => Math.abs(glyph.anchorX - beam.x1) < sameSceneX)
+        .map(([, { box }]) => box.left);
+    return {
+        startX: mapX(beam.x0, width) + (staffSpace * (wholeNoteHead.offsetX + wholeNoteHead.radiusX)),
+        endX: Math.min(
+            mapX(beam.x1, width) + (staffSpace * (wholeNoteHead.offsetX - wholeNoteHead.radiusX)), ...accidentalLefts),
+    };
+}
+
+function drawBeam(context, beam, accidentalPlaces, width, height, staffSpace, palette = darkGrandStaffPalette) {
     const stemGoesUp = beam.stemDirection === stemDirectionUp;
     // Only quarter-headed notes have beams.
     const headReach = staffSpace * getHeadReach(filledNoteHead);
@@ -4098,9 +4473,18 @@ function drawBeam(context, beam, width, height, staffSpace, palette = darkGrandS
     const slope = roomEndX === stemX ? 0 : (mapY(beam.y1, height) - stemEndY) / (roomEndX - stemX);
     const direction = roomEndX < stemX ? -1 : 1;
     // From the far side of its first stem to that of its last.
-    const x0 = stemX - (direction * stemWidth / 2);
+    let x0 = stemX - (direction * stemWidth / 2);
     const length = Math.abs(roomEndX - stemX) + stemWidth;
-    const x1 = x0 + (direction * (beam.isHook ? Math.min(length, staffSpace * beamHookLengthInStaffSpaces) : length));
+    let x1 = x0 + (direction * (beam.isHook ? Math.min(length, staffSpace * beamHookLengthInStaffSpaces) : length));
+    if (beam.tremoloSpan > tremoloSpans.none) {
+        const isBetweenHeads = beam.tremoloSpan === tremoloSpans.betweenHeads;
+        const room = isBetweenHeads ? getRoomBetweenHeads(beam, accidentalPlaces, width, staffSpace) : { startX: x0, endX: x1 };
+        const gap = Math.min(
+            staffSpace * (isBetweenHeads ? tremoloHeadGapInStaffSpaces : tremoloStemGapInStaffSpaces),
+            Math.max(0, room.endX - room.startX) * (1 - tremoloMinimumShareOfRoom) / 2);
+        x0 = room.startX + gap;
+        x1 = room.endX - gap;
+    }
     const thickness = inwards * staffSpace * beamThicknessInStaffSpaces;
     context.fillStyle = palette.beam;
     const beamLevel = Number.isInteger(beam.level) && beam.level > 0 ? beam.level : 0;
@@ -4108,13 +4492,7 @@ function drawBeam(context, beam, width, height, staffSpace, palette = darkGrandS
         const y = stemEndY + ((beamLevel + beamIndex) * staffSpace * beamSpacingInStaffSpaces * inwards);
         const y0 = y + (slope * (x0 - stemX));
         const y1 = y + (slope * (x1 - stemX));
-        context.beginPath();
-        context.moveTo(x0, y0);
-        context.lineTo(x1, y1);
-        context.lineTo(x1, y1 + thickness);
-        context.lineTo(x0, y0 + thickness);
-        context.closePath();
-        context.fill();
+        fillStroke(context, x0, y0, x1, y1, thickness);
     }
 }
 
@@ -4178,14 +4556,250 @@ function fillTaperedArc(context, { x0, y0, x1, y1 }, controlHeight, centerThickn
     context.fill();
 }
 
-// A slur looks like a tie, but it arcs over a whole phrase, so it rises more, and its tips stand over the middle of the heads.
-function drawSlur(context, slur, width, height, staffSpace, palette = darkGrandStaffPalette) {
+// Where grace notes stand: side by side, up against their main note's head and accidentals or their barline, and off what is
+// before them. In a tight spot their gaps close first, and then they shrink.
+function getGracePlaces(scene, accidentalPlaces, signaturePlaces, width, height, staffSpace) {
+    if (!scene.graceGroups?.length) {
+        return [];
+    }
+
+    const obstacles = getAccidentalObstacles(scene, signaturePlaces, width, height, staffSpace);
+    return scene.graceGroups.map(group => {
+        const shapes = group.chords.map((chord, index) => getGraceChordShape(
+            chord, chord.isBeamedToNext || group.chords[index - 1]?.isBeamedToNext === true, height, staffSpace));
+        const top = Math.min(...shapes.map(shape => shape.top));
+        const bottom = Math.max(...shapes.map(shape => shape.bottom));
+        const isLevel = box => box.bottom > top && box.top < bottom;
+        const anchorX = mapX(group.anchorX, width);
+        const headReach = staffSpace * getHeadReach(filledNoteHead);
+        const right = group.isBeforeBarline ? anchorX : Math.min(
+            anchorX - headReach,
+            ...[...accidentalPlaces]
+                .filter(([glyph, { box }]) => Math.abs(glyph.anchorX - group.anchorX) < sameSceneX && isLevel(box))
+                .map(([, { box }]) => box.left));
+        const left = Math.max(...obstacles
+            .filter(obstacle => obstacle.sceneX < group.anchorX - sameSceneX && isLevel(obstacle))
+            .map(obstacle => obstacle.right));
+        const gaps = shapes.map((shape, index) => staffSpace * (index < shapes.length - 1 ? graceNoteGapInStaffSpaces
+            : shape.hasFlagsOnTheRight ? graceNoteGapAfterFlagInStaffSpaces
+            : graceNoteGapToMainNoteInStaffSpaces));
+        const minimumGap = staffSpace * graceNoteMinimumGapInStaffSpaces;
+        const room = right - left - (staffSpace * graceNoteGapBeforeInStaffSpaces);
+        const inkWidth = shapes.reduce((sum, shape) => sum + shape.left + shape.right, 0);
+        const gapWidth = gaps.reduce((sum, gap) => sum + gap, 0);
+        const minimumGapWidth = minimumGap * gaps.length;
+        const share = Math.max(0, Math.min(1, (room - inkWidth - minimumGapWidth) / (gapWidth - minimumGapWidth)));
+        const scale = Math.max(graceNoteMinimumShare, Math.min(1, room / (inkWidth + minimumGapWidth)));
+        const xs = [];
+        let x = right;
+        for (let index = shapes.length - 1; index >= 0; index--) {
+            const gap = minimumGap + (share * (gaps[index] - minimumGap));
+            x -= scale * (gap + shapes[index].right);
+            xs[index] = x;
+            x -= scale * shapes[index].left;
+        }
+
+        return { group, shapes, xs, scale };
+    });
+}
+
+// How far a grace chord reaches to both sides of its heads' column, and up and down on the canvas.
+function getGraceChordShape(chord, isBeamed, height, staffSpace) {
+    const size = staffSpace * graceNoteScale;
+    const reach = size * getHeadReach(filledNoteHead);
+    const secondReach = chord.heads.some(head => head.isDisplaced) ? 2 * reach : 0;
+    const stemGoesUp = chord.stemDirection === stemDirectionUp;
+    const hasFlagsOnTheRight = stemGoesUp && chord.strokeCount > 0 && !isBeamed;
+    const headYs = chord.heads.map(head => mapY(head.y, height));
+    const accidentals = getGraceAccidentals(chord, headYs, size, staffSpace);
+    const headsLeft = reach + (stemGoesUp ? 0 : secondReach);
+    const stemEndY = mapY(chord.stemEndY, height);
+    return {
+        isBeamed,
+        hasFlagsOnTheRight,
+        accidentals: accidentals.map(accidental => ({ ...accidental, right: accidental.right + headsLeft })),
+        left: headsLeft + Math.max(0, ...accidentals.map(({ right, signs }) => right + (signs.width * size))),
+        right: reach + (hasFlagsOnTheRight ? Math.max(noteFlagWidthInStaffSpaces * size, secondReach) : stemGoesUp ? secondReach : 0),
+        top: Math.min(stemEndY, ...headYs) - size,
+        bottom: Math.max(stemEndY, ...headYs) + size,
+    };
+}
+
+// The signs of a grace chord from the top down, each in the first column where none is over it, and how far left of the
+// heads each one ends.
+function getGraceAccidentals(chord, headYs, size, staffSpace) {
+    const gap = staffSpace * graceNoteAccidentalGapInStaffSpaces;
+    const columns = [];
+    return chord.heads
+        .map((head, index) => ({ signs: head.accidental ? getSigns(head.accidental) : undefined, y: headYs[index] }))
+        .filter(({ signs }) => signs)
+        .sort((first, second) => first.y - second.y)
+        .map(({ signs, y }) => {
+            const free = columns.findIndex(column => y - column.y >= accidentalColumnReachInStaffSpaces * size);
+            const index = free < 0 ? columns.length : free;
+            const right = index === 0 ? gap : columns[index - 1].left + gap;
+            columns[index] = { y, left: Math.max(columns[index]?.left ?? 0, right + (signs.width * size)) };
+            return { signs, y, right };
+        });
+}
+
+function drawGraceGroup(context, { group, shapes, xs, scale }, height, staffSpace, palette) {
+    const size = staffSpace * graceNoteScale * scale;
+    const lineWidth = getRuledLineWidth(size);
+    const reach = size * getHeadReach(filledNoteHead);
+    const stems = group.chords.map((chord, index) => ({
+        x: xs[index] + ((chord.stemDirection === stemDirectionUp ? 1 : -1) * (reach - (lineWidth / 2))),
+        endY: mapY(chord.stemEndY, height),
+    }));
+    for (let first = 0, last; first < group.chords.length; first = last + 1) {
+        last = first;
+        while (group.chords[last].isBeamedToNext && last < group.chords.length - 1) {
+            last++;
+        }
+
+        drawGraceBeams(context, group.chords, stems, first, last, size, lineWidth, palette);
+    }
+
+    group.chords.forEach((chord, index) =>
+        drawGraceChord(context, chord, stems[index], shapes[index], xs[index], height, size, scale, palette));
+}
+
+// The beams between the first and the last chord of a beam. The stems between them end on it wherever they stand.
+function drawGraceBeams(context, chords, stems, first, last, size, lineWidth, palette) {
+    if (first === last) {
+        return;
+    }
+
+    const start = stems[first];
+    const slope = (stems[last].endY - start.endY) / (stems[last].x - start.x);
+    const inwards = chords[first].stemDirection === stemDirectionUp ? 1 : -1;
+    for (let index = first; index <= last; index++) {
+        stems[index].endY = start.endY + (slope * (stems[index].x - start.x));
+    }
+
+    context.fillStyle = palette.beam;
+    const levels = Math.max(...chords.slice(first, last + 1).map(chord => chord.strokeCount));
+    for (let level = 0; level < levels; level++) {
+        const offset = level * size * beamSpacingInStaffSpaces * inwards;
+        for (let from = first; from <= last; from++) {
+            if (chords[from].strokeCount <= level) {
+                continue;
+            }
+
+            let to = from;
+            while (to < last && chords[to + 1].strokeCount > level) {
+                to++;
+            }
+
+            // One chord with more beams than its neighbours has a hook towards the one it is next to.
+            const hook = to > from ? 0 : size * beamHookLengthInStaffSpaces * (from < last ? 1 : -1);
+            const x0 = stems[from].x + (Math.min(0, hook) - (lineWidth / 2));
+            const x1 = stems[to].x + (Math.max(0, hook) + (lineWidth / 2));
+            fillStroke(
+                context,
+                x0,
+                start.endY + offset + (slope * (x0 - start.x)),
+                x1,
+                start.endY + offset + (slope * (x1 - start.x)),
+                inwards * size * beamThicknessInStaffSpaces);
+            from = to;
+        }
+    }
+}
+
+function drawGraceChord(context, chord, stem, shape, x, height, size, scale, palette) {
+    const stemGoesUp = chord.stemDirection === stemDirectionUp;
+    const reach = size * getHeadReach(filledNoteHead);
+    context.lineWidth = getRuledLineWidth(size);
+    context.strokeStyle = palette.ledgerLine;
+    for (const ledgerLineY of chord.ledgerLineYs) {
+        const halfWidth = size * ledgerLineWidthInStaffSpaces / 2;
+        drawStraightLine(context, x - halfWidth, mapY(ledgerLineY, height), x + halfWidth, mapY(ledgerLineY, height));
+    }
+
+    context.strokeStyle = palette.note;
+    context.fillStyle = palette.note;
+    drawStraightLine(context, stem.x, mapY(chord.heads[0].y, height), stem.x, stem.endY);
+    if (chord.hasSlash) {
+        const slash = shape.isBeamed ? graceNoteBeamSlash : graceNoteSlash;
+        const [startY, endY] = [slash.y0, slash.y1].map(y => stem.endY + ((stemGoesUp ? 1 : -1) * y * size / graceNoteScale));
+        drawStraightLine(
+            context, stem.x + (slash.x0 * size / graceNoteScale), startY, stem.x + (slash.x1 * size / graceNoteScale), endY);
+    }
+
+    if (!shape.isBeamed) {
+        drawNoteFlags(context, stem.x, stem.endY, stemGoesUp, chord.strokeCount, size);
+    }
+
+    for (const head of chord.heads) {
+        const headX = x + (head.isDisplaced ? (stemGoesUp ? 1 : -1) * ((2 * reach) - context.lineWidth) : 0);
+        context.beginPath();
+        context.ellipse(
+            headX,
+            mapY(head.y, height),
+            size * filledNoteHead.radiusX,
+            size * filledNoteHead.radiusY,
+            filledNoteHead.rotation,
+            0,
+            Math.PI * 2);
+        context.fill();
+    }
+
+    for (const { signs, y, right } of shape.accidentals) {
+        drawSigns(context, signs, x - (right * scale) - (signs.width * size), y, size);
+    }
+}
+
+function drawStraightLine(context, x0, y0, x1, y1) {
+    context.beginPath();
+    context.moveTo(x0, y0);
+    context.lineTo(x1, y1);
+    context.stroke();
+}
+
+// Where a slur ends on a grace note, or else on a main note. The slur between the two ends beside the main note's head, on the
+// grace note's side of its stem.
+function getSlurTip(slur, sceneX, sceneY, grace, otherGrace, gracePlaces, width, height, staffSpace) {
     const curveDirection = slur.curveDirection === stemDirectionUp ? -1 : 1;
-    const tipOffset = curveDirection * staffSpace * slurTipOffsetInStaffSpaces;
-    const x0 = mapX(slur.x0, width);
-    const x1 = mapX(slur.x1, width);
-    const y0 = mapY(slur.y0, height) + tipOffset;
-    const y1 = mapY(slur.y1, height) + tipOffset;
+    const y = mapY(sceneY, height);
+    if (grace) {
+        const { group, xs } = gracePlaces[grace.group];
+        const isAtStem = slur.curveDirection === group.chords[grace.chord].stemDirection;
+        const offset = isAtStem ? slurTipOffsetFromGraceStemInStaffSpaces : slurTipOffsetFromGraceNoteInStaffSpaces;
+        return { x: xs[grace.chord], y: y + (curveDirection * staffSpace * offset) };
+    }
+
+    const x = mapX(sceneX, width);
+    if (otherGrace?.isAtItsMainNote) {
+        const { x: besideHead, y: offset } = graceSlurTipBesideHeadInStaffSpaces;
+        const side = otherGrace === slur.startGrace ? -1 : 1;
+        return {
+            x: x + (side * staffSpace * (getHeadReach(filledNoteHead) + besideHead)),
+            y: y + (curveDirection * staffSpace * offset),
+        };
+    }
+
+    return { x, y: y + (curveDirection * staffSpace * slurTipOffsetInStaffSpaces) };
+}
+
+// A slur looks like a tie, but it arcs over a whole phrase, so it rises more, and its tips stand over the middle of the heads.
+function drawSlur(context, slur, gracePlaces, width, height, staffSpace, palette = darkGrandStaffPalette) {
+    const curveDirection = slur.curveDirection === stemDirectionUp ? -1 : 1;
+    const { startGrace, stopGrace } = slur;
+    let { x: x0, y: y0 } = getSlurTip(
+        slur, slur.x0, slur.y0, startGrace, stopGrace, gracePlaces, width, height, staffSpace);
+    let { x: x1, y: y1 } = getSlurTip(
+        slur, slur.x1, slur.y1, stopGrace, startGrace, gracePlaces, width, height, staffSpace);
+    if ((startGrace ?? stopGrace)?.isAtItsMainNote) {
+        const largestRise = Math.abs(x1 - x0) * graceSlurMaximumSlope;
+        const rise = Math.max(-largestRise, Math.min(largestRise, y1 - y0));
+        if (startGrace) {
+            y1 = y0 + rise;
+        } else {
+            y0 = y1 - rise;
+        }
+    }
+
     const lengthInStaffSpaces = Math.hypot(x1 - x0, y1 - y0) / staffSpace;
     const heightInStaffSpaces = Math.min(
         slurMaximumHeightInStaffSpaces,

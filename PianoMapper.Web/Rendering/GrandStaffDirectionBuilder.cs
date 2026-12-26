@@ -3,11 +3,13 @@ namespace PianoMapper.Web.Rendering;
 /// <summary>Places a window's direction marks: which of them it shows, and where they start and end across it.</summary>
 internal static class GrandStaffDirectionBuilder
 {
-    /// <summary>The room one lane of marks takes, its air included.</summary>
-    internal const double LaneHeightInStaffSpaces = 2.2;
+    // The room one lane of marks takes, its air included. The engraved letters of a dynamic need more than words do.
+    private const double LaneHeightInStaffSpaces = 2.2;
+    private const double DynamicLaneHeightInStaffSpaces = 2.8;
 
-    /// <summary>How far a mark's ink may reach from the middle of its lane.</summary>
-    internal const double MarkReachInStaffSpaces = 1;
+    // How far a mark's ink may reach from the middle of its lane. The tail of an f reaches the furthest.
+    private const double MarkReachInStaffSpaces = 1;
+    private const double DynamicReachInStaffSpaces = 1.35;
 
     // A hairpin that runs on over a page break is neither closed nor fully open there, on either page.
     private const double NarrowBreakOpening = 0.4;
@@ -16,6 +18,14 @@ internal static class GrandStaffDirectionBuilder
     internal static bool IsVisible(ScoreDirectionMark mark, int firstMeasureIndex, int lastMeasureIndexExclusive) =>
         mark.Start.MeasureIndex < lastMeasureIndexExclusive &&
         (mark.Start.MeasureIndex >= firstMeasureIndex || mark.End?.CompareTo((firstMeasureIndex, 0)) > 0);
+
+    internal static double GetLaneHeightInStaffSpaces(IEnumerable<ScoreDirectionMark> visibleMarks, ScoreDirectionLane lane) =>
+        visibleMarks.Any(mark => mark.Lane == lane && mark.Kind == GrandStaffDirectionKind.Dynamics)
+            ? DynamicLaneHeightInStaffSpaces
+            : LaneHeightInStaffSpaces;
+
+    internal static double GetReachInStaffSpaces(GrandStaffDirectionKind kind) =>
+        kind == GrandStaffDirectionKind.Dynamics ? DynamicReachInStaffSpaces : MarkReachInStaffSpaces;
 
     internal static IReadOnlyList<GrandStaffDirection> Build(
         IReadOnlyList<ScoreDirectionMark> visibleMarks,

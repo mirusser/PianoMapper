@@ -107,11 +107,13 @@ An imported score is on the staff but not in your library yet. The bar with **Sa
 
 Import takes one part with one or two staves, or two single-staff piano parts. Playback and grading use sounding pitch; the staff shows written position, including supported octave-shift brackets.
 
-The grand staff draws dotted values through 128th notes, tuplets, chords, beam groups, key signatures, time-signature changes, ties, rests, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, turn, mordent, accidental marks, slurs, arpeggios, and glissando/slide.
+The grand staff draws dotted values through 128th notes, tuplets, chords, beam groups, key signatures, time-signature changes, the C and cut-time signs where the file asks for them, ties, rests, grace notes, tremolos, and these marks: fermata, staccato, tenuto, accent, staccatissimo, trill, turn, mordent, accidental marks, slurs, arpeggios, and glissando/slide.
 
 Tuplets that no beam of their own holds together get a bracket. Marks that belong to the music rather than to one note stand in their own rows: tempo words, metronome marks, rehearsal marks, segno and coda signs, and chord symbols above the staves; dynamics, hairpins, and expression words between or below them; pedal signs at the bottom. A pedal held over a page shows its sign in parentheses at the start of the next one.
 
-Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with a warning that practice still uses the opening tempo and metronome meter. Import fails with a readable error on more than two staves in total, grace notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
+Grace notes and tremolos are for reading only. Playback leaves grace notes out and holds a tremolo as a plain note, and practice expects neither the grace notes nor the repeated strokes. A score saved before the app could draw tremolos or the C and cut-time signs shows them after you import its file again.
+
+Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with a warning that practice still uses the opening tempo and metronome meter. Import fails with a readable error on more than two staves in total, cue notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
 
 ### Repeats and endings
 
@@ -137,7 +139,7 @@ Choose a measure range and pick both staves, treble, or bass for playback and pr
 Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Measures per page** for scores and exercises, and on a phone the tempo. The left and right chevrons beneath the notation move between measure pages. Their hover labels are **Previous measure** and **Next measure**. The `[` and `]` shortcuts also change pages. The browser remembers these settings for your next visit, like the options in the other panels. The selected measures, meter and tempo of a loaded score are not among them: opening the score again starts from its own.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
-- **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Their settings carry across free play, scores, exercises and review.
+- **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note; fewer **Measures per page** make them larger. Their settings carry across free play, scores, exercises and review.
 - **Note lengths** (off by default) draws a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. In note checking and **Wait for me** exercises, each bar fills from the moment you press its key, even when the score cursor is waiting.
 
 ### Saved scores

@@ -98,7 +98,6 @@ public sealed partial class MusicXmlScoreReaderTests
     [InlineData("delayed-turn")]
     [InlineData("vertical-turn")]
     [InlineData("schleifer")]
-    [InlineData("tremolo")]
     [InlineData("haydn")]
     [InlineData("other-ornament")]
     public void Read_OrnamentWithoutAGlyph_IsAcceptedAndReported(string element)

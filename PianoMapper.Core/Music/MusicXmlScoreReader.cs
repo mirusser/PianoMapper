@@ -156,6 +156,7 @@ public sealed partial class MusicXmlScoreReader
         StemElementName,
         AccidentalElementName,
         TimeModificationElementName,
+        GraceElementName,
         "instrument",
         "footnote",
         "level",
@@ -529,6 +530,7 @@ public sealed partial class MusicXmlScoreReader
                 // An end is measured from the written staff, so under a clef that is not drawn it misses the drawn head.
                 StemEndYInTenths = isInDrawnClef ? stem.EndYInTenths : null,
                 Voice = FindChild(noteElement, VoiceElementName)?.Value.Trim() ?? "1",
+                Tremolo = ParseTremolo(noteElement, warnings),
             });
         }
 
@@ -1086,23 +1088,23 @@ public sealed partial class MusicXmlScoreReader
             return DeriveNoteValue(durationDivisions, divisions, tupletActualNotes, tupletNormalNotes);
         }
 
-        string type = typeElement.Value;
-        int denominator = type switch
-        {
-            "whole" => 1,
-            "half" => 2,
-            "quarter" => 4,
-            "eighth" => 8,
-            "16th" => 16,
-            "32nd" => 32,
-            "64th" => 64,
-            "128th" => 128,
-            _ => throw new NotSupportedException($"Unsupported MusicXML note type '{type}'."),
-        };
-        var noteValue = new NoteValue(denominator, dots, tupletActualNotes, tupletNormalNotes);
+        var noteValue = new NoteValue(ParseNoteType(typeElement), dots, tupletActualNotes, tupletNormalNotes);
         ValidateDuration(durationDivisions, divisions, divisionsSpecified, noteValue);
         return noteValue;
     }
+
+    private static int ParseNoteType(XElement typeElement) => typeElement.Value switch
+    {
+        "whole" => 1,
+        "half" => 2,
+        "quarter" => 4,
+        "eighth" => 8,
+        "16th" => 16,
+        "32nd" => 32,
+        "64th" => 64,
+        "128th" => 128,
+        var type => throw new NotSupportedException($"Unsupported MusicXML note type '{type}'."),
+    };
 
     // <type> is optional in MusicXML: without it the written value is whatever single (dotted) note value
     // the duration comes to once any <time-modification> is undone.

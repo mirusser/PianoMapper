@@ -33,6 +33,15 @@ public sealed class GrandStaffSceneContractTests
     }
 
     [Fact]
+    public void GrandStaffTremoloSpan_MatchesCanvasJsTremoloSpans()
+    {
+        Assert.Equal(0, (int)GrandStaffTremoloSpan.None);
+        Assert.Equal(1, (int)GrandStaffTremoloSpan.BetweenStems);
+        Assert.Equal(2, (int)GrandStaffTremoloSpan.BetweenHeads);
+        Assert.Equal(3, Enum.GetValues<GrandStaffTremoloSpan>().Length);
+    }
+
+    [Fact]
     public void GrandStaffLineKind_MatchesCanvasJsLineKindConstants()
     {
         Assert.Equal(0, (int)GrandStaffLineKind.Staff);

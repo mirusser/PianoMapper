@@ -13,4 +13,6 @@ public sealed record GrandStaffSlur(
     double Y0,
     double X1,
     double Y1,
-    StemDirection CurveDirection);
+    StemDirection CurveDirection,
+    GrandStaffGraceSlurEnd? StartGrace = null,
+    GrandStaffGraceSlurEnd? StopGrace = null);

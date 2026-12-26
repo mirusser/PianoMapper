@@ -41,6 +41,9 @@ public sealed record ScoreNote(
 
     /// <summary>The MusicXML voice within a polyphonic staff, or null when the staff contains one note voice.</summary>
     public string? Voice { get; init; }
+
+    /// <summary>The tremolo strokes the note is written with. They are only drawn: the note is played and graded as one note.</summary>
+    public ScoreTremolo? Tremolo { get; init; }
 }
 
 internal sealed class ScoreBeamList : IReadOnlyList<ScoreBeam>, IEquatable<ScoreBeamList>

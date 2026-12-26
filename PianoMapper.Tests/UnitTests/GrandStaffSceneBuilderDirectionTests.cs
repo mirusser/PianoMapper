@@ -30,6 +30,9 @@ public sealed partial class GrandStaffSceneBuilderTests
 
     private static double HalfLane(GrandStaffScene scene) => StaffSpaceOf(scene);
 
+    // The tail of an f reaches this far under the middle of its lane (scene-contract.test.mjs pins its outline).
+    private static double DynamicReach(GrandStaffScene scene) => 1.35 * StaffSpaceOf(scene);
+
     [Fact]
     public void BuildScore_TempoWordsAndMetronome_StandTogetherOverEverythingAtTheirOnset()
     {
@@ -68,13 +71,28 @@ public sealed partial class GrandStaffSceneBuilderTests
         double y = scene.Directions[0].Y;
         Assert.Equal(y, scene.Directions[1].Y);
         double trebleBottomY = StaffLineYsOf(scene, Staff.Treble).Min();
-        Assert.True(y + HalfLane(scene) < trebleBottomY);
+        Assert.True(y + DynamicReach(scene) < trebleBottomY);
         double highestBelow = scene.Notes
             .SelectMany(note => new[] { note.LabelY, note.FingeringY })
             .OfType<double>()
             .Where(rowY => rowY < trebleBottomY)
             .Max();
-        Assert.True(y - HalfLane(scene) >= highestBelow - 1e-9);
+        Assert.True(y - DynamicReach(scene) >= highestBelow - 1e-9);
+    }
+
+    [Fact]
+    public void BuildScore_WordsWithoutDynamics_KeepTheirLowerLane()
+    {
+        GrandStaffScene Build(ScoreDirectionKind kind) => GrandStaffSceneBuilder.BuildScore(
+            DirectionScore(DirectionMeasure(0, BelowTreble(kind, 0, "f"))), firstVisibleMeasure: 0);
+        double GetRoomOverLane(GrandStaffScene scene) =>
+            (StaffLineYsOf(scene, Staff.Treble).Min() - Assert.Single(scene.Directions).Y) / StaffSpaceOf(scene);
+
+        // Half of the 0.6 staff spaces that the letters of a dynamic need more than a line of words does.
+        Assert.Equal(
+            GetRoomOverLane(Build(ScoreDirectionKind.Words)) + 0.3,
+            GetRoomOverLane(Build(ScoreDirectionKind.Dynamics)),
+            precision: 6);
     }
 
     [Fact]

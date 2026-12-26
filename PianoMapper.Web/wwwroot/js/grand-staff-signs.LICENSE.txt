@@ -1,10 +1,10 @@
 grand-staff-signs.js and grand-staff-marks.js
 
-The outlines of the clefs, the accidentals and the digits of a time signature
-(grand-staff-signs.js), and of the rests, articulations, fermatas, ornaments,
-pedal marks, segno and coda (grand-staff-marks.js) come from the font Finale
-Maestro 2.7 by MakeMusic, Inc. They were taken from FinaleMaestro.otf in the
-MuseScore repository:
+The outlines of the clefs, the accidentals and the digits and C signs of a time
+signature (grand-staff-signs.js), and of the rests, articulations, fermatas,
+ornaments, pedal marks, segno, coda and the letters of dynamics
+(grand-staff-marks.js) come from the font Finale Maestro 2.7 by MakeMusic, Inc.
+They were taken from FinaleMaestro.otf in the MuseScore repository:
 https://github.com/musescore/MuseScore/tree/v4.5/fonts/finalemaestro
 
 Changed: only some of the font's glyphs, their curves flattened to polygons and

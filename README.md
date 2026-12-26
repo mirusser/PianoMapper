@@ -107,7 +107,7 @@ dotnet build PianoMapper.slnx --configuration Release
 
 > [!IMPORTANT]
 >
-> - MusicXML import takes one part with one or two staves, or two single-staff parts. Meter changes at measure boundaries and numeric tempo changes are retained. Practice uses the opening tempo and metronome meter. Grace notes, mid-measure meter changes and more than two staves cause readable import errors.
+> - MusicXML import takes one part with one or two staves, or two single-staff parts. Meter changes at measure boundaries and numeric tempo changes are retained. Practice uses the opening tempo and metronome meter. Mid-measure meter changes, cue notes and more than two staves cause readable import errors. Grace notes and tremolos are drawn but not played or graded.
 > - Clef changes and trill lines are omitted from the drawing and listed under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
 > - [Image and PDF import](docs/user-guide.md#image-and-pdf-import) screens for printed piano music on every page. The filter can miss unsuitable content or reject valid scores. Recognition is approximate. Check pitches, rhythm and fingering against the original before practicing.
 > - [AI review](docs/ai-image-review.md) is experimental and off by default. It requires HTTPS, server configuration and your own OpenRouter key. Opting in for an import sends screened page images and recognized MusicXML to OpenRouter and may incur charges.

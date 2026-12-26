@@ -32,6 +32,10 @@ public sealed partial class MusicXmlScoreReader
             ["shake"] = ScoreOrnament.Shake,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    private const int DefaultTremoloMarks = 3;
+    private const int MaximumTremoloMarks = 8;
+    private const string TremoloElementName = "tremolo";
+
     private static ScoreArticulation? ParseArticulation(XElement noteElement, MusicXmlImportWarnings warnings)
     {
         ScoreArticulation? articulation = null;
@@ -61,13 +65,47 @@ public sealed partial class MusicXmlScoreReader
             {
                 ornament = (ornament ?? 0) | mapped;
             }
-            else
+            else if (name != TremoloElementName)
             {
                 warnings.Add(name);
             }
         }
 
         return ornament;
+    }
+
+    // A tremolo without strokes (an unmeasured one) has a sign of its own, which this app does not draw.
+    private static ScoreTremolo? ParseTremolo(XElement noteElement, MusicXmlImportWarnings warnings)
+    {
+        var tremolo = GetNotationChildren(noteElement, OrnamentsElementName)
+            .FirstOrDefault(element => element.Name.LocalName == TremoloElementName);
+        if (tremolo is null)
+        {
+            return null;
+        }
+
+        string type = tremolo.Attribute("type")?.Value ?? "single";
+        ScoreTremoloKind? kind = type switch
+        {
+            "single" => ScoreTremoloKind.Single,
+            "start" => ScoreTremoloKind.Start,
+            "stop" => ScoreTremoloKind.Stop,
+            "unmeasured" => null,
+            _ => throw new InvalidDataException($"Invalid MusicXML <{TremoloElementName}> type '{type}'."),
+        };
+        int marks = tremolo.Value.Trim().Length == 0 ? DefaultTremoloMarks : ParseInt(tremolo, TremoloElementName);
+        if (marks is < 0 or > MaximumTremoloMarks)
+        {
+            throw new InvalidDataException($"Invalid MusicXML <{TremoloElementName}> value '{marks}'.");
+        }
+
+        if (kind is null || marks == 0)
+        {
+            warnings.Add(TremoloElementName);
+            return null;
+        }
+
+        return new ScoreTremolo(marks, kind.Value);
     }
 
     // Every child of every <articulations>/<ornaments> (a note may repeat the container) in document order.

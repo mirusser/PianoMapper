@@ -20,4 +20,11 @@ public sealed record ScoreMeasure(
     ScoreBarline? RightBarline = null,
     IReadOnlyList<ScoreDirection>? Directions = null,
     double? LengthInBeats = null,
-    TimeSignature? TimeSignature = null);
+    TimeSignature? TimeSignature = null)
+{
+    /// <summary>The sign this measure's own <see cref="TimeSignature"/> is printed as, or null for numbers.</summary>
+    public ScoreTimeSymbol? TimeSymbol { get; init; }
+
+    /// <summary>The measure's grace notes in the order they are written.</summary>
+    public IReadOnlyList<ScoreGraceNote> GraceNotes { get; init; } = [];
+}

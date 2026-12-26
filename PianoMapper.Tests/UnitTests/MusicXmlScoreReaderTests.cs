@@ -347,9 +347,9 @@ public sealed partial class MusicXmlScoreReaderTests
     {
         var reader = new MusicXmlScoreReader();
 
-        var exception = Assert.Throws<NotSupportedException>(() => reader.Read(Fixture("unsupported-grace.musicxml")));
+        var exception = Assert.Throws<NotSupportedException>(() => reader.Read(Fixture("unsupported-cue.musicxml")));
 
-        Assert.Contains("<grace>", exception.Message);
+        Assert.Contains("<cue>", exception.Message);
     }
 
     [Theory]

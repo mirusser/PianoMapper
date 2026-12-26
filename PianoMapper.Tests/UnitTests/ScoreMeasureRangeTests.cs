@@ -35,6 +35,38 @@ public sealed class ScoreMeasureRangeTests
     }
 
     [Theory]
+    [InlineData(0, ScoreTimeSymbol.Common, null)] // opens with the score's own C
+    [InlineData(1, ScoreTimeSymbol.Common, ScoreTimeSymbol.Cut)] // opens with a meter of its own, stated on its first measure
+    [InlineData(2, null, null)] // the score's meter again, now as digits
+    public void Create_RangeAfterMeterChanges_OpensWithTheSignInEffect(
+        int firstMeasureIndex, ScoreTimeSymbol? expectedOfScore, ScoreTimeSymbol? expectedOfFirstMeasure)
+    {
+        var fourFour = new TimeSignature(4, new NoteValue(4));
+        var score = new Score(
+            "Signs",
+            fourFour,
+            new Tempo(100),
+            0,
+            [
+                new ScoreMeasure([], []),
+                new ScoreMeasure([], [], TimeSignature: new TimeSignature(2, new NoteValue(2))) { TimeSymbol = ScoreTimeSymbol.Cut },
+                new ScoreMeasure([], [], TimeSignature: fourFour),
+                new ScoreMeasure([], []),
+            ])
+        {
+            TimeSymbol = ScoreTimeSymbol.Common,
+        };
+
+        Score selected = ScoreMeasureRange.Create(score, firstMeasureIndex, lastMeasureIndex: 3);
+
+        Assert.Equal(expectedOfScore, selected.TimeSymbol);
+        Assert.Equal(expectedOfFirstMeasure, selected.Measures[0].TimeSymbol);
+        Assert.Equal(
+            ScoreMeters.GetSymbolsByMeasure(score)[firstMeasureIndex..],
+            ScoreMeters.GetSymbolsByMeasure(selected));
+    }
+
+    [Theory]
     [InlineData(-1, 0)]
     [InlineData(2, 1)]
     [InlineData(0, 3)]

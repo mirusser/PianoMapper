@@ -29,13 +29,7 @@ internal static partial class PrintedScore
     /// </summary>
     private static Score ReadMozart(string name)
     {
-        XDocument xml = XDocument.Load(GetFixturePath(name + ".musicxml"));
-        // The reader rejects grace notes, which take no time of their own.
-        xml.Descendants("note").Where(note => note.Element("grace") is not null).Remove();
-        using var stream = new MemoryStream();
-        xml.Save(stream);
-        stream.Position = 0;
-        Score played = new MusicXmlScoreReader().Read(stream, name + ".musicxml");
+        Score played = new MusicXmlScoreReader().Read(GetFixturePath(name + ".musicxml"));
         Score variation = ReadFacts(name + ".variation-1.facts.txt");
         ScoreMeasure[] printed = [.. played.Measures.Take(8), .. played.Measures.Skip(16).Take(10), .. variation.Measures];
         return played with

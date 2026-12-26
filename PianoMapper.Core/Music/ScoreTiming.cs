@@ -46,11 +46,15 @@ public static class ScoreTiming
                 measureIndex > 0 ? marks[measureIndex].KeyFifths : null,
                 marks[measureIndex].LeftBarline,
                 marks[measureIndex].RightBarline,
-                marks[measureIndex].Directions.Count == 0 ? null : marks[measureIndex].Directions))
+                marks[measureIndex].Directions.Count == 0 ? null : marks[measureIndex].Directions)
+            {
+                GraceNotes = marks[measureIndex].GraceNotes,
+            })
             .ToArray();
         return source with
         {
             TimeSignature = timeSignature,
+            TimeSymbol = null,
             Tempo = tempo,
             KeyFifths = initialKeyFifths,
             Measures = measures,
@@ -92,9 +96,11 @@ public static class ScoreTiming
         internal ScoreBarline? RightBarline { get; set; }
 
         internal List<ScoreDirection> Directions { get; } = [];
+
+        internal List<ScoreGraceNote> GraceNotes { get; } = [];
     }
 
-    // Key changes, barline signs and directions belong to where they sit in the source; under the new bar lines
+    // Key changes, barline signs, directions and grace notes belong to where they sit in the source; under the new bar lines
     // they go to the measure that holds that musical position, which is the same measure when the meter is unchanged.
     // Repeats and endings mean something only on a barline, and only together: unless all of them still fall on one,
     // none is kept.
@@ -141,6 +147,15 @@ public static class ScoreTiming
                     targetBeatsPerSourceBeat);
                 marks[Math.Min(directionMeasure, targetMeasureCount - 1)].Directions.Add(
                     direction with { BeatOffset = directionOffset });
+            }
+
+            foreach (ScoreGraceNote graceNote in measure.GraceNotes)
+            {
+                double beats = startBeats + graceNote.BeatOffset;
+                (int graceMeasure, double graceOffset) = MapPosition(beats, targetTimeSignature, targetBeatsPerSourceBeat);
+                bool endsMeasure = beats >= endBeats - BeatComparisonTolerance && graceOffset == 0;
+                marks[Math.Min(endsMeasure ? graceMeasure - 1 : graceMeasure, targetMeasureCount - 1)].GraceNotes.Add(
+                    graceNote with { BeatOffset = endsMeasure ? targetTimeSignature.Numerator : graceOffset });
             }
         }
 

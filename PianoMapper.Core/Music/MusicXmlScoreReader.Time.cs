@@ -12,7 +12,7 @@ public sealed partial class MusicXmlScoreReader
     private const string TimeSymbolWarning = "time symbol";
 
     // An additive meter such as 3+2/8 is counted as its sum (5/8), and its printed form is not kept. Pairs that disagree
-    // on the beat type (3/4 + 2/8) have no single meter. A common or cut time sign is drawn as numerals.
+    // on the beat type (3/4 + 2/8) have no single meter.
     private static TimeSignature ParseTime(XElement time, MusicXmlImportWarnings warnings)
     {
         if (FindChild(time, "senza-misura") is not null)
@@ -48,17 +48,29 @@ public sealed partial class MusicXmlScoreReader
             warnings.Add(AdditiveMeterWarning);
         }
 
-        if (time.Attribute("symbol")?.Value is { } symbol and not "normal")
-        {
-            warnings.Add(TimeSymbolWarning);
-        }
-
         if (time.Attribute(PrintObjectAttributeName)?.Value == "no")
         {
             warnings.Add(HiddenTimeSignatureWarning);
         }
 
         return new TimeSignature(numerator, new NoteValue(beatTypes[0]));
+    }
+
+    // The other symbols (a single number, a note under it) are drawn as numerals.
+    private static ScoreTimeSymbol? ParseTimeSymbol(XElement time, MusicXmlImportWarnings warnings)
+    {
+        switch (time.Attribute("symbol")?.Value)
+        {
+            case "common":
+                return ScoreTimeSymbol.Common;
+            case "cut":
+                return ScoreTimeSymbol.Cut;
+            case null or "normal":
+                return null;
+            default:
+                warnings.Add(TimeSymbolWarning);
+                return null;
+        }
     }
 
     private static int ParsePositiveMeterNumber(string text, XElement beats)

@@ -1965,6 +1965,37 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
+    public void BuildScore_TimeSymbols_DrawOneSignPerStaffOnItsMiddleLine()
+    {
+        var score = new Score(
+            "Signs",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(60),
+            0,
+            [
+                new ScoreMeasure([], []),
+                new ScoreMeasure([], [], TimeSignature: new TimeSignature(2, new NoteValue(2))) { TimeSymbol = ScoreTimeSymbol.Cut },
+                new ScoreMeasure([], []),
+            ])
+        {
+            TimeSymbol = ScoreTimeSymbol.Common,
+        };
+
+        var first = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+        var second = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 2, visibleMeasureCount: 1);
+
+        GrandStaffGlyph[] GetSigns(GrandStaffScene scene) =>
+            [.. scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.TimeSignature)];
+        Assert.Equal(["𝄴", "𝄴", "𝄵", "𝄵"], GetSigns(first).Select(glyph => glyph.Text));
+        Assert.All(GetSigns(first)[..2], glyph => Assert.True(glyph.X < GrandStaffLayout.ScoreX0 && glyph.RoomEndX is null));
+        Assert.All(GetSigns(first)[2..], glyph => Assert.True(glyph.X > GrandStaffLayout.ScoreX0 && glyph.RoomEndX is not null));
+        double[] middleLineYs = [.. StaffLineYsOf(first, Staff.Treble).Order().Skip(2).Take(1), .. StaffLineYsOf(first, Staff.Bass).Order().Skip(2).Take(1)];
+        Assert.Equal([.. middleLineYs, .. middleLineYs], GetSigns(first).Select(glyph => glyph.Y));
+        // A row that starts after the change opens with the sign still in effect.
+        Assert.Equal(["𝄵", "𝄵"], GetSigns(second).Select(glyph => glyph.Text));
+    }
+
+    [Fact]
     public void BuildScore_OpeningMeter_HasNoRoomOfItsOwn()
     {
         var scene = BuildMeterChange(new TimeSignature(3, new NoteValue(4)), keyFifths: null, measuresPerRow: 5);

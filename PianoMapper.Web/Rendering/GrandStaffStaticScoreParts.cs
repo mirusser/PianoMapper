@@ -31,6 +31,8 @@ internal readonly record struct GrandStaffStaticScoreParts(
 
     internal IReadOnlyList<GrandStaffDirection> Directions { get; init; } = [];
 
+    internal IReadOnlyList<GrandStaffGraceGroup> GraceGroups { get; init; } = [];
+
     /// <summary>The octave-shift lines of the row, which a key nobody wrote reads under too.</summary>
     internal IReadOnlyList<GrandStaffOctaveShift> OctaveShifts { get; init; } = [];
 

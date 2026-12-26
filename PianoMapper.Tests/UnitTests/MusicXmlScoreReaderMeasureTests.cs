@@ -170,15 +170,43 @@ public sealed partial class MusicXmlScoreReaderTests
     }
 
     [Theory]
-    [InlineData("symbol=\"common\"")]
-    [InlineData("symbol=\"cut\"")]
     [InlineData("symbol=\"single-number\"")]
-    public void Read_TimeSymbol_IsAcceptedAndReportedBecauseNumeralsAreDrawn(string attribute)
+    [InlineData("symbol=\"note\"")]
+    public void Read_TimeSymbolWithoutASign_IsAcceptedAndReportedBecauseNumeralsAreDrawn(string attribute)
     {
         var result = ReadMeasures(
             $"<measure number=\"1\">{TimeAttributes($"<time {attribute}><beats>4</beats><beat-type>4</beat-type></time>")}{QuarterNote()}</measure>");
 
+        Assert.Null(result.Score.TimeSymbol);
         Assert.Equal(1, WarningCount(result, "time symbol"));
+    }
+
+    [Theory]
+    [InlineData("symbol=\"common\"", 4, ScoreTimeSymbol.Common)]
+    [InlineData("symbol=\"cut\"", 2, ScoreTimeSymbol.Cut)]
+    [InlineData("symbol=\"normal\"", 4, null)]
+    [InlineData("", 2, null)]
+    public void Read_OpeningTimeSymbol_IsKeptBesideTheMeter(string attribute, int beats, ScoreTimeSymbol? expected)
+    {
+        var result = ReadMeasures(
+            $"<measure number=\"1\">{TimeAttributes($"<time {attribute}><beats>{beats}</beats><beat-type>{beats}</beat-type></time>")}{QuarterNote()}</measure>");
+
+        Assert.Equal(new TimeSignature(beats, new NoteValue(beats)), result.Score.TimeSignature);
+        Assert.Equal(expected, result.Score.TimeSymbol);
+        Assert.Equal(0, WarningCount(result, "time symbol"));
+    }
+
+    [Fact]
+    public void Read_TimeSymbolOfAMeterChange_IsKeptOnTheMeasureThatChangesIt()
+    {
+        var result = ReadMeasures(
+            $"<measure number=\"1\">{TimeAttributes("<time symbol=\"common\"><beats>4</beats><beat-type>4</beat-type></time>")}{QuarterNote()}</measure>" +
+            $"<measure number=\"2\"><attributes><time symbol=\"cut\"><beats>2</beats><beat-type>2</beat-type></time></attributes>{QuarterNote()}</measure>" +
+            $"<measure number=\"3\"><attributes><time><beats>4</beats><beat-type>4</beat-type></time></attributes>{QuarterNote()}</measure>");
+
+        Assert.Equal(ScoreTimeSymbol.Common, result.Score.TimeSymbol);
+        Assert.Equal([null, ScoreTimeSymbol.Cut, null], result.Score.Measures.Select(measure => measure.TimeSymbol));
+        Assert.Equal(0, WarningCount(result, "time symbol"));
     }
 
     [Fact]

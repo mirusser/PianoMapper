@@ -42,12 +42,18 @@ public sealed partial class MusicXmlScoreWriter
     {
         IReadOnlyList<MeasureEvent> events = GetEvents(measure, state);
         string[] voices = AssignVoices(events);
+        List<ScoreGraceNote> graceNotes = [.. measure.GraceNotes];
         int cursor = 0;
         int furthest = 0;
         for (int index = 0; index < events.Count; index++)
         {
             MeasureEvent measureEvent = events[index];
             MoveCursor(measureElement, ref cursor, measureEvent.Onset, voices[index], measureEvent.Staff);
+            foreach (ScoreGraceNote graceNote in TakeGraceNotes(graceNotes, measureEvent, voices[index], state))
+            {
+                WriteGraceNote(measureElement, graceNote, voices[index], state);
+            }
+
             if (measureEvent.Rest is { } rest)
             {
                 measureElement.Add(WriteRest(rest, measureEvent.Duration, voices[index], state));
@@ -68,11 +74,62 @@ public sealed partial class MusicXmlScoreWriter
             furthest = Math.Max(furthest, cursor);
         }
 
+        // What stands before the closing barline has no note after it.
+        foreach (ScoreGraceNote graceNote in graceNotes)
+        {
+            string voice = graceNote.Voice ?? GetFirstVoice(graceNote.Staff).ToString(CultureInfo.InvariantCulture);
+            MoveCursor(measureElement, ref cursor, state.ToDivisions(graceNote.BeatOffset), voice, graceNote.Staff);
+            WriteGraceNote(measureElement, graceNote, voice, state);
+            furthest = Math.Max(furthest, cursor);
+        }
+
         // An implicit (pickup) measure is as long as the reader's cursor gets, so a short one is filled out.
         if (measure.LengthInBeats is not null && state.GetLengthInDivisions(measure) is var length && furthest < length)
         {
             MoveCursor(measureElement, ref cursor, length, TrebleFirstVoice.ToString(CultureInfo.InvariantCulture), Staff.Treble);
         }
+    }
+
+    /// <summary>Takes the grace notes that stand before an event: those of its staff, its onset and its voice.</summary>
+    private static ScoreGraceNote[] TakeGraceNotes(
+        List<ScoreGraceNote> graceNotes, MeasureEvent measureEvent, string voice, PartState state)
+    {
+        ScoreGraceNote[] taken =
+        [
+            .. graceNotes.Where(note =>
+                note.Staff == measureEvent.Staff &&
+                state.ToDivisions(note.BeatOffset) == measureEvent.Onset &&
+                (note.Voice is null || note.Voice == voice)),
+        ];
+        graceNotes.RemoveAll(taken.Contains);
+        return taken;
+    }
+
+    private static void WriteGraceNote(XElement measureElement, ScoreGraceNote note, string voice, PartState state)
+    {
+        if (note.SoundingOctavesAboveNotated != state.ActiveOctaveShift)
+        {
+            ChangeOctaveShift(measureElement, note.SoundingOctavesAboveNotated, note.Staff, state);
+        }
+
+        var element = new XElement("note", new XElement("grace", note.HasSlash ? new XAttribute("slash", "yes") : null));
+        if (note.IsChordContinuation)
+        {
+            element.Add(new XElement("chord"));
+        }
+
+        element.Add(WritePitch(note.Pitch), new XElement(VoiceElementName, voice));
+        AddNoteType(element, note.NoteValue);
+        AddAccidental(element, note.Accidental);
+        AddStem(element, note.StemDirection, endYInTenths: null);
+        element.Add(new XElement(StaffElementName, GetStaffNumber(note.Staff)));
+        AddBeams(element, note.Beams);
+        if (note.Slur is { } slur)
+        {
+            element.Add(new XElement("notations", WriteSlurs(slur)));
+        }
+
+        measureElement.Add(element);
     }
 
     private static List<MeasureEvent> GetEvents(ScoreMeasure measure, PartState state)
@@ -131,7 +188,7 @@ public sealed partial class MusicXmlScoreWriter
                 .ToHashSet(StringComparer.Ordinal);
             var voiceEnds = new List<int>();
             var generatedVoices = new List<string>();
-            int nextVoice = staffEvents.Key == Staff.Bass ? BassFirstVoice : TrebleFirstVoice;
+            int nextVoice = GetFirstVoice(staffEvents.Key);
             foreach (int index in staffEvents.OrderBy(index => events[index].Onset))
             {
                 MeasureEvent measureEvent = events[index];
@@ -163,6 +220,8 @@ public sealed partial class MusicXmlScoreWriter
 
         return voices;
     }
+
+    private static int GetFirstVoice(Staff staff) => staff == Staff.Bass ? BassFirstVoice : TrebleFirstVoice;
 
     private static string? GetWrittenVoice(MeasureEvent measureEvent) =>
         measureEvent.Rest?.Voice ?? measureEvent.Notes.FirstOrDefault()?.Voice;
@@ -229,14 +288,7 @@ public sealed partial class MusicXmlScoreWriter
             element.Add(new XElement("chord"));
         }
 
-        var pitch = new XElement("pitch", new XElement("step", note.Pitch.Letter.ToString()));
-        if (note.Pitch.Alter != 0)
-        {
-            pitch.Add(new XElement("alter", note.Pitch.Alter));
-        }
-
-        pitch.Add(new XElement("octave", note.Pitch.Octave));
-        element.Add(pitch, new XElement(DurationElementName, state.ToDivisions(note.NoteValue)));
+        element.Add(WritePitch(note.Pitch), new XElement(DurationElementName, state.ToDivisions(note.NoteValue)));
         bool isTieStop = state.TieStops.Contains(note);
         if (isTieStop)
         {
@@ -250,25 +302,11 @@ public sealed partial class MusicXmlScoreWriter
 
         element.Add(new XElement(VoiceElementName, voice));
         AddNoteType(element, note.NoteValue);
-        if (note.Accidental is { } accidental)
-        {
-            element.Add(new XElement("accidental", GetAccidentalValue(accidental)));
-        }
-
+        AddAccidental(element, note.Accidental);
         AddTimeModification(element, note.NoteValue);
-        if (note.StemDirection is { } stemDirection)
-        {
-            var stem = new XElement("stem", stemDirection == ScoreStemDirection.Up ? "up" : "down");
-            if (note.StemEndYInTenths is { } endY)
-            {
-                stem.Add(new XAttribute("default-y", Format(endY)));
-            }
-
-            element.Add(stem);
-        }
-
+        AddStem(element, note.StemDirection, note.StemEndYInTenths);
         element.Add(new XElement(StaffElementName, GetStaffNumber(note.Staff)));
-        AddBeams(element, note);
+        AddBeams(element, GetBeams(note));
         var notations = WriteNotations(note, isTieStop);
         if (notations.HasElements)
         {
@@ -276,6 +314,36 @@ public sealed partial class MusicXmlScoreWriter
         }
 
         return element;
+    }
+
+    private static XElement WritePitch(Pitch pitch) => new(
+        "pitch",
+        new XElement("step", pitch.Letter.ToString()),
+        pitch.Alter == 0 ? null : new XElement("alter", pitch.Alter),
+        new XElement("octave", pitch.Octave));
+
+    private static void AddAccidental(XElement element, ScoreAccidental? accidental)
+    {
+        if (accidental is { } value)
+        {
+            element.Add(new XElement("accidental", GetAccidentalValue(value)));
+        }
+    }
+
+    private static void AddStem(XElement element, ScoreStemDirection? direction, double? endYInTenths)
+    {
+        if (direction is null)
+        {
+            return;
+        }
+
+        var stem = new XElement("stem", direction == ScoreStemDirection.Up ? "up" : "down");
+        if (endYInTenths is { } endY)
+        {
+            stem.Add(new XAttribute("default-y", Format(endY)));
+        }
+
+        element.Add(stem);
     }
 
     private static XElement WriteRest(ScoreRest rest, int duration, string voice, PartState state)
@@ -335,17 +403,18 @@ public sealed partial class MusicXmlScoreWriter
     }
 
     // A note from before beam levels were kept has only its primary beam's state, which is written as beam level 1.
-    private static void AddBeams(XElement element, ScoreNote note)
+    private static IReadOnlyList<ScoreBeam> GetBeams(ScoreNote note) => note.Beams.Count > 0
+        ? note.Beams
+        : note.BeamState switch
+        {
+            BeamState.Begin => [new ScoreBeam(1, ScoreBeamKind.Begin)],
+            BeamState.Continue => [new ScoreBeam(1, ScoreBeamKind.Continue)],
+            BeamState.End => [new ScoreBeam(1, ScoreBeamKind.End)],
+            _ => [],
+        };
+
+    private static void AddBeams(XElement element, IReadOnlyList<ScoreBeam> beams)
     {
-        IEnumerable<ScoreBeam> beams = note.Beams.Count > 0
-            ? note.Beams
-            : note.BeamState switch
-            {
-                BeamState.Begin => [new ScoreBeam(1, ScoreBeamKind.Begin)],
-                BeamState.Continue => [new ScoreBeam(1, ScoreBeamKind.Continue)],
-                BeamState.End => [new ScoreBeam(1, ScoreBeamKind.End)],
-                _ => [],
-            };
         foreach (var beam in beams)
         {
             element.Add(new XElement(
@@ -358,7 +427,7 @@ public sealed partial class MusicXmlScoreWriter
                     ScoreBeamKind.End => "end",
                     ScoreBeamKind.ForwardHook => "forward hook",
                     ScoreBeamKind.BackwardHook => "backward hook",
-                    _ => throw new ArgumentOutOfRangeException(nameof(note), beam.Kind, "Unknown beam kind."),
+                    _ => throw new ArgumentOutOfRangeException(nameof(beams), beam.Kind, "Unknown beam kind."),
                 }));
         }
     }
@@ -376,9 +445,9 @@ public sealed partial class MusicXmlScoreWriter
             notations.Add(new XElement("tied", new XAttribute(TypeAttributeName, "start")));
         }
 
-        foreach (var slur in note.Slur?.Chain() ?? [])
+        if (note.Slur is { } slur)
         {
-            notations.Add(WritePairing("slur", slur.IsStart, slur.Number));
+            notations.Add(WriteSlurs(slur));
         }
 
         if (note.Glissando is { } glissando)
@@ -387,11 +456,12 @@ public sealed partial class MusicXmlScoreWriter
             notations.Add(WritePairing(name, glissando.IsStart, glissando.Number));
         }
 
-        if (note.Ornament is { } ornament)
+        if (note.Ornament is not null || note.Tremolo is not null)
         {
             notations.Add(new XElement(
                 "ornaments",
-                OrnamentElements.Where(pair => ornament.HasFlag(pair.Ornament)).Select(pair => new XElement(pair.ElementName))));
+                OrnamentElements.Where(pair => note.Ornament?.HasFlag(pair.Ornament) == true).Select(pair => new XElement(pair.ElementName)),
+                note.Tremolo is { } tremolo ? WriteTremolo(tremolo) : null));
         }
 
         if (note.Fingering is { } fingering)
@@ -433,6 +503,21 @@ public sealed partial class MusicXmlScoreWriter
 
         return notations;
     }
+
+    private static IEnumerable<XElement> WriteSlurs(ScoreSlur slur) =>
+        slur.Chain().Select(end => WritePairing("slur", end.IsStart, end.Number));
+
+    private static XElement WriteTremolo(ScoreTremolo tremolo) =>
+        new(
+            "tremolo",
+            new XAttribute(TypeAttributeName, tremolo.Kind switch
+            {
+                ScoreTremoloKind.Single => "single",
+                ScoreTremoloKind.Start => "start",
+                ScoreTremoloKind.Stop => "stop",
+                _ => throw new ArgumentOutOfRangeException(nameof(tremolo), tremolo.Kind, "Unknown tremolo kind."),
+            }),
+            tremolo.Marks);
 
     private static XElement WritePairing(string name, bool isStart, int number) =>
         new(

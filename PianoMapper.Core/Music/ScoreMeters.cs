@@ -21,4 +21,21 @@ public static class ScoreMeters
 
         return meters;
     }
+
+    /// <summary>The sign that the meter in effect in every measure is printed as, or null for numbers.</summary>
+    public static ScoreTimeSymbol?[] GetSymbolsByMeasure(Score score)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+
+        var symbols = new ScoreTimeSymbol?[score.Measures.Count];
+        ScoreTimeSymbol? current = score.TimeSymbol;
+        for (int index = 0; index < symbols.Length; index++)
+        {
+            ScoreMeasure measure = score.Measures[index];
+            current = measure.TimeSignature is null ? current : measure.TimeSymbol;
+            symbols[index] = current;
+        }
+
+        return symbols;
+    }
 }

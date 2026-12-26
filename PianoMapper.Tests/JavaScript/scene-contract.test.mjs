@@ -35,10 +35,11 @@ import {
     staffLineKind,
     stemDirectionUp,
     timeSignatureGlyphKind,
+    tremoloSpans,
     verdictColors,
     verdictMarks,
 } from "../../PianoMapper.Web/wwwroot/js/canvas.js";
-import { grandStaffMarks } from "../../PianoMapper.Web/wwwroot/js/grand-staff-marks.js";
+import { dynamicLetters, grandStaffMarks } from "../../PianoMapper.Web/wwwroot/js/grand-staff-marks.js";
 import { grandStaffSigns } from "../../PianoMapper.Web/wwwroot/js/grand-staff-signs.js";
 
 test("scene kind constants match PianoCanvasSceneKind ordinals", () => {
@@ -62,6 +63,10 @@ test("line kind constants match GrandStaffLineKind ordinals", () => {
 
 test("direction kinds match GrandStaffDirectionKind ordinals", () => {
     assert.deepEqual(directionKinds, { text: 0, expression: 1, boxedText: 2, dynamics: 3, pedal: 4, hairpin: 5 });
+});
+
+test("tremolo spans match GrandStaffTremoloSpan ordinals", () => {
+    assert.deepEqual(tremoloSpans, { none: 0, betweenStems: 1, betweenHeads: 2 });
 });
 
 test("clef glyph kind constant matches GrandStaffGlyphKind.Clef ordinal", () => {
@@ -111,6 +116,16 @@ test("every mark has an outline of the height that the scene reckons with", () =
         const { top, bottom } = grandStaffMarks[text];
         assert.ok(Math.abs(bottom - top - height) < 0.011, `${text} is ${bottom - top}`);
     }
+});
+
+test("the letters of dynamics stay inside the reach that the scene keeps for them", () => {
+    // Their baseline is 0.57 staff spaces under the middle of the lane. GrandStaffDirectionBuilder.DynamicReachInStaffSpaces.
+    const [above, below] = [
+        Math.max(...Object.values(dynamicLetters).map(letter => -letter.top)) - 0.57,
+        Math.max(...Object.values(dynamicLetters).map(letter => letter.bottom)) + 0.57,
+    ];
+    assert.ok(above > 1.2 && above <= 1.35, `they reach ${above} up`);
+    assert.ok(below > 1.3 && below <= 1.35, `they reach ${below} down`);
 });
 
 test("every rest has an outline that reaches as far from its place as the scene reckons with", () => {

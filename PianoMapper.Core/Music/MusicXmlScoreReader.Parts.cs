@@ -60,7 +60,7 @@ public sealed partial class MusicXmlScoreReader
         }
 
         var tempo = new Tempo(state.QuarterNotesPerMinute * MusicalTime.GetBeats(new NoteValue(4), state.TimeSignature));
-        return new Score(title, state.TimeSignature, tempo, state.InitialKeyFifths, measures);
+        return new Score(title, state.TimeSignature, tempo, state.InitialKeyFifths, measures) { TimeSymbol = state.TimeSymbol };
     }
 
     private static bool IsBassPart(PartResult part) =>
@@ -111,7 +111,15 @@ public sealed partial class MusicXmlScoreReader
                 MergeOptionalBarlines(first.RightBarline, second.RightBarline),
                 MergeDirections(first.Directions, second.Directions),
                 first.LengthInBeats,
-                first.TimeSignature))
+                first.TimeSignature)
+            {
+                TimeSymbol = first.TimeSymbol,
+                GraceNotes =
+                [
+                    .. first.GraceNotes.Select(note => note with { Staff = Staff.Treble }),
+                    .. second.GraceNotes.Select(note => note with { Staff = Staff.Bass }),
+                ],
+            })
             .ToList();
 
     private static ScoreBarline? MergeOptionalBarlines(ScoreBarline? upper, ScoreBarline? lower) =>

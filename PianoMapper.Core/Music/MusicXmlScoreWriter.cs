@@ -127,7 +127,7 @@ public sealed partial class MusicXmlScoreWriter
                 "attributes",
                 new XElement("divisions", state.Divisions),
                 WriteKey(state.KeyFifths),
-                WriteTime(meter),
+                WriteTime(meter, state.Score.TimeSymbol),
                 new XElement("staves", BassStaffNumber),
                 WriteClef(TrebleStaffNumber, "G", 2),
                 WriteClef(BassStaffNumber, "F", 4));
@@ -142,20 +142,30 @@ public sealed partial class MusicXmlScoreWriter
 
         if (measure.TimeSignature is { } signature)
         {
-            attributes.Add(WriteTime(signature));
+            attributes.Add(WriteTime(signature, measure.TimeSymbol));
         }
 
         return attributes.HasElements ? attributes : null;
     }
 
-    private static XElement WriteTime(TimeSignature meter)
+    private static XElement WriteTime(TimeSignature meter, ScoreTimeSymbol? symbol)
     {
         if (meter.BeatNoteValue is not { Dots: 0, TupletActualNotes: 1, TupletNormalNotes: 1 })
         {
             throw new NotSupportedException("A time signature whose beat is dotted or a tuplet cannot be written as MusicXML.");
         }
 
-        return new XElement("time", new XElement("beats", meter.Numerator), new XElement("beat-type", meter.BeatNoteValue.Denominator));
+        return new XElement(
+            "time",
+            symbol switch
+            {
+                null => null,
+                ScoreTimeSymbol.Common => new XAttribute("symbol", "common"),
+                ScoreTimeSymbol.Cut => new XAttribute("symbol", "cut"),
+                _ => throw new ArgumentOutOfRangeException(nameof(symbol), symbol, "Unknown time symbol."),
+            },
+            new XElement("beats", meter.Numerator),
+            new XElement("beat-type", meter.BeatNoteValue.Denominator));
     }
 
     private static XElement WriteKey(int fifths) => new("key", new XElement("fifths", fifths));
@@ -232,6 +242,11 @@ public sealed partial class MusicXmlScoreWriter
             {
                 Include(GetQuarterNotes(rest.NoteValue).Denominator);
                 Include(GetDenominator(BeatsToQuarterNotes(rest.BeatOffset, score.TimeSignature)));
+            }
+
+            foreach (var graceNote in measure.GraceNotes)
+            {
+                Include(GetDenominator(BeatsToQuarterNotes(graceNote.BeatOffset, score.TimeSignature)));
             }
 
             foreach (var direction in measure.Directions ?? [])

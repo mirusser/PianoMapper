@@ -23,7 +23,8 @@ public static class ScoreDocumentSerializer
             score.Tempo.BeatsPerMinute,
             score.KeyFifths,
             score.Measures.Select(ToDocument).ToArray(),
-            score.WorkNumber);
+            score.WorkNumber,
+            score.TimeSymbol);
         return JsonSerializer.Serialize(document, JsonOptions);
     }
 
@@ -55,6 +56,7 @@ public static class ScoreDocumentSerializer
             document.Measures.Select(FromDocument).ToArray())
         {
             WorkNumber = document.WorkNumber,
+            TimeSymbol = document.TimeSymbol,
         };
     }
 
@@ -68,7 +70,9 @@ public static class ScoreDocumentSerializer
             measure.Directions?.Select(ToDocument).ToArray(),
             measure.LengthInBeats,
             measure.TimeSignature?.Numerator,
-            measure.TimeSignature is { } signature ? ToDocument(signature.BeatNoteValue) : null);
+            measure.TimeSignature is { } signature ? ToDocument(signature.BeatNoteValue) : null,
+            measure.TimeSymbol,
+            measure.GraceNotes.Count == 0 ? null : measure.GraceNotes.Select(ToDocument).ToArray());
 
     private static ScoreNoteDocument ToDocument(ScoreNote note) =>
         new(
@@ -97,6 +101,22 @@ public static class ScoreDocumentSerializer
             note.SoundingOctavesAboveNotated,
             note.Beams.Select(beam => new ScoreBeamDocument(beam.Number, beam.Kind)).ToArray(),
             note.StemEndYInTenths,
+            note.Voice,
+            note.Tremolo is null ? null : new ScoreTremoloDocument(note.Tremolo.Marks, note.Tremolo.Kind));
+
+    private static ScoreGraceNoteDocument ToDocument(ScoreGraceNote note) =>
+        new(
+            new PitchDocument(note.Pitch.Letter, note.Pitch.Alter, note.Pitch.Octave),
+            ToDocument(note.NoteValue),
+            note.BeatOffset,
+            note.Staff,
+            note.HasSlash,
+            note.IsChordContinuation,
+            note.StemDirection,
+            note.Accidental,
+            note.Slur is null ? null : ToDocument(note.Slur),
+            note.SoundingOctavesAboveNotated,
+            note.Beams.Select(beam => new ScoreBeamDocument(beam.Number, beam.Kind)).ToArray(),
             note.Voice);
 
     private static ScoreDirectionDocument ToDocument(ScoreDirection direction) =>
@@ -154,7 +174,11 @@ public static class ScoreDocumentSerializer
             measure.Directions?.Select(FromDocument).ToArray(),
             measure.LengthInBeats,
             measure.TimeSignatureNumerator is { } numerator && measure.TimeSignatureBeatNoteValue is { } beat
-                ? new TimeSignature(numerator, FromDocument(beat)) : null);
+                ? new TimeSignature(numerator, FromDocument(beat)) : null)
+        {
+            TimeSymbol = measure.TimeSymbol,
+            GraceNotes = measure.GraceNotes?.Select(FromDocument).ToArray() ?? [],
+        };
 
     private static ScoreNote FromDocument(ScoreNoteDocument note) =>
         new(
@@ -185,6 +209,24 @@ public static class ScoreDocumentSerializer
             Beams = note.Beams?.Select(beam => new ScoreBeam(beam.Number, beam.Kind)).ToArray() ?? [],
             StemEndYInTenths = note.StemEndYInTenths,
             Voice = note.Voice,
+            Tremolo = note.Tremolo is null ? null : new ScoreTremolo(note.Tremolo.Marks, note.Tremolo.Kind),
+        };
+
+    private static ScoreGraceNote FromDocument(ScoreGraceNoteDocument note) =>
+        new(
+            new Pitch(note.Pitch.Letter, note.Pitch.Alter, note.Pitch.Octave),
+            FromDocument(note.NoteValue),
+            note.BeatOffset,
+            note.Staff,
+            note.HasSlash,
+            note.IsChordContinuation,
+            note.StemDirection,
+            note.Accidental,
+            note.Slur is null ? null : FromDocument(note.Slur),
+            note.SoundingOctavesAboveNotated)
+        {
+            Beams = note.Beams.Select(beam => new ScoreBeam(beam.Number, beam.Kind)).ToArray(),
+            Voice = note.Voice,
         };
 
     private static ScoreRest FromDocument(ScoreRestDocument rest) =>
@@ -207,7 +249,8 @@ public static class ScoreDocumentSerializer
         double TempoBeatsPerMinute,
         int KeyFifths,
         IReadOnlyList<ScoreMeasureDocument> Measures,
-        string? WorkNumber = null);
+        string? WorkNumber = null,
+        ScoreTimeSymbol? TimeSymbol = null);
 
     private sealed record ScoreMeasureDocument(
         IReadOnlyList<ScoreNoteDocument> Notes,
@@ -218,7 +261,9 @@ public static class ScoreDocumentSerializer
         IReadOnlyList<ScoreDirectionDocument>? Directions = null,
         double? LengthInBeats = null,
         int? TimeSignatureNumerator = null,
-        NoteValueDocument? TimeSignatureBeatNoteValue = null);
+        NoteValueDocument? TimeSignatureBeatNoteValue = null,
+        ScoreTimeSymbol? TimeSymbol = null,
+        IReadOnlyList<ScoreGraceNoteDocument>? GraceNotes = null);
 
     private sealed record ScoreNoteDocument(
         PitchDocument Pitch,
@@ -242,7 +287,24 @@ public static class ScoreDocumentSerializer
         int SoundingOctavesAboveNotated = 0,
         IReadOnlyList<ScoreBeamDocument>? Beams = null,
         double? StemEndYInTenths = null,
-        string? Voice = null);
+        string? Voice = null,
+        ScoreTremoloDocument? Tremolo = null);
+
+    private sealed record ScoreGraceNoteDocument(
+        PitchDocument Pitch,
+        NoteValueDocument NoteValue,
+        double BeatOffset,
+        Staff Staff,
+        bool HasSlash,
+        bool IsChordContinuation,
+        ScoreStemDirection? StemDirection,
+        ScoreAccidental? Accidental,
+        ScoreSlurDocument? Slur,
+        int SoundingOctavesAboveNotated,
+        IReadOnlyList<ScoreBeamDocument> Beams,
+        string? Voice);
+
+    private sealed record ScoreTremoloDocument(int Marks, ScoreTremoloKind Kind);
 
     private sealed record ScoreRestDocument(
         NoteValueDocument NoteValue,

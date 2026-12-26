@@ -39,4 +39,5 @@ public sealed record GrandStaffNote(
     double? DotLimitX = null,
     // A whole note's open head is wider than a half note's and has a shape of its own. No stem does not tell them apart: only
     // one head of a chord of half notes draws it.
-    bool IsWhole = false);
+    bool IsWhole = false,
+    GrandStaffTremolo? Tremolo = null);
