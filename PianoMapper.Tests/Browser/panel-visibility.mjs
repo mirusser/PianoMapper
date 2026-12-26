@@ -10,7 +10,6 @@ const cards = {
     "Device storage": ".storage-card",
     "Free play": ":is(details, section):has(> summary #play-controls-heading)",
     "Fingering tools": ".fingering-tools-card",
-    "Notation & sound help": ".visualization-help",
 };
 const names = Object.keys(cards);
 const every = isShown => Object.fromEntries(names.map(name => [name, isShown]));
@@ -36,11 +35,11 @@ const withMenu = async (page, act) => {
 };
 const scoresListed = page => page.locator(".saved-score-row").first().waitFor({ timeout: 20000 });
 
-// The first visit hides the four panels, and the choices made in the menu last.
+// The first visit hides the three panels, and the choices made in the menu last.
 const checkFirstVisit = async options => {
     const page = await open(options);
     await scoresListed(page);
-    assert.deepEqual(await shown(page), every(false), "A first visit hides the four panels.");
+    assert.deepEqual(await shown(page), every(false), "A first visit hides the three panels.");
     await withMenu(page, async item => {
         for (const name of names) {
             assert.equal(await item(name).isChecked(), false, name);
@@ -48,7 +47,7 @@ const checkFirstVisit = async options => {
         }
     });
     assert.deepEqual(await shown(page), every(true));
-    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.NotationHelp, choicesKey);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.Notation, choicesKey);
     await page.reload();
     await scoresListed(page);
     assert.deepEqual(await shown(page), every(true), "The choices last.");
@@ -87,10 +86,10 @@ const checkOrder = async options => {
     const readPanels = () => page.evaluate(() => {
         const box = panel => {
             const { top, bottom } = panel.getBoundingClientRect();
-            const name = panel.matches(".piece-heading") ? "Title" : panel.querySelector("h2")?.textContent ?? "Notation & sound help";
+            const name = panel.matches(".piece-heading") ? "Title" : panel.querySelector("h2")?.textContent;
             return { name: name.trim(), top, bottom };
         };
-        const panels = document.querySelectorAll(".play-surface :is(.piece-heading, .visualization-panel, .control-card, .score-card, .visualization-help)");
+        const panels = document.querySelectorAll(".play-surface :is(.piece-heading, .visualization-panel, .control-card, .score-card)");
         return [document.querySelector(".page-header"), ...panels].filter(panel => panel.checkVisibility()).map(box);
     });
     const assertDistances = ([header, title, staff, ...others], shown) => {
@@ -116,7 +115,7 @@ const checkOrder = async options => {
         }))), [
             { name: "Play & scores", panels: ["88-key piano", "Scores", "Loaded score", "Free play"] },
             { name: "Practice tools", panels: ["Fingering tools", "Timing & metronome", "Practice", "Progress"] },
-            { name: "Analysis & help", panels: ["Waveform", "Frequency spectrum", "Notation & sound help", "Device storage"] },
+            { name: "Analysis & storage", panels: ["Waveform", "Frequency spectrum", "Device storage"] },
         ]);
         const menu = page.locator("#panel-menu");
         const bounds = await menu.boundingBox();
@@ -129,7 +128,7 @@ const checkOrder = async options => {
     const [header, ...panels] = await readPanels();
     assert.deepEqual(inMenu, [
         "88-key piano", "Scores", "Loaded score", "Free play", "Fingering tools", "Timing & metronome",
-        "Practice", "Progress", "Waveform", "Frequency spectrum", "Notation & sound help", "Device storage",
+        "Practice", "Progress", "Waveform", "Frequency spectrum", "Device storage",
     ]);
     assert.deepEqual(panels.map(({ name }) => name), ["Title", "Grand staff", ...inMenu]);
     assert.ok(panels.every(({ top }, index) => index === 0 || top >= panels[index - 1].top), `The panels stand in that order ${at}.`);
@@ -192,7 +191,7 @@ try {
         checkStorageFailure(desktop, '{"DeviceStorage":false,"FreePlay":false}'),
     ]);
     await Promise.all([phone, { ...phone, viewport: { width: 764, height: 360 } }, desktop].map(checkOrder));
-    console.log("A first visit hides four panels, choices last, also one made while the page loads, failing storage shows its panel with the warning, and the panels follow the staff and the piano in the menu's order.");
+    console.log("A first visit hides three panels, choices last, also one made while the page loads, failing storage shows its panel with the warning, and the panels follow the staff and the piano in the menu's order.");
 } finally {
     await browser.close();
 }

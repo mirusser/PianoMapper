@@ -91,7 +91,6 @@
                      ShowsKeyboard="@panelVisibility.IsVisible(PagePanel.PianoKeyboard)"
                      ShowsWaveform="@panelVisibility.IsVisible(PagePanel.Waveform)"
                      ShowsFrequencySpectrum="@panelVisibility.IsVisible(PagePanel.FrequencySpectrum)"
-                     ShowsNotationHelp="@panelVisibility.IsVisible(PagePanel.NotationHelp)"
                      HidePanel="HidePanel">
             <TransportContent>
                 <GrandStaffTransport CanPlayScore="@CanPlayGrandStaffScore"
@@ -131,11 +130,13 @@
                     <label class="timing-field measures-per-page">
                         <span>Measures per page</span>
                         <input type="number"
+                               inputmode="numeric"
+                               data-positive-integer
                                min="@MinimumVisibleMeasureCount"
                                max="@MaximumVisibleMeasureCount"
                                step="1"
-                               value="@visibleMeasureCount"
-                               @onchange="SelectVisibleMeasureCountAsync" />
+                               @bind:get="visibleMeasureCount.ToString(CultureInfo.InvariantCulture)"
+                               @bind:set="SelectVisibleMeasureCountAsync" />
                     </label>
                 }
                 else
@@ -775,7 +776,7 @@
     private IJSObjectReference? midiModule;
     private DotNetObjectReference<Piano>? inputReference;
     private static readonly (GrandStaffScene Upper, GrandStaffScene Lower) initialLiveRows =
-        GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero, selectedOctave: 4);
+        GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
     private PianoCanvas? pianoCanvas;
     private IPianoCanvasScene canvasScene = initialLiveRows.Upper;
     private IPianoCanvasScene? secondaryCanvasScene = initialLiveRows.Lower;
@@ -1970,17 +1971,11 @@
     private GrandStaffRunBarState RunBarState => GrandStaffRunBarState.Create(new GrandStaffRunBarInput
     {
         ExercisePhase = sightReadingExerciseCoordinator.Phase,
-        ExerciseCompletedPromptCount = sightReadingExerciseCoordinator.CompletedPromptCount,
-        ExercisePromptCount = sightReadingExerciseCoordinator.PromptCount,
         PracticeState = practiceCoordinator.State,
         CountInTicksDue = practiceCoordinator.CountInTicksDue,
         CountInTickCount = selectedScore?.TimeSignature.Numerator ?? 0,
-        PracticeDuePromptCount = practiceCoordinator.DuePromptCount,
-        PracticePromptCount = practiceCoordinator.PromptCount,
         PracticeAccuracyPercent = practiceCoordinator.Summary?.AccuracyPercent,
         IsNoteCheckingActive = IsIdleNoteCheckingActive,
-        NoteCheckingCompletedPromptCount = noteReadingSession.CompletedPromptCount,
-        NoteCheckingPromptCount = noteReadingSession.PromptCount,
         HasScore = selectedScore is not null,
         IsAudioReady = AudioSession.IsInitialized,
         RecommendedLevelName = SightReadingLabels.LevelExercise(progressViews.Paths[guidedPath].Recommended.Level),
@@ -3536,12 +3531,12 @@
     // pattern rather than ApplyTimingAsync's playback-stopping one. The page index is recomputed
     // from the previously active first measure (not reset to page 0) so the user's place in the
     // score is preserved across the count change.
-    private Task SelectVisibleMeasureCountAsync(ChangeEventArgs eventArgs)
+    private Task SelectVisibleMeasureCountAsync(string? value)
     {
         int oldFirstMeasure = ActiveScoreFirstMeasure;
         int previousVisibleMeasureCount = visibleMeasureCount;
         visibleMeasureCount = ParseClampedInteger(
-            eventArgs,
+            new ChangeEventArgs { Value = value },
             visibleMeasureCount,
             MinimumVisibleMeasureCount,
             MaximumVisibleMeasureCount);
@@ -4613,7 +4608,6 @@
                     currentTime,
                     displayTimeSignature,
                     displayTempo,
-                    keyboardState.CurrentOctave,
                     showNoteLabels,
                     () => BuildLiveGrandStaffRenderState(liveNotes, currentTime));
                 canvasScene = PreserveLiveGrandStaffSceneReference(canvasScene, liveRenderState.UpperScene);
@@ -4630,7 +4624,6 @@
                     currentTime,
                     displayTimeSignature,
                     displayTempo,
-                    keyboardState.CurrentOctave,
                     showNoteLabels);
                 canvasScene = upperLiveScene;
                 secondaryCanvasScene = lowerLiveScene;
@@ -4845,7 +4838,6 @@
             currentTime,
             displayTimeSignature,
             displayTempo,
-            keyboardState.CurrentOctave,
             showNoteLabels,
             growsActiveNotesInBrowser: true);
         var upperLiveRenderState = SeparateLiveGrandStaffCursor(

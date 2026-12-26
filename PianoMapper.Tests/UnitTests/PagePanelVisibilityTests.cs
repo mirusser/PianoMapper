@@ -16,7 +16,6 @@ public sealed class PagePanelVisibilityTests
     [InlineData(PagePanel.Progress, false)]
     [InlineData(PagePanel.Waveform, false)]
     [InlineData(PagePanel.FrequencySpectrum, false)]
-    [InlineData(PagePanel.NotationHelp, false)]
     public void IsVisible_NewPage_ShowsScoresTimingThePianoAndPracticeAndHidesTheRest(PagePanel panel, bool expected)
     {
         var visibility = new PagePanelVisibility();

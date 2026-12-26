@@ -102,15 +102,47 @@ internal sealed class GrandStaffVerticalFit
     {
         var topEdges = new List<InkEdge>();
         var bottomEdges = new List<InkEdge>();
-        AddInkEdges(parts, topEdges, bottomEdges);
+        AddInkEdges(
+            new GrandStaffScene(parts.Lines, parts.Glyphs, parts.Notes)
+            {
+                Beams = parts.Beams,
+                Ties = parts.Ties,
+                Slurs = parts.Slurs,
+                ArpeggioMarks = parts.ArpeggioMarks,
+                EndingBrackets = parts.EndingBrackets,
+                TupletBrackets = parts.TupletBrackets,
+                Directions = parts.Directions,
+                LengthBars = parts.LengthBars,
+            },
+            topEdges,
+            bottomEdges);
         GrandStaffVerticalFit fit = Create(topEdges, bottomEdges);
         return fit.IsIdentity ? parts : fit.Remap(parts);
     }
 
-    private static void AddInkEdges(
-        GrandStaffStaticScoreParts parts,
-        List<InkEdge> topEdges,
-        List<InkEdge> bottomEdges)
+    /// <summary>
+    /// The one fit for the rows of the live staff, so their staves keep one size and stay in step: the staves stand in the
+    /// middle of their canvases, and move or shrink only when the played notes of either row need the room.
+    /// </summary>
+    internal static GrandStaffVerticalFit CreateForLiveRows(IReadOnlyList<GrandStaffScene> rows)
+    {
+        double[] staffLineYs =
+            [.. rows[0].Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0)];
+        double centerY = (staffLineYs.Min() + staffLineYs.Max()) / 2;
+        var topEdges = new List<InkEdge>();
+        var bottomEdges = new List<InkEdge>();
+        foreach (GrandStaffScene row in rows)
+        {
+            AddInkEdges(row, topEdges, bottomEdges);
+        }
+
+        GrandStaffVerticalFit fit = Create(
+            topEdges.Select(edge => edge with { Y = edge.Y - centerY }),
+            bottomEdges.Select(edge => edge with { Y = edge.Y - centerY }));
+        return new GrandStaffVerticalFit(fit.Scale, fit.Map(-centerY));
+    }
+
+    private static void AddInkEdges(GrandStaffScene scene, List<InkEdge> topEdges, List<InkEdge> bottomEdges)
     {
         // Annotation bands are geometry for the review halos' avoidance, never ink, so they are not measured.
         double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
@@ -136,12 +168,12 @@ internal sealed class GrandStaffVerticalFit
             }
         }
 
-        foreach (var line in parts.Lines)
+        foreach (var line in scene.Lines)
         {
             AddInk(line.Y0, line.Y1, strokeReach);
         }
 
-        foreach (var glyph in parts.Glyphs)
+        foreach (var glyph in scene.Glyphs)
         {
             if (glyph.Kind is GrandStaffGlyphKind.Accidental or GrandStaffGlyphKind.KeySignature)
             {
@@ -165,7 +197,7 @@ internal sealed class GrandStaffVerticalFit
             }
         }
 
-        foreach (var note in parts.Notes)
+        foreach (var note in scene.Notes)
         {
             AddInk(note.Y, note.Y, noteHeadReach);
             if (note.HasStem)
@@ -187,43 +219,43 @@ internal sealed class GrandStaffVerticalFit
             }
         }
 
-        foreach (var bar in parts.LengthBars)
+        foreach (var bar in scene.LengthBars)
         {
             AddInk(bar.Y, bar.Y, noteHeadReach);
         }
 
-        foreach (var beam in parts.Beams)
+        foreach (var beam in scene.Beams)
         {
             AddInk(beam.Y0, beam.Y1, strokeReach);
         }
 
-        foreach (var arpeggioMark in parts.ArpeggioMarks)
+        foreach (var arpeggioMark in scene.ArpeggioMarks)
         {
             AddInk(arpeggioMark.Y0, arpeggioMark.Y1, strokeReach);
         }
 
         // Only its line: the hooks and the label hang down from it.
-        foreach (var bracket in parts.EndingBrackets)
+        foreach (var bracket in scene.EndingBrackets)
         {
             AddInk(bracket.Y, bracket.Y, strokeReach);
         }
 
-        foreach (var bracket in parts.TupletBrackets)
+        foreach (var bracket in scene.TupletBrackets)
         {
             AddInk(bracket.Y, bracket.Y, 0, TextGlyphHalfHeightPixels);
         }
 
-        foreach (var direction in parts.Directions)
+        foreach (var direction in scene.Directions)
         {
             AddInk(direction.Y, direction.Y, GrandStaffDirectionBuilder.MarkReachInStaffSpaces * staffSpace);
         }
 
-        foreach (var tie in parts.Ties)
+        foreach (var tie in scene.Ties)
         {
             AddArc(tie.Y0, tie.Y1, tie.CurveDirection, GrandStaffTiePlacement.GetReachInStaffSpaces(tie) * staffSpace);
         }
 
-        foreach (var slur in parts.Slurs)
+        foreach (var slur in scene.Slurs)
         {
             AddArc(slur.Y0, slur.Y1, slur.CurveDirection, GrandStaffSceneBuilder.SlurMaximumApexInStaffSpaces * staffSpace);
         }

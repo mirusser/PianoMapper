@@ -132,7 +132,7 @@ public sealed class LiveGrandStaffRenderMemoTests
 
         foreach (TimeSpan tick in ticks)
         {
-            var remembered = memo.GetOrBuild(notes, tick, FourFour, Bpm120, 4, true, () => BuildFresh(notes, tick));
+            var remembered = memo.GetOrBuild(notes, tick, FourFour, Bpm120, true, () => BuildFresh(notes, tick));
             var fresh = BuildFresh(notes, tick);
 
             Assert.True(
@@ -229,19 +229,6 @@ public sealed class LiveGrandStaffRenderMemoTests
     }
 
     [Fact]
-    public void GetOrBuild_OctaveChanged_Rebuilds()
-    {
-        var memo = new LiveGrandStaffRenderMemo();
-        var builder = new CountingBuilder();
-        PerformedNote[] notes = [ReleasedNote(NoteLetter.C, 1, 2)];
-
-        Get(memo, builder, notes, AtSeconds(3), selectedOctave: 4);
-        Get(memo, builder, notes, AtSeconds(3.1), selectedOctave: 5);
-
-        Assert.Equal(2, builder.Builds);
-    }
-
-    [Fact]
     public void GetOrBuild_NoteLabelsToggled_Rebuilds()
     {
         var memo = new LiveGrandStaffRenderMemo();
@@ -273,7 +260,6 @@ public sealed class LiveGrandStaffRenderMemoTests
         CountingBuilder builder,
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
-        int? selectedOctave = 4,
         bool showNoteLabels = true,
         Tempo? tempo = null,
         TimeSignature? timeSignature = null) =>
@@ -282,7 +268,6 @@ public sealed class LiveGrandStaffRenderMemoTests
             currentTime,
             timeSignature ?? FourFour,
             tempo ?? Bpm120,
-            selectedOctave,
             showNoteLabels,
             builder.Build);
 
@@ -293,7 +278,6 @@ public sealed class LiveGrandStaffRenderMemoTests
             currentTime,
             FourFour,
             Bpm120,
-            selectedOctave: 4,
             growsActiveNotesInBrowser: true);
         return new LiveGrandStaffRenderState(upper, null, lower, null);
     }

@@ -147,32 +147,24 @@
                     <label class="timing-field">
                         <span>Tempo (@SightReadingLabels.TempoUnit(Presentation.RhythmPreset) per minute)</span>
                         <input type="number"
+                               inputmode="numeric"
+                               data-positive-integer
                                min="@SightReadingExerciseOptions.MinimumTempoPulsesPerMinute"
                                max="@SightReadingExerciseOptions.MaximumTempoPulsesPerMinute"
                                step="1"
-                               value="@Presentation.TempoPulsesPerMinute"
-                               @onchange="SelectTempoAsync" />
+                               @bind:get="Presentation.TempoPulsesPerMinute.ToString(CultureInfo.InvariantCulture)"
+                               @bind:set="SelectTempoAsync" />
                     </label>
                 }
             </div>
-            <p class="control-note" role="status">
-                @if (Enum.IsDefined(Presentation.Mode) && Presentation.Mode != NoteReadingMode.Off)
-                {
-                    <span>@SightReadingLabels.ModeDescription(Presentation.Mode)</span>
-                }
-                @if (IsNoteReading && Presentation.IsRhythmPresetLocked)
-                {
-                    <span> Grand staff and chord exercises use fixed quarter notes; variable rhythms need single notes on one staff.</span>
-                }
-                @if (!Presentation.IsPacingAvailable)
-                {
-                    <span> Play along follows a beat, so this mode always waits for you.</span>
-                }
-                else if (Presentation.Pacing == ExercisePacing.PlayAlong)
-                {
-                    <span> The cursor keeps moving whether or not you play; skipped notes are marked missed.</span>
-                }
-            </p>
+            @if (!Presentation.IsPacingAvailable)
+            {
+                <p class="control-note" role="status">Choose a mode with rhythm to use Play along.</p>
+            }
+            @if (IsNoteReading && Presentation.IsRhythmPresetLocked)
+            {
+                <p class="control-note" role="status">To change rhythm, use one staff and a range other than Chords.</p>
+            }
         </section>
     </div>
     <details class="learning-disclosure practice-feedback">
@@ -283,12 +275,19 @@
             ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectPacing(pacing, Presentation.SelectedKind))
             : Task.CompletedTask;
 
-    private Task SelectTempoAsync(ChangeEventArgs eventArgs) =>
-        int.TryParse(eventArgs.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int pulses) &&
-        pulses is >= SightReadingExerciseOptions.MinimumTempoPulsesPerMinute
-            and <= SightReadingExerciseOptions.MaximumTempoPulsesPerMinute
-            ? OnAction.InvokeAsync(new SightReadingExerciseAction.SelectTempo(pulses, Presentation.SelectedKind))
-            : Task.CompletedTask;
+    private Task SelectTempoAsync(string? value)
+    {
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int typedPulses))
+        {
+            return Task.CompletedTask;
+        }
+
+        int pulses = Math.Clamp(
+            typedPulses,
+            SightReadingExerciseOptions.MinimumTempoPulsesPerMinute,
+            SightReadingExerciseOptions.MaximumTempoPulsesPerMinute);
+        return OnAction.InvokeAsync(new SightReadingExerciseAction.SelectTempo(pulses, Presentation.SelectedKind));
+    }
 
     private Task SelectCoachHintsAsync(ChangeEventArgs eventArgs) =>
         OnAction.InvokeAsync(new SightReadingExerciseAction.SetCoachHints(eventArgs.Value is true));

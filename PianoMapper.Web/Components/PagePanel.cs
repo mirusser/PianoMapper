@@ -16,6 +16,5 @@ public enum PagePanel
     Progress,
     Waveform,
     FrequencySpectrum,
-    NotationHelp,
     DeviceStorage,
 }

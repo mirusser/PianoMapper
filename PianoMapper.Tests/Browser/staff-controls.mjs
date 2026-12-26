@@ -11,8 +11,8 @@ const desktop = [[700, 900], [1000, 900], [1090, 900], [1280, 900], [1920, 1000]
 // Every text of the run button on a phone, and of the playback button beside it.
 const commands = ["Start exercise", "End exercise", "Start practice", "End practice", "Practice again"];
 const playbacks = ["Play score", "Pause score", "Resume score"];
-// The texts a run shows in turn, with the longest count and the longest grade.
-const texts = [["Count-in 1 of 4", null], ["9 of 120", "Missed"], ["10 of 120", "Too short"], ["100 of 120", "Wrong pitch"], ["Accuracy 88.8%", "Wrong pitch"]];
+// The grade a run shows, and the text beside it: only a count-in and a finished run have one.
+const texts = [[null, "Count-in 1 of 4"], ["Missed", null], ["Too short", null], ["Wrong pitch", null], ["Wrong pitch", "Accuracy 88.8%"]];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 
@@ -24,15 +24,19 @@ const measure = (page, text) => page.evaluate(text => {
         return [left - panel.left, top - panel.top, width, height].map(Math.round);
     };
     const header = document.querySelector(".grand-staff-header");
-    const count = header.querySelector(".run-bar-progress");
     const grade = header.querySelector(".run-bar-grade");
-    // Blazor keeps writing to its own text nodes, so they are changed in place and put back.
-    const textNode = element => [...element?.childNodes ?? []].findLast(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
-    const written = [textNode(count), textNode(grade)].filter(Boolean).map(node => [node, node.data]);
+    // Blazor keeps writing to its own text node, so it is changed in place and put back.
+    const gradeText = [...grade?.childNodes ?? []].findLast(node => node.nodeType === Node.TEXT_NODE && node.data.trim());
+    const written = gradeText?.data;
+    const progress = document.createElement("span");
     if (text) {
-        written[0][0].data = text[0];
-        written[1][0].data = text[1] ?? "";
-        grade.style.display = text[1] === null ? "none" : "";
+        gradeText.data = text[0] ?? "";
+        grade.style.display = text[0] === null ? "none" : "";
+        if (text[1] !== null) {
+            progress.className = "run-bar-progress";
+            progress.textContent = text[1];
+            grade.after(progress);
+        }
     }
 
     // The tempo's buttons are hidden here on a phone.
@@ -45,18 +49,18 @@ const measure = (page, text) => page.evaluate(text => {
             staff: box(document.querySelector(".score-canvas-layer")).slice(0, 2),
             heading: box(header.querySelector("h2")).slice(0, 2),
             run: box(header.querySelector(".run-bar-command")),
-            grade: grade && innerWidth > 512 && !/^[CA]/.test(text?.[0])
-                ? box(grade)[0] : undefined,
+            grade: grade && innerWidth > 512 && !text?.[1] ? box(grade)[0] : undefined,
             buttons,
         },
         rightEdge: left + width,
         buttonsEnd: staffButtons.at(-1)[0] + staffButtons.at(-1)[2],
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
-    for (const [node, original] of written) {
-        node.data = original;
+    if (text) {
+        gradeText.data = written;
+        grade.style.removeProperty("display");
+        progress.remove();
     }
-    grade?.style.removeProperty("display");
     return result;
 }, text);
 
@@ -89,6 +93,7 @@ const run = async (sizes, options, check) => {
     assert.deepEqual((await measure(page)).still, idle.get(sizes.at(-1)).still, "Count-in moves nothing.");
     // Nothing is played, so the first note is missed.
     await page.locator(".run-bar-grade").waitFor({ timeout: 20000 });
+    assert.equal(await page.locator(".run-bar-progress").count(), 0, "A run does not count its notes on the staff.");
     for (const size of sizes) {
         await resize(size);
         const grades = new Set();
@@ -103,7 +108,7 @@ const run = async (sizes, options, check) => {
                 grades.add(grade);
             }
         }
-        assert.ok(grades.size <= 1, `The grade does not move as the count grows at ${size[0]} px: ${[...grades]}.`);
+        assert.ok(grades.size <= 1, `Every grade starts at the same place at ${size[0]} px: ${[...grades]}.`);
     }
 
     await page.getByRole("button", { name: "End practice" }).click();
@@ -1026,8 +1031,17 @@ const checkStaffView = async state => {
 
     if (state === "free staff") {
         const [down, up] = [page.getByRole("button", { name: "Octave down" }), page.getByRole("button", { name: "Octave up" })];
-        const showsOctave = octave => page.waitForFunction(range => document.querySelector(".octave-range").textContent === range &&
-            document.querySelector(".grand-staff-header .panel-context").textContent.endsWith(range), `C${octave}–C${octave + 1}`);
+        const staves = () => page.evaluate(async () => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return [...document.querySelectorAll("canvas.piano-canvas")].map(canvas => canvas.toDataURL());
+        });
+        const emptyStaves = await staves();
+        const showsOctave = async octave => {
+            await page.waitForFunction(range => document.querySelector(".octave-range").textContent === range &&
+                document.querySelector(".grand-staff-header .panel-context").textContent.endsWith(range), `C${octave}–C${octave + 1}`);
+            // The picture also holds the canvas's height, which would push down everything below the staff.
+            assert.deepEqual(await staves(), emptyStaves, `The empty staves stay where they are at octave ${octave}.`);
+        };
         await showsOctave(4);
         for (let octave = 4; octave > 1; octave--) {
             await down.click();
@@ -1036,8 +1050,8 @@ const checkStaffView = async state => {
         assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [true, false], "Octave 1 is the lowest.");
         for (let octave = 1; octave < 8; octave++) {
             await up.click();
+            await showsOctave(octave + 1);
         }
-        await showsOctave(8);
         assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [false, true], "Octave 8 is the highest.");
     }
 

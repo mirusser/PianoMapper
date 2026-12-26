@@ -21,7 +21,6 @@ public sealed class PanelMenuTests
         "Progress",
         "Waveform",
         "Frequency spectrum",
-        "Notation &amp; sound help",
         "Device storage",
     ];
 
@@ -46,13 +45,13 @@ public sealed class PanelMenuTests
         MatchCollection groups = Regex.Matches(html,
             "<div class=\"panel-menu-group\" role=\"group\" aria-label=\"(?<heading>[^\"]+)\"[^>]*>(?<items>.*?)</div>",
             RegexOptions.Singleline);
-        Assert.Equal(new[] { "Play &amp; scores", "Practice tools", "Analysis &amp; help" },
+        Assert.Equal(new[] { "Play &amp; scores", "Practice tools", "Analysis &amp; storage" },
             groups.Select(group => group.Groups["heading"].Value));
         string[][] expected =
         [
             hasLoadedScore ? ["88-key piano", "Scores", "Loaded score", "Free play"] : ["88-key piano", "Scores", "Free play"],
             ["Fingering tools", "Timing &amp; metronome", "Practice", "Progress"],
-            ["Waveform", "Frequency spectrum", "Notation &amp; sound help", "Device storage"],
+            ["Waveform", "Frequency spectrum", "Device storage"],
         ];
         for (int index = 0; index < expected.Length; index++)
         {

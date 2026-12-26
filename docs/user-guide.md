@@ -4,7 +4,7 @@ The details behind the [README](../README.md): how exercises judge timing, what 
 
 ## Panels
 
-The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. On a first visit, **Device storage**, **Free play**, **Fingering tools**, Progress, the sound views and **Notation & sound help** are hidden. The crossed-out eye in a panel's heading (**Hide**) hides it too, and selecting the heading closes or opens the panel. Audio and the grand staff always stay. The browser remembers your panel choices and the options you set in the panels for your next visit.
+The menu button at the top left (☰) shows or hides each panel, including **Practice**, the 88-key piano, and Progress. On a first visit, **Device storage**, **Free play**, **Fingering tools**, Progress and the sound views are hidden. The crossed-out eye in a panel's heading (**Hide**) hides it too, and selecting the heading closes or opens the panel. Audio and the grand staff always stay. The browser remembers your panel choices and the options you set in the panels for your next visit.
 
 ## On-screen piano
 
@@ -18,7 +18,7 @@ Ten seconds after a run ends, the next exercise starts by itself. To repeat the 
 
 The name of the score or exercise stands over the grand staff. A score also shows its opus or work number if its file has one, its length, and its key if the ending makes it clear. In free play the space stays empty.
 
-The grand staff header shows the run's progress, latest grade and a start or end button. **Play score** becomes available when a saved score is loaded and audio is enabled. It pauses or resumes playback, and the square stop button ends playback. Set the tempo directly in the BPM field or use the minus and plus buttons; on a phone, upright or on its side, both are in **Staff view**. Open **Timing & metronome** for the manual click and beat indicators. **Start practice** and **End practice** control the timed run from the staff. Use `P` to play or restart the score, `T` to start or retry timed practice, and `C` to abort it. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
+The grand staff header shows a run's count-in, its latest grade, the accuracy at the end, and a start or end button. **Play score** becomes available when a saved score is loaded and audio is enabled. It pauses or resumes playback, and the square stop button ends playback. Set the tempo directly in the BPM field or use the minus and plus buttons; on a phone, upright or on its side, both are in **Staff view**. Open **Timing & metronome** for the manual click and beat indicators. **Start practice** and **End practice** control the timed run from the staff. Use `P` to play or restart the score, `T` to start or retry timed practice, and `C` to abort it. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
 
 ### Note reading
 
@@ -217,7 +217,7 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 - Select the MIDI connection status in the header to connect or reconnect a MIDI piano. **Audio** opens the input and output device details and **Enable audio**. MIDI input reads velocity and note-on/note-off.
 - Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only.
 - **Free play** (show it from the ☰ menu) turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
-- In free play, **Octave** in **Staff view** sets the live staff focus and the computer keyboard's starting octave. It shows the octave as its first and last C, such as C4–C5, and its arrows go one octave down or up. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
+- In free play, **Octave** in **Staff view** sets the computer keyboard's starting octave. The staves stay where they are, and move only when a very high or very low note needs the room. It shows the octave as its first and last C, such as C4–C5, and its arrows go one octave down or up. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 
 The browser listener belongs to the focused play surface and the header audio controls, and leaves form editing and browser navigation keys alone.
 

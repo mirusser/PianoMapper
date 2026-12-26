@@ -109,14 +109,6 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void PromptCount_MelodyWithAChord_CountsEachEntranceOnce()
-    {
-        var session = new PracticeSession(CreateMelodyScore(), new FakeTimeProvider());
-
-        Assert.Equal(3, session.PromptCount);
-    }
-
-    [Fact]
     public void IsVerdictDue_OnsetWindowCloses_ReturnsTrue()
     {
         var time = new FakeTimeProvider();

@@ -9,12 +9,12 @@ public sealed partial class GrandStaffSceneBuilderTests
     private static readonly TimeSignature LiveRowsSignature = new(4, new NoteValue(4));
     private static readonly Tempo LiveRowsTempo = new(120);
 
-    // The keyboard's selectable octaves (BrowserKeyboardState clamps the current octave to 1-8).
-    private const int LowestSelectableOctave = 1;
-    private const int HighestSelectableOctave = 8;
-    // canvas.js maps scene Y in [-1, 1] onto the drawable canvas area.
-    private const double SceneBound = 1;
+    // The octaves the computer keyboard can play from (BrowserKeyboardState clamps the current octave to 1-8).
+    private const int LowestKeyboardOctave = 1;
+    private const int HighestKeyboardOctave = 8;
     private const double StaffSpaceTolerance = 1e-9;
+    // The air kept between the ink and the canvas edge.
+    private const double LiveCanvasClearancePixels = 4;
 
     public enum LiveRowsContent
     {
@@ -111,37 +111,35 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildLivePair_SelectedOctave_FitsBothRowsToTheSameVerticalRange()
+    public void BuildLivePair_LowNoteInOneRow_FitsBothRowsToTheSameVerticalRange()
     {
-        PerformedNote lowNoteInLowerRow = LiveRowsNote(NoteLetter.C, startBeat: 22, endBeat: 23, octave: 1);
+        PerformedNote lowNoteInLowerRow = LiveRowsNote(NoteLetter.A, startBeat: 22, endBeat: 23, octave: 0);
 
         var (emptyUpper, _) = GrandStaffSceneBuilder.BuildLivePair(
             [],
             LiveRowsTime(22.5),
             LiveRowsSignature,
-            LiveRowsTempo,
-            selectedOctave: 4);
+            LiveRowsTempo);
         var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
             [lowNoteInLowerRow],
             LiveRowsTime(22.5),
             LiveRowsSignature,
-            LiveRowsTempo,
-            selectedOctave: 4);
+            LiveRowsTempo);
 
         double[] StaffLineYs(GrandStaffScene scene) =>
             scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0).ToArray();
 
         Assert.Equal(StaffLineYs(upper), StaffLineYs(lower));
         Assert.NotEqual(StaffLineYs(emptyUpper), StaffLineYs(upper));
-        Assert.All(lower.Notes, note => Assert.InRange(note.Y, -1, 1));
+        AssertNotationOnTheCanvas(lower);
     }
 
     [Fact]
-    public void BuildLivePair_SelectedOctave_KeepsTheSingleRowFitWhenBothRowsAreEmpty()
+    public void BuildLivePair_BothRowsEmpty_KeepsTheSingleRowFit()
     {
-        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero, selectedOctave: 4);
+        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
 
-        var singleRow = GrandStaffSceneBuilder.Build([], TimeSpan.Zero, selectedOctave: 4);
+        var singleRow = GrandStaffSceneBuilder.Build([], TimeSpan.Zero);
 
         Assert.Equal(
             singleRow.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0),
@@ -149,42 +147,73 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Theory]
+    [InlineData(NoteLetter.C, 1)]
+    [InlineData(NoteLetter.C, 2)]
+    [InlineData(NoteLetter.C, 4)]
+    [InlineData(NoteLetter.C, 6)]
+    [InlineData(NoteLetter.C, 7)]
+    public void BuildLivePair_PlayedNoteWithRoomToSpare_LeavesTheStavesWhereTheyAre(NoteLetter letter, int octave)
+    {
+        var (empty, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
+
+        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
+            [LiveRowsNote(letter, startBeat: 1, endBeat: 2, octave)],
+            LiveRowsTime(1.5),
+            LiveRowsSignature,
+            LiveRowsTempo);
+
+        Assert.Equal(GetStaffLineYs(empty), GetStaffLineYs(upper));
+        Assert.Equal(GetStaffLineYs(empty), GetStaffLineYs(lower));
+        Assert.Equal(1, upper.VerticalFitScale);
+    }
+
+    [Fact]
+    public void BuildLivePair_PlayedNoteAboveTheCanvas_LowersTheStavesOnlyAsFarAsItNeeds()
+    {
+        var (empty, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
+
+        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair(
+            [LiveRowsNote(NoteLetter.C, startBeat: 1, endBeat: 2, octave: 8)],
+            LiveRowsTime(1.5),
+            LiveRowsSignature,
+            LiveRowsTempo);
+
+        Assert.Equal(1, upper.VerticalFitScale);
+        Assert.True(GetStaffLineYs(upper).Max() < GetStaffLineYs(empty).Max());
+        double headTop = CanvasPixelY(
+            Assert.Single(upper.Notes).Y +
+            ((GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces + GrandStaffLayout.NotationStrokePaddingInStaffSpaces) * GetStaffSpace(upper)),
+            ScoreCanvasMaximumHeightPixels);
+        Assert.Equal(LiveCanvasClearancePixels, headTop, 6);
+    }
+
+    [Theory]
     [MemberData(nameof(LiveRowsOctavesAndContent))]
-    public void BuildLivePair_SelectedOctave_NeverDrawsTheStavesLargerThanAScoreRow(
-        int selectedOctave,
+    public void BuildLivePair_AnyContent_NeverDrawsTheStavesLargerThanAScoreRow(
+        int octave,
         LiveRowsContent content)
     {
-        var (upper, lower) = BuildLiveRowsFor(selectedOctave, content);
+        var (upper, lower) = BuildLiveRowsFor(octave, content);
 
         double scoreStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
         Assert.True(GetStaffSpace(upper) <= scoreStaffSpace + StaffSpaceTolerance);
         Assert.True(GetStaffSpace(lower) <= scoreStaffSpace + StaffSpaceTolerance);
     }
 
-    [Theory]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    public void BuildLivePair_SelectedOctaveWithRoomToSpare_DrawsTheStavesAtTheScoreStaffSpace(int selectedOctave)
+    [Fact]
+    public void BuildLivePair_EmptyRows_DrawsTheStavesAtTheScoreStaffSpace()
     {
-        var (upper, lower) = BuildLiveRowsFor(selectedOctave, LiveRowsContent.Empty);
+        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
 
         double scoreStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
         Assert.Equal(scoreStaffSpace, GetStaffSpace(upper), StaffSpaceTolerance);
         Assert.Equal(scoreStaffSpace, GetStaffSpace(lower), StaffSpaceTolerance);
     }
 
-    // Octaves 1 and 6 only just fitted at the score scale before the staves moved one diatonic step further apart.
-    [Theory]
-    [InlineData(1)]
-    [InlineData(6)]
-    [InlineData(7)]
-    [InlineData(8)]
-    public void BuildLivePair_SelectedOctaveTooTallForTheScoreScale_RecordsTheCanvasExpansionFactor(
-        int selectedOctave)
+    [Fact]
+    public void BuildLivePair_NotesTooFarApartForTheScoreScale_RecordsTheCanvasExpansionFactor()
     {
-        var (upper, lower) = BuildLiveRowsFor(selectedOctave, LiveRowsContent.Empty);
+        var (upper, lower) = BuildLiveRowsFor(octave: 4, LiveRowsContent.PianoEnds);
 
         Assert.True(GetStaffSpace(upper) < GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble) - StaffSpaceTolerance);
         Assert.True(upper.VerticalFitScale < 1);
@@ -192,40 +221,22 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(7)]
-    public void BuildLivePair_LedgerNoteOutsideTheSelectedOctave_RecordsTheCanvasExpansionFactor(int ledgerOctave)
-    {
-        PerformedNote ledgerNote = LiveRowsNote(NoteLetter.C, startBeat: 1, endBeat: 2, octave: ledgerOctave);
-
-        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
-            [ledgerNote],
-            LiveRowsTime(1.5),
-            LiveRowsSignature,
-            LiveRowsTempo,
-            selectedOctave: 4);
-
-        Assert.True(upper.VerticalFitScale < 1);
-        Assert.Equal(upper.VerticalFitScale, lower.VerticalFitScale, StaffSpaceTolerance);
-    }
-
-    [Theory]
     [MemberData(nameof(LiveRowsOctavesAndContent))]
-    public void BuildLivePair_SelectedOctave_KeepsEveryNoteLedgerLineAndAccidentalInsideTheScene(
-        int selectedOctave,
+    public void BuildLivePair_AnyContent_KeepsEveryNoteLedgerLineAndAccidentalOnTheCanvas(
+        int octave,
         LiveRowsContent content)
     {
-        var (upper, lower) = BuildLiveRowsFor(selectedOctave, content);
+        var (upper, lower) = BuildLiveRowsFor(octave, content);
 
-        Assert.Equal(GetLiveRowsNotes(selectedOctave, content).Length, upper.Notes.Count + lower.Notes.Count);
-        AssertNotationInsideTheScene(upper);
-        AssertNotationInsideTheScene(lower);
+        Assert.Equal(GetLiveRowsNotes(octave, content).Length, upper.Notes.Count + lower.Notes.Count);
+        AssertNotationOnTheCanvas(upper);
+        AssertNotationOnTheCanvas(lower);
     }
 
     [Fact]
     public void BuildLivePair_PlayedNoteThatPrintsAnAccidental_GivesTheSignItsHeadsX()
     {
-        var (upper, lower) = BuildLiveRowsFor(selectedOctave: 4, LiveRowsContent.PianoEndsWithAccidentals);
+        var (upper, lower) = BuildLiveRowsFor(octave: 4, LiveRowsContent.PianoEndsWithAccidentals);
 
         GrandStaffScene[] rows = [upper, lower];
         var accidentals = rows.SelectMany(row => row.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental)
@@ -238,36 +249,37 @@ public sealed partial class GrandStaffSceneBuilderTests
 
     [Theory]
     [MemberData(nameof(LiveRowsOctavesAndContent))]
-    public void BuildLivePair_SelectedOctave_KeepsBothRowsTheSameSizeAndPosition(
-        int selectedOctave,
+    public void BuildLivePair_AnyContent_KeepsBothRowsTheSameSizeAndPosition(
+        int octave,
         LiveRowsContent content)
     {
-        var (upper, lower) = BuildLiveRowsFor(selectedOctave, content);
+        var (upper, lower) = BuildLiveRowsFor(octave, content);
 
         Assert.Equal(GetStaffSpace(upper), GetStaffSpace(lower), StaffSpaceTolerance);
         Assert.Equal(GetStaffLineYs(upper), GetStaffLineYs(lower));
     }
 
-    [Theory]
-    [InlineData(3)]
-    [InlineData(4)]
-    public void BuildLivePair_SelectedOctaveWithRoomToSpare_CentersTheStavesInTheScene(int selectedOctave)
+    [Fact]
+    public void BuildLivePair_EmptyRows_CentersTheStavesInTheScene()
     {
-        var (upper, _) = BuildLiveRowsFor(selectedOctave, LiveRowsContent.Empty);
+        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
 
         double[] staffLineYs = GetStaffLineYs(upper);
         Assert.Equal(0, (staffLineYs.Min() + staffLineYs.Max()) / 2, 6);
     }
 
+    // The octave places the notes of the keyboard's range; the other contents don't depend on it.
     public static TheoryData<int, LiveRowsContent> LiveRowsOctavesAndContent()
     {
-        var data = new TheoryData<int, LiveRowsContent>();
-        for (int octave = LowestSelectableOctave; octave <= HighestSelectableOctave; octave++)
+        var data = new TheoryData<int, LiveRowsContent>
         {
-            foreach (var content in Enum.GetValues<LiveRowsContent>())
-            {
-                data.Add(octave, content);
-            }
+            { 4, LiveRowsContent.Empty },
+            { 4, LiveRowsContent.PianoEnds },
+            { 4, LiveRowsContent.PianoEndsWithAccidentals },
+        };
+        for (int octave = LowestKeyboardOctave; octave <= HighestKeyboardOctave; octave++)
+        {
+            data.Add(octave, LiveRowsContent.KeyboardRange);
         }
 
         return data;
@@ -287,13 +299,13 @@ public sealed partial class GrandStaffSceneBuilderTests
         };
 
     // The first note falls in the upper row's page (measures 1-5) and the second in the lower row's (measures 6-10).
-    private static PerformedNote[] GetLiveRowsNotes(int selectedOctave, LiveRowsContent content) => content switch
+    private static PerformedNote[] GetLiveRowsNotes(int octave, LiveRowsContent content) => content switch
     {
         LiveRowsContent.Empty => [],
         LiveRowsContent.KeyboardRange =>
         [
-            LiveRowsNote(new Pitch(NoteLetter.C, 0, selectedOctave), startBeat: 1, endBeat: 2),
-            LiveRowsNote(new Pitch(NoteLetter.C, 0, selectedOctave + 1), startBeat: 22, endBeat: 23),
+            LiveRowsNote(new Pitch(NoteLetter.C, 0, octave), startBeat: 1, endBeat: 2),
+            LiveRowsNote(new Pitch(NoteLetter.C, 0, octave + 1), startBeat: 22, endBeat: 23),
         ],
         LiveRowsContent.PianoEnds =>
         [
@@ -309,14 +321,13 @@ public sealed partial class GrandStaffSceneBuilderTests
     };
 
     private static (GrandStaffScene Upper, GrandStaffScene Lower) BuildLiveRowsFor(
-        int selectedOctave,
+        int octave,
         LiveRowsContent content) =>
         GrandStaffSceneBuilder.BuildLivePair(
-            GetLiveRowsNotes(selectedOctave, content),
+            GetLiveRowsNotes(octave, content),
             LiveRowsTime(22.5),
             LiveRowsSignature,
-            LiveRowsTempo,
-            selectedOctave);
+            LiveRowsTempo);
 
     private static double[] GetStaffLineYs(GrandStaffScene scene) =>
         scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0).ToArray();
@@ -327,55 +338,57 @@ public sealed partial class GrandStaffSceneBuilderTests
         return staffLineYs[1] - staffLineYs[0];
     }
 
+    // canvas.js makes the canvas of a shrunk scene taller, all but its margins.
+    private static double LiveCanvasHeight(GrandStaffScene scene) =>
+        ((ScoreCanvasMaximumHeightPixels - (2 * CanvasMarginPixels)) / scene.VerticalFitScale) + (2 * CanvasMarginPixels);
+
     /// <summary>
-    /// Every note head, stem, ledger line, accidental, label band and tie must stay inside the scene's [-1, 1] range,
-    /// which canvas.js maps onto the drawable canvas area. The live scene carries no stem end, so the stem reaches the
-    /// same three staff spaces the canvas draws it, toward the middle of its staff.
+    /// Every note head, stem, ledger line, accidental and note name must stay clear of the canvas edge. The live scene
+    /// carries no stem end, so the stem reaches the same three staff spaces the canvas draws it, toward the middle of its
+    /// staff.
     /// </summary>
-    private static void AssertNotationInsideTheScene(GrandStaffScene scene)
+    private static void AssertNotationOnTheCanvas(GrandStaffScene scene)
     {
         double staffSpace = GetStaffSpace(scene);
         double stemLength = GrandStaffLayout.StemLength / GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble) * staffSpace;
         double noteHeadHalfHeight = GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces * staffSpace;
-        var extents = new List<(string What, double Y)>();
+        double canvasHeight = LiveCanvasHeight(scene);
+        var extents = new List<(string What, double PixelY)>();
+        void Add(string what, double y) => extents.Add((what, CanvasPixelY(y, canvasHeight)));
         foreach (var note in scene.Notes)
         {
-            extents.Add(($"{note.Label} head top", note.Y + noteHeadHalfHeight));
-            extents.Add(($"{note.Label} head bottom", note.Y - noteHeadHalfHeight));
+            Add($"{note.Label} head top", note.Y + noteHeadHalfHeight);
+            Add($"{note.Label} head bottom", note.Y - noteHeadHalfHeight);
             if (note.HasStem)
             {
-                extents.Add((
-                    $"{note.Label} stem end",
-                    note.Y + (note.StemDirection == StemDirection.Up ? stemLength : -stemLength)));
+                Add($"{note.Label} stem end", note.Y + (note.StemDirection == StemDirection.Up ? stemLength : -stemLength));
             }
 
             if (note.LabelY is { } labelY)
             {
-                extents.Add(($"{note.Label} label", labelY));
+                Add($"{note.Label} name top", labelY);
+                extents.Add(($"{note.Label} name bottom", CanvasPixelY(labelY, canvasHeight) + NoteNameInkReachPixels));
             }
         }
 
         foreach (var ledgerLine in scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Ledger))
         {
-            extents.Add(("ledger line", ledgerLine.Y0));
+            Add("ledger line", ledgerLine.Y0);
         }
 
         foreach (var accidental in scene.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental))
         {
             var ink = GrandStaffSceneBuilder.GetAccidentalInk(accidental.Text);
-            extents.Add(($"{accidental.Text} top", accidental.Y + (ink.Above * staffSpace)));
-            extents.Add(($"{accidental.Text} bottom", accidental.Y - (ink.Below * staffSpace)));
+            Add($"{accidental.Text} top", accidental.Y + (ink.Above * staffSpace));
+            Add($"{accidental.Text} bottom", accidental.Y - (ink.Below * staffSpace));
         }
 
-        foreach (var band in scene.Bands)
+        const double tolerance = 1e-6;
+        foreach (var (what, pixelY) in extents)
         {
-            extents.Add(("label band top", band.Y1));
-            extents.Add(("label band bottom", band.Y0));
-        }
-
-        foreach (var (what, y) in extents)
-        {
-            Assert.True(y is >= -SceneBound and <= SceneBound, $"{what} is at Y={y:F4}, outside the scene.");
+            Assert.True(
+                pixelY >= LiveCanvasClearancePixels - tolerance && pixelY <= canvasHeight - LiveCanvasClearancePixels + tolerance,
+                $"{what} is at {pixelY:F1} px of a {canvasHeight:F1} px canvas.");
         }
     }
 }

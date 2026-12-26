@@ -159,11 +159,6 @@ internal static class GrandStaffSceneBuilder
     private const double FingeringCharacterHalfWidth = 0.0093;
     private const double MaximumNotationLiftInStaffSpaces = 3;
     private const double BeatComparisonTolerance = 1e-9;
-    private const double ViewY0 = -0.9;
-    private const double ViewY1 = 0.9;
-    // A scene's own scale: the staff size of an unfitted score or exercise row. Fitting to the selected octave may only
-    // shrink a scene below it, never enlarge it, so the live staff matches those rows when its content leaves room.
-    private const double MaximumFitScale = 1;
     private const int TimeSignatureHeightInStaffSpaces = 2;
     private static readonly NoteValue[] supportedLiveNoteValues =
     [
@@ -2837,14 +2832,12 @@ internal static class GrandStaffSceneBuilder
     internal static GrandStaffScene Build(
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
-        int? selectedOctave = null,
         bool showNoteLabels = true) =>
         Build(
             notes,
             currentTime,
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(120),
-            selectedOctave,
             showNoteLabels);
 
     internal static GrandStaffScene Build(
@@ -2852,39 +2845,31 @@ internal static class GrandStaffSceneBuilder
         TimeSpan currentTime,
         TimeSignature timeSignature,
         Tempo tempo,
-        int? selectedOctave = null,
-        bool showNoteLabels = true)
-    {
-        var scene = BuildLiveRow(
+        bool showNoteLabels = true) =>
+        FitLiveRows(BuildLiveRow(
             notes,
             currentTime,
             timeSignature,
             tempo,
             GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo),
-            showNoteLabels);
-        return selectedOctave.HasValue
-            ? FitToSelectedOctave(scene, selectedOctave.Value)
-            : scene;
-    }
+            showNoteLabels))[0];
 
     internal static (GrandStaffScene Upper, GrandStaffScene Lower) BuildLivePair(
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
-        int? selectedOctave = null,
         bool showNoteLabels = true) =>
         BuildLivePair(
             notes,
             currentTime,
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(120),
-            selectedOctave,
             showNoteLabels);
 
     /// <summary>
     /// Builds the two rows of the live grand staff: the pair of five-measure pages chosen by
     /// <see cref="ScoreGrandStaffWindowPair.FromLivePageIndex"/>, so the cursor crosses the upper row, then the lower
-    /// one, then the upper one again. Only the row holding the current beat carries a cursor line. When fitting to the
-    /// selected octave both rows share one vertical mapping, so the staves stay the same size and in step. With
+    /// one, then the upper one again. Only the row holding the current beat carries a cursor line. Both rows share one
+    /// vertical mapping (<see cref="FitLiveRows"/>), so the staves stay the same size and in step. With
     /// <paramref name="growsActiveNotesInBrowser"/> a held note's tail is left to the browser to grow from the audio
     /// clock (see <see cref="GrandStaffNote.DurationGrowthLimitX"/>), so the scene stays the same for as long as the
     /// clock stays in one measure.
@@ -2894,7 +2879,6 @@ internal static class GrandStaffSceneBuilder
         TimeSpan currentTime,
         TimeSignature timeSignature,
         Tempo tempo,
-        int? selectedOctave = null,
         bool showNoteLabels = true,
         bool growsActiveNotesInBrowser = false)
     {
@@ -2919,12 +2903,7 @@ internal static class GrandStaffSceneBuilder
             pair.LowerFirstMeasure!.Value,
             showNoteLabels,
             growsActiveNotesInBrowser);
-        if (!selectedOctave.HasValue)
-        {
-            return (upper, lower);
-        }
-
-        var fitted = FitToSelectedOctave([upper, lower], selectedOctave.Value);
+        GrandStaffScene[] fitted = FitLiveRows(upper, lower);
         return (fitted[0], fitted[1]);
     }
 
@@ -4175,94 +4154,38 @@ internal static class GrandStaffSceneBuilder
         }
     }
 
-    internal static GrandStaffScene FitToSelectedOctave(GrandStaffScene scene, int selectedOctave) =>
-        FitToSelectedOctave([scene], selectedOctave)[0];
-
     /// <summary>
-    /// Fits several scenes to one shared vertical range: the staves plus every note, label, tie and selected-octave C
-    /// of all of them, so scenes shown together (the live grand staff's two rows) are scaled and placed identically.
-    /// The scale is capped at <see cref="MaximumFitScale"/> so a fitted staff is never larger than an unfitted score row's;
-    /// the content stays centered in the view, so a smaller scale leaves its slack evenly above and below.
+    /// Places the rows of the live staff on their canvases with one fit for all of them
+    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). Only notation moves the staves: the octave chosen for the
+    /// computer keyboard doesn't, since a note played there makes its own room when it needs any.
     /// </summary>
-    internal static GrandStaffScene[] FitToSelectedOctave(IReadOnlyList<GrandStaffScene> scenes, int selectedOctave)
+    internal static GrandStaffScene[] FitLiveRows(params IReadOnlyList<GrandStaffScene> rows)
     {
-        var yValues = new List<double>();
-        foreach (var scene in scenes)
-        {
-            foreach (var line in scene.Lines)
-            {
-                yValues.Add(line.Y0);
-                yValues.Add(line.Y1);
-            }
-
-            yValues.AddRange(scene.Glyphs.Select(glyph => glyph.Y));
-            yValues.AddRange(scene.Notes.Select(note => note.Y));
-            yValues.AddRange(scene.Notes.Select(note => note.LabelY).OfType<double>());
-            foreach (var band in scene.Bands)
-            {
-                yValues.Add(band.Y0);
-                yValues.Add(band.Y1);
-            }
-
-            foreach (var tie in scene.Ties)
-            {
-                yValues.Add(tie.Y0);
-                yValues.Add(tie.Y1);
-            }
-
-            foreach (var slur in scene.Slurs)
-            {
-                yValues.Add(slur.Y0);
-                yValues.Add(slur.Y1);
-            }
-
-            foreach (var arpeggioMark in scene.ArpeggioMarks)
-            {
-                yValues.Add(arpeggioMark.Y0);
-                yValues.Add(arpeggioMark.Y1);
-            }
-        }
-
-        for (int octave = selectedOctave; octave <= selectedOctave + 1; octave++)
-        {
-            var position = GrandStaffLayout.GetLivePosition(new Pitch(NoteLetter.C, 0, octave));
-            yValues.Add(GrandStaffLayout.SeparateStaffY(position.Y, position.Staff));
-            yValues.AddRange(position.LedgerLineYs.Select(y => GrandStaffLayout.SeparateStaffY(y, position.Staff)));
-        }
-
-        double margin = GrandStaffLayout.DiatonicStep * 2;
-        double sourceY0 = yValues.Min() - margin;
-        double sourceY1 = yValues.Max() + margin;
-        double yScale = Math.Min((ViewY1 - ViewY0) / (sourceY1 - sourceY0), MaximumFitScale);
-        double sourceCenterY = (sourceY0 + sourceY1) / 2;
-        double viewCenterY = (ViewY0 + ViewY1) / 2;
-        double MapY(double y) =>
-            viewCenterY + ((y - sourceCenterY) * yScale);
-
-        return scenes
+        GrandStaffVerticalFit fit = GrandStaffVerticalFit.CreateForLiveRows(rows);
+        return rows
             .Select(scene => new GrandStaffScene(
-                scene.Lines.Select(line => line with { Y0 = MapY(line.Y0), Y1 = MapY(line.Y1) }).ToArray(),
+                scene.Lines.Select(line => line with { Y0 = fit.Map(line.Y0), Y1 = fit.Map(line.Y1) }).ToArray(),
                 scene.Glyphs.Select(glyph => glyph with
                 {
-                    Y = MapY(glyph.Y),
-                    Height = glyph.Height * yScale,
+                    Y = fit.Map(glyph.Y),
+                    Height = glyph.Height * fit.Scale,
                 }).ToArray(),
                 scene.Notes.Select(note => note with
                 {
-                    Y = MapY(note.Y),
-                    StemEndY = note.StemEndY.HasValue ? MapY(note.StemEndY.Value) : null,
-                    LabelY = note.LabelY.HasValue ? MapY(note.LabelY.Value) : null,
+                    Y = fit.Map(note.Y),
+                    StemEndY = note.StemEndY.HasValue ? fit.Map(note.StemEndY.Value) : null,
+                    LabelY = note.LabelY.HasValue ? fit.Map(note.LabelY.Value) : null,
                 }).ToArray(),
                 scene.ShouldClipNotesAtClefs)
             {
-                Beams = scene.Beams.Select(beam => beam with { Y0 = MapY(beam.Y0), Y1 = MapY(beam.Y1) }).ToArray(),
-                Ties = scene.Ties.Select(tie => tie with { Y0 = MapY(tie.Y0), Y1 = MapY(tie.Y1) }).ToArray(),
-                Bands = scene.Bands.Select(band => band with { Y0 = MapY(band.Y0), Y1 = MapY(band.Y1) }).ToArray(),
-                Slurs = scene.Slurs.Select(slur => slur with { Y0 = MapY(slur.Y0), Y1 = MapY(slur.Y1) }).ToArray(),
+                Beams = scene.Beams.Select(beam => beam with { Y0 = fit.Map(beam.Y0), Y1 = fit.Map(beam.Y1) }).ToArray(),
+                Ties = scene.Ties.Select(tie => tie with { Y0 = fit.Map(tie.Y0), Y1 = fit.Map(tie.Y1) }).ToArray(),
+                Bands = scene.Bands.Select(band => band with { Y0 = fit.Map(band.Y0), Y1 = fit.Map(band.Y1) }).ToArray(),
+                Slurs = scene.Slurs.Select(slur => slur with { Y0 = fit.Map(slur.Y0), Y1 = fit.Map(slur.Y1) }).ToArray(),
                 ArpeggioMarks = scene.ArpeggioMarks
-                    .Select(mark => mark with { Y0 = MapY(mark.Y0), Y1 = MapY(mark.Y1) })
+                    .Select(mark => mark with { Y0 = fit.Map(mark.Y0), Y1 = fit.Map(mark.Y1) })
                     .ToArray(),
-                VerticalFitScale = scene.VerticalFitScale * yScale,
+                VerticalFitScale = fit.Scale,
             })
             .ToArray();
     }

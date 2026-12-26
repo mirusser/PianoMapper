@@ -8,8 +8,10 @@ window.startPianoMapper = () => {
 // A missing optional status module must not block the rest of the application.
 window.setTimeout(window.startPianoMapper, 500);
 window.setTimeout(() => {
-    const app = document.getElementById("app");
-    if (app?.textContent.includes("Loading PianoMapper")) {
-        app.textContent = "PianoMapper could not start. Check the network connection, then reload this page.";
+    const startup = document.getElementById("app-startup");
+    if (startup) {
+        startup.classList.add("startup-failed");
+        startup.querySelector(".startup-status").textContent =
+            "PianoER could not start. Check the network connection, then reload this page.";
     }
 }, 15000);

@@ -23,17 +23,15 @@ public sealed class GrandStaffRunBarStateTests
     }
 
     [Fact]
-    public void Create_ExerciseRunning_ShowsHowFarItGotTheLastGradeAndEnd()
+    public void Create_ExerciseRunning_ShowsTheLastGradeAndEndWithoutACount()
     {
         GrandStaffRunBarState state = GrandStaffRunBarState.Create(Idle() with
         {
             ExercisePhase = SightReadingExercisePhase.Active,
-            ExerciseCompletedPromptCount = 3,
-            ExercisePromptCount = 8,
             LastGrade = Verdict.Late,
         });
 
-        Assert.Equal("3 of 8", state.Progress);
+        Assert.Null(state.Progress);
         Assert.Equal(Verdict.Late, state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.EndExercise, state.Command);
         Assert.Equal("End exercise", state.CommandLabel);
@@ -41,17 +39,16 @@ public sealed class GrandStaffRunBarStateTests
     }
 
     [Fact]
-    public void Create_ExerciseFinished_KeepsItsCountAndEnd()
+    public void Create_ExerciseFinished_KeepsItsLastGradeAndEnd()
     {
         GrandStaffRunBarState state = GrandStaffRunBarState.Create(Idle() with
         {
             ExercisePhase = SightReadingExercisePhase.Review,
-            ExerciseCompletedPromptCount = 8,
-            ExercisePromptCount = 8,
             LastGrade = Verdict.Correct,
         });
 
-        Assert.Equal("8 of 8", state.Progress);
+        Assert.Null(state.Progress);
+        Assert.Equal(Verdict.Correct, state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.EndExercise, state.Command);
     }
 
@@ -62,11 +59,9 @@ public sealed class GrandStaffRunBarStateTests
         {
             HasScore = true,
             ExercisePhase = SightReadingExercisePhase.Active,
-            ExerciseCompletedPromptCount = 0,
-            ExercisePromptCount = 8,
         });
 
-        Assert.Equal("0 of 8", state.Progress);
+        Assert.Null(state.Progress);
         Assert.Equal(GrandStaffRunBarCommand.EndExercise, state.Command);
     }
 
@@ -99,18 +94,16 @@ public sealed class GrandStaffRunBarStateTests
     }
 
     [Fact]
-    public void Create_ScorePracticeRunning_CountsTheNotesDue()
+    public void Create_ScorePracticeRunning_ShowsTheLastGradeWithoutACount()
     {
         GrandStaffRunBarState state = GrandStaffRunBarState.Create(Idle() with
         {
             HasScore = true,
             PracticeState = PracticeSessionState.Running,
-            PracticeDuePromptCount = 5,
-            PracticePromptCount = 24,
             LastGrade = Verdict.Missed,
         });
 
-        Assert.Equal("5 of 24", state.Progress);
+        Assert.Null(state.Progress);
         Assert.Equal(Verdict.Missed, state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.EndPractice, state.Command);
     }
@@ -132,18 +125,16 @@ public sealed class GrandStaffRunBarStateTests
     }
 
     [Fact]
-    public void Create_ScoreNoteChecking_CountsTheNotesPlayed()
+    public void Create_ScoreNoteChecking_ShowsTheLastGradeWithoutACount()
     {
         GrandStaffRunBarState state = GrandStaffRunBarState.Create(Idle() with
         {
             HasScore = true,
             IsNoteCheckingActive = true,
-            NoteCheckingCompletedPromptCount = 4,
-            NoteCheckingPromptCount = 30,
             LastGrade = Verdict.WrongPitch,
         });
 
-        Assert.Equal("4 of 30", state.Progress);
+        Assert.Null(state.Progress);
         Assert.Equal(Verdict.WrongPitch, state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.StartPractice, state.Command);
     }
@@ -171,17 +162,11 @@ public sealed class GrandStaffRunBarStateTests
     private static GrandStaffRunBarInput Idle() => new()
     {
         ExercisePhase = SightReadingExercisePhase.Inactive,
-        ExerciseCompletedPromptCount = 0,
-        ExercisePromptCount = 0,
         PracticeState = PracticeSessionState.Idle,
         CountInTicksDue = 0,
         CountInTickCount = 0,
-        PracticeDuePromptCount = 0,
-        PracticePromptCount = 0,
         PracticeAccuracyPercent = null,
         IsNoteCheckingActive = false,
-        NoteCheckingCompletedPromptCount = 0,
-        NoteCheckingPromptCount = 0,
         HasScore = false,
         IsAudioReady = true,
         RecommendedLevelName = Level,

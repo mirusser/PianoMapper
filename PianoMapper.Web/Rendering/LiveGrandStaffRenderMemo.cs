@@ -29,7 +29,6 @@ internal sealed class LiveGrandStaffRenderMemo
         TimeSpan currentTime,
         TimeSignature timeSignature,
         Tempo tempo,
-        int? selectedOctave,
         bool showNoteLabels,
         Func<LiveGrandStaffRenderState> build)
     {
@@ -47,7 +46,6 @@ internal sealed class LiveGrandStaffRenderMemo
                 heldNoteMeasure,
                 timeSignature,
                 tempo,
-                selectedOctave,
                 showNoteLabels))
         {
             return rememberedState;
@@ -63,7 +61,6 @@ internal sealed class LiveGrandStaffRenderMemo
                 heldNoteMeasure,
                 timeSignature,
                 tempo,
-                selectedOctave,
                 showNoteLabels)
             : null;
         rememberedState = state;
@@ -76,7 +73,6 @@ internal sealed class LiveGrandStaffRenderMemo
         int? heldNoteMeasure,
         TimeSignature timeSignature,
         Tempo tempo,
-        int? selectedOctave,
         bool showNoteLabels)
     {
         internal bool Matches(
@@ -85,14 +81,12 @@ internal sealed class LiveGrandStaffRenderMemo
             int? otherHeldNoteMeasure,
             TimeSignature otherTimeSignature,
             Tempo otherTempo,
-            int? otherSelectedOctave,
             bool otherShowNoteLabels)
         {
             if (firstVisibleMeasure != otherFirstVisibleMeasure ||
                 heldNoteMeasure != otherHeldNoteMeasure ||
                 timeSignature != otherTimeSignature ||
                 tempo != otherTempo ||
-                selectedOctave != otherSelectedOctave ||
                 showNoteLabels != otherShowNoteLabels ||
                 notes.Length != otherNotes.Count)
             {

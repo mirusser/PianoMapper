@@ -1,6 +1,6 @@
-@* The run on the staff at a glance, beside the staff's heading: how far it got, its latest grade, and its start or end,
-   so a learner whose eyes are on the staff never has to look for the page's status or scroll to a card. The button comes
-   first, so it stays where it is while the figures after it come and go. *@
+@* The run on the staff at a glance, beside the staff's heading: its latest grade and its start or end, so a learner whose
+   eyes are on the staff never has to look for the page's status or scroll to a card. The button comes first, so it stays
+   where it is while the figures after it come and go, and so does the grade, before a finished run's accuracy. *@
 <div class="run-bar" role="group" aria-label="Run">
     <div class="run-bar-actions">
         <button class="run-bar-command"
@@ -29,15 +29,15 @@
         @TransportContent
     </div>
     <div class="run-bar-readout">
-        @if (State.Progress is { } progress)
-        {
-            <span class="run-bar-progress">@progress</span>
-        }
         @if (State.LastGrade is { } grade)
         {
             <span class="run-bar-grade @(IsLightMode ? "legend-light" : null)">
                 <GradeMark Verdict="grade" />@SightReadingLabels.Verdict(grade)
             </span>
+        }
+        @if (State.Progress is { } progress)
+        {
+            <span class="run-bar-progress">@progress</span>
         }
     </div>
 </div>

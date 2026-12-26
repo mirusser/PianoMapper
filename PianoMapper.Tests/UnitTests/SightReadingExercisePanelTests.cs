@@ -455,6 +455,42 @@ public sealed class SightReadingExercisePanelTests
         Assert.Equal(expected, GetListControl(html, label).Text);
     }
 
+    [Theory]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchAndOrder, ExercisePacing.WaitForMe, false, "Choose a mode with rhythm to use Play along.")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchAndHold, ExercisePacing.WaitForMe, false, "Choose a mode with rhythm to use Play along.")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.RhythmOnly, ExercisePacing.WaitForMe, false, "")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchAndRhythm, ExercisePacing.WaitForMe, false, "")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchHoldAndRhythm, ExercisePacing.PlayAlong, false, "")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, true, "To change rhythm, use one staff and a range other than Chords.")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchAndOrder, ExercisePacing.WaitForMe, true, "Choose a mode with rhythm to use Play along. To change rhythm, use one staff and a range other than Chords.")]
+    [InlineData(PracticeExerciseKind.Scales, NoteReadingMode.PitchAndOrder, ExercisePacing.WaitForMe, true, "Choose a mode with rhythm to use Play along.")]
+    [InlineData(PracticeExerciseKind.Scales, NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, true, "")]
+    [InlineData(PracticeExerciseKind.Chords, NoteReadingMode.PitchAndHold, ExercisePacing.WaitForMe, true, "Choose a mode with rhythm to use Play along.")]
+    [InlineData(PracticeExerciseKind.Chords, NoteReadingMode.PitchHoldAndRhythm, ExercisePacing.WaitForMe, true, "")]
+    public async Task ModeSection_SelectedSettings_ExplainsOnlyDisabledControls(
+        PracticeExerciseKind kind, NoteReadingMode mode, ExercisePacing pacing, bool rhythmLocked, string expected)
+    {
+        var timing = new PracticeTimingOptions(mode, pacing, null);
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedKind = kind,
+            Mode = mode,
+            Pacing = timing.EffectivePacing,
+            IsPacingAvailable = timing.IsOnsetGraded,
+            IsRhythmPresetLocked = rhythmLocked,
+        });
+
+        int start = html.IndexOf("id=\"sight-reading-mode-heading\"", StringComparison.Ordinal);
+        string section = html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
+        MatchCollection notes = Regex.Matches(section, "<p class=\"control-note\"[^>]*>(.*?)</p>", RegexOptions.Singleline);
+
+        Assert.Equal(expected, string.Join(" ", notes.Select(note => GetButtonText(note.Groups[1].Value))));
+        if (expected.Length == 0)
+        {
+            Assert.Empty(notes);
+        }
+    }
+
     /// <summary>Above Start stands the picture of what it starts, whichever setting it follows from.</summary>
     [Theory]
     [MemberData(nameof(Setups))]

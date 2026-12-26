@@ -59,6 +59,7 @@ public sealed class SightReadingLabelsTests
     public void Hints_ForTheListsSecondLine_KeepTheirWording()
     {
         Assert.Equal("self-paced", SightReadingLabels.ModeHint(NoteReadingMode.PitchAndOrder));
+        Assert.Equal("waits for you to play", SightReadingLabels.PacingHint(ExercisePacing.WaitForMe));
         Assert.Equal("keeps going, grades missed and extra notes", SightReadingLabels.PacingHint(ExercisePacing.PlayAlong));
         Assert.Equal("dotted half, quarter rest", SightReadingLabels.RhythmPresetHint(SightReadingRhythmPreset.ThreeFour));
         Assert.Equal("starter", SightReadingLabels.PresetHint(SightReadingPresetId.FiveNote));
@@ -184,18 +185,9 @@ public sealed class SightReadingLabelsTests
     }
 
     [Fact]
-    public void ModeDescription_EveryLadderMode_HasADistinctDescription()
+    public void ModeHint_RhythmOnly_TellsTheLearnerToTapOnAnyKey()
     {
-        string[] descriptions = SightReadingLabels.LadderModes.Select(SightReadingLabels.ModeDescription).ToArray();
-
-        Assert.All(descriptions, description => Assert.False(string.IsNullOrWhiteSpace(description)));
-        Assert.Equal(descriptions.Length, descriptions.Distinct().Count());
-    }
-
-    [Fact]
-    public void ModeDescription_RhythmOnly_TellsTheLearnerToTapOnAnyKey()
-    {
-        Assert.Contains("any key", SightReadingLabels.ModeDescription(NoteReadingMode.RhythmOnly));
+        Assert.Contains("any key", SightReadingLabels.ModeHint(NoteReadingMode.RhythmOnly));
     }
 
     [Fact]

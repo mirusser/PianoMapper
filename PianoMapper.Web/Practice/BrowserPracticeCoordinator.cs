@@ -179,9 +179,6 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
 
     internal int DuePromptCount => session?.DuePromptCount ?? 0;
 
-    /// <summary>The run's entrances (a chord is one), which <see cref="DuePromptCount"/> counts up to.</summary>
-    internal int PromptCount => session?.PromptCount ?? 0;
-
     /// <summary>
     /// The verdicts due to be shown. They are kept until the result, the mode or the state changes or the next note becomes
     /// due, as building them goes through the whole score and the page asks for them on every tick.

@@ -16,7 +16,6 @@ public sealed class PianoCanvasTests
     private const string KeyboardHeading = "id=\"full-piano-keyboard-heading\"";
     private const string HiddenWaveform = "<details[^>]*id=\"waveform-analysis-panel\"[^>]*\\shidden";
     private const string HiddenSpectrum = "<details[^>]*id=\"spectrum-analysis-panel\"[^>]*\\shidden";
-    private const string HiddenNotationHelp = "<details class=\"learning-disclosure visualization-help\" hidden";
 
     [Theory]
     [InlineData(true)]
@@ -87,15 +86,13 @@ public sealed class PianoCanvasTests
             card.Groups["body"].Value);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task PianoCanvas_ShowsNotationHelp_HidesTheHelpOnlyWhenTheMenuDoes(bool showsNotationHelp)
+    [Fact]
+    public async Task PianoCanvas_Rendered_OmitsNotationAndSoundHelp()
     {
-        string html = await RenderCanvasAsync(showsNotationHelp: showsNotationHelp);
+        string html = await RenderCanvasAsync();
 
-        Assert.Contains("Read the notation and sound views", html, StringComparison.Ordinal);
-        Assert.Equal(!showsNotationHelp, html.Contains(HiddenNotationHelp, StringComparison.Ordinal));
+        Assert.DoesNotContain("Read the notation and sound views", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("visualization-help", html, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -173,7 +170,6 @@ public sealed class PianoCanvasTests
         int[] positions = new[]
         {
             "id=\"piano-view-heading\"", KeyboardHeading, "The page's panels", "id=\"waveform-heading\"", "id=\"spectrum-heading\"",
-            "visualization-help",
         }.Select(part => html.IndexOf(part, StringComparison.Ordinal)).ToArray();
         Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
         Assert.Equal(positions.Order(), positions);
@@ -251,7 +247,6 @@ public sealed class PianoCanvasTests
         bool showsKeyboard = false,
         bool showsWaveform = false,
         bool showsFrequencySpectrum = false,
-        bool showsNotationHelp = true,
         bool isScoreView = false,
         PracticeExerciseKind? exerciseKind = null,
         int? autoNextSecondsRemaining = null,
@@ -274,7 +269,6 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.KeyLabels)] = keyLabels,
                 [nameof(PianoCanvas.ShowsWaveform)] = showsWaveform,
                 [nameof(PianoCanvas.ShowsFrequencySpectrum)] = showsFrequencySpectrum,
-                [nameof(PianoCanvas.ShowsNotationHelp)] = showsNotationHelp,
                 [nameof(PianoCanvas.IsScoreView)] = isScoreView,
                 [nameof(PianoCanvas.ExerciseKind)] = exerciseKind,
                 [nameof(PianoCanvas.AutoNextSecondsRemaining)] = autoNextSecondsRemaining,

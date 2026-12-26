@@ -386,7 +386,7 @@ const checkUnattended = async () => {
     await page.waitForTimeout(100);
     assertAtStaff(await place(page), "after the start of a run that plays along");
     // Entrances pass by only while the run goes on.
-    await page.locator(".run-bar-progress", { hasText: /^[1-9] of 8/ }).waitFor({ timeout: 15000 });
+    await page.locator(".exercise-progress-summary", { hasText: /Progress: [1-9] of 8/ }).waitFor({ timeout: 15000 });
     await close(page);
 };
 

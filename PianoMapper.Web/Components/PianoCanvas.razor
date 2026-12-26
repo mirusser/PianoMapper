@@ -229,104 +229,6 @@
         </details>
     </div>
 
-    <details class="learning-disclosure visualization-help" hidden="@(!ShowsNotationHelp)">
-        <summary>
-            Read the notation and sound views
-            <PanelHideButton Panel="Notation &amp; sound help" Hide="() => HidePanel.InvokeAsync(PagePanel.NotationHelp)" />
-        </summary>
-        <p>
-            Use the grand staff to read written pitch and duration. The waveform and spectrum show two views of the
-            audio behind the note.
-        </p>
-        <dl class="music-term-grid">
-            <div>
-                <dt>Grand staff</dt>
-                <dd>
-                    The treble and bass staves meet around middle C. Notes rise through their lines and spaces as pitch
-                    rises.
-                </dd>
-            </div>
-            <div>
-                <dt>Clef</dt>
-                <dd>
-                    A clef assigns note names to staff positions. The treble clef curls around G on the second line;
-                    the bass-clef dots surround F on the fourth line.
-                </dd>
-            </div>
-            <div>
-                <dt>Ledger line</dt>
-                <dd>
-                    A short line extends the staff for a note outside its five lines. Count ledger lines and spaces the
-                    same way you count positions inside the staff.
-                </dd>
-            </div>
-            <div>
-                <dt>Live and written notes</dt>
-                <dd>
-                    Vertical position gives the pitch. While you hold a key, a trail grows to show elapsed time. On
-                    release, PianoMapper chooses the nearest supported symbol for each measure fragment, including
-                    common dotted values. Your performed timing stays continuous.
-                </dd>
-            </div>
-            <div>
-                <dt>Pitch name, such as C♯4</dt>
-                <dd>
-                    C♯4 means C sharp in octave 4. A sharp raises a pitch by one piano key, a flat lowers it by one,
-                    and the octave number changes when the letter name reaches C.
-                </dd>
-            </div>
-            <div>
-                <dt>Barline and measure</dt>
-                <dd>
-                    Vertical barlines divide the score into measures. The time signature gives the usual number of beats
-                    per measure. A pickup can be shorter.
-                </dd>
-            </div>
-            <div>
-                <dt>Beat line</dt>
-                <dd>Gray lines mark the beats inside a measure. The opening barline marks the first beat unless a repeat sign or key change takes up space there. Beside a repeat sign, a gray line marks where the measure's beats start or end, if there is room for it. Turn off Beat lines in Staff view to hide them.</dd>
-            </div>
-            <div>
-                <dt>Tie</dt>
-                <dd>
-                    In Free Play, a curved tie joins two written notes of the same pitch into one uninterrupted sound.
-                    A curve that meets the left or right score edge continues from the previous five-measure view or
-                    into the next one.
-                </dd>
-            </div>
-            <div>
-                <dt>Note length bar</dt>
-                <dd>
-                    Turn on Note lengths in Staff view to see how
-                    long to hold each key. The bars then fill behind the moving cursor or, when the app waits for you,
-                    while you hold the key. Timed practice always shows them. A tie continues the same bar. A pitch
-                    keeps its color across octaves, and repeated strikes of the same key alternate shades.
-                </dd>
-            </div>
-            <div>
-                <dt>Played bar</dt>
-                <dd>
-                    In timed practice each key you press is a see-through blue bar at its pitch, from press to release, on
-                    the beat lines' time axis. Compare its solid edges with the written note's length bar, not its head:
-                    a head stands right of the beat it starts on, so a key pressed right on time starts left of it. A key
-                    other than the written note's is red, with a sharp, flat, or natural sign before the press when its
-                    line or space alone would read as another pitch.
-                </dd>
-            </div>
-            <div>
-                <dt>Playback cursor</dt>
-                <dd>The red cursor crosses the beat lines at their scheduled times during score playback or practice.</dd>
-            </div>
-        </dl>
-        <p class="learning-links">
-            For illustrated notation lessons, see
-            <a href="https://www.musictheory.net/lessons/10" target="_blank" rel="noopener noreferrer">The Staff, Clefs, and Ledger Lines</a>
-            and
-            <a href="https://www.musictheory.net/lessons/11" target="_blank" rel="noopener noreferrer">Note Duration</a>
-            on MusicTheory.net.
-        </p>
-    </details>
-
     @TrailingPanelContent
 </div>
 
@@ -591,7 +493,7 @@
     [Parameter]
     public RenderFragment? PanelContent { get; set; }
 
-    /// <summary>The page's panels after the sound views and notation help.</summary>
+    /// <summary>The page's panels after the sound views.</summary>
     [Parameter]
     public RenderFragment? TrailingPanelContent { get; set; }
 
@@ -603,9 +505,6 @@
 
     [Parameter]
     public bool ShowsFrequencySpectrum { get; set; }
-
-    [Parameter]
-    public bool ShowsNotationHelp { get; set; } = true;
 
     /// <summary>Asks the page to hide one of the panels drawn here, from that panel's own Hide button.</summary>
     [Parameter]
@@ -649,7 +548,7 @@
 
     private string SceneLabel => IsScoreView
         ? $"Grand staff for the {SceneContext.ToLowerInvariant()}"
-        : $"Live grand staff focused on keyboard octave {SelectedOctave}";
+        : $"Live grand staff, keyboard octave {SelectedOctave}";
 
     private string PrimarySceneLabel => IsScoreView && PrimaryScoreRangeLabel is not null
         ? $"{SceneLabel}, {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"
@@ -657,7 +556,7 @@
 
     private string SecondarySceneLabel => IsScoreView
         ? $"{SceneLabel}, {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
-        : $"Live grand staff, second row, focused on keyboard octave {SelectedOctave}";
+        : $"Live grand staff, second row, keyboard octave {SelectedOctave}";
 
     private double GetGrandStaffVerticalFitScale(IPianoCanvasScene scene) =>
         scene is not GrandStaffScene grandStaffScene

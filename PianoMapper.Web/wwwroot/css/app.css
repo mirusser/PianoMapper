@@ -336,8 +336,7 @@ p {
 
 /* A finger that lands right of the chevron still folds the card. */
 @media (pointer: coarse) {
-    .settings-card > summary,
-    .visualization-help > summary {
+    .settings-card > summary {
         margin-right: calc(-1 * var(--card-inset));
         padding-right: var(--card-inset);
     }
@@ -1524,7 +1523,7 @@ kbd {
     color: #fff;
 }
 
-.timing-grid-section .timing-field input:focus {
+.timing-field input[data-positive-integer]:focus {
     outline: 3px solid #ff7bd5;
     outline-offset: 0.2rem;
     caret-color: #ff7bd5;
@@ -2916,9 +2915,9 @@ kbd {
 }
 
 .run-bar-progress {
-    min-width: 6.5rem;
     color: #fff8ff;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .run-bar-grade {
@@ -3069,7 +3068,8 @@ kbd {
 
 @media (width > 110rem) {
     .grand-staff-header {
-        grid-template-columns: max-content minmax(0, 1fr) 13.5rem max-content;
+        /* The third column holds the longest grade, so the grades that follow one another start at one place. */
+        grid-template-columns: max-content minmax(0, 1fr) minmax(7rem, max-content) max-content;
     }
 
     .run-bar-actions {
@@ -3299,6 +3299,11 @@ kbd {
 
 .measures-per-page {
     width: 8rem;
+}
+
+/* The ring would touch the tile beside it, and on a phone the texts on both sides. */
+.timing-field.measures-per-page input:focus {
+    outline-offset: 0;
 }
 
 .score-page-navigation {
@@ -3944,12 +3949,6 @@ kbd {
     line-height: 1.55;
 }
 
-/* The notation help is a card of its own on the page, not a box inside one. */
-.visualization-help {
-    margin-top: 0;
-    padding: 0.85rem var(--card-inset);
-}
-
 .learning-disclosure summary {
     display: flex;
     align-items: center;
@@ -3980,12 +3979,6 @@ kbd {
     transform: rotate(225deg);
 }
 
-/* It has a Hide like the cards, which takes the free space, and stands as far from its chevron as theirs. */
-.visualization-help > summary::after {
-    order: 2;
-    margin-left: 0.1rem;
-}
-
 .learning-disclosure > p {
     max-width: 65rem;
     margin: 0.7rem 0 0;
@@ -4013,17 +4006,11 @@ kbd {
     color: #c0afd3;
 }
 
-.learning-links {
-    color: #b9accf;
-}
-
-.learning-links a,
 .confirm-dialog a {
     color: #8fe8f5;
     text-underline-offset: 0.18em;
 }
 
-.learning-links a:hover,
 .confirm-dialog a:hover {
     color: #f7eafa;
 }
@@ -5440,7 +5427,7 @@ kbd {
         line-height: 1.35rem;
     }
 
-    /* Keep the count and grade in two fixed rows. The practice and transport controls fill the width below them. */
+    /* Keep the count-in and the grade in two fixed rows. The practice and transport controls fill the width below them. */
     .grand-staff-header {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;

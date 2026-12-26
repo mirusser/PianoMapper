@@ -8,7 +8,7 @@ assert.ok(url, "Set PIANOMAPPER_URL to a running PianoMapper, also the one that 
 const touch = { isMobile: true, hasTouch: true };
 const windows = [[360, 780, touch], [764, 340, touch], [1400, 900], [2560, 1300]];
 const panels = ["ImportedScore", "LoadedScore", "FreePlay", "Notation", "TimingAndMetronome", "PianoKeyboard",
-    "NoteReadingExercise", "Progress", "Waveform", "FrequencySpectrum", "NotationHelp", "DeviceStorage"];
+    "NoteReadingExercise", "Progress", "Waveform", "FrequencySpectrum", "DeviceStorage"];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 const open = async ([width, height, options], isShown, more) => {
@@ -51,7 +51,7 @@ const checkPlace = async (size, isShown) => {
         };
         const footer = document.querySelector(".page-footer");
         const { borderWidth, borderRadius, boxShadow } = getComputedStyle(footer);
-        const cards = [...document.querySelectorAll("details.control-card, .visualization-panel, .visualization-help")]
+        const cards = [...document.querySelectorAll("details.control-card, .visualization-panel")]
             .filter(card => card.checkVisibility()).map(box);
         return {
             footer: box(footer), button: box(footer.querySelector("button")), staff: box(footer.querySelector(".footer-staff")),

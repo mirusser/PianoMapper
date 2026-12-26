@@ -6,6 +6,40 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
 assert.ok(url, "Set PIANOMAPPER_URL to a running PianoMapper.");
 
+// A field for a whole number from 1 up: typing and pasting anything else changes nothing, and what is left is clamped.
+const checkPositiveInteger = async (page, field, label, value, minimum, maximum) => {
+    await field.fill(value);
+    await field.press("Tab");
+    await field.focus();
+    await field.press("End");
+    for (const key of ["e", ".", "-", "+"]) {
+        await field.press(key);
+        assert.equal(await field.inputValue(), value, `${label} rejects ${key}`);
+    }
+    for (const invalid of ["2.5", "-8", "1e2", "abc"]) {
+        await field.selectText();
+        await page.evaluate(text => navigator.clipboard.writeText(text), invalid);
+        await field.press("Control+V");
+        assert.equal(await field.inputValue(), value, `${label} rejects pasted ${invalid}`);
+    }
+    const outline = await field.evaluate(input => getComputedStyle(input).outlineColor);
+    assert.equal(outline, "rgb(255, 123, 213)", `${label} uses the magenta focus outline`);
+    for (const [typed, expected] of [["0", minimum], ["0", minimum], ["999", maximum], ["", maximum], [value, value]]) {
+        await field.fill(typed);
+        await field.press("Tab");
+        await page.waitForFunction(([input, expected]) => input.value === expected, [await field.elementHandle(), expected]);
+        assert.equal(await field.inputValue(), expected, `${label} commits ${expected}`);
+    }
+    await field.focus();
+    await field.press("ArrowUp");
+    assert.equal(await field.inputValue(), String(Number(value) + 1), `${label} retains native stepping`);
+    await field.selectText();
+    await page.evaluate(text => navigator.clipboard.writeText(text), value);
+    await field.press("Control+V");
+    await field.press("Tab");
+    assert.equal(await field.inputValue(), value, `${label} accepts pasted digits`);
+};
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 try {
     const context = await browser.newContext({
@@ -25,37 +59,7 @@ try {
         ["Tempo (BPM)", "120", "30", "300"],
     ]) {
         const field = timing.getByRole("spinbutton", { name: label });
-        await field.fill(value);
-        await field.press("Tab");
-        await field.focus();
-        await field.press("End");
-        for (const key of ["e", ".", "-", "+"]) {
-            await field.press(key);
-            assert.equal(await field.inputValue(), value, `${label} rejects ${key}`);
-        }
-        for (const invalid of ["2.5", "-8", "1e2", "abc"]) {
-            await field.selectText();
-            await page.evaluate(text => navigator.clipboard.writeText(text), invalid);
-            await field.press("Control+V");
-            assert.equal(await field.inputValue(), value, `${label} rejects pasted ${invalid}`);
-        }
-        const outline = await field.evaluate(input => getComputedStyle(input).outlineColor);
-        assert.equal(outline, "rgb(255, 123, 213)", `${label} uses the magenta focus outline`);
-        for (const [typed, expected] of [["0", minimum], ["0", minimum], ["999", maximum], ["", maximum], [value, value]]) {
-            await field.fill(typed);
-            await field.press("Tab");
-            await page.waitForFunction(([selector, expected]) => document.querySelector(selector).value === expected,
-                [`.timing-grid-section input[min="${minimum}"]`, expected]);
-            assert.equal(await field.inputValue(), expected, `${label} commits ${expected}`);
-        }
-        await field.focus();
-        await field.press("ArrowUp");
-        assert.equal(await field.inputValue(), String(Number(value) + 1), `${label} retains native stepping`);
-        await field.selectText();
-        await page.evaluate(text => navigator.clipboard.writeText(text), value);
-        await field.press("Control+V");
-        await field.press("Tab");
-        assert.equal(await field.inputValue(), value, `${label} accepts pasted digits`);
+        await checkPositiveInteger(page, field, label, value, minimum, maximum);
     }
 
     assert.equal(await timing.getByText("Tap four steady beats to set the tempo.").count(), 0);
@@ -160,6 +164,25 @@ try {
     assert.equal(await restoredTiming.getByRole("spinbutton", { name: "Beats per measure" }).inputValue(), "7");
     assert.equal(await restoredTiming.getByRole("spinbutton", { name: "Tempo (BPM)" }).inputValue(), "84");
     await restoredTiming.getByRole("combobox", { name: "Beat grouping" }).waitFor();
+
+    // Staff view's field follows the same rules with a score on the staff.
+    await reopened.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+    await reopened.getByRole("button", { name: "Staff view", exact: true }).click();
+    const measuresPerPage = reopened.getByRole("spinbutton", { name: "Measures per page" });
+    await checkPositiveInteger(reopened, measuresPerPage, "Measures per page", "5", "1", "12");
+
+    // So does the tempo on the staff, which a phone shows in Staff view, and the one of an exercise.
+    const headerTempo = reopened.locator(".grand-staff-header").getByRole("spinbutton", { name: "Tempo (BPM)" });
+    await checkPositiveInteger(reopened, headerTempo, "The staff header's tempo", "96", "30", "300");
+    const practice = reopened.locator(".practice-card");
+    await practice.getByRole("combobox", { name: "Mode", exact: true }).click();
+    await practice.getByRole("option", { name: /^Pitch \+ rhythm/ }).click();
+    const exerciseTempo = practice.getByRole("spinbutton", { name: /^Tempo/ });
+    await checkPositiveInteger(reopened, exerciseTempo, "The exercise's tempo", "72", "30", "200");
+    await reopened.setViewportSize({ width: 360, height: 780 });
+    const staffViewTempo = reopened.locator(".staff-view-tempo").getByRole("spinbutton", { name: "Tempo (BPM)" });
+    await checkPositiveInteger(reopened, staffViewTempo, "Staff view's tempo", "96", "30", "300");
+    await checkPositiveInteger(reopened, exerciseTempo, "The exercise's tempo on a phone", "72", "30", "200");
     console.log("Timing & metronome browser checks passed.");
 } finally {
     await browser.close();

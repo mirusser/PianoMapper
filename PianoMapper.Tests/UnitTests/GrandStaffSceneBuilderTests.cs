@@ -3380,20 +3380,20 @@ public sealed partial class GrandStaffSceneBuilderTests
     [Fact]
     public void Build_LiveGrandStaff_RequestsClefAwareNoteClipping()
     {
-        var scene = GrandStaffSceneBuilder.Build([], TimeSpan.Zero, selectedOctave: 4);
+        var scene = GrandStaffSceneBuilder.Build([], TimeSpan.Zero);
 
         Assert.True(scene.ShouldClipNotesAtClefs);
     }
 
     [Fact]
-    public void FitToSelectedOctave_TieCoordinates_TransformsYAndPreservesX()
+    public void FitLiveRows_TieCoordinates_TransformsYAndPreservesX()
     {
         var tie = new GrandStaffTie(
             -0.4,
             5,
             0.4,
             5,
-            StemDirection.Down,
+            StemDirection.Up,
             IsActive: true,
             TipOffsetInStaffSpaces: 0.7,
             StartInsetInStaffSpaces: 0.2,
@@ -3406,18 +3406,19 @@ public sealed partial class GrandStaffSceneBuilderTests
             Ties = [tie],
         };
 
-        var fittedScene = GrandStaffSceneBuilder.FitToSelectedOctave(scene, selectedOctave: 4);
+        var fittedScene = GrandStaffSceneBuilder.FitLiveRows(scene)[0];
 
         var fittedTie = Assert.Single(fittedScene.Ties);
         Assert.Equal(tie.X0, fittedTie.X0);
         Assert.Equal(tie.X1, fittedTie.X1);
         Assert.NotEqual(tie.Y0, fittedTie.Y0);
-        Assert.InRange(fittedTie.Y0, -1, 1);
-        Assert.InRange(fittedTie.Y1, -1, 1);
+        double canvasHeight = LiveCanvasHeight(fittedScene);
+        Assert.InRange(CanvasPixelY(fittedTie.Y0, canvasHeight), LiveCanvasClearancePixels, canvasHeight);
+        Assert.InRange(CanvasPixelY(fittedTie.Y1, canvasHeight), LiveCanvasClearancePixels, canvasHeight);
     }
 
     [Fact]
-    public void FitToSelectedOctave_ContentThatFitsAtScoreScale_IsNotEnlarged()
+    public void FitLiveRows_ContentThatFitsAtScoreScale_IsNotEnlarged()
     {
         var scene = new GrandStaffScene(
             [
@@ -3427,7 +3428,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             [],
             []);
 
-        var fittedScene = GrandStaffSceneBuilder.FitToSelectedOctave(scene, selectedOctave: 4);
+        var fittedScene = GrandStaffSceneBuilder.FitLiveRows(scene)[0];
 
         Assert.Equal(0.1, fittedScene.Lines[1].Y0 - fittedScene.Lines[0].Y0, 9);
     }
@@ -3479,7 +3480,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     [Fact]
     public void Build_EmptyTimeline_SizesClefsFromTheirStaffSpaces()
     {
-        var scene = GrandStaffSceneBuilder.Build([], TimeSpan.Zero, selectedOctave: 4);
+        var scene = GrandStaffSceneBuilder.Build([], TimeSpan.Zero);
 
         var trebleClef = Assert.Single(scene.Glyphs, glyph => glyph.Text == "𝄞");
         var bassClef = Assert.Single(scene.Glyphs, glyph => glyph.Text == "𝄢");
@@ -3523,7 +3524,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             StartTime = TimeSpan.FromSeconds(1),
         };
 
-        var scene = GrandStaffSceneBuilder.Build([note], TimeSpan.FromSeconds(2), selectedOctave: null);
+        var scene = GrandStaffSceneBuilder.Build([note], TimeSpan.FromSeconds(2));
 
         var renderedNote = Assert.Single(scene.Notes);
         Assert.NotNull(renderedNote.LabelY);
@@ -3542,7 +3543,6 @@ public sealed partial class GrandStaffSceneBuilderTests
         var scene = GrandStaffSceneBuilder.Build(
             [note],
             TimeSpan.FromSeconds(2),
-            selectedOctave: null,
             showNoteLabels: false);
 
         Assert.Null(Assert.Single(scene.Notes).LabelY);
@@ -3557,13 +3557,13 @@ public sealed partial class GrandStaffSceneBuilderTests
             StartTime = TimeSpan.FromSeconds(1),
         };
 
-        var scene = GrandStaffSceneBuilder.Build([note], TimeSpan.FromSeconds(2), selectedOctave: null);
+        var scene = GrandStaffSceneBuilder.Build([note], TimeSpan.FromSeconds(2));
 
         Assert.Single(scene.Bands);
     }
 
     [Fact]
-    public void Build_WithSelectedOctave_FitsBandWithinView()
+    public void Build_MiddleC_FitsBandWithinView()
     {
         var note = new PerformedNote
         {
@@ -3571,7 +3571,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             StartTime = TimeSpan.FromSeconds(1),
         };
 
-        var scene = GrandStaffSceneBuilder.Build([note], TimeSpan.FromSeconds(2), selectedOctave: 4);
+        var scene = GrandStaffSceneBuilder.Build([note], TimeSpan.FromSeconds(2));
 
         var band = Assert.Single(scene.Bands);
         Assert.True(band.Y0 < band.Y1);
@@ -3799,64 +3799,6 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.False(renderedNote.IsFilled);
         Assert.True(renderedNote.HasStem);
         Assert.Equal(0, renderedNote.FlagCount);
-    }
-
-    [Fact]
-    public void Build_TiedNoteWithSelectedOctave_FitsTieYAndPreservesTieX()
-    {
-        var signature = new TimeSignature(4, new NoteValue(4));
-        var tempo = new Tempo(120);
-        var timeline = new NoteTimeline();
-        var note = timeline.Start(
-            new Pitch(NoteLetter.E, 0, 4),
-            MusicalTime.BeatsToDuration(3, tempo));
-        TimeSpan releaseTime = MusicalTime.BeatsToDuration(5, tempo);
-        timeline.Complete(note, releaseTime);
-
-        var originalTie = Assert.Single(
-            GrandStaffSceneBuilder.Build([note], releaseTime, signature, tempo).Ties);
-        var fittedTie = Assert.Single(
-            GrandStaffSceneBuilder.Build([note], releaseTime, signature, tempo, selectedOctave: 4).Ties);
-
-        Assert.Equal(originalTie.X0, fittedTie.X0);
-        Assert.Equal(originalTie.X1, fittedTie.X1);
-        Assert.InRange(fittedTie.Y0, -1, 1);
-        Assert.InRange(fittedTie.Y1, -1, 1);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(4)]
-    [InlineData(8)]
-    public void Build_SelectedOctave_KeepsKeyboardRangeVisible(int selectedOctave)
-    {
-        PerformedNote[] notes =
-        [
-            new()
-            {
-                Pitch = new Pitch(NoteLetter.C, 0, selectedOctave),
-                StartTime = TimeSpan.FromSeconds(1),
-            },
-            new()
-            {
-                Pitch = new Pitch(NoteLetter.C, 0, selectedOctave + 1),
-                StartTime = TimeSpan.FromSeconds(1.5),
-            },
-        ];
-
-        var scene = GrandStaffSceneBuilder.Build(
-            notes,
-            TimeSpan.FromSeconds(2),
-            selectedOctave);
-
-        Assert.All(scene.Notes, note => Assert.InRange(note.Y, -1, 1));
-        Assert.All(
-            scene.Lines,
-            line =>
-            {
-                Assert.InRange(line.Y0, -1, 1);
-                Assert.InRange(line.Y1, -1, 1);
-            });
     }
 
     [Fact]

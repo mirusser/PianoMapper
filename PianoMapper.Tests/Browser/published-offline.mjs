@@ -29,9 +29,9 @@ try {
     });
     await context.addInitScript(({ legacy, current }) => {
         const firstPaint = new MutationObserver(() => {
-            const panel = document.querySelector(".visualization-help");
+            const panel = document.querySelector(".fingering-tools-card");
             if (panel) {
-                window.firstNotationHelpHidden = panel.hidden; // Hidden without the stored choice.
+                window.firstFingeringToolsHidden = panel.hidden; // Hidden without the stored choice.
                 firstPaint.disconnect();
             }
         });
@@ -57,8 +57,9 @@ try {
     assert.equal(await page.locator('body > aside[aria-label="Offline availability"]').count(), 0);
     assert.equal(await readiness.isVisible(), false);
     await page.waitForFunction(count => document.querySelectorAll(".saved-score-row").length === count, starterCount);
-    await page.waitForFunction(() => window.firstNotationHelpHidden !== undefined);
-    assert.equal(await page.evaluate(() => window.firstNotationHelpHidden), false);
+    await page.waitForFunction(() => window.firstFingeringToolsHidden !== undefined);
+    assert.equal(await page.evaluate(() => window.firstFingeringToolsHidden), false);
+    assert.equal(await page.locator(".visualization-help").count(), 0, "A retired panel stays absent even from older saved choices.");
     await page.waitForFunction(async () => {
         const library = await import("/js/local-library.js");
         return (await library.readLegacyHistory()).isMigrated;

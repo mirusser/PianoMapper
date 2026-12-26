@@ -37,7 +37,6 @@ public sealed class PracticeSession
                 (scoreEvent.DurationBeats * this.gradingOptions.MaximumDurationRatio));
         maximumPerformanceDuration = MusicalTime.BeatsToDuration(maximumDurationBeats, score.Tempo);
         verdictDueOffsets = [.. expectedEvents.Select(GetVerdictDueOffset)];
-        PromptCount = ScoreDerivation.GroupByOnset(expectedEvents).Count();
     }
 
     public PracticeSessionState State { get; private set; } = PracticeSessionState.Idle;
@@ -142,10 +141,7 @@ public sealed class PracticeSession
         return index < verdictDueOffsets.Length ? PracticeAnchor + verdictDueOffsets[index] : null;
     }
 
-    /// <summary>The number of score entrances (a chord is one), the total <see cref="DuePromptCount"/> counts up to.</summary>
-    public int PromptCount { get; }
-
-    /// <summary>The number of score entrances whose onset window has closed, for live play-along progress.</summary>
+    /// <summary>The number of score entrances (a chord is one) whose onset window has closed, for live play-along progress.</summary>
     public int DuePromptCount => ScoreDerivation.GroupByOnset(expectedEvents)
         .Count(prompt => prompt.All(IsVerdictDue));
 

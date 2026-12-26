@@ -58,7 +58,7 @@ test("page, cards and boxes share their insets", async () => {
     const padding = selector => declarationsOf(rules, selector).match(/(?<![\w-])padding:\s*([^;]*);/)?.[1];
 
     assert.match(padding("main"), /var\(--page-inset\)/);
-    for (const card of [".control-card", ".score-card", ".visualization-panel", ".visualization-help"]) {
+    for (const card of [".control-card", ".score-card", ".visualization-panel"]) {
         assert.match(padding(card) ?? "", /var\(--card-inset\)/, card);
     }
     for (const box of [".section-box", ".timing-section", ".learning-disclosure", ".fingering-editor"]) {
@@ -83,7 +83,7 @@ test("one gap sets the distance between all panels, so none of them adds its own
 
     assert.match(declarationsOf(rules, ".visualization-stack"), /(?<![\w-])gap:\s*0\.65rem;/);
     assert.match(declarationsOf(rules, ".analysis-grid"), /(?<![\w-])gap:\s*0\.65rem;/);
-    for (const panel of [".visualization-panel", ".control-card", ".score-card", ".timing-metronome-card", ".visualization-help"]) {
+    for (const panel of [".visualization-panel", ".control-card", ".score-card", ".timing-metronome-card"]) {
         assert.doesNotMatch(declarationsOf(rules, panel), /margin(-top|-bottom)?:(?!\s*0;)/, panel);
     }
 });
@@ -379,9 +379,7 @@ test("a card's chevron comes last in its heading, right after Hide", async () =>
     const order = selector => Number(declarationsOf(rules, selector).match(/(?<![\w-])order:\s*(\d+);/)?.[1]);
 
     assert.match(declarationsOf(rules, ".panel-hide-button"), /margin-left:\s*auto;/);
-    for (const chevron of [".settings-card > summary::after", ".visualization-help > summary::after"]) {
-        assert.ok(order(chevron) > order(".panel-hide-button"), chevron);
-    }
+    assert.ok(order(".settings-card > summary::after") > order(".panel-hide-button"));
 });
 
 test("the tiles under a heading keep clear of it", async () => {

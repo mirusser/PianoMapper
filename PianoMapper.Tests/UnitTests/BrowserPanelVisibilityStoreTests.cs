@@ -24,7 +24,6 @@ public sealed class BrowserPanelVisibilityStoreTests
         saved.Hide(PagePanel.TimingAndMetronome);
         saved.SetVisible(PagePanel.DeviceStorage, isVisible: true);
         saved.SetVisible(PagePanel.Notation, isVisible: true);
-        saved.SetVisible(PagePanel.NotationHelp, isVisible: true);
 
         new BrowserPanelVisibilityStore(runtime).Save(saved);
 
@@ -63,13 +62,28 @@ public sealed class BrowserPanelVisibilityStoreTests
     [InlineData(PagePanel.DeviceStorage)]
     [InlineData(PagePanel.FreePlay)]
     [InlineData(PagePanel.Notation)]
-    [InlineData(PagePanel.NotationHelp)]
     public void Load_StoredChoiceShowingAPanelHiddenOnTheFirstVisit_KeepsItShown(PagePanel panel)
     {
         var runtime = new FakeStorageRuntime();
         runtime.Items[StorageKey] = $$"""{"{{panel}}":true}""";
 
         Assert.True(new BrowserPanelVisibilityStore(runtime).Load().IsVisible(panel));
+    }
+
+    [Fact]
+    public void Load_RetiredNotationHelpChoice_KeepsOtherChoicesAndOmitsTheOldKeyOnSave()
+    {
+        var runtime = new FakeStorageRuntime();
+        runtime.Items[StorageKey] = """{"NotationHelp":true,"DeviceStorage":true,"PianoKeyboard":false}""";
+        var store = new BrowserPanelVisibilityStore(runtime);
+
+        PagePanelVisibility loaded = store.Load();
+
+        Assert.True(loaded.IsVisible(PagePanel.DeviceStorage));
+        Assert.False(loaded.IsVisible(PagePanel.PianoKeyboard));
+        store.Save(loaded);
+        using JsonDocument stored = JsonDocument.Parse(runtime.Items[StorageKey]);
+        Assert.False(stored.RootElement.TryGetProperty("NotationHelp", out _));
     }
 
     [Fact]

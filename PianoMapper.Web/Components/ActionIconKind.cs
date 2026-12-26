@@ -21,7 +21,6 @@ public enum ActionIconKind
     Trend,
     Wave,
     Bars,
-    Help,
     Info,
     Download,
     Rename,

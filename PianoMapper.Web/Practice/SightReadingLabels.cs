@@ -188,17 +188,6 @@ internal static class SightReadingLabels
         NoteReadingMode.PitchHoldAndRhythm,
     ];
 
-    /// <summary>One line saying what the mode asks the learner to do.</summary>
-    internal static string ModeDescription(NoteReadingMode mode) => mode switch
-    {
-        NoteReadingMode.PitchAndOrder => "Play each note you see, at your own pace.",
-        NoteReadingMode.RhythmOnly => "Tap this rhythm on any key.",
-        NoteReadingMode.PitchAndRhythm => "Play the right key on the beat.",
-        NoteReadingMode.PitchAndHold => "Play each note and hold it for its written length.",
-        NoteReadingMode.PitchHoldAndRhythm => "Play the right key on the beat and hold it for its written length.",
-        _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-    };
-
     /// <summary>
     /// The wording of a grading verdict, shared by the practice panel and the exercise summary so they cannot drift.
     /// Every <see cref="PianoMapper.Practice.Verdict"/> member needs a label (a test enumerates them).
@@ -322,7 +311,7 @@ internal static class SightReadingLabels
     /// <summary>A second line for the Pacing list, or null.</summary>
     internal static string? PacingHint(ExercisePacing pacing) => pacing switch
     {
-        ExercisePacing.WaitForMe => "waits for the right key",
+        ExercisePacing.WaitForMe => "waits for you to play",
         ExercisePacing.PlayAlong => "keeps going, grades missed and extra notes",
         _ => null,
     };

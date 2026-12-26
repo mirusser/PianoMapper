@@ -19,10 +19,6 @@ internal sealed record GrandStaffRunBarInput
 {
     public required SightReadingExercisePhase ExercisePhase { get; init; }
 
-    public required int ExerciseCompletedPromptCount { get; init; }
-
-    public required int ExercisePromptCount { get; init; }
-
     /// <summary>Timed practice of the loaded score.</summary>
     public required PracticeSessionState PracticeState { get; init; }
 
@@ -30,19 +26,11 @@ internal sealed record GrandStaffRunBarInput
 
     public required int CountInTickCount { get; init; }
 
-    public required int PracticeDuePromptCount { get; init; }
-
-    public required int PracticePromptCount { get; init; }
-
     /// <summary>The finished timed run's accuracy; null before one finishes.</summary>
     public required double? PracticeAccuracyPercent { get; init; }
 
     /// <summary>Note checking is grading keys against the loaded score (no exercise, no timed run).</summary>
     public required bool IsNoteCheckingActive { get; init; }
-
-    public required int NoteCheckingCompletedPromptCount { get; init; }
-
-    public required int NoteCheckingPromptCount { get; init; }
 
     public required bool HasScore { get; init; }
 
@@ -55,9 +43,13 @@ internal sealed record GrandStaffRunBarInput
 }
 
 /// <summary>
-/// The run bar beside the grand staff's heading: how far the run on the staff got, its latest grade, and one command
-/// (start or end), so a learner whose eyes are on the staff never has to look for the page's status or the cards.
+/// The run bar beside the grand staff's heading: the latest grade of the run on the staff and one command (start or end),
+/// so a learner whose eyes are on the staff never has to look for the page's status or the cards.
 /// </summary>
+/// <param name="Progress">
+/// The beat of a timed run's count-in, or its accuracy once it finished; null at any other time. The notes played so far
+/// are not counted here.
+/// </param>
 public sealed record GrandStaffRunBarState(
     string? Progress,
     Verdict? LastGrade,
@@ -72,7 +64,7 @@ public sealed record GrandStaffRunBarState(
         if (input.ExercisePhase != SightReadingExercisePhase.Inactive)
         {
             return new GrandStaffRunBarState(
-                Count(input.ExerciseCompletedPromptCount, input.ExercisePromptCount),
+                Progress: null,
                 input.LastGrade,
                 GrandStaffRunBarCommand.EndExercise,
                 "End exercise",
@@ -93,13 +85,13 @@ public sealed record GrandStaffRunBarState(
         return input.PracticeState switch
         {
             PracticeSessionState.CountingIn => new GrandStaffRunBarState(
-                $"Count-in {Count(input.CountInTicksDue, input.CountInTickCount)}",
+                string.Create(CultureInfo.InvariantCulture, $"Count-in {input.CountInTicksDue} of {input.CountInTickCount}"),
                 LastGrade: null,
                 GrandStaffRunBarCommand.EndPractice,
                 "End practice",
                 CanRunCommand: true),
             PracticeSessionState.Running => new GrandStaffRunBarState(
-                Count(input.PracticeDuePromptCount, input.PracticePromptCount),
+                Progress: null,
                 input.LastGrade,
                 GrandStaffRunBarCommand.EndPractice,
                 "End practice",
@@ -113,9 +105,7 @@ public sealed record GrandStaffRunBarState(
                 "Practice again",
                 input.IsAudioReady),
             _ => new GrandStaffRunBarState(
-                input.IsNoteCheckingActive
-                    ? Count(input.NoteCheckingCompletedPromptCount, input.NoteCheckingPromptCount)
-                    : null,
+                Progress: null,
                 input.IsNoteCheckingActive ? input.LastGrade : null,
                 GrandStaffRunBarCommand.StartPractice,
                 "Start practice",
@@ -142,7 +132,4 @@ public sealed record GrandStaffRunBarState(
             .ToArray();
         return latestVerdicts.FirstOrDefault(verdict => verdict != Verdict.Correct, Verdict.Correct);
     }
-
-    private static string Count(int done, int total) =>
-        string.Create(CultureInfo.InvariantCulture, $"{done} of {total}");
 }

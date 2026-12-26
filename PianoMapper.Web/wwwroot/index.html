@@ -15,10 +15,144 @@
     <link rel="modulepreload" href="js/piano-keyboard-input.js" />
     <link rel="modulepreload" href="js/piano-keyboard-view.js" />
     <title>PianoER</title>
+    <style>
+        /* The startup screen is part of the HTML shell and renders before Blazor starts. */
+        #app-startup {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+            min-height: 100vh;
+            min-height: 100dvh;
+            padding: 5vmin;
+            gap: 4.5vmin;
+            background: #100c21;
+            color: #ff7bd5;
+            text-align: center;
+        }
+
+        .startup-brand {
+            margin: 0;
+            padding-left: 0.18em;
+            font-size: clamp(1.2rem, 9.2vmin, 4rem);
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            line-height: 1.15;
+            text-transform: uppercase;
+        }
+
+        .startup-staff {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            width: min(78%, 25rem);
+            height: clamp(2.6rem, 18vmin, 7rem);
+        }
+
+        .startup-staff > i {
+            height: 1px;
+            background: #65547e;
+            opacity: 0.8;
+            mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+        }
+
+        .startup-note {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: clamp(10px, 4.7vmin, 25px);
+            height: clamp(8px, 3.35vmin, 18px);
+            color: #86e8f3;
+            background: currentColor;
+            border-radius: 50%;
+            transform: translate(-50%, -50%) rotate(-18deg);
+            animation: startup-note-travel 3s ease-in-out infinite;
+        }
+
+        .startup-note::after {
+            position: absolute;
+            right: 0;
+            bottom: 45%;
+            width: 2px;
+            height: 3.5em;
+            background: currentColor;
+            font-size: clamp(6px, 2.4vmin, 13px);
+            transform: rotate(18deg);
+            transform-origin: bottom;
+            content: "";
+        }
+
+        @keyframes startup-note-travel {
+            0%, 100% { left: 32%; }
+            50% { left: 68%; }
+        }
+
+        .startup-status {
+            max-width: 25rem;
+            margin: 0;
+            color: #b9accf;
+            font-size: clamp(0.9rem, 3.7vmin, 1.05rem);
+            font-weight: 500;
+            line-height: 1.5;
+        }
+
+        .startup-failed .startup-status {
+            color: #fbc86d;
+        }
+
+        .startup-failed .startup-note,
+        #app-startup:has(.startup-noscript) .startup-note {
+            animation: none;
+        }
+
+        #app-startup:has(.startup-noscript) > .startup-status {
+            display: none;
+        }
+
+        @media (max-aspect-ratio: 1 / 1) {
+            #app-startup {
+                gap: 6vmin;
+            }
+
+            .startup-staff {
+                width: min(90%, 25rem);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .startup-note {
+                animation: none;
+            }
+        }
+
+        @media (forced-colors: active) {
+            .startup-brand {
+                background: none;
+                color: CanvasText;
+            }
+
+            .startup-staff > i,
+            .startup-note,
+            .startup-note::after {
+                forced-color-adjust: none;
+            }
+        }
+    </style>
 </head>
 <body>
-    <div id="app">Loading PianoMapper…</div>
-    <noscript>PianoMapper requires JavaScript and WebAssembly in this browser.</noscript>
+    <div id="app">
+        <div id="app-startup">
+            <p class="eyebrow startup-brand">PianoER</p>
+            <div class="startup-staff" aria-hidden="true">
+                <i></i><i></i><i></i><i></i><i></i>
+                <span class="startup-note"></span>
+            </div>
+            <p class="startup-status" role="status">Loading…</p>
+            <noscript><p class="startup-status startup-noscript">PianoER requires JavaScript and WebAssembly in this browser.</p></noscript>
+        </div>
+    </div>
     <div id="blazor-error-ui">
         An unexpected error occurred.
         <a href="." class="reload">Reload</a>
