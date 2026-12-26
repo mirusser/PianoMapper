@@ -724,6 +724,9 @@
     private static readonly Pitch TestPitch = new(NoteLetter.A, 0, 4);
     private static readonly TimeSpan BrowserSchedulingLead = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan CanvasRefreshInterval = TimeSpan.FromMilliseconds(16);
+
+    // How long a key sounds that was tapped before audio ran: long enough to hear and see it.
+    private static readonly TimeSpan EarlyTapLength = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan AutoNextRefreshInterval = TimeSpan.FromMilliseconds(250);
     // The idle warm-up of score pages lets a load or a changed setting finish rendering first, then lets the browser handle
     // input and draw a due frame after each page it builds or sends.
@@ -772,6 +775,13 @@
     private ElementReference playSurface;
     private ElementReference headerAudio;
     private AudioClockAnchor? audioClockAnchor;
+
+    // Shared by everything that can start audio, so that a click on Enable audio does not start it a second time.
+    private Task audioStart = Task.CompletedTask;
+
+    // What the notice says while audio is off. Empty while audio starts or runs.
+    private string audioOffMessage = string.Empty;
+    private readonly EarlyKeyPresses earlyKeyPresses = new();
     private IJSObjectReference? keyboardModule;
     private IJSObjectReference? midiModule;
     private DotNetObjectReference<Piano>? inputReference;
@@ -834,6 +844,7 @@
     private readonly EventCallback<BrowserPointerNoteOnEvent> pointerNoteOn;
     private readonly EventCallback<BrowserPointerNoteOffEvent> pointerNoteOff;
     private readonly LiveGrandStaffRenderMemo liveGrandStaffRenderMemo = new();
+    private readonly FreePlayClock freePlayClock = new();
     private readonly AsyncTicker autoNextTicker = new();
     private int audioStatusVersion;
     private bool isNoteReadingNotice;
@@ -1018,7 +1029,7 @@
 
     private int OnTimeToleranceMilliseconds => (int)onTimeTolerance.TotalMilliseconds;
 
-    private const string AudioEnablePrompt = "Open Audio and select Enable audio.";
+    private const string AudioBlockedPrompt = "Click or tap anywhere for audio.";
     private const string MidiConnectionFailedStatus = "MIDI could not connect. Open Audio for details.";
 
     // The browser's own error goes to the log: its message carries JavaScript stack frames.
@@ -1467,6 +1478,7 @@
         StateHasChanged();
         await EnableAudioOnLoadAsync();
         StateHasChanged();
+        await PlayEarlyKeysAsync();
     }
 
     /// <summary>
@@ -1717,41 +1729,67 @@
     }
 
     /// <summary>
-    /// Starts audio when the page opens only where the browser allows it without a user gesture. Creating or resuming an
-    /// audio context before a gesture the browser requires is refused (Chromium logs a warning) and would leave the page
-    /// waiting, so there the Enable audio button, which is a gesture, does it instead.
+    /// Tries to start audio as the page opens, and tells the learner only if the browser refuses. It then starts in their
+    /// first click, tap or key press (<see cref="HandleAudioAllowedAsync"/>).
     /// </summary>
     private async Task EnableAudioOnLoadAsync()
     {
         try
         {
             await AudioSession.StartPianoSampleDownloadAsync();
-            if (!await AudioSession.CanStartWithoutUserGestureAsync())
+            inputReference ??= DotNetObjectReference.Create(this);
+            if (!await AudioSession.StartWithoutUserGestureAsync(inputReference))
             {
-                AudioStatus = AudioEnablePrompt;
+                if (!IsAudioAllowed)
+                {
+                    audioOffMessage = AudioBlockedPrompt;
+                    ShowAudioNotice();
+                }
+
                 return;
             }
         }
         catch (JSException exception)
         {
             Logger.LogWarning(exception, "Audio could not start when the page opened");
-            audioControlError = AudioStartFailedDetail;
-            ShowStatusWarning(AudioStartFailedStatus);
+            ShowAudioStartFailure();
             return;
         }
 
         await EnableAudioAsync();
     }
 
-    private async Task EnableAudioAsync()
+    /// <summary>Called once the browser lets audio start that it refused as the page opened.</summary>
+    [JSInvokable]
+    public async Task HandleAudioAllowedAsync()
+    {
+        await EnableAudioAsync();
+        await InvokeAsync(StateHasChanged);
+        await PlayEarlyKeysAsync();
+    }
+
+    private bool IsAudioAllowed => AudioSession.IsInitialized || !audioStart.IsCompleted;
+
+    private Task EnableAudioAsync()
+    {
+        if (!IsAudioAllowed)
+        {
+            audioStart = StartAudioAsync();
+        }
+
+        return audioStart;
+    }
+
+    private async Task StartAudioAsync()
     {
         audioControlError = null;
+        audioOffMessage = string.Empty;
         try
         {
             audioClockAnchor = await AudioSession.InitializeAsync();
             soundSource = await AudioSession.GetSoundSourceAsync();
             await AttachKeyboardAsync();
-            if (AudioStatus is AudioEnablePrompt or AudioStartFailedStatus)
+            if (AudioStatus is AudioBlockedPrompt or AudioStartFailedStatus)
             {
                 AudioStatus = string.Empty;
             }
@@ -1761,8 +1799,47 @@
         catch (JSException exception)
         {
             Logger.LogWarning(exception, "Audio could not start");
-            audioControlError = AudioStartFailedDetail;
-            ShowStatusWarning(AudioStartFailedStatus);
+            ShowAudioStartFailure();
+        }
+    }
+
+    private void ShowAudioStartFailure()
+    {
+        // These keys must not sound when audio is enabled much later.
+        _ = earlyKeyPresses.Take();
+        audioControlError = AudioStartFailedDetail;
+        audioOffMessage = AudioStartFailedStatus;
+        ShowAudioNotice();
+    }
+
+    // Clears the notice while there is nothing to say about audio.
+    private void ShowAudioNotice()
+    {
+        AudioStatus = audioOffMessage;
+        isStatusWarning = audioOffMessage == AudioStartFailedStatus;
+    }
+
+    /// <summary>
+    /// Plays the on-screen keys that were pressed before audio ran, now that it does: the click or tap that let audio start
+    /// is often one of them.
+    /// </summary>
+    private async Task PlayEarlyKeysAsync()
+    {
+        if (AudioSession.IsInitialized)
+        {
+            TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync();
+            await Task.WhenAll(earlyKeyPresses.Take().Select(press => PlayEarlyKeyAsync(press, currentTime)));
+        }
+    }
+
+    private async Task PlayEarlyKeyAsync(EarlyKeyPress press, TimeSpan startTime)
+    {
+        await ApplyInputCommandAsync(noteInputState.StartNote(
+            press.SourceNoteId, press.Pitch, startTime, WebAudioSession.DefaultNoteVelocity));
+        if (press.IsReleased)
+        {
+            await Task.Delay(EarlyTapLength);
+            await ApplyInputCommandAsync(noteInputState.ReleaseNote(press.SourceNoteId, startTime + EarlyTapLength));
         }
     }
 
@@ -1876,6 +1953,8 @@
                 AudioStatus = string.Empty;
             }
         }
+
+        await TakeUpWaitingMidiSoundAsync();
     }
 
     private async Task TryAutoConnectMidiAsync()
@@ -1949,7 +2028,7 @@
         displayTimeSignature = score.TimeSignature;
         displayTempo = score.Tempo;
         // A new score is a new context: what the status said about the exercise or the last score no longer holds.
-        AudioStatus = AudioSession.IsInitialized ? string.Empty : AudioEnablePrompt;
+        ShowAudioNotice();
 
         if (metronomeWasRunning)
         {
@@ -2484,6 +2563,12 @@
             !await ConfirmRunLossAsync(RunLossQuestions.Restart, sightReadingExerciseCoordinator.HasProgressToLose))
         {
             return;
+        }
+
+        if (isStart)
+        {
+            // The click that starts the exercise can be the one that lets audio start, and the run may need its click.
+            await audioStart;
         }
 
         switch (action)
@@ -3927,6 +4012,13 @@
     {
         if (audioClockAnchor is null || midiEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds)
         {
+            // Browsers do not let a key of a MIDI piano start audio, so say again what does: the notice may have closed.
+            if (midiEvent is { IsNoteOn: true, Velocity: > 0 } && audioOffMessage.Length > 0)
+            {
+                ShowAudioNotice();
+                return InvokeAsync(StateHasChanged);
+            }
+
             return Task.CompletedTask;
         }
 
@@ -3989,26 +4081,36 @@
 
     private Task HandlePointerNoteOnAsync(BrowserPointerNoteOnEvent pointerEvent)
     {
-        if (audioClockAnchor is null ||
-            pointerEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds ||
-            !Pitch.TryParse(pointerEvent.Pitch, out Pitch pitch))
+        if (!Pitch.TryParse(pointerEvent.Pitch, out Pitch pitch))
         {
             return Task.CompletedTask;
         }
 
+        string sourceNoteId = $"pointer:{pointerEvent.PointerId}";
+        if (audioClockAnchor is null || pointerEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds)
+        {
+            earlyKeyPresses.Press(sourceNoteId, pitch);
+            return Task.CompletedTask;
+        }
+
         return ApplyInputCommandAsync(noteInputState.StartNote(
-            $"pointer:{pointerEvent.PointerId}",
+            sourceNoteId,
             pitch,
             TimeSpan.FromSeconds(eventAudioTimeSeconds),
             WebAudioSession.DefaultNoteVelocity));
     }
 
-    private Task HandlePointerNoteOffAsync(BrowserPointerNoteOffEvent pointerEvent) =>
-        audioClockAnchor is not null && pointerEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
-            ? ApplyInputCommandAsync(noteInputState.ReleaseNote(
-                $"pointer:{pointerEvent.PointerId}",
-                TimeSpan.FromSeconds(eventAudioTimeSeconds)))
-            : Task.CompletedTask;
+    private Task HandlePointerNoteOffAsync(BrowserPointerNoteOffEvent pointerEvent)
+    {
+        string sourceNoteId = $"pointer:{pointerEvent.PointerId}";
+        return !earlyKeyPresses.Release(sourceNoteId, IsAudioAllowed) &&
+            audioClockAnchor is not null &&
+            pointerEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
+                ? ApplyInputCommandAsync(noteInputState.ReleaseNote(
+                    sourceNoteId,
+                    TimeSpan.FromSeconds(eventAudioTimeSeconds)))
+                : Task.CompletedTask;
+    }
 
     [JSInvokable]
     public async Task HandleMidiConnectionChangedAsync(BrowserMidiConnectionStatus status)
@@ -4019,6 +4121,7 @@
             : TimeSpan.Zero;
         await ApplyInputCommandAsync(midiInputState.ReleaseAll(eventTime));
         RefreshExternalMidiAudioStatus();
+        await TakeUpWaitingMidiSoundAsync();
 
         await InvokeAsync(StateHasChanged);
     }
@@ -4143,6 +4246,16 @@
             : string.Empty;
     }
 
+    // Audio starts on its own or with the first click, which is often before the piano is connected.
+    private async Task TakeUpWaitingMidiSoundAsync()
+    {
+        await audioStart;
+        if (midiOutputName is not null && AudioSession.IsInitialized && await AudioSession.IsMidiSoundWaitingAsync())
+        {
+            await SelectSoundSourceAsync(BrowserSoundSource.ExternalMidi);
+        }
+    }
+
     private void RefreshExternalMidiAudioStatus()
     {
         if (!AudioSession.IsInitialized || soundSource != BrowserSoundSource.ExternalMidi)
@@ -4258,6 +4371,11 @@
     {
         // A played key brings a page turned by hand back to the cursor.
         heldScorePageCursorBeats = null;
+        if (NotationScore is null)
+        {
+            freePlayClock.KeyPressed(command.EventTime);
+        }
+
         Task audioTask = AudioSession.StartNoteAsync(
             command.NoteId!,
             command.Pitch!.Value,
@@ -4344,6 +4462,7 @@
     private async Task HandleClearCommandAsync(BrowserInputCommand command)
     {
         midiInputState.Clear(command.EventTime);
+        freePlayClock.Reset();
         noteReadingSession.ReleaseAll(command.EventTime);
         shownWrongKeys.Clear();
         await StopScorePlaybackAsync();
@@ -4603,13 +4722,15 @@
         {
             if (AudioSession.IsInitialized)
             {
+                TimeSpan staffTime = freePlayClock.GetStaffTime(currentTime);
                 LiveGrandStaffRenderState liveRenderState = liveGrandStaffRenderMemo.GetOrBuild(
                     liveNotes,
-                    currentTime,
+                    freePlayClock.StartTime,
+                    staffTime,
                     displayTimeSignature,
                     displayTempo,
                     showNoteLabels,
-                    () => BuildLiveGrandStaffRenderState(liveNotes, currentTime));
+                    () => BuildLiveGrandStaffRenderState(freePlayClock.PlaceOnStaff(liveNotes), staffTime));
                 canvasScene = PreserveLiveGrandStaffSceneReference(canvasScene, liveRenderState.UpperScene);
                 secondaryCanvasScene = PreserveLiveGrandStaffSceneReference(
                     secondaryCanvasScene,
@@ -4639,6 +4760,8 @@
 
         liveGrandStaffCursorState = null;
         secondaryLiveGrandStaffCursorState = null;
+        // Free play starts over when the learner comes back to it.
+        freePlayClock.Reset();
         bool isIdleNoteCheckingActive = IsIdleNoteCheckingActive;
         NoteReadingCursor? holdPracticeCursor = ActiveHoldPracticeCursor;
         ScorePerformance? notationPerformance = GetNotationPerformance(notationScore, scorePerformance);
@@ -4830,26 +4953,28 @@
         ScoreOverlaysEqual(current, updated) ? current! : updated;
 
     private LiveGrandStaffRenderState BuildLiveGrandStaffRenderState(
-        IReadOnlyList<PerformedNote> liveNotes,
-        TimeSpan currentTime)
+        IReadOnlyList<PerformedNote> staffNotes,
+        TimeSpan staffTime)
     {
         var (upperLiveScene, lowerLiveScene) = GrandStaffSceneBuilder.BuildLivePair(
-            liveNotes,
-            currentTime,
+            staffNotes,
+            staffTime,
             displayTimeSignature,
             displayTempo,
             showNoteLabels,
             growsActiveNotesInBrowser: true);
         var upperLiveRenderState = SeparateLiveGrandStaffCursor(
             upperLiveScene,
-            currentTime,
+            staffTime,
             displayTimeSignature,
-            displayTempo);
+            displayTempo,
+            freePlayClock.StartTime);
         var lowerLiveRenderState = SeparateLiveGrandStaffCursor(
             lowerLiveScene,
-            currentTime,
+            staffTime,
             displayTimeSignature,
-            displayTempo);
+            displayTempo,
+            freePlayClock.StartTime);
         return new LiveGrandStaffRenderState(
             upperLiveRenderState.Scene,
             upperLiveRenderState.Cursor,
@@ -4861,7 +4986,8 @@
         GrandStaffScene scene,
         TimeSpan currentTime,
         TimeSignature timeSignature,
-        Tempo tempo)
+        Tempo tempo,
+        TimeSpan? startTime)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(timeSignature);
@@ -4880,7 +5006,8 @@
                 timeSignature.Numerator,
                 GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo),
                 cursorLine.Y0,
-                cursorLine.Y1));
+                cursorLine.Y1,
+                startTime?.TotalSeconds));
     }
 
     private static GrandStaffScene PreserveLiveGrandStaffSceneReference(

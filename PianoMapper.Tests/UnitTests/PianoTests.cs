@@ -450,12 +450,28 @@ public sealed class PianoTests
             scene,
             TimeSpan.FromSeconds(5),
             timeSignature,
-            tempo);
+            tempo,
+            startTime: TimeSpan.FromSeconds(12.5));
 
         Assert.DoesNotContain(cursorFreeScene.Lines, line => line.Kind == GrandStaffLineKind.Cursor);
         Assert.Equal(
-            new LiveGrandStaffCursorState(60, 4, 0, -0.5, 0.5),
+            new LiveGrandStaffCursorState(60, 4, 0, -0.5, 0.5, AnchorSeconds: 12.5),
             cursor);
+    }
+
+    [Fact]
+    public void SeparateLiveGrandStaffCursor_NoKeyPressedYet_GivesTheCursorNoAnchorToMoveFrom()
+    {
+        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
+
+        var upperRow = Piano.SeparateLiveGrandStaffCursor(
+            upper, TimeSpan.Zero, new TimeSignature(4, new NoteValue(4)), new Tempo(120), startTime: null);
+        var lowerRow = Piano.SeparateLiveGrandStaffCursor(
+            lower, TimeSpan.Zero, new TimeSignature(4, new NoteValue(4)), new Tempo(120), startTime: null);
+
+        Assert.NotNull(upperRow.Cursor);
+        Assert.Null(upperRow.Cursor.AnchorSeconds);
+        Assert.Null(lowerRow.Cursor);
     }
 
     [Fact]

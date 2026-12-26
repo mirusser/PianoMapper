@@ -47,7 +47,6 @@ try {
         permissions: ["clipboard-read", "clipboard-write"],
         ignoreHTTPSErrors: true,
     });
-    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
     const page = await context.newPage();
     page.on("pageerror", error => console.error(error.message));
     await page.goto(url);
@@ -120,7 +119,6 @@ try {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Audio", exact: true }).click();
-    await page.getByRole("button", { name: "Enable audio" }).click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await timing.getByRole("button", { name: "Start metronome" }).click();

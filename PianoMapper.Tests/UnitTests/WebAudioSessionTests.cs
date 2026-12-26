@@ -29,23 +29,25 @@ public sealed class WebAudioSessionTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task CanStartWithoutUserGestureAsync_BrowserAnswer_IsReturnedWithoutInitializingAudio(
-        bool browserAllowsStart)
+    public async Task StartWithoutUserGestureAsync_BrowserAnswer_IsReturnedWithoutInitializingAudio(
+        bool browserStartsAudio)
     {
         var calls = new List<string>();
         var module = new RecordingJsModule(
             calls,
             new AudioClockAnchor(2),
-            canStartWithoutUserGesture: browserAllowsStart);
+            startsWithoutUserGesture: browserStartsAudio);
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
 
-        bool canStart = await session.CanStartWithoutUserGestureAsync();
+        using var page = DotNetObjectReference.Create(this);
 
-        Assert.Equal(browserAllowsStart, canStart);
+        bool hasStarted = await session.StartWithoutUserGestureAsync(page);
+
+        Assert.Equal(browserStartsAudio, hasStarted);
         Assert.False(session.IsInitialized);
         Assert.Equal(
-            ["runtime:import:./js/audio.js", "module:canStartWithoutUserGesture"],
+            ["runtime:import:./js/audio.js", "module:startWithoutUserGesture"],
             calls);
     }
 
@@ -80,13 +82,14 @@ public sealed class WebAudioSessionTests
     }
 
     [Fact]
-    public async Task InitializeAsync_AfterStartCheck_ReusesTheImportedModule()
+    public async Task InitializeAsync_AfterStartAttempt_ReusesTheImportedModule()
     {
         var calls = new List<string>();
         var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         var runtime = new RecordingJsRuntime(calls, module);
         await using var session = new WebAudioSession(runtime);
-        await session.CanStartWithoutUserGestureAsync();
+        using var page = DotNetObjectReference.Create(this);
+        await session.StartWithoutUserGestureAsync(page);
 
         await session.InitializeAsync();
 
@@ -389,7 +392,7 @@ public sealed class WebAudioSessionTests
         List<string> calls,
         AudioClockAnchor anchor,
         string soundSource = "piano",
-        bool canStartWithoutUserGesture = false,
+        bool startsWithoutUserGesture = false,
         JSException? initializationFailure = null) : IJSObjectReference
     {
         internal Dictionary<string, object?[]?> Arguments { get; } = new(StringComparer.Ordinal);
@@ -416,7 +419,7 @@ public sealed class WebAudioSessionTests
                 "scheduleScoreAhead" => 4.25,
                 "startMetronomeAhead" => 5.5,
                 "getSoundSource" => soundSource,
-                "canStartWithoutUserGesture" => canStartWithoutUserGesture,
+                "startWithoutUserGesture" => startsWithoutUserGesture,
                 _ => default(TValue),
             };
             return ValueTask.FromResult((TValue)result!);

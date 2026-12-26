@@ -27,9 +27,8 @@ try {
     let sampleCount = 0;
     page.on("requestfinished", request => sampleCount += request.url().endsWith(".mp3") ? 1 : 0);
     await page.goto(url);
-    await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
-    const enableAudio = page.getByRole("button", { name: "Enable audio" });
-    await enableAudio.waitFor({ timeout: 60000 });
+    const audioButton = page.getByRole("button", { name: "Audio", exact: true });
+    await audioButton.waitFor({ timeout: 60000 });
     for (let attempt = 0; attempt < 300 && sampleCount < 120; attempt++) {
         await page.waitForTimeout(100);
     }
@@ -38,7 +37,8 @@ try {
     await context.setOffline(true);
     const failed = [];
     page.on("requestfailed", request => failed.push(new URL(request.url()).pathname));
-    await enableAudio.click();
+    // The first click lets audio start.
+    await audioButton.click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 30000 });
     await page.keyboard.press("Escape");
     const peaks = await page.evaluate(async () => {

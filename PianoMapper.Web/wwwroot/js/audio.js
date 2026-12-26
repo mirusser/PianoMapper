@@ -21,6 +21,9 @@ import {
 } from "./midi.js";
 
 let audioContext;
+// Listens for the user gesture that audio waits for, until it comes or audio runs without one.
+let userGestureWait;
+let midiSoundWaits = false;
 let masterGain;
 let analyser;
 let soundSource = defaultSoundSource;
@@ -50,6 +53,9 @@ let metronomeTimbre = "sine";
 let nextMetronomeBeatIndex;
 let metronomeBeatCount = null;
 
+const autoplayTimeoutMilliseconds = 1000;
+const startTimeoutMilliseconds = 5000;
+const userGestureEvents = ["pointerdown", "pointerup", "keydown", "click"];
 const attackSeconds = 0.012;
 const releaseSeconds = 0.08;
 const minimumEnvelopeGain = 0.0001;
@@ -80,19 +86,42 @@ const harmonics = [
 ];
 const pianoSampleBaseUrl = new URL("../audio/piano/salamander/", import.meta.url);
 
-// Whether the browser would let an audio context start right now, without a click or key press. Starting one it would
-// refuse makes Chromium log "The AudioContext was not allowed to start" and leaves the page waiting on a resume that
-// only a user gesture can complete. It creates nothing, so it is safe to ask before any gesture.
-export function canStartWithoutUserGesture() {
-    // Firefox reports the policy for audio contexts directly, including a site the user has allowed to autoplay.
-    const policy = navigator.getAutoplayPolicy?.("audiocontext");
-    if (policy !== undefined) {
-        return policy === "allowed";
+// Tries to start audio as the page opens, without a click or key press, and returns whether the browser let it. If not, the
+// page is told once audio can start: in the learner's first click, tap or key press, or when a slow device got there late.
+export async function startWithoutUserGesture(dotNetReference) {
+    const wait = userGestureWait = new AbortController();
+    const tellPage = () => {
+        if (!wait.signal.aborted) {
+            wait.abort();
+            dotNetReference.invokeMethodAsync("HandleAudioAllowedAsync")
+                .catch(error => console.error("PianoMapper could not enable audio.", error));
+        }
+    };
+    const handleGesture = () => {
+        // A finger that goes down may scroll, so it only counts for the browser when it lifts. Escape never counts.
+        if (navigator.userActivation?.isActive !== false) {
+            tellPage();
+        }
+    };
+    for (const type of userGestureEvents) {
+        document.addEventListener(type, handleGesture, { capture: true, signal: wait.signal });
     }
 
-    // Chromium has no such API, but allows an audio context to start once the page has had a user gesture (also after
-    // a reload). With no signal at all, keep trying as before.
-    return navigator.userActivation?.hasBeenActive ?? true;
+    // Firefox says beforehand that it would refuse. Chromium has no such API: there only trying tells.
+    if (navigator.getAutoplayPolicy?.("audiocontext") === "disallowed") {
+        return false;
+    }
+
+    if (await startAudioContext(autoplayTimeoutMilliseconds)) {
+        wait.abort();
+        return true;
+    }
+
+    void audioContext.resume().then(tellPage);
+    // Decode what the first tap plays while waiting for it: on a phone that takes more than half a second. Samples that
+    // cannot be loaded yet are tried again when audio starts.
+    ensurePianoSamplesLoaded(defaultPianoVelocity).catch(() => { });
+    return false;
 }
 
 // Downloads every piano sample as the page opens, so that audio can be enabled, and played at any velocity, once the
@@ -104,17 +133,7 @@ export function startPianoSampleDownload() {
 }
 
 export async function initialize() {
-    const AudioContextType = window.AudioContext ?? window.webkitAudioContext;
-    if (!AudioContextType) {
-        throw new Error("Web Audio is not supported by this browser.");
-    }
-
-    audioContext ??= new AudioContextType();
-    if (audioContext.state === "suspended") {
-        await audioContext.resume();
-    }
-
-    if (audioContext.state !== "running") {
+    if (!await startAudioContext(startTimeoutMilliseconds)) {
         throw new Error(`Web Audio is ${audioContext.state}.`);
     }
 
@@ -123,8 +142,11 @@ export async function initialize() {
     } catch {
         soundSource = readSoundSourcePreference(document.cookie);
     }
-    // Synth is no longer offered: it only stands in below while the piano samples cannot load.
-    if (soundSource === "synth" || (soundSource === externalMidiSoundSource && !hasMidiOutput())) {
+    midiSoundWaits = soundSource === externalMidiSoundSource && !hasMidiOutput();
+    if (midiSoundWaits) {
+        soundSource = defaultSoundSource;
+    } else if (soundSource === "synth") {
+        // Synth is no longer offered: it only stands in below while the piano samples cannot load.
         soundSource = defaultSoundSource;
         await storeSoundPreference(soundSource);
     }
@@ -227,7 +249,13 @@ export async function setSoundSource(source) {
     clear(audioContext.currentTime);
     stopScore();
     soundSource = source;
+    midiSoundWaits = false;
     await storeSoundPreference(source);
+}
+
+// Whether the learner chose the MIDI piano's sound, but audio started before the piano was connected.
+export function isMidiSoundWaiting() {
+    return midiSoundWaits;
 }
 
 async function storeSoundPreference(source) {
@@ -841,14 +869,42 @@ export function isAudioActive() {
     return getActiveNoteCount() > 0;
 }
 
+// Whether audio runs within the time. A browser that refuses leaves the context suspended and resume() pending: it neither
+// fails nor answers, so waiting for it alone could last forever.
+async function startAudioContext(timeoutMilliseconds) {
+    const AudioContextType = window.AudioContext ?? window.webkitAudioContext;
+    if (!AudioContextType) {
+        throw new Error("Web Audio is not supported by this browser.");
+    }
+
+    audioContext ??= new AudioContextType();
+    if (audioContext.state === "suspended") {
+        let timer;
+        await Promise.race([
+            audioContext.resume(),
+            new Promise(resolve => {
+                timer = window.setTimeout(resolve, timeoutMilliseconds);
+            }),
+        ]);
+        window.clearTimeout(timer);
+    }
+
+    return audioContext.state === "running";
+}
+
 export async function dispose() {
+    userGestureWait?.abort();
     if (!audioContext) {
         return;
     }
 
-    stopMetronome();
-    clear(audioContext.currentTime);
-    stopScore();
+    // A context the browser refused to start has nothing that sounds.
+    if (masterGain) {
+        stopMetronome();
+        clear(audioContext.currentTime);
+        stopScore();
+    }
+
     detachAudioClock();
     await audioContext.close();
     audioContext = undefined;

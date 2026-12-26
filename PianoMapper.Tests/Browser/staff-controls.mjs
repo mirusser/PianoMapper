@@ -66,7 +66,6 @@ const measure = (page, text) => page.evaluate(text => {
 
 const run = async (sizes, options, check) => {
     const context = await browser.newContext({ ...options, viewport: { width: 1000, height: 700 }, ignoreHTTPSErrors: true });
-    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
     await context.addInitScript(`window.measureRows = ${measureRows}`);
     const page = await context.newPage();
     const resize = async ([width, height]) => {
@@ -75,7 +74,6 @@ const run = async (sizes, options, check) => {
     };
     await page.goto(url);
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
-    await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
@@ -693,7 +691,6 @@ const playToTheEnd = async page => {
 
 const startExercise = async page => {
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
-    await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.getByRole("combobox", { name: "Length", exact: true }).click();
@@ -858,10 +855,10 @@ const checkCardCorners = async (page, sizes) => {
                 overflow: document.documentElement.scrollWidth - innerWidth,
             }), isOpen);
             const at = `at ${width} px: ${JSON.stringify(cards)}`;
-            assert.equal(cards.length, 11, `Every card can be hidden ${at}`);
+            assert.equal(cards.length, 10, `Every card can be hidden ${at}`);
             assert.ok(cards.every(({ hide: [name, tooltip, text, icons] }) => /^Hide \S/.test(name) && tooltip === "Hide" && text === "" && icons === 1),
                 `Hide is an icon with a name ${at}`);
-            assert.equal(new Set(cards.map(card => card.hide[0])).size, 11, `Every card's Hide says which card ${at}`);
+            assert.equal(new Set(cards.map(card => card.hide[0])).size, cards.length, `Every card's Hide says which card ${at}`);
             assert.ok(cards.every(card => card.isHideTappable), `Hide is easy to hit ${at}`);
             assert.ok(cards.every(card => card.isLast && card.isUncut && card.corner >= 24), `The chevron has the corner after Hide ${at}`);
             assert.ok(Math.max(...cards.map(card => card.corner)) - Math.min(...cards.map(card => card.corner)) <= 1, `The Hide buttons are in line ${at}`);
@@ -916,7 +913,6 @@ const checkBeatNotes = async page => {
 
 const inOnePage = async (options, ...checks) => {
     const context = await browser.newContext({ ...options, ignoreHTTPSErrors: true });
-    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
     await context.addInitScript(`window.measureRows = ${measureRows}`);
     const page = await context.newPage();
     await page.goto(url);
@@ -1060,7 +1056,6 @@ const checkStaffView = async state => {
 
 const checkGrandStaffTransport = async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
     const page = await context.newPage();
     await page.goto(url);
     await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
@@ -1075,7 +1070,6 @@ const checkGrandStaffTransport = async () => {
     assert.equal(await play.isDisabled(), true, "Saved scores in the library alone do not enable playback.");
     assert.equal(await stop.isDisabled(), true);
     await page.getByRole("button", { name: "Audio", exact: true }).click();
-    await page.getByRole("button", { name: "Enable audio" }).click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     assert.equal(await play.isDisabled(), true, "Free play has no loaded saved score.");

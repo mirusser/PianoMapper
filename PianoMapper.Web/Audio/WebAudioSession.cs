@@ -30,13 +30,16 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
     }
 
     /// <summary>
-    /// Asks the browser whether audio could start without a user gesture. Creates no audio context, so it is safe to
-    /// call before the first click or key press.
+    /// Tries to start audio without a user gesture and returns whether the browser let it. If it did not, the page's
+    /// <c>HandleAudioAllowedAsync</c> is called once audio may start: in the first click, tap or key press.
     /// </summary>
-    internal async ValueTask<bool> CanStartWithoutUserGestureAsync(CancellationToken cancellationToken = default)
+    internal async ValueTask<bool> StartWithoutUserGestureAsync<TPage>(
+        DotNetObjectReference<TPage> page,
+        CancellationToken cancellationToken = default)
+        where TPage : class
     {
         IJSObjectReference audioModule = await ImportModuleAsync(cancellationToken);
-        return await audioModule.InvokeModuleAsync<bool>("canStartWithoutUserGesture", cancellationToken);
+        return await audioModule.InvokeModuleAsync<bool>("startWithoutUserGesture", cancellationToken, page);
     }
 
     /// <summary>
@@ -69,6 +72,13 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             shouldMeasureLatency,
             velocity);
     }
+
+    /// <summary>
+    /// Whether the learner chose the MIDI piano's sound, but audio started before the piano was connected and uses this
+    /// device meanwhile.
+    /// </summary>
+    internal ValueTask<bool> IsMidiSoundWaitingAsync(CancellationToken cancellationToken = default) =>
+        GetInitializedModule().InvokeModuleAsync<bool>("isMidiSoundWaiting", cancellationToken);
 
     internal ValueTask SetSoundSourceAsync(
         BrowserSoundSource soundSource,

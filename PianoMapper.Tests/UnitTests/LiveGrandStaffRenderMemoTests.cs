@@ -132,7 +132,8 @@ public sealed class LiveGrandStaffRenderMemoTests
 
         foreach (TimeSpan tick in ticks)
         {
-            var remembered = memo.GetOrBuild(notes, tick, FourFour, Bpm120, true, () => BuildFresh(notes, tick));
+            var remembered = memo.GetOrBuild(
+                notes, startTime: TimeSpan.Zero, tick, FourFour, Bpm120, true, () => BuildFresh(notes, tick));
             var fresh = BuildFresh(notes, tick);
 
             Assert.True(
@@ -255,6 +256,22 @@ public sealed class LiveGrandStaffRenderMemoTests
         Assert.Equal(3, builder.Builds);
     }
 
+    [Fact]
+    public void GetOrBuild_ClockStartsOrStartsAnew_BuildsAgainBecauseTheCursorMovesFromThere()
+    {
+        var memo = new LiveGrandStaffRenderMemo();
+        var builder = new CountingBuilder();
+
+        // Waiting for the first key, then started, then cleared, then started again, each time with the same page to draw.
+        Get(memo, builder, [], TimeSpan.Zero, startTime: null);
+        Get(memo, builder, [], TimeSpan.Zero, startTime: AtSeconds(90));
+        Get(memo, builder, [], AtSeconds(1), startTime: AtSeconds(90));
+        Get(memo, builder, [], TimeSpan.Zero, startTime: null);
+        Get(memo, builder, [], AtSeconds(1), startTime: AtSeconds(120));
+
+        Assert.Equal(4, builder.Builds);
+    }
+
     private static LiveGrandStaffRenderState Get(
         LiveGrandStaffRenderMemo memo,
         CountingBuilder builder,
@@ -262,9 +279,11 @@ public sealed class LiveGrandStaffRenderMemoTests
         TimeSpan currentTime,
         bool showNoteLabels = true,
         Tempo? tempo = null,
-        TimeSignature? timeSignature = null) =>
+        TimeSignature? timeSignature = null,
+        TimeSpan? startTime = null) =>
         memo.GetOrBuild(
             notes,
+            startTime,
             currentTime,
             timeSignature ?? FourFour,
             tempo ?? Bpm120,

@@ -314,6 +314,7 @@ class FakeCanvas {
     height = 0;
     clientWidth = 640;
     clientHeight = 240;
+    clientLeft = 0;
     style = {
         height: "",
         removeProperty(property) {
@@ -1304,6 +1305,7 @@ test("live grand-staff cursor moves the overlay without repainting the canvas", 
         firstVisibleMeasure: 0,
         cursorY0: -0.5,
         cursorY1: 0.5,
+        anchorSeconds: 0,
     };
 
     try {
@@ -1326,6 +1328,56 @@ test("live grand-staff cursor moves the overlay without repainting the canvas", 
         assert.equal(cursorOverlay.style.display, "none");
 
         stopLiveGrandStaffCursor(canvas);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a live cursor stands on the first beat until the first key, then moves from there", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursorOverlay = { style: {} };
+    const canvas = harness.createCanvas(cursorOverlay);
+    const waiting = { ...liveCursorAtSixtyBpm, anchorSeconds: null };
+    const getCursorX = () => Number.parseFloat(cursorOverlay.style.transform.slice(12));
+    // The line is 2 px wide, centred on its beat.
+    const getBeatX = beat => mapSceneXToPixels(mapAbsoluteBeatToScoreX(beat, 4, 0)) - 1;
+
+    try {
+        render(canvas, createEditableScoreScene([]), false, false);
+        startLiveGrandStaffCursor(canvas, waiting);
+        for (const audioTime of [1.25, 7, 95]) {
+            harness.audioContext.currentTime = audioTime;
+            harness.animationFrames.shift().callback();
+            assert.equal(cursorOverlay.style.display, "block");
+            assertClose(getCursorX(), getBeatX(0));
+        }
+
+        startLiveGrandStaffCursor(canvas, { ...waiting, anchorSeconds: 95 });
+        assertClose(getCursorX(), getBeatX(0));
+        harness.audioContext.currentTime = 97.5;
+        harness.animationFrames.shift().callback();
+        assertClose(getCursorX(), getBeatX(2.5));
+
+        startLiveGrandStaffCursor(canvas, waiting);
+        assertClose(getCursorX(), getBeatX(0));
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("the resting live cursor covers the barline it stands on, inside the canvas's border", async () => {
+    const harness = await createScoreCursorHarness(1);
+    const cursorOverlay = { style: {} };
+    const canvas = harness.createCanvas(cursorOverlay);
+    canvas.clientLeft = 1;
+
+    try {
+        render(canvas, createEditableScoreScene([]), false, false);
+        startLiveGrandStaffCursor(canvas, { ...liveCursorAtSixtyBpm, anchorSeconds: null });
+
+        // The browser fits the 640 px picture between the 1 px borders, so into 638 px that start 1 px in.
+        const barlineX = 1 + mapSceneXToPixels(mapAbsoluteBeatToScoreX(0, 4, 0)) * 638 / 640;
+        assertClose(Number.parseFloat(cursorOverlay.style.transform.slice(12)) + 1, barlineX);
     } finally {
         await harness.dispose();
     }
@@ -1385,6 +1437,7 @@ const liveCursorAtSixtyBpm = {
     firstVisibleMeasure: 0,
     cursorY0: -0.5,
     cursorY1: 0.5,
+    anchorSeconds: 0,
 };
 
 // Canvas width 640 and height 240 (FakeCanvas defaults) with the 18 px side padding of mapX.
@@ -5098,6 +5151,25 @@ test("grand staff moves a fingering that a barline would cross clear of it", () 
     const barlinePixelX = fingeringPixelX(barlineX);
     // Left edge of the label (centre - half of 30 px) sits the 2 px gap right of the line.
     assert.ok(Math.abs((draw.x - 15) - (barlinePixelX + 2)) < 1e-6, `label centred at ${draw.x}, line at ${barlinePixelX}`);
+});
+
+test("the name of a free-play note on the first beat is not cut off at the barline", () => {
+    // Free play starts with the first key, so that note always stands right behind the barline.
+    const barlineX = 0;
+    const firstNote = { x: 0.02, label: "C4", labelY: -0.15 };
+    const laterNote = { x: 0.3, label: "E4", labelY: -0.15 };
+    const scene = fingeringScene(
+        [firstNote, laterNote],
+        [{ x0: barlineX, x1: barlineX, y0: 0.5, y1: -0.5, kind: barlineKind }]);
+    scene.shouldClipNotesAtClefs = true;
+    const metrics = { width: 20, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 10 };
+
+    const context = renderGrandStaffScene(scene, 640, 240, { C4: metrics, E4: metrics });
+
+    const [first, later] = ["C4", "E4"].map(label => context.fillTextCalls.find(call => call.args[0] === label));
+    // Half of the 20 px name right of the line, with the 2 px gap.
+    assertClose(first.args[1], fingeringPixelX(barlineX) + 12);
+    assertClose(later.args[1], fingeringPixelX(laterNote.x));
 });
 
 for (const kind of [barlineKind, repeatBothLineKind]) {

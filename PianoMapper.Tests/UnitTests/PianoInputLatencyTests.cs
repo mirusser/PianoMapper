@@ -119,6 +119,58 @@ public sealed class PianoInputLatencyTests
         }
     }
 
+    [Fact]
+    public async Task HandleNoteOn_FreePlay_StartsTheStaffClockAtThatKeyUntilItIsCleared()
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        var clock = (FreePlayClock)GetField(page, "freePlayClock");
+        Assert.Null(clock.StartTime);
+
+        _ = PressKey(page, TimeSpan.FromSeconds(42));
+        Assert.Equal(TimeSpan.FromSeconds(42), clock.StartTime);
+
+        _ = InvokeCommandHandler(page, "HandleClearCommandAsync", new BrowserInputCommand(
+            BrowserInputCommandKind.Clear, true, EventTime: TimeSpan.FromSeconds(50)));
+        Assert.Null(clock.StartTime);
+
+        _ = PressKey(page, TimeSpan.FromSeconds(55));
+        Assert.Equal(TimeSpan.FromSeconds(55), clock.StartTime);
+    }
+
+    [Fact]
+    public async Task HandleNoteOn_ScoreOnTheStaff_LeavesTheFreePlayClockWaiting()
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        SetField(page, "selectedScore", new Score("Test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure([new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble)], [])]));
+
+        _ = PressKey(page, TimeSpan.FromSeconds(42));
+
+        Assert.Null(((FreePlayClock)GetField(page, "freePlayClock")).StartTime);
+    }
+
+    // The page's audio is on, and its keys never finish loading: only what a key does at once is looked at.
+    private static async Task<Piano> CreatePageWithAudioAsync()
+    {
+        var audio = new WebAudioSession(new DelayedAudioRuntime());
+        var page = new Piano();
+        SetProperty(page, "AudioSession", audio);
+        var metronome = new BrowserMetronome(audio);
+        SetProperty(page, "Metronome", metronome);
+        SetProperty(page, "ExerciseClick", new ExerciseClick(metronome));
+        SetProperty(page, "ScorePlaybackSession", new BrowserScorePlayback(audio));
+        SetField(page, "audioClockAnchor", await audio.InitializeAsync());
+        SetField(page, "practiceCoordinator", new BrowserPracticeCoordinator(audio, new NoteTimeline()));
+        return page;
+    }
+
+    private static Task PressKey(Piano page, TimeSpan eventTime) =>
+        InvokeCommandHandler(page, "HandleNoteOnCommandAsync", new BrowserInputCommand(
+            BrowserInputCommandKind.NoteOn, true, "test", new Pitch(NoteLetter.C, 0, 4), EventTime: eventTime, Velocity: 80));
+
+    private static Task InvokeCommandHandler(Piano page, string name, BrowserInputCommand command) =>
+        (Task)typeof(Piano).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, [command])!;
+
     private static void SetProperty(Piano page, string name, object value) =>
         typeof(Piano).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, value);
 

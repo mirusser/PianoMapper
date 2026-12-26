@@ -14,14 +14,12 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 // Not by the message, which a page that is still loading can replace.
 const enableAudio = async page => {
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
-    await page.getByRole("button", { name: "Enable audio" }).click({ timeout: 60000 });
     await page.locator(".sound-source-picker button:enabled").first().waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
 };
 const open = async ([width, height, options], { panels = {}, reducedMotion } = {}) => {
     const context = await browser.newContext({ ...options, reducedMotion, viewport: { width, height }, ignoreHTTPSErrors: true });
     await context.addInitScript(panels => {
-        Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" });
         localStorage.setItem("pianomapper-panel-visibility-v1", panels);
     }, JSON.stringify({ Progress: true, ...panels }));
     const page = await context.newPage();

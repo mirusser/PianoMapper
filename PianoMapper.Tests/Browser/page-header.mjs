@@ -30,7 +30,7 @@ const open = async ([width, height, options], mockMidi = false) => {
     }
     const page = await context.newPage();
     await page.goto(url);
-    await page.locator(".status-chip", { hasText: "Open Audio and select Enable audio." }).waitFor({ timeout: 60000 });
+    await page.locator(".status-chip", { hasText: "Click or tap anywhere for audio." }).waitFor({ timeout: 60000 });
     await page.locator(".saved-score-row").first().waitFor();
     return page;
 };
@@ -173,8 +173,14 @@ const checkAudioMenu = async size => {
     const connected = page.getByRole("button", { name: /MIDI connected.*Reconnect MIDI piano/ });
     assert.equal(await popover.isVisible(), false, `Audio settings start collapsed ${at}.`);
     assert.equal(await page.locator(".play-surface .header-midi-button").count(), 0, `MIDI is in the header ${at}.`);
+    // The first click lets audio start, which fails here.
+    await page.evaluate(() => {
+        window.testAudioContext = window.AudioContext;
+        window.AudioContext = class { constructor() { throw new Error("Audio start failed for test"); } };
+    });
     await disconnected.click();
     await connected.waitFor();
+    await page.locator(".status-chip-warning", { hasText: "Audio could not start. Open Audio and select Enable audio to try again." }).waitFor();
     await audio.click();
     await popover.waitFor();
     const bounds = await popover.boundingBox();
@@ -186,11 +192,6 @@ const checkAudioMenu = async size => {
     const device = popover.getByRole("button", { name: "This device", exact: true });
     const midi = popover.getByRole("button", { name: "MIDI piano", exact: true });
     assert.equal(await midi.isEnabled(), false);
-    await page.evaluate(() => {
-        window.testAudioContext = window.AudioContext;
-        window.AudioContext = class { constructor() { throw new Error("Audio start failed for test"); } };
-    });
-    await enableAudio.click();
     const audioError = popover.getByText("Audio could not start. Select Enable audio to try again.", { exact: true });
     await audioError.waitFor();
     await page.evaluate(() => { window.AudioContext = window.testAudioContext; });
@@ -241,7 +242,6 @@ const checkRunGoesOn = async size => {
     await page.getByRole("button", { name: /MIDI not connected.*Connect MIDI piano/ }).click();
     await page.getByRole("button", { name: /MIDI connected.*Reconnect MIDI piano/ }).waitFor();
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
-    await page.getByRole("button", { name: "Enable audio" }).click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.getByRole("button", { name: "MIDI piano", exact: true }).click();
     await page.locator(".sound-source-option[aria-pressed=true]:enabled", { hasText: "MIDI piano" }).waitFor();

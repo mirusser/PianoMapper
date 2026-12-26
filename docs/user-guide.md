@@ -214,8 +214,10 @@ Imported scores, new note-reading exercises, and **Retry missed notes** all use 
 
 ### Browser
 
-- Select the MIDI connection status in the header to connect or reconnect a MIDI piano. **Audio** opens the input and output device details and **Enable audio**. MIDI input reads velocity and note-on/note-off.
-- Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only.
+- Audio starts by itself when the page opens. If the browser doesn't allow that, a message asks you to click or tap. Your first click, tap or computer key on the page then starts it. A key on a MIDI piano can't: browsers don't count it. **Enable audio** in **Audio** is there to try again if audio fails to start.
+- Select the MIDI connection status in the header to connect or reconnect a MIDI piano. **Audio** opens the input and output device details. MIDI input reads velocity and note-on/note-off.
+- Two buttons in **Audio** choose where the sound comes from. **This device** plays the app's piano sounds. **MIDI piano** plays on a connected Roland piano, with the tone selected on it. Pianos of other makes work as input only. If the piano isn't connected yet, **This device** plays until it is.
+- In free play, the red line waits at the start of the staff and sets off with the first key you play. **Clear notes** (`C`) puts it back there, and so does leaving a score or an exercise.
 - **Free play** (show it from the ☰ menu) turns on the computer-key layout (off by default). While it's on, its notes take priority over the overlapping `C` and `M` shortcuts; the buttons still work.
 - In free play, **Octave** in **Staff view** sets the computer keyboard's starting octave. The staves stay where they are, and move only when a very high or very low note needs the room. It shows the octave as its first and last C, such as C4–C5, and its arrows go one octave down or up. While a score or exercise is on the staff, the octave control is under **Free play** → **Computer keyboard**.
 

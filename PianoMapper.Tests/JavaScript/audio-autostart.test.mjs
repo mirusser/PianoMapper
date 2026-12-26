@@ -1,77 +1,215 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canStartWithoutUserGesture } from "../../PianoMapper.Web/wwwroot/js/audio.js";
+import { dispose, initialize, startWithoutUserGesture } from "../../PianoMapper.Web/wwwroot/js/audio.js";
 
-test("canStartWithoutUserGesture follows the browser's own audio-context autoplay policy where it reports one", () => {
-    const cases = [
-        { policy: "allowed", expected: true },
-        { policy: "allowed-muted", expected: false },
-        { policy: "disallowed", expected: false },
-    ];
+test("audio starts with the page where the browser allows it, and nobody is told to click", async () => {
+    await withBrowser({ isAllowed: true }, async ({ contexts, page, press }) => {
+        assert.equal(await startWithoutUserGesture(page), true);
+        assert.equal(contexts.length, 1);
+        assert.equal(contexts[0].state, "running");
 
-    for (const { policy, expected } of cases) {
-        withNavigator({ getAutoplayPolicy: type => (type === "audiocontext" ? policy : "disallowed") }, () => {
-            assert.equal(canStartWithoutUserGesture(), expected, `policy ${policy}`);
+        press("pointerdown");
+        await settle();
+        assert.deepEqual(page.calls, []);
+    });
+});
+
+test("a browser that refuses leaves resume() pending, so the start gives up after a second", async () => {
+    await withBrowser({ isAllowed: false }, async ({ contexts, page, timers }) => {
+        const start = startWithoutUserGesture(page);
+        let isDecided = false;
+        void start.then(() => isDecided = true);
+        await settle();
+        assert.equal(isDecided, false);
+        assert.deepEqual(timers.map(timer => timer.delay), [1000]);
+
+        timers[0].run();
+        assert.equal(await start, false);
+        assert.equal(contexts[0].state, "suspended");
+        assert.deepEqual(page.calls, []);
+    });
+});
+
+test("Firefox says beforehand that it refuses, so no audio context is made and nothing waits", async () => {
+    const policies = [];
+    const getAutoplayPolicy = type => {
+        policies.push(type);
+        return "disallowed";
+    };
+    await withBrowser({ isAllowed: false, navigator: { getAutoplayPolicy } }, async ({ contexts, page, timers }) => {
+        assert.equal(await startWithoutUserGesture(page), false);
+        assert.deepEqual(policies, ["audiocontext"]);
+        assert.equal(contexts.length, 0);
+        assert.equal(timers.length, 0);
+    });
+});
+
+test("Firefox with the site allowed to autoplay starts audio with the page", async () => {
+    await withBrowser({ isAllowed: true, navigator: { getAutoplayPolicy: () => "allowed" } }, async ({ page }) => {
+        assert.equal(await startWithoutUserGesture(page), true);
+    });
+});
+
+for (const type of ["pointerdown", "pointerup", "keydown", "click"]) {
+    test(`after a refusal, the first ${type} that counts as a user gesture tells the page once`, async () => {
+        await withBrowser({ isAllowed: false }, async ({ navigator, page, press, timers }) => {
+            const start = startWithoutUserGesture(page);
+            await settle();
+            timers[0].run();
+            await start;
+
+            // Firefox and Chromium do not count a finger that goes down (it may scroll) or the Escape key.
+            navigator.userActivation.isActive = false;
+            press(type);
+            assert.deepEqual(page.calls, []);
+
+            navigator.userActivation.isActive = true;
+            press(type);
+            press(type);
+            assert.deepEqual(page.calls, ["HandleAudioAllowedAsync"]);
         });
-    }
-});
+    });
+}
 
-test("canStartWithoutUserGesture trusts the autoplay policy over user activation", () => {
-    withNavigator({ getAutoplayPolicy: () => "allowed", userActivation: { hasBeenActive: false } }, () => {
-        assert.equal(canStartWithoutUserGesture(), true);
-    });
-    withNavigator({ getAutoplayPolicy: () => "disallowed", userActivation: { hasBeenActive: true } }, () => {
-        assert.equal(canStartWithoutUserGesture(), false);
-    });
-});
+test("a click while the start is still undecided starts audio, and the start succeeds", async () => {
+    await withBrowser({ isAllowed: false }, async ({ contexts, page, press }) => {
+        const start = startWithoutUserGesture(page);
+        await settle();
 
-test("canStartWithoutUserGesture falls back to whether the page has had a user gesture", () => {
-    withNavigator({ userActivation: { hasBeenActive: true } }, () => {
-        assert.equal(canStartWithoutUserGesture(), true);
-    });
-    withNavigator({ userActivation: { hasBeenActive: false } }, () => {
-        assert.equal(canStartWithoutUserGesture(), false);
+        press("pointerdown");
+        assert.deepEqual(page.calls, ["HandleAudioAllowedAsync"]);
+        contexts[0].allow();
+
+        assert.equal(await start, true);
     });
 });
 
-test("canStartWithoutUserGesture keeps trying when the browser offers no signal", () => {
-    withNavigator({}, () => {
-        assert.equal(canStartWithoutUserGesture(), true);
+test("after a refusal, the piano's samples are decoded before the first tap, which then sounds at once", async () => {
+    await withBrowser({ isAllowed: false }, async ({ contexts, page, timers }) => {
+        const start = startWithoutUserGesture(page);
+        await settle();
+        assert.equal(contexts[0].decodedSampleCount, 0);
+
+        timers[0].run();
+        await start;
+        await settle();
+        assert.equal(contexts[0].decodedSampleCount, 30);
     });
 });
 
-test("canStartWithoutUserGesture does not create an audio context", () => {
-    let created = 0;
-    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-    Object.defineProperty(globalThis, "window", {
-        configurable: true,
-        value: {
-            AudioContext: class {
-                constructor() {
-                    created++;
+test("audio that starts after the page gave up waiting tells the page, so its notice can go", async () => {
+    await withBrowser({ isAllowed: false }, async ({ contexts, page, timers }) => {
+        const start = startWithoutUserGesture(page);
+        await settle();
+        timers[0].run();
+        assert.equal(await start, false);
+
+        contexts[0].allow();
+        await settle();
+
+        assert.deepEqual(page.calls, ["HandleAudioAllowedAsync"]);
+    });
+});
+
+test("enabling audio fails instead of waiting forever when the context never runs", async () => {
+    await withBrowser({ isAllowed: false }, async ({ timers }) => {
+        const enabled = initialize();
+        await settle();
+        timers[0].run();
+
+        await assert.rejects(enabled, /Web Audio is suspended/);
+    });
+});
+
+test("the start fails where the browser has no Web Audio", async () => {
+    await withBrowser({ isAllowed: true, hasWebAudio: false }, async ({ page }) => {
+        await assert.rejects(startWithoutUserGesture(page), /Web Audio is not supported/);
+    });
+});
+
+function settle() {
+    return new Promise(resolve => setImmediate(resolve));
+}
+
+// A browser that starts an audio context right away, or keeps it suspended with resume() pending until allow().
+async function withBrowser({ isAllowed, hasWebAudio = true, navigator = {} }, body) {
+    const names = ["document", "fetch", "navigator", "window"];
+    const originals = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+    const contexts = [];
+    const timers = [];
+
+    class FakeAudioContext {
+        #resumed = [];
+
+        constructor() {
+            this.state = "suspended";
+            this.currentTime = 0;
+            this.decodedSampleCount = 0;
+            contexts.push(this);
+        }
+
+        resume() {
+            return new Promise(resolve => {
+                this.#resumed.push(resolve);
+                if (isAllowed) {
+                    this.allow();
                 }
-            },
-        },
-    });
+            });
+        }
 
-    try {
-        withNavigator({ userActivation: { hasBeenActive: false } }, () => canStartWithoutUserGesture());
-        withNavigator({ userActivation: { hasBeenActive: true } }, () => canStartWithoutUserGesture());
-    } finally {
-        restoreProperty("window", originalWindow);
+        decodeAudioData() {
+            this.decodedSampleCount++;
+            return Promise.resolve({});
+        }
+
+        allow() {
+            this.state = "running";
+            this.#resumed.splice(0).forEach(resolve => resolve());
+        }
+
+        close() {
+            this.state = "closed";
+            return Promise.resolve();
+        }
     }
 
-    assert.equal(created, 0);
-});
+    const document = Object.assign(new EventTarget(), { cookie: "", querySelectorAll: () => [] });
+    const fakeNavigator = { userActivation: { isActive: true }, ...navigator };
+    const values = {
+        document,
+        fetch: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }),
+        navigator: fakeNavigator,
+        window: {
+            AudioContext: hasWebAudio ? FakeAudioContext : undefined,
+            clearInterval() { },
+            clearTimeout() { },
+            setTimeout: (run, delay) => timers.push({ run, delay }),
+        },
+    };
+    for (const name of names) {
+        Object.defineProperty(globalThis, name, { configurable: true, value: values[name] });
+    }
 
-function withNavigator(value, body) {
-    const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-    Object.defineProperty(globalThis, "navigator", { configurable: true, value });
+    const calls = [];
+    const page = {
+        calls,
+        invokeMethodAsync(method) {
+            calls.push(method);
+            return Promise.resolve();
+        },
+    };
     try {
-        return body();
+        await body({
+            contexts,
+            navigator: fakeNavigator,
+            page,
+            press: type => document.dispatchEvent(new Event(type)),
+            timers,
+        });
     } finally {
-        restoreProperty("navigator", original);
+        await dispose();
+        names.forEach((name, index) => restoreProperty(name, originals[index]));
     }
 }
 

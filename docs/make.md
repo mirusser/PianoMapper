@@ -33,7 +33,7 @@
 8. Creates the .NET HTTPS development certificate when it is missing or expired (`dotnet dev-certs https`). See [HTTPS](#https).
 9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`. It listens on all network interfaces, so a phone on the same network can open it too. See [HTTPS](#https).
 
-Then open the app, select **Enable audio** if audio hasn't started automatically, and connect your MIDI keyboard if you have one.
+Then open the app, click or tap anywhere if a message asks you to, and connect your MIDI keyboard if you have one.
 
 ## What `make run-release` adds
 

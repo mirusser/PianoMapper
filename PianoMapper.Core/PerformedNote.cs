@@ -21,4 +21,8 @@ public sealed record PerformedNote
             StartTime = startTime,
             ReleaseTime = releaseTime,
         };
+
+    /// <summary>The same note on a clock that reads zero at <paramref name="origin"/>.</summary>
+    public PerformedNote RelativeTo(TimeSpan origin) =>
+        this with { StartTime = StartTime - origin, ReleaseTime = ReleaseTime - origin };
 }

@@ -6,8 +6,8 @@ namespace PianoMapper.Web.Rendering;
 /// <summary>
 /// Caller-owned memo of the live grand staff's <see cref="LiveGrandStaffRenderState"/>. The live staff is refreshed
 /// every ~16 ms for as long as audio is on, yet once its cursor line is separated out and the browser grows a held
-/// note's tail from the audio clock, the scene depends on the clock only through the visible page and, while a note is
-/// held, the measure the clock is in (a held note splits at each barline). Every tick between two key events, two
+/// note's tail from the audio clock, the scene depends on the clock only through its start, the visible page and, while a
+/// note is held, the measure the clock is in (a held note splits at each barline). Every tick between two key events, two
 /// measures or two pages would rebuild and compare exactly the same scenes, at a cost that grows with the notes the
 /// timeline still retains. This hands back the previous state for such ticks.
 /// </summary>
@@ -24,8 +24,12 @@ internal sealed class LiveGrandStaffRenderMemo
     /// Returns the state remembered for these inputs, or calls <paramref name="build"/>, which must build exactly the
     /// state those inputs describe, and remembers its result.
     /// </summary>
+    /// <param name="notes">The notes on the audio clock, as played.</param>
+    /// <param name="startTime">Where the staff's own time axis starts on the audio clock (<see cref="FreePlayClock"/>).</param>
+    /// <param name="currentTime">The time on the staff's axis.</param>
     internal LiveGrandStaffRenderState GetOrBuild(
         IReadOnlyList<PerformedNote> notes,
+        TimeSpan? startTime,
         TimeSpan currentTime,
         TimeSignature timeSignature,
         Tempo tempo,
@@ -42,6 +46,7 @@ internal sealed class LiveGrandStaffRenderMemo
         if (rememberedInputs is { } remembered &&
             remembered.Matches(
                 notes,
+                startTime,
                 firstVisibleMeasure,
                 heldNoteMeasure,
                 timeSignature,
@@ -57,6 +62,7 @@ internal sealed class LiveGrandStaffRenderMemo
             MusicalTime.DurationToBeats(currentTime, tempo) % timeSignature.Numerator > SettledBeats
             ? new Inputs(
                 notes.Select(note => (note.Pitch, note.StartTime, note.ReleaseTime)).ToArray(),
+                startTime,
                 firstVisibleMeasure,
                 heldNoteMeasure,
                 timeSignature,
@@ -69,6 +75,7 @@ internal sealed class LiveGrandStaffRenderMemo
 
     private sealed class Inputs(
         (Pitch Pitch, TimeSpan StartTime, TimeSpan? ReleaseTime)[] notes,
+        TimeSpan? startTime,
         int firstVisibleMeasure,
         int? heldNoteMeasure,
         TimeSignature timeSignature,
@@ -77,13 +84,15 @@ internal sealed class LiveGrandStaffRenderMemo
     {
         internal bool Matches(
             IReadOnlyList<PerformedNote> otherNotes,
+            TimeSpan? otherStartTime,
             int otherFirstVisibleMeasure,
             int? otherHeldNoteMeasure,
             TimeSignature otherTimeSignature,
             Tempo otherTempo,
             bool otherShowNoteLabels)
         {
-            if (firstVisibleMeasure != otherFirstVisibleMeasure ||
+            if (startTime != otherStartTime ||
+                firstVisibleMeasure != otherFirstVisibleMeasure ||
                 heldNoteMeasure != otherHeldNoteMeasure ||
                 timeSignature != otherTimeSignature ||
                 tempo != otherTempo ||

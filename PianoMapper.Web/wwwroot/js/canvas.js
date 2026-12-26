@@ -2173,8 +2173,13 @@ function getLiveGrandStaffPlaybackBeats(state, frameTimestamp) {
         return undefined;
     }
 
+    // Free play waits on the first beat for the first key, whose time is then the anchor.
+    if (typeof cursor.anchorSeconds !== "number") {
+        return 0;
+    }
+
     const time = getAudioTime(frameTimestamp);
-    return time === undefined ? undefined : time / 60 * cursor.beatsPerMinute;
+    return time === undefined ? undefined : (time - cursor.anchorSeconds) / 60 * cursor.beatsPerMinute;
 }
 
 // A live note still being held reaches the browser without a durationEndX: its scene carries a durationGrowthLimitX (the
@@ -2425,7 +2430,11 @@ function updateLiveGrandStaffCursorOverlay(state, liveGrandStaffPlaybackBeats) {
         return;
     }
 
-    const x = mapX(mapAbsoluteBeatToScoreX(beats, cursor.beatsPerMeasure, cursor.firstVisibleMeasure), width);
+    // The canvas shows its picture inside its border, while the overlay starts at the outer edge. The waiting line stands on
+    // a barline, which would stick out beside it.
+    const border = state.canvas.clientLeft;
+    const drawnX = mapX(mapAbsoluteBeatToScoreX(beats, cursor.beatsPerMeasure, cursor.firstVisibleMeasure), width);
+    const x = border + (drawnX * (width - (2 * border)) / width);
     const y0 = mapY(cursor.cursorY0, height);
     const y1 = mapY(cursor.cursorY1, height);
     cursorElement.style.display = "block";
@@ -2627,6 +2636,14 @@ function getLiveLabelFits(context, scene, width, height) {
             }
         }
     }
+
+    // The first key's note stands right behind the barline, where a phone would cut its name off.
+    const scales = new Map([...fits].map(([note, fit]) => [note, fit.labelScale]));
+    const rows = new Map([...fits].map(([note, fit]) => [note, { y: fit.labelY }]));
+    const barlines = getAnnotationBarlines(scene, width, height);
+    for (const [note, labelOffset] of getNameBarlineOffsets(context, scene, scales, rows, barlines, width, height)) {
+        fits.set(note, { ...fits.get(note), labelOffset });
+    }
     return fits;
 }
 
@@ -2791,7 +2808,7 @@ function getFingeringBarlineOffsets(context, scene, fingeringScales, barlines, w
     return offsets;
 }
 
-// A chord's names move together within their staff's annotation band.
+// A chord's names move together within their staff's annotation band. A free-play note has no written onset: it moves alone.
 function getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines, width, height) {
     const offsets = new Map();
     if (barlines.length === 0) {
@@ -2803,12 +2820,13 @@ function getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines
     context.textAlign = "center";
     context.textBaseline = "top";
     for (const note of scene.notes) {
-        if (!Number.isFinite(note.scoreOnsetBeats) || !Number.isFinite(note.labelY) || !note.label) {
+        const onset = scene.shouldClipNotesAtClefs ? note.x : note.scoreOnsetBeats;
+        if (!Number.isFinite(onset) || !Number.isFinite(note.labelY) || !note.label) {
             continue;
         }
 
         const band = (scene.bands ?? []).findIndex(({ y0, y1 }) => note.labelY >= y0 && note.labelY <= y1);
-        const key = `${note.scoreOnsetBeats}:${band}`;
+        const key = `${onset}:${band}`;
         const stack = stacks.get(key) ?? [];
         const fit = nameStacks.get(note);
         const scale = (note.labelFontScale ?? 1) * (labelScales.get(note) ?? 1) * (fit?.scale ?? 1);

@@ -10,6 +10,7 @@ import {
     dispose as disposeAudio,
     getSoundSource,
     initialize,
+    isMidiSoundWaiting,
     noteOff,
     noteOn,
     scheduleScore,
@@ -22,7 +23,7 @@ import {
     stopScore,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
 
-test("audio initialization falls back to this device when the saved MIDI piano output is unavailable", async () => {
+test("audio initialization uses this device while the MIDI piano the learner chose is not connected, and keeps the choice", async () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -57,15 +58,49 @@ test("audio initialization falls back to this device when the saved MIDI piano o
         await initialize();
 
         assert.equal(getSoundSource(), "piano");
-        assert.match(document.cookie, /^pianomapper-sound-source=piano;/);
+        assert.equal(document.cookie, "pianomapper-sound-source=external-midi");
+        assert.equal(isMidiSoundWaiting(), true);
         await assert.rejects(
             setSoundSource("external-midi"),
             /Connect a Roland piano before selecting MIDI piano/);
+        assert.equal(isMidiSoundWaiting(), true);
     } finally {
         await disposeAudio();
         restoreProperty("document", originalDocument);
         restoreProperty("fetch", originalFetch);
         restoreProperty("window", originalWindow);
+    }
+});
+
+test("the MIDI piano's sound no longer waits once it is used", async () => {
+    const output = { id: "roland", manufacturer: "Roland", name: "Roland", state: "connected", send() {}, clear() {} };
+    const access = { inputs: new Map(), outputs: new Map([[output.id, output]]), onstatechange: null };
+    const values = {
+        document: { cookie: "pianomapper-sound-source=external-midi", querySelector: () => null, querySelectorAll: () => [] },
+        fetch: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }),
+        navigator: { requestMIDIAccess: () => Promise.resolve(access) },
+        window: { AudioContext: FakeAudioContext, clearInterval() {}, clearTimeout() {}, setInterval: () => 1, setTimeout: () => 1 },
+    };
+    const originals = Object.keys(values).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+    for (const [name, value] of Object.entries(values)) {
+        Object.defineProperty(globalThis, name, { configurable: true, value });
+    }
+
+    try {
+        await initialize();
+        assert.equal(isMidiSoundWaiting(), true);
+
+        await connect({ invokeMethodAsync: () => Promise.resolve() });
+        await setSoundSource("external-midi");
+
+        assert.equal(getSoundSource(), "external-midi");
+        assert.equal(isMidiSoundWaiting(), false);
+    } finally {
+        await disposeAudio();
+        await disposeMidi();
+        for (const [name, descriptor] of originals) {
+            restoreProperty(name, descriptor);
+        }
     }
 });
 
@@ -105,6 +140,7 @@ test("audio initialization replaces a saved synth choice, which is no longer off
 
         assert.equal(getSoundSource(), "piano");
         assert.match(document.cookie, /^pianomapper-sound-source=piano;/);
+        assert.equal(isMidiSoundWaiting(), false);
     } finally {
         await disposeAudio();
         restoreProperty("document", originalDocument);

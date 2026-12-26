@@ -17,7 +17,6 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, ignoreHTTPSErrors: true });
 await context.addInitScript(key => {
     localStorage.setItem(key, JSON.stringify({ FreePlay: true, DeviceStorage: true }));
-    Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" });
 }, panelsKey);
 const page = await context.newPage();
 
@@ -77,7 +76,6 @@ const open = async () => {
     await page.goto(url);
     await scoreRow("Ode to Joy").waitFor({ timeout: 60000 });
     await page.getByRole("button", { name: "Audio", exact: true }).click();
-    await page.getByRole("button", { name: "Enable audio" }).click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Staff view", exact: true }).click();

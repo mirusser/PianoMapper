@@ -14,7 +14,6 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 const open = async ([width, height, options], isShown, more) => {
     const context = await browser.newContext({ ...options, ...more, viewport: { width, height }, ignoreHTTPSErrors: true });
     await context.addInitScript(choices => {
-        Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" });
         localStorage.setItem("pianomapper-panel-visibility-v1", choices);
     }, JSON.stringify(Object.fromEntries(panels.map(panel => [panel, isShown]))));
     const page = await context.newPage();
@@ -125,7 +124,6 @@ const checkRunGoesOn = async size => {
     const at = `at ${size[0]} px`;
     const press = (x, y) => size[2] ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
     await page.getByRole("button", { name: "Audio", exact: true }).click({ timeout: 60000 });
-    await page.getByRole("button", { name: "Enable audio" }).click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
