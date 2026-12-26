@@ -385,9 +385,7 @@ test("a card's chevron comes last in its heading, right after Hide", async () =>
 test("the tiles under a heading keep clear of it", async () => {
     const rules = await readRules();
 
-    for (const row of [".practice-card .practice-feedback .controls", ".staff-exercise-options .controls"]) {
-        assert.match(declarationsOf(rules, row), /margin-top:\s*0\.55rem;/, row);
-    }
+    assert.match(declarationsOf(rules, ".practice-card .practice-feedback .controls"), /margin-top:\s*0\.55rem;/);
 });
 
 test("Start stands apart from the recommended level and the drill", async () => {

@@ -732,14 +732,46 @@ const checkRunButtons = async page => {
     };
 
     await page.locator("#piano-key-options label", { hasText: "during exercises" }).click();
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
+    const staffOptions = page.getByRole("group", { name: "Staff view", exact: true });
+    const hints = ["Note names", "Fingering", "Note lengths"].map(name => staffOptions.getByRole("checkbox", { name, exact: true }));
+    const checkHints = async expected => {
+        assert.equal(await staffOptions.getByText("Exercise hints", { exact: true }).count(), 0);
+        for (let index = 0; index < hints.length; index++) {
+            assert.equal(await hints[index].count(), 1);
+            assert.equal(await hints[index].isChecked(), expected[index]);
+            assert.equal(await hints[index].isEnabled(), true);
+        }
+    };
+    const toggleHints = async () => {
+        for (const hint of hints) {
+            const before = await page.locator(".score-sheet canvas").first().evaluate(canvas => canvas.toDataURL());
+            await hint.setChecked(!await hint.isChecked());
+            await page.waitForFunction(image => document.querySelector(".score-sheet canvas").toDataURL() !== image, before);
+        }
+    };
+    await hints[0].uncheck();
+    await hints[1].uncheck();
+    await hints[2].check();
+    await checkHints([false, false, true]);
     await startExercise(page);
+    await checkHints([false, false, true]);
+    await toggleHints();
+    await checkHints([true, true, false]);
+    assert.ok(await page.getByText("Progress: 0 of 8").count(), "Changing a staff option leaves the exercise running.");
     await checkButtons("a run in progress", null, false);
     await playToTheEnd(page);
     await checkButtons("the next exercise counting down", null, true);
     await page.getByRole("button", { name: "Stay here" }).click();
+    await checkHints([true, true, false]);
+    await toggleHints();
+    await checkHints([false, false, true]);
+    await hints[1].check();
+    await checkHints([false, true, true]);
     await checkButtons("a finished run", null, false);
     await page.getByRole("button", { name: "Retry same notes" }).click();
     await page.getByText("Progress: 0 of 8").waitFor();
+    await checkHints([false, true, true]);
     await page.locator(".practice-picker label", { hasText: "scales" }).click();
     await playToTheEnd(page);
     await checkButtons("another exercise chosen, counting down", "Next exercise", true);
@@ -750,6 +782,9 @@ const checkRunButtons = async page => {
     await setNext("Next scale: F♯ harmonic minor");
     await checkButtons("a long scale name", "Next scale: F♯ harmonic minor", false);
     await setNext("Next exercise");
+    await page.getByRole("button", { name: "End exercise", exact: true }).last().click();
+    await checkHints([false, true, true]);
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
 };
 
 const checkDeviceStorage = async page => {
@@ -970,7 +1005,7 @@ const checkStaffView = async state => {
     const page = await context.newPage();
     await page.goto(url);
     await page.getByRole("button", { name: "Staff view", exact: true }).click({ timeout: 60000 });
-    await page.getByText("Exercise hints").click();
+    assert.equal(await page.getByText("Exercise hints", { exact: true }).count(), 0);
     if (state === "loaded score") {
         await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
         await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();

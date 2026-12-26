@@ -103,8 +103,7 @@
             <StaffViewOptions>
                 <label class="control-checkbox">
                     <input type="checkbox"
-                           checked="@EffectiveShowNoteLabels"
-                           disabled="@(IsSightReadingExerciseActive && !IsSightReadingExerciseInProgress)"
+                           checked="@showNoteLabels"
                            @onchange="SetShowNoteLabelsAsync" />
                     Note names
                 </label>
@@ -112,21 +111,21 @@
                     <input type="checkbox" checked="@showBeatLines" @onchange="SetShowBeatLines" />
                     Beat lines
                 </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@showFingerings"
+                           disabled="@isFingeringEditing"
+                           @onchange="SetShowFingeringsAsync" />
+                    Fingering
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@showLengthBars"
+                           @onchange="SetShowLengthBarsAsync" />
+                    Note lengths
+                </label>
                 @if (NotationScore is not null)
                 {
-                    <label class="control-checkbox">
-                        <input type="checkbox"
-                               checked="@EffectiveShowFingerings"
-                               disabled="@(isFingeringEditing || (IsSightReadingExerciseActive && !IsSightReadingExerciseInProgress))"
-                               @onchange="SetShowFingeringsAsync" />
-                        Fingering
-                    </label>
-                    <label class="control-checkbox">
-                        <input type="checkbox"
-                               checked="@AreNoteLengthsChosen"
-                               @onchange="SetShowLengthBarsAsync" />
-                        Note lengths
-                    </label>
                     <label class="timing-field measures-per-page">
                         <span>Measures per page</span>
                         <input type="number"
@@ -150,38 +149,9 @@
                 </div>
             </StaffViewOptions>
             <StaffViewDetails>
-                @if (IsSightReadingExerciseActive && AreNoteLengthsChosen)
+                @if (IsSightReadingExerciseActive && showLengthBars)
                 {
                     <p class="control-note">In Play along, note lengths fill behind the red cursor. In Wait for me, hold the key until its bar fills.</p>
-                }
-                @if (!IsSightReadingExerciseInProgress)
-                {
-                    <details class="learning-disclosure staff-exercise-options">
-                        <summary>Exercise hints</summary>
-                        <div class="controls view-option-controls">
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@sightReadingExerciseCoordinator.RevealNoteNamesWhileActive"
-                                       @onchange="args => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealNoteNames(args.Value is true))" />
-                                Note names while playing
-                            </label>
-                            <label class="control-checkbox">
-                                <input type="checkbox"
-                                       checked="@sightReadingExerciseCoordinator.RevealFingeringWhileActive"
-                                       @onchange="args => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealFingering(args.Value is true))" />
-                                Fingering while playing
-                            </label>
-                            @if (!IsSightReadingExerciseActive)
-                            {
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@sightReadingExerciseCoordinator.ShowNoteLengths"
-                                           @onchange="args => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetShowNoteLengths(args.Value is true))" />
-                                    Note lengths during exercises
-                                </label>
-                            }
-                        </div>
-                    </details>
                 }
             </StaffViewDetails>
             <ScoreNavigation>
@@ -1038,9 +1008,7 @@
     private bool IsSightReadingExerciseActive => sightReadingExerciseCoordinator.IsActive;
 
     /// <summary>
-    /// True only while the exercise is being played (not yet complete). Unlike <see cref="IsSightReadingExerciseActive"/>,
-    /// this is false during <see cref="SightReadingExercisePhase.Review"/> so note names and fingerings can be
-    /// revealed once the exercise is complete.
+    /// True only while the exercise is being played, excluding <see cref="SightReadingExercisePhase.Review"/>.
     /// </summary>
     private bool IsSightReadingExerciseInProgress =>
         sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active;
@@ -1090,33 +1058,8 @@
         !isScorePlaybackActive &&
         !(phase == SightReadingExercisePhase.Active && SightReadingLabels.IsTimingGraded(mode));
 
-    /// <summary>
-    /// While the exercise is in progress, the exercise's own opt-in
-    /// <see cref="SightReadingExerciseCoordinator.RevealNoteNamesWhileActive"/> "training wheels" setting decides
-    /// visibility entirely on its own — independent of the general "Note names" toggle, which stays locked/disabled
-    /// during an active exercise and shouldn't silently veto this setting. Once not in progress (no exercise, or
-    /// it reached Review), this is exactly the pre-existing behavior: the general toggle alone decides.
-    /// </summary>
-    private bool EffectiveShowNoteLabels => IsSightReadingExerciseInProgress
-        ? sightReadingExerciseCoordinator.RevealNoteNamesWhileActive
-        : showNoteLabels;
-
-    /// <summary>Same idea as <see cref="EffectiveShowNoteLabels"/>, for the "Fingering" toggle.</summary>
-    private bool EffectiveShowFingerings => IsSightReadingExerciseInProgress
-        ? sightReadingExerciseCoordinator.RevealFingeringWhileActive
-        : showFingerings;
-
-    /// <summary>
-    /// The learner's choice of note lengths: the Note lengths box for a score, and the exercise's own box for an exercise (in
-    /// review too), so bars turned on for a score never give an exercise's rhythm away. It also decides whether the bars
-    /// fill up as they play.
-    /// </summary>
-    private bool AreNoteLengthsChosen => IsSightReadingExerciseActive
-        ? sightReadingExerciseCoordinator.ShowNoteLengths
-        : showLengthBars;
-
     private bool EffectiveShowLengthBars =>
-        ShowsLengthBars(AreNoteLengthsChosen, IsSightReadingExerciseActive, practiceCoordinator.State);
+        ShowsLengthBars(showLengthBars, IsSightReadingExerciseActive, practiceCoordinator.State);
 
     /// <summary>
     /// Written note lengths show when the learner chose them, and in timed practice of a score whatever that choice is, as
@@ -1130,8 +1073,7 @@
         areNoteLengthsChosen || (!isSightReadingExerciseActive && practiceState != PracticeSessionState.Idle);
 
     /// <summary>
-    /// Same idea as <see cref="EffectiveShowNoteLabels"/>, for the next-key hint on the 88-key piano: it stays off
-    /// during an exercise unless the exercise itself opts in, since a lit key would give the answer away.
+    /// The next-key hint on the 88-key piano has its own exercise setting, since a lit key would give the answer away.
     /// </summary>
     private bool EffectiveShowNextKeyHints => IsSightReadingExerciseInProgress
         ? sightReadingExerciseCoordinator.RevealKeysWhileActive
@@ -2472,7 +2414,7 @@
             return;
         }
 
-        var pages = (performance, visibleMeasureCount, EffectiveShowNoteLabels, EffectiveShowFingerings, EffectiveShowLengthBars);
+        var pages = (performance, visibleMeasureCount, showNoteLabels, showFingerings, EffectiveShowLengthBars);
         if (warmedScorePages == pages)
         {
             return;
@@ -2618,20 +2560,8 @@
             case SightReadingExerciseAction.SelectPacing selectPacing:
                 sightReadingExerciseCoordinator.SetPacing(selectPacing.Value, selectPacing.Kind);
                 break;
-            case SightReadingExerciseAction.SetRevealNoteNames setRevealNoteNames:
-                sightReadingExerciseCoordinator.SetRevealNoteNamesWhileActive(setRevealNoteNames.Value);
-                await RefreshNotationVisibilityAsync();
-                break;
-            case SightReadingExerciseAction.SetRevealFingering setRevealFingering:
-                sightReadingExerciseCoordinator.SetRevealFingeringWhileActive(setRevealFingering.Value);
-                await RefreshNotationVisibilityAsync();
-                break;
             case SightReadingExerciseAction.SetRevealKeys setRevealKeys:
                 sightReadingExerciseCoordinator.SetRevealKeysWhileActive(setRevealKeys.Value);
-                await RefreshNotationVisibilityAsync();
-                break;
-            case SightReadingExerciseAction.SetShowNoteLengths setShowNoteLengths:
-                sightReadingExerciseCoordinator.SetShowNoteLengths(setShowNoteLengths.Value);
                 await RefreshNotationVisibilityAsync();
                 break;
             case SightReadingExerciseAction.SetClickWhilePlaying setClickWhilePlaying:
@@ -3126,7 +3056,7 @@
             anchor.PausedBeats)
         {
             Segments = segments,
-            FillsLengthBars = AreNoteLengthsChosen,
+            FillsLengthBars = showLengthBars,
             PracticeStartBeats = anchor.PracticeStartBeats,
             PracticeEndBeats = anchor.PracticeEndBeats,
         };
@@ -3189,7 +3119,7 @@
         ReferenceEquals(current.Segments, segments) &&
         current.FirstVisibleMeasure == firstVisibleMeasure &&
         current.VisibleMeasureCount == visibleMeasureCount &&
-        current.FillsLengthBars == AreNoteLengthsChosen
+        current.FillsLengthBars == showLengthBars
             ? current
             : BuildScoreCursorState(score, anchor, segments, firstVisibleMeasure, staticParts)!;
 
@@ -3563,11 +3493,6 @@
 
     private Task SetShowNoteLabelsAsync(ChangeEventArgs eventArgs)
     {
-        if (IsSightReadingExerciseInProgress)
-        {
-            return HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealNoteNames(eventArgs.Value is true));
-        }
-
         showNoteLabels = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
@@ -3576,22 +3501,12 @@
 
     private Task SetShowFingeringsAsync(ChangeEventArgs eventArgs)
     {
-        if (IsSightReadingExerciseInProgress)
-        {
-            return HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealFingering(eventArgs.Value is true));
-        }
-
         showFingerings = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
 
     private Task SetShowLengthBarsAsync(ChangeEventArgs eventArgs)
     {
-        if (IsSightReadingExerciseActive)
-        {
-            return HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetShowNoteLengths(eventArgs.Value is true));
-        }
-
         showLengthBars = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
@@ -4926,8 +4841,8 @@
             verdicts,
             performedNotes,
             performedNoteBeats,
-            EffectiveShowNoteLabels,
-            EffectiveShowFingerings,
+            showNoteLabels,
+            showFingerings,
             expectedNotes,
             visibleMeasureCount,
             drawRests: true,

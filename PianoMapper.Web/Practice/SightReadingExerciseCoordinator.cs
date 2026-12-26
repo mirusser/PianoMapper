@@ -212,28 +212,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     /// <summary>
-    /// Opt-in "training wheels": when true, note names stay visible even while the exercise is
-    /// <see cref="SightReadingExercisePhase.Active"/>, instead of only being revealed once it reaches
-    /// <see cref="SightReadingExercisePhase.Review"/>. Defaults to false, matching the pre-existing
-    /// hidden-while-active behavior. A durable exercise setting like <see cref="Staff"/>/<see cref="PresetId"/>/
-    /// <see cref="Mode"/> — Generate/Retry/RetryMissed/End do not reset it.
-    /// </summary>
-    internal bool RevealNoteNamesWhileActive { get; private set; }
-
-    /// <summary>Same opt-in reveal as <see cref="RevealNoteNamesWhileActive"/>, but for fingering suggestions.</summary>
-    internal bool RevealFingeringWhileActive { get; private set; }
-
-    /// <summary>
-    /// Same opt-in reveal as <see cref="RevealNoteNamesWhileActive"/>, but for the amber "next key" hint on the
-    /// 88-key piano, which would otherwise give away the answer.
+    /// Opt-in next-key highlighting on the 88-key piano while an exercise is active. The choice persists across exercises.
     /// </summary>
     internal bool RevealKeysWhileActive { get; private set; }
-
-    /// <summary>
-    /// Opt-in like the reveals above, as the length bars behind the notes give the rhythm away, but it holds in review
-    /// too. A durable setting: Generate/Retry/RetryMissed/End do not reset it.
-    /// </summary>
-    internal bool ShowNoteLengths { get; private set; }
 
     /// <summary>
     /// Keeps a click sounding through a timed exercise: from the first key in beat-graded grading (that key is beat
@@ -244,8 +225,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal bool ClickWhilePlaying { get; private set; } = true;
 
     /// <summary>
-    /// Opt-in coaching in the status line after repeated wrong keys, off by default like every other aid that gives
-    /// the answer away (note names, fingering, next-key highlight). A durable setting: Generate/Retry/RetryMissed/End
+    /// Opt-in coaching in the status line after repeated wrong keys. A durable setting: Generate/Retry/RetryMissed/End
     /// do not reset it.
     /// </summary>
     internal bool CoachHints { get; private set; }
@@ -482,10 +462,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         NoteReadingTiming = NoteReadingTiming,
         ScaleTiming = GetTiming(PracticeExerciseKind.Scales),
         ChordTiming = GetTiming(PracticeExerciseKind.Chords),
-        RevealNoteNames = RevealNoteNamesWhileActive,
-        RevealFingering = RevealFingeringWhileActive,
         RevealKeys = RevealKeysWhileActive,
-        ShowNoteLengths = ShowNoteLengths,
         ClickWhilePlaying = ClickWhilePlaying,
         CoachHints = CoachHints,
         AutoNext = AutoNext,
@@ -513,10 +490,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         timingByKind[PracticeExerciseKind.NoteReading] = settings.NoteReadingTiming;
         timingByKind[PracticeExerciseKind.Scales] = settings.ScaleTiming;
         timingByKind[PracticeExerciseKind.Chords] = settings.ChordTiming;
-        SetRevealNoteNamesWhileActive(settings.RevealNoteNames);
-        SetRevealFingeringWhileActive(settings.RevealFingering);
         SetRevealKeysWhileActive(settings.RevealKeys);
-        SetShowNoteLengths(settings.ShowNoteLengths);
         SetClickWhilePlaying(settings.ClickWhilePlaying);
         SetCoachHints(settings.CoachHints);
         SetAutomaticStart(settings.AutoNext, settings.AutoRestart);
@@ -663,13 +637,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         Phase == SightReadingExercisePhase.Review &&
         PromptResults.Any(result => !result.WasMissed);
 
-    internal void SetRevealNoteNamesWhileActive(bool reveal) => RevealNoteNamesWhileActive = reveal;
-
-    internal void SetRevealFingeringWhileActive(bool reveal) => RevealFingeringWhileActive = reveal;
-
     internal void SetRevealKeysWhileActive(bool reveal) => RevealKeysWhileActive = reveal;
-
-    internal void SetShowNoteLengths(bool show) => ShowNoteLengths = show;
 
     /// <summary>
     /// Generates a new exercise. <paramref name="mastery"/> is optional local mastery history — typically

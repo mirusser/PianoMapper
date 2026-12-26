@@ -145,8 +145,8 @@ try {
     await settled();
 
     await card("Staff").getByRole("button", { name: "Light mode" }).click();
-    for (const label of ["Note names", "Beat lines", "Note names while playing", "Fingering while playing", "Note lengths during exercises"]) {
-        await tick("Staff", label === "Note names" ? /^\s*Note names\s*$/ : label);
+    for (const label of ["Note names", "Beat lines", "Fingering", "Note lengths"]) {
+        await tick("Staff", label);
     }
     await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
     await settled();
@@ -215,8 +215,10 @@ try {
 
     // A score adds the choices of its card. Its meter and tempo are its own and replace only what is shown.
     await openScore();
-    await tick("Staff", /^\s*Fingering\s*$/);
-    await tick("Staff", /^\s*Note lengths\s*$/);
+    const shared = await readShown(["Staff"]);
+    for (const label of ["Note names", "Beat lines", "Fingering", "Note lengths"]) {
+        assert.equal(shared[`Staff: ${label}`], changed[`Staff: ${label}`], `${label} keeps its free-play choice in a loaded score.`);
+    }
     await type("Staff", "Measures per page", 3);
     await choose("Loaded score", "Playback staff", /^Treble/);
     await tick("Loaded score", "Play with click");

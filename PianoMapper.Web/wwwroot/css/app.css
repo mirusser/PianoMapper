@@ -1267,8 +1267,7 @@ kbd {
     margin-top: 0;
 }
 
-.practice-card .practice-feedback .controls,
-.staff-exercise-options .controls {
+.practice-card .practice-feedback .controls {
     margin-top: 0.55rem;
 }
 
@@ -5205,10 +5204,6 @@ kbd {
         max-width: 22rem;
     }
 
-    /* The panel's gap comes on top, which makes the space above the line the one under it. */
-    .view-options > .learning-disclosure {
-        margin-top: 0.45rem;
-    }
 
     .section-box + .section-box,
     .timing-section + .timing-section,
@@ -5341,7 +5336,7 @@ kbd {
     }
 }
 
-/* On a phone on its side the octave fits beside the two tiles, which keeps its arrows close together. */
+/* On a phone on its side the octave can share a row with the tiles, keeping its arrows close together. */
 @media (38rem <= width <= 48rem) {
     .staff-view-options:has(> .octave-controls) > .control-checkbox,
     .staff-view-options > .octave-controls {
@@ -5353,7 +5348,7 @@ kbd {
     }
 }
 
-/* With the tempo there too, the two tiles share a row and the octave and the tempo the next. */
+/* With the tempo there too, give the tiles and fields two columns. */
 @media (32rem < width <= 48rem) and (pointer: coarse) {
     .staff-view-options:has(> .octave-controls) > :is(.control-checkbox, .octave-controls, .staff-view-tempo) {
         flex: 1 1 40%;

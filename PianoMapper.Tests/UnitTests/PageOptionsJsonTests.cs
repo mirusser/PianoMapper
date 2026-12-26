@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using PianoMapper.Practice;
 using PianoMapper.Web.Components;
 using PianoMapper.Web.Practice;
@@ -108,6 +109,32 @@ public sealed class PageOptionsJsonTests
         Assert.Equal(PracticeExerciseKind.Scales, options.PracticeKind);
         Assert.Equal("BFlatMajorScale", options.Exercise.Scale.Id);
         Assert.Equal(new PracticeTimingOptions(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 50), options.Exercise.ScaleTiming);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Parse_ConflictingFormerExerciseHints_KeepsStaffViewChoices(bool staffView, bool exercise)
+    {
+        string stored = JsonSerializer.Serialize(new
+        {
+            ShowNoteNames = staffView,
+            ShowFingerings = staffView,
+            ShowNoteLengths = staffView,
+            Exercise = new { RevealNoteNames = exercise, RevealFingering = exercise, ShowNoteLengths = exercise, RevealKeys = true },
+        });
+
+        PageOptions options = PageOptionsJson.Parse(stored);
+
+        Assert.Equal(staffView, options.ShowNoteNames);
+        Assert.Equal(staffView, options.ShowFingerings);
+        Assert.Equal(staffView, options.ShowNoteLengths);
+        Assert.True(options.Exercise.RevealKeys);
+        using JsonDocument serialized = JsonDocument.Parse(PageOptionsJson.Serialize(options));
+        JsonElement savedExercise = serialized.RootElement.GetProperty("Exercise");
+        Assert.False(savedExercise.TryGetProperty("RevealNoteNames", out _));
+        Assert.False(savedExercise.TryGetProperty("RevealFingering", out _));
+        Assert.False(savedExercise.TryGetProperty("ShowNoteLengths", out _));
     }
 
     /// <summary>

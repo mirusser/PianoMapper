@@ -43,13 +43,7 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SelectPacing(ExercisePacing Value, PracticeExerciseKind Kind) : SightReadingExerciseAction;
 
-    public sealed record SetRevealNoteNames(bool Value) : SightReadingExerciseAction;
-
-    public sealed record SetRevealFingering(bool Value) : SightReadingExerciseAction;
-
     public sealed record SetRevealKeys(bool Value) : SightReadingExerciseAction;
-
-    public sealed record SetShowNoteLengths(bool Value) : SightReadingExerciseAction;
 
     public sealed record SetClickWhilePlaying(bool Value) : SightReadingExerciseAction;
 

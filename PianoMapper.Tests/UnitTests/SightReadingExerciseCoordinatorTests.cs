@@ -53,22 +53,6 @@ public sealed class SightReadingExerciseCoordinatorTests
     }
 
     [Fact]
-    public void RevealNoteNamesWhileActive_Initially_IsFalse()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-
-        Assert.False(coordinator.RevealNoteNamesWhileActive);
-    }
-
-    [Fact]
-    public void RevealFingeringWhileActive_Initially_IsFalse()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-
-        Assert.False(coordinator.RevealFingeringWhileActive);
-    }
-
-    [Fact]
     public void RevealKeysWhileActive_Initially_IsFalse()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
@@ -102,79 +86,6 @@ public sealed class SightReadingExerciseCoordinatorTests
 
         coordinator.End();
         Assert.True(coordinator.RevealKeysWhileActive);
-    }
-
-    [Fact]
-    public void ShowNoteLengths_Initially_IsFalse()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-
-        Assert.False(coordinator.ShowNoteLengths);
-    }
-
-    [Fact]
-    public void SetShowNoteLengths_PersistsAcrossGenerateRetryAndEnd()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetShowNoteLengths(true);
-
-        coordinator.Generate(new Random(1), Tolerance);
-        Assert.True(coordinator.ShowNoteLengths);
-
-        coordinator.Retry(Tolerance);
-        Assert.True(coordinator.ShowNoteLengths);
-
-        coordinator.End();
-        Assert.True(coordinator.ShowNoteLengths);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void SetRevealNoteNamesWhileActive_UpdatesTheProperty(bool value)
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-
-        coordinator.SetRevealNoteNamesWhileActive(value);
-
-        Assert.Equal(value, coordinator.RevealNoteNamesWhileActive);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void SetRevealFingeringWhileActive_UpdatesTheProperty(bool value)
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-
-        coordinator.SetRevealFingeringWhileActive(value);
-
-        Assert.Equal(value, coordinator.RevealFingeringWhileActive);
-    }
-
-    [Fact]
-    public void SetRevealNoteNamesWhileActive_PersistsAcrossGenerate()
-    {
-        // Like Staff/PresetId/Mode, this is a durable exercise setting, not per-exercise transient state — it
-        // should survive Generate exactly the way those settings already do, so a learner doesn't have to
-        // re-enable it every time they start a new exercise.
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetRevealNoteNamesWhileActive(true);
-
-        coordinator.Generate(new Random(1), Tolerance);
-
-        Assert.True(coordinator.RevealNoteNamesWhileActive);
-    }
-
-    [Fact]
-    public void SetRevealFingeringWhileActive_PersistsAcrossGenerate()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetRevealFingeringWhileActive(true);
-
-        coordinator.Generate(new Random(1), Tolerance);
-
-        Assert.True(coordinator.RevealFingeringWhileActive);
     }
 
     [Fact]
@@ -407,7 +318,7 @@ public sealed class SightReadingExerciseCoordinatorTests
     public void GenerateRecommended_KeepsTheLearnersOtherSettingsAndTheyCanStillChangeEverything()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetRevealNoteNamesWhileActive(true);
+        coordinator.SetRevealKeysWhileActive(true);
         coordinator.SetCoachHints(true);
         coordinator.SetClickWhilePlaying(false);
         coordinator.SetPacing(ExercisePacing.PlayAlong);
@@ -417,7 +328,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.SetPresetId(SightReadingPresetId.Chords);
         coordinator.SetMode(NoteReadingMode.RhythmOnly);
 
-        Assert.True(coordinator.RevealNoteNamesWhileActive);
+        Assert.True(coordinator.RevealKeysWhileActive);
         Assert.True(coordinator.CoachHints);
         Assert.False(coordinator.ClickWhilePlaying);
         Assert.Equal(ExercisePacing.PlayAlong, coordinator.Pacing);
