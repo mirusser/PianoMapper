@@ -43,4 +43,9 @@ public enum ActionIconKind
     Moon,
     Hide,
     Warning,
+    ChevronDown,
+    Lock,
+    Unlock,
+    Shield,
+    Upload,
 }

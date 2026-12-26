@@ -60,7 +60,7 @@ For an installable progressive web app (PWA) with offline startup, run the publi
 make run-release
 ```
 
-Open <https://localhost:5443>, show **Device storage** from the ☰ menu, and wait until it shows **Ready offline** before disconnecting. MusicXML import, saved scores, practice and piano sounds work offline. Image and PDF recognition needs the running server. The published launcher binds to localhost by default.
+Open <https://localhost:5443>, show **Device storage** from the ☰ menu, and wait until it shows **Ready** under **Offline access** before disconnecting. MusicXML import, saved scores, practice and piano sounds work offline. Image and PDF recognition needs the running server. The published launcher binds to localhost by default.
 
 For MusicXML practice without Docker or image recognition, run the standalone browser app locally.
 

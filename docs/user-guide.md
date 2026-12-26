@@ -211,16 +211,16 @@ Each hand's fingering stands above its own staff. When the left hand climbs over
 
 Turn on **Edit fingering** under **Fingering tools** (show it from the ☰ menu) to change single notes.
 
-- **Regenerate all fingerings** writes deterministic, ergonomic suggestions for every note, keeps the score's right- and left-hand assignments, and clears your locks.
+- **Regenerate → All fingerings** writes deterministic, ergonomic suggestions for every note, keeps the score's right- and left-hand assignments, and clears your locks.
 - **Lock fingering** keeps a corrected number for the loaded score; the note list marks locked notes. Loading another score drops the locks.
-- **Regenerate preserving locked fingerings** rewrites only the unlocked notes.
-- **Fingering alternatives** offers up to two other coherent options after a regeneration. Picking one swaps its numbers in. Nothing is saved until you save the score.
+- **Regenerate → Unlocked only** rewrites only the unlocked notes.
+- **Alternatives** offers up to two other coherent options after a regeneration. Picking one swaps its numbers in. Nothing is saved until you save the score.
 
 The generator doesn't move notes between hands, roll chords, assume pedal, or make silent finger substitutions.
 
 ### Reach profile
 
-**Fingering reach profile** (under **Fingering tools**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings: count the white keys from the one under your thumb to the one under your little finger, without the first. The comfortable span can be at most the maximum.
+**Reach profile** (under **Fingering tools**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings: count the white keys from the one under your thumb to the one under your little finger, without the first. The comfortable span can be at most the maximum.
 
 - The default for both hands is 6.5 comfortable and 9 maximum (a tenth, C4–E5). C4–D5 is eight spacings, an upper-reach reference that may not be comfortable for you.
 - Other finger pairs keep generic limits of 5 comfortable and 7 maximum (an octave) and never exceed your 1–5 span.
@@ -248,7 +248,7 @@ The metronome has tap tempo, several sounds, and groupings for common irregular 
 
 ### Offline and remote use
 
-Install the published browser client as a PWA, or bookmark its address. On the first online visit, select **Device storage** in the ☰ menu and open the panel to follow the app and piano sound downloads. Wait for **Ready offline** before disconnecting. Close and reopen the same site offline. MusicXML import, editing, saving, playback, exercises and downloads run locally. Image and PDF recognition and AI review require the server. The development worker does not download the application.
+Install the published browser client as a PWA, or bookmark its address. On the first online visit, select **Device storage** in the ☰ menu and open the panel to follow the app and piano sound downloads. Wait for **Ready** under **Offline access** before disconnecting. Close and reopen the same site offline. MusicXML import, editing, saving, playback, exercises and downloads run locally. Image and PDF recognition and AI review require the server. The development worker does not download the application.
 
 A page that is already open keeps its scripts and piano sounds, so you can enable audio and play after the connection drops, also with `make`. The sounds (about 21 MB) download in the background once the page is up. Opening or reloading the page offline still needs the published client, on an address whose certificate the browser trusts. If you opened the site through a certificate warning, **Device storage** says that the page cannot open offline.
 
@@ -276,7 +276,7 @@ The browser stores every finished session in IndexedDB. The Progress card uses t
 
 Open **Device storage** (show it from the ☰ menu) to check browser storage and request persistence. Export a `.pmb` backup of all committed scores, their sources, import identities, exercise summaries and preferences. Keep the backup somewhere you can access if browser data is cleared. Unsaved score edits are excluded. If the browser cannot store data, the panel appears by itself with a warning and **Retry storage**.
 
-**Restore backup** previews additions, identical records and conflicts. Confirm to add the missing records together and keep this device's version of each conflict. You can also restore conflicting scores as separate copies. Choose whether to apply the backup's preferences. If another tab changes a record or setting you want to restore, preview the backup again.
+**Restore** previews additions, identical records and conflicts. Confirm to add the missing records together and keep this device's version of each conflict. You can also restore conflicting scores as separate copies. Choose whether to apply the backup's preferences. If another tab changes a record or setting you want to restore, preview the backup again.
 
 Each browser profile has its own library. To move it to another device or browser, export a backup there and restore it on the other one. Backups and restores are manual.
 

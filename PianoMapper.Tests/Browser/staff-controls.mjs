@@ -516,57 +516,45 @@ const checkSavedScores = async page => {
     await checkBar("a saved score loaded", "Save changes", "Page 3 of 3");
 };
 
-// The rows of Fingering tools, group by group.
+// The compact editor keeps its five fingers and both hands in complete rows.
 const fingeringTools = page => page.evaluate(() => {
     const card = document.querySelector(".fingering-tools-card");
-    const editor = card.querySelector("[aria-label='Fingering editor']");
-    const groupOf = heading => card.querySelector(`[role="group"][aria-labelledby="${heading}"]`);
-    const measure = (container, parts) => container ? measureRows([...container.querySelectorAll(parts)], container) : [];
+    const editor = card.querySelector(".fingering-editor");
+    const groupOf = heading => card.querySelector(`[aria-labelledby="${heading}"] .segmented-picker-options`);
+    const measure = (container, parts) => container ? measureRows([...container.querySelectorAll(parts)].filter(part => part.checkVisibility()), container) : [];
     return {
-        actions: measure(card.querySelector(".section-box"), ":scope > .control-grid > *"),
-        reach: measure(card.querySelector(".learning-disclosure .fingering-editor"), ".timing-field"),
-        alternatives: measure(groupOf("fingering-alternatives-heading")?.querySelector(".segmented-picker-options"), "button"),
-        note: measure(editor, ".dropdown-select-control"),
-        columns: measure(editor, ":scope > div:has(> .fingering-number-controls, > .labelled-picker)"),
-        fingers: [
-            ...measure(groupOf("fingering-number-heading")?.querySelector(".segmented-picker-options"), "button"),
-            ...measure(groupOf("fingering-number-heading"), ":scope > button"),
-        ],
-        hands: measure(groupOf("fingering-hand-heading")?.querySelector(".segmented-picker-options"), "button"),
+        actions: measure(card.querySelector(".fingering-actions"), ":scope > .control-checkbox, :scope > .fingering-regenerate-toggle, :scope > .fingering-alternatives"),
+        reach: measure(card.querySelector(".fingering-reach-fields"), ".timing-field"),
+        alternatives: measure(groupOf("fingering-alternatives-heading"), "button"),
+        note: measure(editor?.querySelector(".fingering-note-picker"), ".dropdown-select-control"),
+        fingers: measure(groupOf("fingering-number-heading"), "button"),
+        hands: measure(groupOf("fingering-hand-heading"), "button"),
+        edits: measure(editor?.querySelector(".fingering-edit-actions"), "button"),
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
 });
 
 const checkFingeringTools = async page => {
-    const heights = new Map();
     let alternativeNames;
-    const checkCard = async (state, lock, regenerate = "Regenerate all fingerings") => {
-        for (const [width, height] of [...portrait, [568, 320], ...landscape]) {
+    const checkCard = async (state, lock, regenerate = "Regenerate") => {
+        for (const [width, height] of [...phoneSizes, [1440, 900]]) {
             await page.setViewportSize({ width, height });
-            const { overflow, ...groups } = await fingeringTools(page);
+            const { overflow, actions, reach, alternatives, note, fingers, hands, edits } = await fingeringTools(page);
             const at = `with ${state} at ${width} px`;
-            const { actions, reach, alternatives, note, fingers, hands } = groups;
-            assert.deepEqual(actions.map(row => row.texts), width > 512
-                ? [["Edit fingering", regenerate], ["Regenerate preserving locked fingerings"]]
-                : [["Edit fingering"], [regenerate], ["Regenerate preserving locked fingerings"]], `No button is left over ${at}.`);
-            assert.deepEqual(fingers.map(row => row.texts), [["1", "2", "3", "4", "5"], ["Remove", lock]], `The five fingers share a row ${at}.`);
-            assert.deepEqual(hands.map(row => row.texts), [["Right hand", "Left hand"]], `The hands share a row ${at}.`);
+            assert.deepEqual(actions[0].texts.slice(0, 2), ["Edit fingering", regenerate], `The main commands share a row ${at}.`);
+            assert.deepEqual(fingers.map(row => row.texts), [["1", "2", "3", "4", "5"]], `The five fingers share a row ${at}.`);
+            assert.deepEqual(hands.map(row => row.texts), [["Right", "Left"]]);
+            assert.deepEqual(edits.map(row => row.texts), [[lock, "Remove fingering"]]);
             assert.equal(note.length, 1);
             assert.equal(reach.flatMap(row => row.texts).length, 4);
             assert.deepEqual(alternatives.map(row => row.texts), alternativeNames ? [alternativeNames] : [], `The alternatives share a row ${at}.`);
-            for (const row of Object.values(groups).flat()) {
-                assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `Fingering tools' rows fill their column ${at}: ${JSON.stringify(row)}`);
+            for (const row of [...actions, ...note, ...fingers, ...hands, ...alternatives, ...edits]) {
+                assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `Fingering tools fill their column ${at}: ${JSON.stringify(row)}`);
                 assert.deepEqual(row.cut, [], `Nothing is cut off ${at}.`);
             }
-            for (const row of [...actions, ...fingers, ...hands, ...alternatives]) {
-                assert.ok(Math.max(...row.widths) - Math.min(...row.widths) < 1, `The buttons of a row are equally wide ${at}: ${JSON.stringify(row)}`);
+            for (const row of [...fingers, ...hands, ...alternatives, ...edits]) {
+                assert.ok(Math.max(...row.widths) - Math.min(...row.widths) < 1, `Buttons have equal widths ${at}.`);
             }
-            // At 320 px the longest button and "Alternative 2" take two lines.
-            assert.deepEqual([...fingers, ...hands, ...width > 320 ? [...actions, ...alternatives] : []].flatMap(row => row.wrapped), [],
-                `The labels take one line ${at}.`);
-            const rowHeights = [...actions, ...fingers, ...hands].flatMap(row => row.heights).map(Math.round);
-            assert.deepEqual(rowHeights, heights.get(width) ?? rowHeights, `The rows keep their height ${at}.`);
-            heights.set(width, rowHeights);
             assert.ok(overflow <= 0, `Fingering tools does not widen the page ${at}.`);
         }
     };
@@ -576,7 +564,7 @@ const checkFingeringTools = async page => {
     await page.locator("#panel-menu").getByRole("checkbox", { name: "Fingering tools", exact: true }).check();
     await page.keyboard.press("Escape");
     await page.locator("#fingering-tools-heading").click();
-    await page.getByText("Fingering reach profile").click();
+    await page.getByText("Reach profile", { exact: true }).click();
     const reach = page.getByLabel("Right hand comfortable 1–5 span");
     const acceptedReach = await reach.inputValue();
     const setReach = value => reach.evaluate((input, value) => {
@@ -590,31 +578,40 @@ const checkFingeringTools = async page => {
     await page.locator(".status-chip").waitFor({ state: "detached" });
     await page.getByLabel("Edit fingering").check();
     await checkCard("no note chosen", "Lock fingering");
-    await page.getByRole("button", { name: "Regenerate all fingerings" }).click();
-    await page.getByRole("button", { name: "Alternative 3" }).waitFor({ timeout: 30000 });
+    const regenerate = page.locator(".fingering-regenerate-toggle");
+    await regenerate.click();
+    assert.ok(await page.getByRole("button", { name: "Unlocked only" }).isDisabled());
+    await page.getByRole("button", { name: "All fingerings", exact: true }).click();
+    await page.getByRole("button", { name: "Option 3" }).waitFor({ timeout: 30000 });
     assert.equal(await page.locator(".status-chip").count(), 0, "Fingering generation reports its result in the panel.");
-    alternativeNames = ["Preferred", "Alternative 2", "Alternative 3"];
+    alternativeNames = ["Preferred", "Option 2", "Option 3"];
     await checkCard("three alternatives", "Lock fingering");
-    // Blazor keeps its nodes, so a third alternative and the text shown while it works are changed in place and put back.
-    const setAlternative3 = display => page.getByRole("button", { name: "Alternative 3", includeHidden: true })
+    const setAlternative3 = display => page.getByRole("button", { name: "Option 3", includeHidden: true })
         .evaluate((button, display) => { button.style.display = display; }, display);
     await setAlternative3("none");
     const { alternatives: [two] } = await fingeringTools(page);
-    assert.ok(two.gaps[0] < 1 && Math.abs(two.widths[0] - two.widths[1]) < 1, `Two alternatives share the row: ${JSON.stringify(two)}`);
+    assert.ok(two.gaps.every(gap => Math.abs(gap) < 1) && Math.abs(two.widths[0] - two.widths[1]) < 1);
     await setAlternative3("");
-    const setRegenerate = (from, to) => page.getByRole("button", { name: from }).evaluate((button, to) => { button.firstChild.data = to; }, to);
-    await setRegenerate("Regenerate all fingerings", "Generating fingerings…");
-    await checkCard("fingerings on their way", "Lock fingering", "Generating fingerings…");
-    await setRegenerate("Generating fingerings…", "Regenerate all fingerings");
+    const setRegenerate = text => regenerate.evaluate((button, text) => {
+        button.querySelector("span").firstChild.data = text;
+        button.disabled = text !== "Regenerate";
+    }, text);
+    await setRegenerate("Generating…");
+    await checkCard("fingerings on their way", "Lock fingering", "Generating…");
+    await setRegenerate("Regenerate");
     await page.getByRole("combobox", { name: "Note", exact: true }).click();
     await page.getByRole("option").nth(1).click();
     await page.getByRole("button", { name: "3", exact: true }).click();
-    await page.getByRole("button", { name: "Alternative 3" }).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Option 3" }).waitFor({ state: "detached" });
     alternativeNames = undefined;
     await checkCard("a note chosen", "Lock fingering");
     await page.getByRole("button", { name: "Lock fingering", exact: true }).click();
     await page.getByRole("button", { name: "Unlock fingering" }).waitFor();
+    await page.getByText("Locked for this session", { exact: true }).waitFor();
     await checkCard("a locked fingering", "Unlock fingering");
+    await regenerate.click();
+    assert.ok(await page.getByRole("button", { name: "Unlocked only" }).isEnabled());
+    await page.keyboard.press("Escape");
 };
 
 // The rows of every container that the selector finds, with only the parts that are seen.
@@ -859,14 +856,15 @@ const checkRunButtons = async page => {
 };
 
 const checkDeviceStorage = async page => {
+    const sizes = [...phoneSizes, [1280, 900], [1920, 1000]];
     const checkCard = async (state, container, parts, expectedRows) => {
-        for (const [width, height] of phoneSizes) {
+        for (const [width, height] of sizes) {
             await page.setViewportSize({ width, height });
             const at = `with ${state} at ${width} px`;
             const measured = await rowsIn(page, container, parts);
-            assert.deepEqual(measured.rows.map(row => row.texts), expectedRows(width), `Device storage's buttons keep their rows ${at}.`);
+            assert.deepEqual(measured.rows.map(row => row.texts), expectedRows, `Device storage's buttons keep their rows ${at}.`);
             assertRowsFill(measured, at);
-            assert.deepEqual(measured.rows.flatMap(row => row.wrapped), [], `Device storage's labels take one line ${at}.`);
+            assert.deepEqual(measured.rows.flatMap(row => row.cut), [], `Device storage's labels fit ${at}.`);
         }
     };
 
@@ -881,9 +879,13 @@ const checkDeviceStorage = async page => {
         button.hidden = false;
         Object.defineProperty(button, "hidden", { configurable: true, get: () => false, set: () => {} });
     });
-    await checkCard("nothing chosen", ".storage-card .section-box", ":scope > button, .button-row > *", width => [
-        ["Retry offline setup"], ["Request persistent storage"],
-        ...width > 512 ? [["Export backup", "Restore backup"]] : [["Export backup"], ["Restore backup"]]]);
+    await checkCard("nothing chosen", ".storage-backup-actions", ":scope > *", [["Export backup", "Restore"]]);
+    for (const [width, height] of portrait) {
+        await page.setViewportSize({ width, height });
+        const buttons = await rowsIn(page, ".storage-row", ":scope > button");
+        assertRowsFill(buttons, `storage buttons at ${width} px`);
+        assert.deepEqual(buttons.rows.map(row => row.texts), [["Retry offline setup"], ["Request persistence"]]);
+    }
     await offlineRetry.evaluate(button => {
         delete button.hidden;
         button.hidden = true;
@@ -900,12 +902,21 @@ const checkDeviceStorage = async page => {
     await page.getByRole("button", { name: "Confirm restore" }).waitFor({ timeout: 30000 });
     for (const [width, height] of phoneSizes) {
         await page.setViewportSize({ width, height });
-        const choices = await rowsIn(page, ".restore-preview > .view-option-controls");
+        const choices = await rowsIn(page, ".restore-options");
         assertRowsFill(choices, `with a restore to confirm at ${width} px`);
         assert.equal(choices.rows.flatMap(row => row.texts).length, 2);
     }
-    const buttons = ".restore-preview > .controls:not(.view-option-controls)";
-    await checkCard("a restore to confirm", buttons, ":scope > *", () => [["Confirm restore", "Cancel"]]);
+    const buttons = ".storage-restore-actions";
+    await checkCard("a restore to confirm", buttons, ":scope > *", [["Confirm restore", "Cancel"]]);
+    for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        const bounds = await page.locator(".storage-card").evaluate(card => {
+            const backup = [...card.querySelector(".storage-backup-actions").children].map(button => button.getBoundingClientRect());
+            const restore = [...card.querySelector(".storage-restore-actions").children].map(button => button.getBoundingClientRect());
+            return backup.every((button, index) => Math.abs(button.left - restore[index].left) < 1 && Math.abs(button.width - restore[index].width) < 1);
+        });
+        assert.ok(bounds, `Restore and backup buttons share their width and right alignment at ${width}px.`);
+    }
 
     // A write that does not finish keeps the restore waiting.
     await page.evaluate(() => new Promise(resolve => {
@@ -927,7 +938,7 @@ const checkDeviceStorage = async page => {
     await page.getByRole("button", { name: "Confirm restore" }).click();
     await page.getByText("Restoring backup…").waitFor();
     assert.equal(await page.locator(".restore-preview").evaluate(preview => preview.offsetHeight), height, "The restore's progress moves nothing.");
-    await checkCard("a restore on its way", buttons, ":scope > *", () => [["Confirm restore", "Restoring backup…"]]);
+    await checkCard("a restore on its way", buttons, ":scope > *", [["Confirm restore", "Restoring backup…"]]);
     await page.evaluate(() => { window.isRestoreHeld = false; });
     await page.getByText("Restore complete.").waitFor();
 };

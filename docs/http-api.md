@@ -113,4 +113,4 @@ See the OWASP guidance for [file uploads](https://cheatsheetseries.owasp.org/che
 
 ## Backup archive format
 
-**Export backup** and **Restore backup** in the browser write and read this format; no server route takes part. The binary archive begins with `PMBACKUP`, a little-endian 32-bit UTF-8 manifest length, the versioned JSON manifest, then source bytes in manifest order. Version 1 requires counts for scores, sessions, import identities, preferences and sources. Source entries identify their score, size and SHA-256 checksum. The archive is limited to 128 MiB.
+**Export** and **Restore** under **Device storage** write and read this format; no server route takes part. The binary archive begins with `PMBACKUP`, a little-endian 32-bit UTF-8 manifest length, the versioned JSON manifest, then source bytes in manifest order. Version 1 requires counts for scores, sessions, import identities, preferences and sources. Source entries identify their score, size and SHA-256 checksum. The archive is limited to 128 MiB.

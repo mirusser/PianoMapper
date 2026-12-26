@@ -52,7 +52,7 @@ try {
     let page = await context.newPage();
     await page.goto(url);
     const storage = page.locator('details[aria-labelledby="device-storage-heading"]');
-    const readiness = storage.getByText("Ready offline", { exact: true });
+    const readiness = storage.getByText("Ready", { exact: true });
     await readiness.waitFor({ state: "attached", timeout: 120000 });
     assert.equal(await page.locator('body > aside[aria-label="Offline availability"]').count(), 0);
     assert.equal(await readiness.isVisible(), false);
@@ -99,7 +99,8 @@ try {
     });
     await page.locator(".fingering-tools-card summary").first().click();
     page.once("dialog", dialog => dialog.accept());
-    await page.getByRole("button", { name: "Regenerate all fingerings" }).click();
+    await page.getByRole("button", { name: "Regenerate", exact: true }).click();
+    await page.getByRole("button", { name: "All fingerings", exact: true }).click();
     await page.getByText(/Generated fingering numbers for/).first().waitFor();
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.waitForFunction(async () => (await (await import("/js/local-library.js")).listScores(1, 10, "")).scores[0].revision >= 2);
@@ -174,7 +175,7 @@ try {
     await recovery.getByRole("checkbox", { name: "Device storage" }).check();
     await recovery.keyboard.press("Escape");
     await storageHeading(recovery).click();
-    await recovery.getByText("Ready offline", { exact: true }).waitFor({ timeout: 120000 });
+    await recovery.getByText("Ready", { exact: true }).waitFor({ timeout: 120000 });
     await restored.setOffline(true);
     await recovery.locator('input[accept=".pmb"]').setInputFiles(path);
     await recovery.getByRole("button", { name: "Confirm restore" }).waitFor();
@@ -182,7 +183,10 @@ try {
     await recovery.getByRole("button", { name: "Confirm restore" }).click();
     await recovery.getByRole("button", { name: "Load " + document.title, exact: true }).waitFor();
     await recovery.locator('input[accept=".pmb"]').setInputFiles(path);
-    await recovery.getByText(`0 additions · ${129 + starterCount} identical · 0 conflicts`).waitFor();
+    const counts = recovery.locator(".restore-counts");
+    await counts.getByText("0 additions", { exact: true }).waitFor();
+    await counts.getByText(`${129 + starterCount} identical`, { exact: true }).waitFor();
+    await counts.getByText("0 conflicts", { exact: true }).waitFor();
     await recovery.getByRole("button", { name: "Confirm restore" }).click();
     await recovery.reload();
     await recovery.locator(".saved-score-row").first().click();

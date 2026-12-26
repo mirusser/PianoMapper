@@ -8,64 +8,90 @@
          hidden="@(!IsVisible)">
     <summary class="control-card-heading">
         <h2 id="device-storage-heading">Device storage</h2>
-        <span role="status">@StatusText</span>
+        <span class="storage-warning" role="status">@StatusText</span>
         <PanelHideButton Panel="Device storage" Hide="Hide" />
     </summary>
-    <div class="section-pair">
-        <section class="section-box" aria-labelledby="this-browser-heading">
-            <span class="section-box-kicker" id="this-browser-heading">This browser</span>
-            @* offline-status.js fills and shows these two, so they are always here and Blazor never changes them. *@
-            <p class="control-note" id="offline-status" role="status" hidden></p>
-            <button type="button" class="button-quiet" id="offline-retry" hidden>Retry offline setup</button>
-            @if (storage is null)
-            {
-                <p class="control-note" role="status">Checking storage…</p>
-            }
-            else if (storage.IsAvailable)
-            {
-                <p class="control-note">
+    <div class="storage-rows">
+        <section class="storage-row storage-offline-row" aria-labelledby="offline-heading">
+            <div class="storage-offline-state">
+                <h3 id="offline-heading">Offline access</h3>
+                @* offline-status.js fills and shows these two, so they are always here and Blazor never changes them. *@
+                <ActionIcon Kind="ActionIconKind.Check" />
+                <p class="control-note" id="offline-status" role="status" hidden></p>
+            </div>
+            <button type="button" class="button-quiet" id="offline-retry" hidden>
+                <ActionIcon Kind="ActionIconKind.Restart" /> Retry offline setup
+            </button>
+        </section>
+        <section class="storage-row" aria-labelledby="this-browser-heading">
+            <div class="storage-detail">
+                <h3 id="this-browser-heading"><ActionIcon Kind="ActionIconKind.Drive" /> This browser</h3>
+                @if (storage is null)
+                {
+                    <p class="control-note" role="status">Checking storage…</p>
+                }
+                else if (storage.IsAvailable)
+                {
                     @if (storage.Usage is long usage && storage.Quota is long quota)
                     {
-                        @($"{FormatSize(usage)} used of about {FormatSize(quota)}. ")
+                        <p class="storage-usage"><strong>@FormatSize(usage)</strong> used of about @FormatSize(quota)</p>
                     }
-                    @(storage.IsPersistent ? "Persistent storage granted." : "The browser may clear this data.")
-                </p>
-                @if (!storage.IsPersistent)
-                {
-                    <button type="button" class="button-quiet" @onclick="PersistAsync">Request persistent storage</button>
+                    <p class="storage-persistence @(storage.IsPersistent ? string.Empty : "storage-warning")">
+                        <ActionIcon Kind="@(storage.IsPersistent ? ActionIconKind.Shield : ActionIconKind.Warning)" />
+                        @(storage.IsPersistent ? "Persistent storage granted" : "Browser may clear this data")
+                    </p>
                 }
-            }
-            else
+                else
+                {
+                    <p class="inline-alert" role="alert">Storage is unavailable. Work may be lost when you close the page. @storage.Error</p>
+                }
+            </div>
+            @if (storage is { IsAvailable: true, IsPersistent: false })
             {
-                <p class="inline-alert" role="alert">Storage is unavailable. Work may be lost when you close the page. @storage.Error</p>
-                <button type="button" @onclick="RetryStorageAsync">Retry storage</button>
+                <button type="button" class="button-quiet" @onclick="PersistAsync" title="Request persistent storage">
+                    <ActionIcon Kind="ActionIconKind.Shield" /> Request persistence
+                </button>
+            }
+            else if (storage is { IsAvailable: false })
+            {
+                <button type="button" class="button-quiet" @onclick="RetryStorageAsync">
+                    <ActionIcon Kind="ActionIconKind.Restart" /> Retry storage
+                </button>
             }
         </section>
-        <section class="section-box" aria-labelledby="backup-heading">
-            <span class="section-box-kicker" id="backup-heading">Backup</span>
-            <div class="button-row">
-                <button type="button" @onclick="ExportAsync" disabled="@isBusy">Export backup</button>
-                <label class="file-button">
-                    <InputFile @key="fileGeneration" OnChange="PreviewFileAsync" accept=".pmb" disabled="@isBusy" />
-                    Restore backup
+        <section class="storage-row" aria-labelledby="backup-heading">
+            <div class="storage-detail">
+                <h3 id="backup-heading"><ActionIcon Kind="ActionIconKind.Folder" /> Backup</h3>
+            </div>
+            <div class="storage-backup-actions">
+                <button type="button" @onclick="ExportAsync" disabled="@isBusy" title="Export backup" aria-label="Export backup">
+                    <ActionIcon Kind="ActionIconKind.Download" /> Export
+                </button>
+                <label class="file-button" title="Restore backup">
+                    <InputFile @key="fileGeneration" OnChange="PreviewFileAsync" accept=".pmb" disabled="@isBusy" aria-label="Restore backup" />
+                    <ActionIcon Kind="ActionIconKind.Upload" /> Restore
                 </label>
             </div>
         </section>
     </div>
     @if (preview is not null || restoreProgress is not null)
     {
-        <section class="section-box restore-preview" aria-labelledby="restore-preview-heading">
-            <span class="section-box-kicker" id="restore-preview-heading">Restore preview</span>
+        <section class="restore-preview" aria-labelledby="restore-preview-heading">
+            <h3 class="section-box-kicker" id="restore-preview-heading">Restore preview</h3>
             @if (preview is null)
             {
                 <ScoreLoadingIndicator Text="@(restoreProgress!)" />
             }
             else
             {
-                <p class="restore-counts" role="status">@preview.Additions additions · @preview.Identical identical · @preview.Conflicts conflicts</p>
+                <p class="restore-counts" role="status">
+                    <span><strong>@preview.Additions</strong> @(preview.Additions == 1 ? "addition" : "additions")</span>
+                    <span><strong>@preview.Identical</strong> identical</span>
+                    <span class="@(preview.Conflicts > 0 ? "storage-warning" : null)"><strong>@preview.Conflicts</strong> @(preview.Conflicts == 1 ? "conflict" : "conflicts")</span>
+                </p>
                 @if (preview.Conflicts > 0)
                 {
-                    <p class="control-note">Conflicts keep this device's version.</p>
+                    <p class="control-note">Keep this device's version by default.</p>
                 }
                 @if (preview.ScoreConflicts.Count > 0)
                 {
@@ -78,29 +104,36 @@
                 }
                 @if (preview.ScoreConflicts.Count > 0 || preview.Preferences > 0)
                 {
-                    <div class="controls view-option-controls">
+                    <div class="restore-options">
                         @if (preview.ScoreConflicts.Count > 0)
                         {
                             <label class="control-checkbox">
-                                <input type="checkbox" @bind="copyConflicts" />
+                                <input type="checkbox" @bind="copyConflicts" disabled="@isBusy" />
                                 Restore conflicting scores as copies
                             </label>
                         }
                         @if (preview.Preferences > 0)
                         {
                             <label class="control-checkbox">
-                                <input type="checkbox" @bind="applyPreferences" />
+                                <input type="checkbox" @bind="applyPreferences" disabled="@isBusy" />
                                 Apply backed-up preferences
                             </label>
                         }
                     </div>
                 }
-                <div class="controls">
-                    <button type="button" class="button-primary" @onclick="RestoreAsync" disabled="@isBusy">Confirm restore</button>
-                    <button type="button" class="button-quiet" @onclick="CancelAsync" disabled="@isBusy">Cancel</button>
+                <div class="storage-restore-actions">
+                    <button type="button" class="button-primary" @onclick="RestoreAsync" disabled="@isBusy">
+                        <ActionIcon Kind="ActionIconKind.Check" /> Confirm restore
+                    </button>
                     @if (restoreProgress is not null)
                     {
                         <ScoreLoadingIndicator Text="@restoreProgress" />
+                    }
+                    else
+                    {
+                        <button type="button" class="button-quiet" @onclick="CancelAsync" disabled="@isBusy">
+                            <ActionIcon Kind="ActionIconKind.Close" /> Cancel
+                        </button>
                     }
                 </div>
             }

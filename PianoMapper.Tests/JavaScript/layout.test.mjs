@@ -61,7 +61,7 @@ test("page, cards and boxes share their insets", async () => {
     for (const card of [".control-card", ".score-card", ".visualization-panel"]) {
         assert.match(padding(card) ?? "", /var\(--card-inset\)/, card);
     }
-    for (const box of [".section-box", ".timing-section", ".learning-disclosure", ".fingering-editor"]) {
+    for (const box of [".section-box", ".timing-section", ".learning-disclosure"]) {
         assert.match(padding(box) ?? "", /var\(--box-inset\)/, box);
     }
 
@@ -99,7 +99,6 @@ test("in a narrow window the card is the only bordered layer", async () => {
         ".section-box",
         ".timing-section",
         ":where(.control-card, .score-card, .visualization-panel) .learning-disclosure",
-        ".fingering-editor",
     ]) {
         const declarations = declarationsOf(rules, box, narrowWindow);
         assert.match(declarations, /(?<![\w-])padding:\s*0;/, box);
@@ -324,19 +323,13 @@ test("on a phone Save score takes the width that the list's pages leave it", asy
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone every group of buttons in Fingering tools is as wide as its column", async () => {
+test("Fingering tools uses a flat editor with full-width note and finger fields on portrait phones", async () => {
     const rules = await readRules();
-    const onItsSide = "@media (32rem < width <= 60rem) and (pointer: coarse)";
-    const group = declarationsOf(rules, ".fingering-editor .controls", touchOrNarrow);
-
-    assert.match(group, /grid-auto-columns:\s*minmax\(0, 1fr\);/);
-    assert.match(group, /grid-auto-flow:\s*column;/);
-    assert.match(declarationsOf(rules, ".fingering-editor .fingering-number-controls", touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-    assert.match(declarationsOf(rules, ".fingering-number-controls > .segmented-picker", touchOrNarrow), /grid-column:\s*1 \/ -1;/);
-    for (const columns of [".fingering-editor", ".fingering-tools-card .section-box > .control-grid"]) {
-        assert.match(declarationsOf(rules, columns, onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/, columns);
-    }
-    assert.match(declarationsOf(rules, ".fingering-editor", onItsSide), /column-gap:\s*0\.75rem;/, "Its columns line up with the ones above.");
+    const portraitPanel = "@media (max-width: 36rem)";
+    assert.match(declarationsOf(rules, ".fingering-actions"), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".fingering-editor > :is(.fingering-note-picker, .fingering-finger-picker)", portraitPanel), /grid-column:\s*1 \/ -1;/);
+    assert.match(declarationsOf(rules, ".fingering-edit-actions", "@media (max-width: 70rem)"), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.doesNotMatch(declarationsOf(rules, ".fingering-editor"), /border:|background:|padding:/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
@@ -353,15 +346,17 @@ test("on a phone every row of a run's buttons is as wide as the card, with Stay 
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone every row of Device storage's buttons is as wide as its box", async () => {
+test("Device storage matches backup and restore actions at the right and fills portrait rows", async () => {
     const rules = await readRules();
-    const buttons = ".restore-preview > .controls:not(.view-option-controls)";
-
-    assert.match(declarationsOf(rules, ".storage-card .section-box > button", touchOrNarrow), /justify-self:\s*stretch;/);
-    assert.match(declarationsOf(rules, buttons, touchOrNarrow), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-    // The progress of a restore takes the place of Cancel, which is off then.
-    assert.match(declarationsOf(rules, `${buttons} > :not(.button-primary)`, touchOrNarrow), /grid-area:\s*1 \/ 2;/);
-    assert.match(declarationsOf(rules, ".restore-preview button:has(+ .score-loading-indicator)", touchOrNarrow), /visibility:\s*hidden;/);
+    const portraitPanel = "@media (max-width: 36rem)";
+    for (const selector of [".storage-backup-actions", ".storage-restore-actions"]) {
+        const actions = declarationsOf(rules, selector);
+        assert.match(actions, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+        assert.match(actions, /width:\s*min\(100%, var\(--storage-action-width\)\);/);
+        assert.match(actions, /justify-self:\s*end;/);
+        assert.match(declarationsOf(rules, selector, portraitPanel), /width:\s*100%;/);
+    }
+    assert.match(declarationsOf(rules, ".storage-row > button", portraitPanel), /width:\s*100%;/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.

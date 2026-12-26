@@ -25,7 +25,7 @@ function render() {
     const error = failure ?? active?.error;
     const messages = [];
     if (ready) {
-        messages.push("Ready offline");
+        messages.push("Ready");
     }
     if (state && state.state !== "complete") {
         messages.push(`App ${state.app}/${state.appTotal} · Sounds ${state.sounds}/${state.soundTotal}`);
@@ -40,6 +40,7 @@ function render() {
     if (error) {
         messages.push("Offline download failed: " + error);
     }
+    output.toggleAttribute("data-ready", Boolean(ready));
     const status = messages.join(" · ");
     if (output.textContent !== status) {
         output.textContent = status;

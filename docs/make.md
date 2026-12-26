@@ -133,7 +133,7 @@ Publish the standalone PWA when MusicXML import is enough:
 dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release
 ```
 
-Serve `PianoMapper.Web/bin/Release/net11.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA imports MusicXML, keeps scores and history in IndexedDB and offers portable backup and restore without a server. On the first visit, stay online until **Device storage** shows **Ready offline** for the app and all piano sounds.
+Serve `PianoMapper.Web/bin/Release/net11.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA imports MusicXML, keeps scores and history in IndexedDB and offers portable backup and restore without a server. On the first visit, stay online until **Device storage** shows **Ready** under **Offline access** for the app and all piano sounds.
 
 For image recognition, publish the server instead and set `ConnectionStrings__PianoMapper` before starting it:
 

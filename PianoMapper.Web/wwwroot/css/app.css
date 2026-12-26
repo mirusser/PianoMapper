@@ -437,7 +437,6 @@ p {
    a whole row is set with each panel. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
     .exercise-progress > .controls,
-    .restore-preview > .controls:not(.view-option-controls),
     .score-page-navigation {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1094,22 +1093,51 @@ kbd {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-.fingering-editor {
+.fingering-actions {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    gap: 0.9rem 1.5rem;
-    margin-top: 0.75rem;
-    padding: var(--box-inset);
-    border: 1px solid #51436c;
-    border-radius: 0.65rem;
-    background: #17112d;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    align-items: end;
+}
+
+.fingering-actions:has(.fingering-alternatives) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+}
+
+.fingering-actions > .fingering-regenerate-toggle {
+    justify-content: flex-start;
     text-align: left;
 }
 
-.fingering-editor > .fingering-note-picker,
-.fingering-editor > .segmented-picker,
+.fingering-regenerate-toggle > .action-icon:last-child {
+    margin-left: auto;
+}
+
+.fingering-regenerate-toggle:disabled > .action-icon:last-child {
+    display: none;
+}
+
+.fingering-tools-card .control-note:empty {
+    display: none;
+}
+
+.fingering-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(15rem, 1fr) minmax(0, 0.8fr) auto;
+    gap: 0.65rem;
+    align-items: end;
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid #51436c;
+}
+
+.fingering-editor > * {
+    min-width: 0;
+}
+
 .fingering-editor > .control-note {
     grid-column: 1 / -1;
+    margin: 0;
 }
 
 .fingering-note-picker {
@@ -1120,58 +1148,125 @@ kbd {
     font-weight: 700;
 }
 
-.fingering-editor .control-note {
-    margin: 0;
+.fingering-finger-picker .segmented-picker-options {
+    flex-wrap: nowrap;
 }
 
-@media (width > 32rem) {
-    .fingering-editor[aria-label="Fingering editor"] {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+.fingering-finger-picker .segmented-picker-options > button {
+    min-width: 0;
 }
 
-.fingering-editor .fingering-number-controls {
-    align-items: end;
+.fingering-edit-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 2.75rem);
+    gap: 0.45rem;
 }
 
-.fingering-number-controls > .segmented-picker {
-    flex: 1 1 16rem;
+.fingering-edit-actions > button {
+    padding-inline: 0;
 }
 
-/* On a phone, upright or on its side, each group of buttons is as wide as its column: the five fingers on one row, with
-   Remove and Lock sharing the next, and the hands and the alternatives on a row each, however many there are. */
-@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    .fingering-editor .controls {
-        display: grid;
-        grid-auto-columns: minmax(0, 1fr);
-        grid-auto-flow: column;
-        align-items: stretch;
-    }
-
-    .fingering-editor .fingering-number-controls {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-auto-flow: row;
-    }
-
-    .fingering-number-controls > .segmented-picker {
-        grid-column: 1 / -1;
-    }
-
-    .fingering-editor .controls > button {
-        padding-inline: 0.25rem;
-    }
+.fingering-edit-actions > button[aria-pressed="true"] {
+    border-color: #ff7bd5;
+    background: rgb(189 51 143 / 16%);
+    color: #fff8ff;
 }
 
-/* On its side everything stands in the same two columns, as wide as the card: a third one would stay empty. */
-@media (32rem < width <= 60rem) and (pointer: coarse) {
+.fingering-locked {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #ff7bd5;
+}
+
+.fingering-reach-profile {
+    margin-top: 0.45rem;
+}
+
+.fingering-actions ~ .fingering-reach-profile {
+    margin-top: 0.85rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid #51436c;
+}
+
+.fingering-reach-profile > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.55rem;
+    color: #fff8ff;
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.fingering-reach-profile > summary .action-icon {
+    color: #b9accf;
+}
+
+.fingering-reach-profile > summary::after {
+    margin-left: auto;
+}
+
+.fingering-reach-profile[open] > summary::after {
+    transform: rotate(225deg);
+}
+
+.fingering-reach-profile > .control-note {
+    margin-top: 0.4rem;
+}
+
+.fingering-reach-fields {
+    display: grid;
+    grid-template-columns: minmax(5rem, 0.65fr) repeat(2, minmax(0, 1fr));
+    gap: 0.45rem 0.65rem;
+    align-items: center;
+    max-width: 42rem;
+    margin-top: 0.55rem;
+    color: #ded1eb;
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.fingering-reach-fields input {
+    min-width: 0;
+}
+
+@media (max-width: 70rem) {
     .fingering-editor {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 0.75rem;
     }
 
-    .fingering-tools-card .section-box > .control-grid {
+    .fingering-edit-actions {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        max-width: none;
+    }
+}
+
+@media (max-width: 48rem) {
+    .fingering-actions:has(.fingering-alternatives) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .fingering-actions > .fingering-alternatives {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 36rem) {
+    .fingering-actions > :is(button, .control-checkbox) {
+        padding-inline: 0.45rem;
+    }
+
+    .fingering-editor > :is(.fingering-note-picker, .fingering-finger-picker) {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 60rem), (pointer: coarse) {
+    .fingering-actions > :is(button, .control-checkbox),
+    .fingering-edit-actions > button,
+    .fingering-reach-profile > summary {
+        min-height: 44px;
     }
 }
 
@@ -2740,8 +2835,9 @@ kbd {
     color: #fff8ff;
 }
 
-/* The browser's top layer keeps the score menu clear of the scrolling list. */
-.saved-score-actions-popover {
+/* The browser's top layer keeps action menus clear of their panels. */
+.saved-score-actions-popover,
+.fingering-regenerate-popover {
     position: fixed;
     width: min(12rem, calc(100vw - 1rem));
     max-height: calc(100dvh - 1rem);
@@ -2754,13 +2850,15 @@ kbd {
     box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 40%);
 }
 
-.saved-score-actions-popover:popover-open {
+.saved-score-actions-popover:popover-open,
+.fingering-regenerate-popover:popover-open {
     display: grid;
     gap: 0.15rem;
 }
 
 @supports (position-area: bottom span-left) {
-    .saved-score-actions-popover {
+    .saved-score-actions-popover,
+    .fingering-regenerate-popover {
         inset: auto;
         position-area: bottom span-left;
         position-try-fallbacks: flip-block, left, flip-inline, flip-block flip-inline;
@@ -2774,7 +2872,8 @@ kbd {
     font-size: 0.75rem;
 }
 
-.saved-score-actions-popover > button {
+.saved-score-actions-popover > button,
+.fingering-regenerate-popover > button {
     width: 100%;
     min-height: 2.25rem;
     justify-content: flex-start;
@@ -2786,7 +2885,8 @@ kbd {
     text-align: left;
 }
 
-.saved-score-actions-popover > button:hover:not(:disabled) {
+.saved-score-actions-popover > button:hover:not(:disabled),
+.fingering-regenerate-popover > button:hover:not(:disabled) {
     border-color: transparent;
 }
 
@@ -2800,7 +2900,8 @@ kbd {
         min-height: 44px;
     }
 
-    .saved-score-actions-popover > button {
+    .saved-score-actions-popover > button,
+    .fingering-regenerate-popover > button {
         min-height: 44px;
     }
 }
@@ -2890,32 +2991,222 @@ kbd {
     }
 }
 
-.storage-card > .section-box,
+.storage-card {
+    --storage-action-width: 24rem;
+}
+
 .storage-card > .inline-alert {
     margin-top: 0.75rem;
 }
 
-.storage-card .section-box > button {
-    justify-self: start;
+.storage-rows,
+.restore-preview {
+    display: grid;
 }
 
-/* On a phone, upright or on its side, every button is as wide as its box, or shares it with the one beside it. */
-@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    .storage-card .section-box > button {
-        justify-self: stretch;
+.storage-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, var(--storage-action-width));
+    gap: 0.75rem;
+    align-items: center;
+    padding-block: 0.65rem;
+}
+
+.storage-row + .storage-row {
+    border-top: 1px solid #51436c;
+}
+
+.storage-row:first-child {
+    padding-top: 0;
+}
+
+.storage-row:last-child {
+    padding-bottom: 0;
+}
+
+.storage-offline-row:has(#offline-status[hidden]):has(#offline-retry[hidden]) {
+    display: none;
+}
+
+.storage-offline-row:has(#offline-status[hidden]):has(#offline-retry[hidden]) + .storage-row {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.storage-offline-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.55rem;
+    min-width: 0;
+}
+
+.storage-offline-row:has(#offline-retry[hidden]) .storage-offline-state {
+    grid-column: 1 / -1;
+}
+
+.storage-offline-state > .action-icon {
+    color: #65e8f0;
+}
+
+.storage-offline-state:not(:has(#offline-status[data-ready]:not([hidden]))) > .action-icon,
+#offline-retry[hidden] {
+    display: none;
+}
+
+.storage-offline-state:has(#offline-status[data-ready]) > .control-note {
+    color: #ded1eb;
+}
+
+.storage-detail {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.storage-row h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: #ded1eb;
+    font-size: 0.82rem;
+}
+
+.storage-detail h3 .action-icon {
+    color: #b9accf;
+}
+
+.storage-detail > :is(.control-note, .storage-usage, .storage-persistence) {
+    margin-left: 1.5rem;
+}
+
+.storage-row .control-note,
+.storage-usage,
+.storage-persistence {
+    margin-block: 0;
+    overflow-wrap: anywhere;
+}
+
+.storage-usage,
+.storage-persistence {
+    color: #b9accf;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+.storage-usage strong {
+    color: #fff8ff;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.storage-persistence {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.storage-persistence > .action-icon {
+    color: #65e8f0;
+}
+
+.storage-warning,
+.storage-card > summary .storage-warning,
+.storage-warning > .action-icon {
+    color: #fbc86d;
+}
+
+.storage-row > button {
+    justify-self: end;
+}
+
+.storage-backup-actions,
+.storage-restore-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    width: min(100%, var(--storage-action-width));
+    justify-self: end;
+}
+
+.storage-backup-actions .file-button {
+    gap: 0.4rem;
+}
+
+.storage-restore-actions > .score-loading-indicator {
+    justify-content: center;
+}
+
+.restore-preview {
+    gap: 0.65rem;
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid #51436c;
+}
+
+.restore-preview > :is(h3, .control-note) {
+    margin: 0;
+}
+
+.restore-preview .restore-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.8rem;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    font-weight: 400;
+}
+
+.restore-counts strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.restore-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+}
+
+.restore-options > :only-child {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 36rem) {
+    .storage-row,
+    .restore-options {
+        grid-template-columns: 1fr;
+        gap: 0.45rem;
     }
 
-    /* A restore cannot be cancelled once it runs, so its progress takes the place of Cancel and nothing moves. */
-    .restore-preview > .controls:not(.view-option-controls) > :not(.button-primary) {
-        grid-area: 1 / 2;
+    .storage-detail > :is(.control-note, .storage-usage, .storage-persistence) {
+        margin-left: 0;
     }
 
-    .restore-preview button:has(+ .score-loading-indicator) {
-        visibility: hidden;
+    .storage-row > button,
+    .storage-backup-actions,
+    .storage-restore-actions {
+        width: 100%;
     }
 
-    .restore-preview > .controls > .score-loading-indicator {
-        justify-content: center;
+    .storage-restore-actions > button {
+        padding-inline: 0.3rem;
+    }
+}
+
+@media (max-width: 22rem) {
+    .storage-restore-actions > button {
+        font-size: 0.78rem;
+        gap: 0.25rem;
+    }
+}
+
+@media (max-width: 60rem), (pointer: coarse) {
+    .storage-row > button,
+    .storage-backup-actions > *,
+    .storage-restore-actions > button,
+    .restore-options > .control-checkbox {
+        min-height: 44px;
     }
 }
 
@@ -3529,8 +3820,7 @@ kbd {
 
 /* Up to 48rem every row of these tiles fills its panel; on a wider phone on its side these two do as well. */
 @media (max-width: 60rem) and (pointer: coarse) {
-    #piano-key-options > .view-option-controls > *,
-    .restore-preview > .view-option-controls > .control-checkbox {
+    #piano-key-options > .view-option-controls > * {
         flex: 1 1 auto;
     }
 }
@@ -5408,7 +5698,6 @@ kbd {
     .section-box,
     .timing-section,
     :where(.control-card, .score-card, .visualization-panel) .learning-disclosure,
-    .fingering-editor,
     .exercise-progress,
     .saved-score-list,
     .saved-score-bar,
@@ -5478,10 +5767,8 @@ kbd {
 
     .section-box + .section-box,
     .timing-section + .timing-section,
-    .section-box > .fingering-editor,
     .exercise-progress + .practice-setup,
     .view-options + .color-key,
-    .restore-preview,
     :where(.control-card, .score-card, .visualization-panel) .learning-disclosure {
         padding-top: 1rem;
         border-top: 1px solid #51436c;

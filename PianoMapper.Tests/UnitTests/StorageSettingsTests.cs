@@ -41,7 +41,7 @@ public sealed class StorageSettingsTests
             ["storageStatus"] = available with { Usage = usage * MiB, Quota = quota * MiB },
         });
 
-        Assert.Contains(expected, html, StringComparison.Ordinal);
+        Assert.Contains(expected, TextOf(html), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public sealed class StorageSettingsTests
     {
         string html = await RenderAsync(new() { ["storageStatus"] = available with { IsPersistent = isPersistent } });
 
-        Assert.NotEqual(isPersistent, HasButton(html, "Request persistent storage"));
+        Assert.NotEqual(isPersistent, HasButton(html, "Request persistence"));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class StorageSettingsTests
 
         Assert.Contains("The operation is insecure.", FindByRole(html, "alert"), StringComparison.Ordinal);
         Assert.True(HasButton(html, "Retry storage"));
-        Assert.False(HasButton(html, "Request persistent storage"));
+        Assert.False(HasButton(html, "Request persistence"));
     }
 
     [Theory]
@@ -87,7 +87,7 @@ public sealed class StorageSettingsTests
     {
         string html = await RenderAsync([]);
 
-        Assert.True(HasButton(html, "Export backup"));
+        Assert.True(HasButton(html, "Export"));
         Assert.Contains("Restore backup", html, StringComparison.Ordinal);
         Assert.False(HasButton(html, "Back up to server"));
         Assert.False(HasButton(html, "List server snapshots"));
@@ -163,7 +163,7 @@ public sealed class StorageSettingsTests
             waits: false);
 
         Assert.True(IsLoading(html, "Restoring backup…"));
-        Assert.Contains("1 additions", html, StringComparison.Ordinal);
+        Assert.Contains("1 addition", TextOf(html), StringComparison.Ordinal);
     }
 
     private static InputFileChangeEventArgs SelectBackup() => SelectFile(BackupArchive.Write(
@@ -176,7 +176,11 @@ public sealed class StorageSettingsTests
         Regex.IsMatch(WebUtility.HtmlDecode(html), $"class=\"{LoadingClass}\"[^>]* role=\"status\"(?:(?!</section>).)*{Regex.Escape(text)}", RegexOptions.Singleline);
 
     private static bool HasButton(string html, string label) =>
-        Regex.IsMatch(html, $"<button[^>]*>\\s*{Regex.Escape(label)}\\s*</button>");
+        Regex.Matches(html, "<button[^>]*>(?<content>.*?)</button>", RegexOptions.Singleline)
+            .Any(match => TextOf(match.Groups["content"].Value) == label);
+
+    private static string TextOf(string html) =>
+        Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]*>", string.Empty)), @"\s+", " ").Trim();
 
     // The text of the card's last message with this role; the heading's own status comes before it.
     private static string FindByRole(string html, string role) =>
