@@ -232,12 +232,12 @@ try {
     await type("Staff", "Measures per page", 3);
     await choose("Loaded score", "Playback staff", /^Treble/);
     await tick("Loaded score", "Play with click");
-    await tick("Loaded score", "Play repeats");
+    await tick("Loaded score", "Follow repeat signs");
     await choose("Loaded score", "Note checking", /^Pitch \+ hold with cursor/);
     await choose("Loaded score", "Practice staff", /^Bass/);
-    await tick("Loaded score", "Play the other staff");
+    await tick("Loaded score", "Play other staff");
     await choose("Loaded score", "Other staff volume", /^Quiet/);
-    await tick("Loaded score", "Repeat selected measures");
+    await tick("Loaded score", "Repeat passage when correct");
     await type("Timing", "Tempo (BPM)", 61);
     const changedWithScore = await readShown(["Staff", "Loaded score"]);
     assertEveryChoiceChanged(firstWithScore, changedWithScore);

@@ -270,10 +270,12 @@ const measureRows = (parts, container) => {
 // The rows of the Loaded score card, with Pause's button also as Resume.
 const loadedScore = page => page.evaluate(() => {
     const card = document.querySelector(".loaded-score-card");
-    const measure = selector => [...card.querySelectorAll(selector)]
-        .flatMap(controls => measureRows([...controls.children], controls));
+    const measure = selector => [...card.querySelectorAll(selector)].filter(controls => controls.checkVisibility())
+        .flatMap(controls => measureRows([...controls.children].filter(part => part.checkVisibility()), controls));
+    const unload = [...card.querySelectorAll(".loaded-score-unload-heading, .loaded-score-bottom button")]
+        .filter(button => button.checkVisibility());
     return {
-        buttons: measure(".loaded-score-top, .controls"),
+        buttons: unload.flatMap(button => measureRows([button], button.parentElement)),
         fields: measure(".control-grid"),
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
@@ -288,6 +290,35 @@ const checkLoadedScoreOnPhone = async (page, width) => {
     }
     assert.deepEqual(buttons.flatMap(row => row.wrapped), [], `Unload score takes one line ${at}.`);
     assert.ok(overflow <= 0, `Loaded score does not widen the page ${at}.`);
+};
+
+// Selecting one staff reveals the accompaniment controls while the repeat and accompaniment tiles keep whole rows.
+const checkLoadedScorePracticeFields = async (page, width) => {
+    const card = page.locator(".loaded-score-card");
+    const staff = card.getByRole("radiogroup", { name: "Practice staff" });
+    const accompaniment = card.getByRole("checkbox", { name: "Play other staff in timed practice" });
+    const volume = card.getByRole("radiogroup", { name: "Other staff volume" });
+    assert.equal(await accompaniment.count(), 0, `Both staves do not need accompaniment at ${width} px.`);
+    assert.equal(await volume.count(), 0);
+    await staff.getByRole("radio", { name: "Treble", exact: true }).locator("..").click();
+    await accompaniment.waitFor();
+    assert.equal(await volume.count(), 0, "The volume appears when accompaniment is enabled.");
+    const checkRows = async () => {
+        const { fields } = await loadedScore(page);
+        for (const text of ["Repeat passage when correct", "Play other staff in timed practice"]) {
+            const row = fields.find(row => row.texts.includes(text));
+            assert.deepEqual(row?.texts, [text], `${text} takes its own row at ${width} px.`);
+            assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `${text} fills its row at ${width} px.`);
+        }
+    };
+    await checkRows();
+    await accompaniment.check();
+    await volume.waitFor();
+    await checkRows();
+    await accompaniment.uncheck();
+    await volume.waitFor({ state: "detached" });
+    await staff.getByRole("radio", { name: "Both staves", exact: true }).locator("..").click();
+    await accompaniment.waitFor({ state: "detached" });
 };
 
 // The buttons under the saved scores and the list's pages.
@@ -1186,7 +1217,12 @@ const checkGrandStaffTransport = async () => {
     await checkMeasureNavigation(page);
     await checkStaffHeaderTools(page, true);
     const card = page.locator(".loaded-score-card");
-    assert.equal(await card.locator(".controls").count(), 0, "Playback and practice commands live in the staff header.");
+    assert.equal(await card.locator(".controls:not(.card-options-toolbar)").count(), 0, "Playback and practice commands live in the staff header.");
+    const info = card.getByRole("button", { name: "Loaded score info" });
+    await info.click();
+    assert.ok(await card.locator("#loaded-score-help").isVisible());
+    await info.click();
+    assert.equal(await card.locator("#loaded-score-help").count(), 0);
     const practice = page.locator(".grand-staff-header .run-bar-command");
     const background = button => button.evaluate(element => getComputedStyle(element).backgroundColor);
     assert.notEqual(await background(practice), await background(play), "Practice and playback have distinct visual emphasis.");
@@ -1248,6 +1284,7 @@ try {
         assert.ok(previous.height >= 44 && next.height >= 44, `The measure buttons are tall enough for a finger at ${width} px.`);
         await checkStaffToolsLayout(page, width, true);
         await checkLoadedScoreOnPhone(page, width);
+        await checkLoadedScorePracticeFields(page, width);
     });
     await run(desktop, {}, async (page, [width]) => {
         const [previous, next] = await navigation(page);
@@ -1257,6 +1294,7 @@ try {
         await checkStaffToolsLayout(page, width, false);
         const { buttons } = await loadedScore(page);
         assert.deepEqual(buttons.map(row => row.texts), [["Unload score"]], `Loaded score keeps just the unload action at ${width} px.`);
+        await checkLoadedScorePracticeFields(page, width);
         const { rows: [bar, ...more] } = await savedScoreBar(page);
         assert.deepEqual(bar.texts, ["Save changes", "Previous page", "Page 1 of 1", "Next page"]);
         assert.equal(more.length, 0, `The saved scores' buttons share a row at ${width} px.`);

@@ -41,6 +41,7 @@ try {
     const startup = page.locator("#app-startup");
     const status = startup.getByRole("status");
     const note = startup.locator(".startup-note");
+    const noteMotion = startup.locator(".startup-note-motion");
     assert.equal(await startup.count(), 1);
     assert.equal(await status.textContent(), "Loading…");
     assert.equal(await startup.locator(".startup-brand").textContent(), "PianoER");
@@ -57,21 +58,46 @@ try {
                 document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight;
         });
         assert.ok(fits, `The startup screen fits and centers its content at ${width} × ${height}.`);
-    }
 
-    const moves = await note.evaluate(element => {
-        const animation = element.getAnimations()[0];
-        animation.pause();
-        animation.currentTime = 0;
-        const start = element.getBoundingClientRect();
-        animation.currentTime = 1500;
-        const end = element.getBoundingClientRect();
-        animation.play();
-        return end.left > start.left && end.top === start.top;
-    });
-    assert.ok(moves, "The note travels horizontally across the staff.");
+        const motion = await note.evaluate(element => {
+            const animation = element.parentElement.getAnimations()[0];
+            animation.pause();
+            const staff = element.closest(".startup-staff").getBoundingClientRect();
+            const frame = time => {
+                animation.currentTime = time;
+                const box = element.getBoundingClientRect();
+                return {
+                    left: element.offsetLeft,
+                    x: (box.left + box.right) / 2,
+                    y: (box.top + box.bottom) / 2,
+                    fits: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight,
+                };
+            };
+            const [start, middle, end, returnToStart] = [0, 750, 1500, 3000].map(frame);
+            animation.play();
+            return { staffLeft: staff.left, staffWidth: staff.width, start, middle, end, returnToStart,
+                keyframes: animation.effect.getKeyframes() };
+        });
+        assert.ok(Math.abs(motion.start.x - (motion.staffLeft + 0.32 * motion.staffWidth)) < 1);
+        assert.ok(Math.abs(motion.middle.x - (motion.staffLeft + 0.5 * motion.staffWidth)) < 1);
+        assert.ok(Math.abs(motion.end.x - (motion.staffLeft + 0.68 * motion.staffWidth)) < 1);
+        assert.ok(Math.abs(motion.returnToStart.x - motion.start.x) < 1);
+        assert.ok([motion.start, motion.middle, motion.end, motion.returnToStart].every(frame => frame.fits),
+            `The startup motion fits the viewport at ${width} × ${height}.`);
+        assert.ok([motion.middle, motion.end, motion.returnToStart].every(frame => frame.y === motion.start.y));
+        assert.ok([motion.middle, motion.end, motion.returnToStart].every(frame => frame.left === motion.start.left),
+            `The startup animation never moves the note's layout box at ${width} × ${height}.`);
+        assert.ok(motion.keyframes.every(keyframe => "transform" in keyframe && !("left" in keyframe)),
+            "The startup animation can run on the compositor while Blazor initializes.");
+    }
     await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(await note.evaluate(element => getComputedStyle(element).animationName), "none");
+    assert.equal(await noteMotion.evaluate(element => getComputedStyle(element).animationName), "none");
+    const centered = await note.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const staff = element.closest(".startup-staff").getBoundingClientRect();
+        return Math.abs((box.left + box.right) / 2 - (staff.left + staff.right) / 2) < 1;
+    });
+    assert.ok(centered, "Reduced motion leaves the note centered on its staff.");
     await page.emulateMedia({ reducedMotion: "no-preference" });
 
     // The fallback still starts the app only once, then gives a failed startup its recovery message.
@@ -80,7 +106,7 @@ try {
     assert.equal(await page.evaluate(() => window.startCalls), 1);
     await page.clock.fastForward(15000);
     assert.match(await status.textContent(), /PianoER could not start.*reload this page/);
-    assert.equal(await note.evaluate(element => getComputedStyle(element).animationName), "none");
+    assert.equal(await noteMotion.evaluate(element => getComputedStyle(element).animationName), "none");
     const failure = await status.boundingBox();
     assert.ok(failure.x >= 0 && failure.x + failure.width <= 320 && failure.y + failure.height <= 568);
     await page.context().close();
@@ -97,10 +123,10 @@ try {
     assert.ok(await explanation.isVisible());
     assert.equal(await explanation.textContent(), "PianoER requires JavaScript and WebAssembly in this browser.");
     assert.equal(await withoutScript.locator("#app-startup .startup-status").first().isVisible(), false);
-    assert.equal(await withoutScript.locator(".startup-note").evaluate(element => getComputedStyle(element).animationName), "none");
+    assert.equal(await withoutScript.locator(".startup-note-motion").evaluate(element => getComputedStyle(element).animationName), "none");
     await withoutScript.context().close();
 
-    console.log("The startup staff fits desktop and mobile, animates, honors reduced motion, and handles successful, failed and disabled startups.");
+    console.log("The startup staff fits desktop and mobile, animates without moving its layout box, honors reduced motion, and handles successful, failed and disabled startups.");
 } finally {
     await browser.close();
 }

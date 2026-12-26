@@ -212,32 +212,50 @@
                              hidden="@(!panelVisibility.IsVisible(PagePanel.LoadedScore))">
                         <summary class="control-card-heading">
                             <h2 id="loaded-score-heading">Loaded score</h2>
-                            <span>@loadedScore.Title · @loadedScore.Measures.Count measure(s)</span>
+                            <span>@loadedScore.Title · @loadedScore.Measures.Count @(loadedScore.Measures.Count == 1 ? "measure" : "measures")</span>
+                            <button class="button-quiet loaded-score-unload-heading" type="button"
+                                    @onclick="HandleScoreUnloadedAsync" @onclick:preventDefault>Unload score</button>
+                            <PanelInfoButton Panel="Loaded score" InfoId="loaded-score-help" IsOpen="@isLoadedScoreInfoOpen"
+                                             Toggle="() => isLoadedScoreInfoOpen = !isLoadedScoreInfoOpen" />
                             <PanelHideButton Panel="Loaded score" Hide="() => HidePanel(PagePanel.LoadedScore)" />
                         </summary>
-                        <div class="loaded-score-top">
-                            <button class="button-quiet" type="button" @onclick="HandleScoreUnloadedAsync">
-                                Unload score
-                            </button>
-                        </div>
-                        <div class="section-pair">
-                            <section class="section-box" aria-labelledby="score-playback-heading">
-                                <span class="section-box-kicker" id="score-playback-heading">Playback</span>
-                                <div class="control-grid">
-                                    <div class="timing-field">
-                                        <span>From measure</span>
-                                        <DropdownSelect Label="From measure"
-                                                        Options="MeasureOptions"
-                                                        Value="@((selectedFirstMeasure + 1).ToString(CultureInfo.InvariantCulture))"
-                                                        OnChange="SelectFirstMeasureAsync" />
-                                    </div>
-                                    <div class="timing-field">
-                                        <span>To measure</span>
-                                        <DropdownSelect Label="To measure"
-                                                        Options="MeasureOptions"
-                                                        Value="@((selectedLastMeasure + 1).ToString(CultureInfo.InvariantCulture))"
-                                                        OnChange="SelectLastMeasureAsync" />
-                                    </div>
+                        @if (isLoadedScoreInfoOpen)
+                        {
+                            <PracticeFeedbackHelp />
+                        }
+                        <section class="loaded-score-passage" aria-labelledby="score-passage-heading">
+                            <h3 class="section-box-kicker" id="score-passage-heading">Passage</h3>
+                            <div class="control-grid loaded-score-passage-fields">
+                                <div class="timing-field">
+                                    <span>From measure</span>
+                                    <DropdownSelect Label="From measure"
+                                                    Options="MeasureOptions"
+                                                    Value="@((selectedFirstMeasure + 1).ToString(CultureInfo.InvariantCulture))"
+                                                    OnChange="SelectFirstMeasureAsync" />
+                                </div>
+                                <div class="timing-field">
+                                    <span>To measure</span>
+                                    <DropdownSelect Label="To measure"
+                                                    Options="MeasureOptions"
+                                                    Value="@((selectedLastMeasure + 1).ToString(CultureInfo.InvariantCulture))"
+                                                    OnChange="SelectLastMeasureAsync" />
+                                </div>
+                                @if (hasSelectedRepeats)
+                                {
+                                    <label class="control-checkbox">
+                                        <input type="checkbox"
+                                               checked="@playRepeats"
+                                               disabled="@(!CanChangePlayRepeats)"
+                                               @onchange="SetPlayRepeatsAsync" />
+                                        Follow repeat signs
+                                    </label>
+                                }
+                            </div>
+                        </section>
+                        <div class="loaded-score-settings">
+                            <section aria-labelledby="score-playback-heading">
+                                <h3 class="section-box-kicker" id="score-playback-heading">Playback</h3>
+                                <div class="control-grid loaded-score-playback-fields">
                                     <SegmentedPicker Label="Playback staff"
                                                      Options="StaffOptions"
                                                      Value="@(playbackStaff?.ToString() ?? string.Empty)"
@@ -249,27 +267,12 @@
                                                disabled="@ScorePlaybackSession.IsActive" />
                                         Play with click
                                     </label>
-                                    @if (hasSelectedRepeats)
-                                    {
-                                        <label class="control-checkbox">
-                                            <input type="checkbox"
-                                                   checked="@playRepeats"
-                                                   disabled="@(!CanChangePlayRepeats)"
-                                                   @onchange="SetPlayRepeatsAsync" />
-                                            Play repeats
-                                        </label>
-                                    }
                                 </div>
                             </section>
-                            <section class="section-box" aria-labelledby="score-practice-heading">
-                                <span class="section-box-kicker" id="score-practice-heading">Practice</span>
-                                <PracticePanel State="@practiceCoordinator.State"
-                                               Summary="@practiceCoordinator.Summary"
-                                               CountInTicksDue="@practiceCoordinator.CountInTicksDue"
-                                               TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
-                                               IsActive="@practiceCoordinator.IsActive"
+                            <section aria-labelledby="score-practice-heading">
+                                <h3 class="section-box-kicker" id="score-practice-heading">Practice</h3>
+                                <PracticePanel IsActive="@practiceCoordinator.IsActive"
                                                CanChangeStaff="@(!practiceCoordinator.IsActive && !ScorePlaybackSession.IsActive && !IsSightReadingExerciseActive)"
-                                               IsNoteCheckingActive="@IsIdleNoteCheckingActive"
                                                IdleNoteReadingMode="@idleNoteReadingMode"
                                                SelectedStaff="@practiceStaff"
                                                PlayOtherStaff="@playOtherPracticeStaff"
@@ -281,6 +284,15 @@
                                                OtherStaffVolumeChanged="SetOtherPracticeStaffVolume"
                                                RepeatPassageChanged="SetRepeatPracticePassage" />
                             </section>
+                        </div>
+                        <PracticeFeedback State="@practiceCoordinator.State"
+                                          Summary="@practiceCoordinator.Summary"
+                                          CountInTicksDue="@practiceCoordinator.CountInTicksDue"
+                                          TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
+                                          IsNoteCheckingActive="@IsIdleNoteCheckingActive"
+                                          IdleNoteReadingMode="@idleNoteReadingMode" />
+                        <div class="loaded-score-bottom">
+                            <button class="button-quiet" type="button" @onclick="HandleScoreUnloadedAsync">Unload score</button>
                         </div>
                     </details>
                 }
@@ -771,6 +783,7 @@
     private ScorePerformance? scorePerformance;
     private ScorePageVisits? scorePageVisits;
     private bool hasSelectedRepeats;
+    private bool isLoadedScoreInfoOpen;
     private Guid? loadedSavedScoreId;
     private int loadedScoreRevision;
     private byte[]? loadedSource;
@@ -2081,6 +2094,7 @@
 
     private async Task HandleScoreUnloadedAsync()
     {
+        isLoadedScoreInfoOpen = false;
         ExitFingeringEditMode();
         await DiscardSightReadingExerciseAsync();
         await AbortPracticeAsync(updateStatus: false);

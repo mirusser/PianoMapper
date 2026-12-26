@@ -35,17 +35,17 @@ await context.addInitScript(() => {
         permission.name === "midi" ? Promise.resolve({ state: "granted" }) : query(permission);
     const send = (isDown, note) =>
         input.onmidimessage({ data: new Uint8Array([isDown ? 0x90 : 0x80, note, 80]), timeStamp: performance.now() });
-    const status = () => document.querySelector(".practice-panel [role=status]")?.textContent.trim();
+    const status = () => document.querySelector(".loaded-score-results > summary > span")?.textContent.trim();
     // Plays [note, start, length] keys, in milliseconds after beat 1, and gathers the grades meanwhile.
     window.playRun = async keys => {
         await new Promise(resolve => {
             const observer = new MutationObserver(() => {
-                if (status() === "Practice: Running") {
+                if (status() === "Live practice results") {
                     observer.disconnect();
                     resolve();
                 }
             });
-            observer.observe(document.querySelector(".practice-panel"), { childList: true, subtree: true, characterData: true });
+            observer.observe(document.querySelector(".loaded-score-card"), { childList: true, subtree: true, characterData: true });
         });
         for (const [note, start, length] of keys) {
             setTimeout(() => send(true, note), start);
@@ -53,7 +53,7 @@ await context.addInitScript(() => {
         }
 
         const seen = new Set();
-        while (status() !== "Practice: Finished") {
+        while (status() !== "Practice results") {
             await new Promise(resolve => setTimeout(resolve, 20));
             for (const [name, value] of Object.entries(window.readTally())) {
                 if (value !== "–" && value !== "0" && value !== "0.0%") {
@@ -76,7 +76,13 @@ const run = async (mode, keys) => {
     await page.locator(".dropdown-select-option", { has: page.locator(`span:text-is("${mode}")`) }).click();
     await page.waitForTimeout(200);
     await page.getByRole("button", { name: /^(Start practice|Practice again)/ }).first().click();
-    return page.evaluate(keys => window.playRun(keys), keys);
+    const grades = await page.evaluate(keys => window.playRun(keys), keys);
+    const results = page.locator(".loaded-score-results");
+    if (await results.getAttribute("open") === null) {
+        await results.locator("summary").click();
+    }
+    assert.ok(await results.locator(".practice-tally").isVisible());
+    return grades;
 };
 
 try {

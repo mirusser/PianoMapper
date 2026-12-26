@@ -1,5 +1,10 @@
 <section class="practice-panel" aria-label="Practice controls">
-    <div class="control-grid">
+    <div class="control-grid loaded-score-practice-fields">
+        <SegmentedPicker Label="Practice staff"
+                         Options="StaffOptions"
+                         Value="@(SelectedStaff?.ToString() ?? string.Empty)"
+                         Disabled="@(!CanChangeStaff)"
+                         OnChange="SetStaffAsync" />
         <div class="timing-field">
             <span>Note checking</span>
             <DropdownSelect Label="Note checking"
@@ -8,126 +13,34 @@
                             Disabled="@IsActive"
                             OnChange="SetIdleNoteReadingModeAsync" />
         </div>
-        <SegmentedPicker Label="Practice staff"
-                         Options="StaffOptions"
-                         Value="@(SelectedStaff?.ToString() ?? string.Empty)"
-                         Disabled="@(!CanChangeStaff)"
-                         OnChange="SetStaffAsync" />
-        <label class="control-checkbox">
-            <input type="checkbox"
-                   checked="@PlayOtherStaff"
-                   disabled="@(!CanPlayOtherStaff)"
-                   @onchange="SetPlayOtherStaffAsync" />
-            Play the other staff in timed practice
-        </label>
-        <SegmentedPicker Label="Other staff volume"
-                         Options="VolumeOptions"
-                         Value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
-                         Disabled="@(!CanPlayOtherStaff || !PlayOtherStaff)"
-                         OnChange="SetOtherStaffVolumeAsync" />
         <label class="control-checkbox">
             <input type="checkbox" checked="@RepeatPassage" @onchange="SetRepeatPassageAsync" />
-            Repeat selected measures when complete
+            Repeat passage when correct
         </label>
+        @if (SelectedStaff is not null)
+        {
+            <label class="control-checkbox">
+                <input type="checkbox"
+                       checked="@PlayOtherStaff"
+                       disabled="@(!CanPlayOtherStaff)"
+                       @onchange="SetPlayOtherStaffAsync" />
+                Play other staff in timed practice
+            </label>
+            @if (PlayOtherStaff)
+            {
+                <div class="loaded-score-other-volume">
+                    <SegmentedPicker Label="Other staff volume"
+                                     Options="VolumeOptions"
+                                     Value="@OtherStaffVolume.ToString(CultureInfo.InvariantCulture)"
+                                     Disabled="@(!CanPlayOtherStaff)"
+                                     OnChange="SetOtherStaffVolumeAsync" />
+                </div>
+            }
+        }
     </div>
-    <p role="status">
-        @if (State == PracticeSessionState.CountingIn)
-        {
-            <span>Count-in @CountInTicksDue of @TotalCountInTicks</span>
-        }
-        else if (State == PracticeSessionState.Idle && IdleNoteReadingMode != NoteReadingMode.Off)
-        {
-            <span>Note checking @(IsNoteCheckingActive ? "active" : "paused")</span>
-        }
-        else
-        {
-            <span>Practice: @State</span>
-        }
-    </p>
-    <details class="learning-disclosure">
-        <summary>How practice feedback works</summary>
-        <p>
-            <strong>Start practice</strong> gives you one measure of beats, then the cursor moves on whether you play or
-            not. It grades what <strong>Note checking</strong> is set to: with <strong>Pitch only</strong> just the keys,
-            however early or late, with <strong>Pitch + hold</strong> also how long you hold them, and with
-            <strong>Pitch + hold + rhythm</strong> or <strong>Off</strong> also when you press them. Accuracy is the
-            percentage of expected notes graded correct.
-        </p>
-        <p>
-            Without <strong>Start practice</strong>, the score waits for you. Select <strong>Pitch only</strong> to
-            practice immediately, at your own pace, without timing or hold checks.
-            <strong>Pitch + hold</strong> also checks releases against written note values while leaving note
-            starts self-paced. <strong>@SightReadingLabels.Mode(NoteReadingMode.PitchAndHoldWithCursor)</strong> adds a red cursor that moves at
-            the selected tempo and waits at each note or chord until you play it.
-            <strong>Pitch + hold + rhythm</strong> also checks later note starts against the score tempo, anchored by
-            your first correct pitch.
-        </p>
-        <p>Staff selection applies to both timed practice and note checking. Repeating restarts the selected
-            measures when all checked notes are correct, or after a timed run with no errors.</p>
-        <p>
-            With one staff selected, <strong>Play the other staff in timed practice</strong> plays the staff you are not
-            practicing from beat 1, in time with the run and with the selected sound, as loud as
-            <strong>Other staff volume</strong> says. Only your staff is graded. Note checking never plays it.
-        </p>
-        <p>
-            Grace notes are optional. Playing them is no mistake, leaving them out costs nothing, and they aren't counted.
-        </p>
-        <p>
-            Turn on <strong>Note lengths</strong> in Staff view to fill each note's length bar behind the moving cursor
-            during a timed run. During note checking, a bar fills at the score's tempo while you hold its key and
-            keeps its fill until your next right key.
-        </p>
-        <p>When a timed run has finished, pressing any key on your MIDI piano starts it again, as <strong>T</strong>
-            does. That key is not played or graded.</p>
-        <dl class="music-term-grid practice-term-grid">
-            <div>
-                <dt>Correct</dt>
-                <dd>
-                    You played the expected pitch, and its start and length were close enough where those are graded.
-                </dd>
-            </div>
-            <div>
-                <dt>Wrong pitch</dt>
-                <dd>You played a different piano key instead of the expected one.</dd>
-            </div>
-            <div>
-                <dt>Early / late</dt>
-                <dd>You started the right pitch before or after its expected beat.</dd>
-            </div>
-            <div>
-                <dt>Too short / too long</dt>
-                <dd>
-                    You released the right pitch sooner or held it longer than its written note value. A staccato note
-                    is never too short, and a note under a fermata never too long.
-                </dd>
-            </div>
-            <div>
-                <dt>Missed / extra</dt>
-                <dd>You skipped an expected note or played one that the score did not contain.</dd>
-            </div>
-        </dl>
-    </details>
-    @* The same entries before, during and after a run, with dashes until it has grades and for what the chosen note
-       checking doesn't grade, so that nothing moves the cards below. *@
-    <dl class="practice-tally">
-        <div>
-            <dt>Accuracy</dt>
-            <dd>@(Summary is null ? NoValue : $"{Summary.AccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)}%")</dd>
-        </div>
-        @foreach (Verdict verdict in Enum.GetValues<Verdict>())
-        {
-            <div>
-                <dt>@SightReadingLabels.Verdict(verdict)</dt>
-                <dd>@(Summary is null || !IsGraded(verdict) ? NoValue : Summary.Counts.GetValueOrDefault(verdict).ToString(CultureInfo.InvariantCulture))</dd>
-            </div>
-        }
-    </dl>
 </section>
 
 @code {
-    // A tally value the run doesn't have, or doesn't have yet.
-    private const string NoValue = "–";
-
     internal static readonly IReadOnlyList<NoteReadingMode> NoteCheckingModes =
     [
         NoteReadingMode.Off,
@@ -159,25 +72,10 @@
     ];
 
     [Parameter]
-    public PracticeSessionState State { get; set; }
-
-    [Parameter]
-    public GradingSummary? Summary { get; set; }
-
-    [Parameter]
-    public int CountInTicksDue { get; set; }
-
-    [Parameter]
-    public int TotalCountInTicks { get; set; }
-
-    [Parameter]
     public bool IsActive { get; set; }
 
     [Parameter]
     public bool CanChangeStaff { get; set; }
-
-    [Parameter]
-    public bool IsNoteCheckingActive { get; set; }
 
     [Parameter]
     public NoteReadingMode IdleNoteReadingMode { get; set; }
@@ -215,13 +113,6 @@
 
     [Parameter]
     public EventCallback<bool> RepeatPassageChanged { get; set; }
-
-    private bool IsGraded(Verdict verdict) => verdict switch
-    {
-        Verdict.Early or Verdict.Late => IdleNoteReadingMode.GetTimedRunAxes().HasFlag(GradedAxes.Onset),
-        Verdict.TooShort or Verdict.TooLong => IdleNoteReadingMode.GetTimedRunAxes().HasFlag(GradedAxes.Duration),
-        _ => true,
-    };
 
     private Task SetIdleNoteReadingModeAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out NoteReadingMode mode) && Enum.IsDefined(mode)

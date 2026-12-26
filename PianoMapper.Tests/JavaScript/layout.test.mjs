@@ -277,12 +277,16 @@ test("on a phone every row of Staff view is as wide as the panel", async () => {
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Unload score fills its row and the settings fill their boxes", async () => {
+test("the Loaded score uses a shared passage and full-width practice tiles", async () => {
     const rules = await readRules();
-    const onItsSide = "@media (32rem < width <= 56rem) and (pointer: coarse)";
+    const phoneOrNarrow = "@media (max-width: 48rem), (max-width: 60rem) and (pointer: coarse)";
+    const wide = "@media (min-width: 36rem)";
 
-    assert.match(declarationsOf(rules, ".loaded-score-top > button", touchOrNarrow), /flex:\s*1;/);
-    assert.match(declarationsOf(rules, ".loaded-score-card .control-grid", onItsSide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".loaded-score-bottom > button", phoneOrNarrow), /flex:\s*1;/);
+    assert.match(declarationsOf(rules, ".loaded-score-unload-heading", phoneOrNarrow), /display:\s*none;/);
+    assert.match(declarationsOf(rules, ".loaded-score-card .loaded-score-passage-fields"), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".loaded-score-card .loaded-score-practice-fields", wide), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(declarationsOf(rules, ".loaded-score-practice-fields > .control-checkbox"), /grid-column:\s*1 \/ -1;/);
 });
 
 // Browser/staff-controls.mjs measures both places in a browser.

@@ -2383,26 +2383,155 @@ kbd {
     }
 }
 
-.loaded-score-top {
-    display: flex;
-    justify-content: flex-end;
+.loaded-score-card > summary > span {
+    flex: 1;
 }
 
-/* Unload fills its row on a phone and keeps clear of the settings below it. */
-@media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    .loaded-score-top > button {
+.loaded-score-card > summary .card-options-toolbar {
+    margin-left: 0;
+}
+
+.loaded-score-unload-heading {
+    flex: none;
+    min-height: 2rem;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.78rem;
+}
+
+.loaded-score-card:not([open]) .loaded-score-unload-heading,
+.loaded-score-bottom {
+    display: none;
+}
+
+.loaded-score-passage {
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid #51436c;
+}
+
+.loaded-score-card .section-box-kicker {
+    margin: 0 0 0.65rem;
+}
+
+.loaded-score-card .control-grid {
+    gap: 0.65rem 0.75rem;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.loaded-score-card .loaded-score-passage-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The repeat and accompaniment settings each have a row, whether or not the other staff is playing. */
+.loaded-score-passage-fields > .control-checkbox,
+.loaded-score-practice-fields > .control-checkbox,
+.loaded-score-other-volume {
+    grid-column: 1 / -1;
+}
+
+.loaded-score-settings {
+    display: grid;
+    gap: 0.85rem;
+    padding-block: 0.85rem;
+}
+
+.loaded-score-settings > section {
+    min-width: 0;
+}
+
+.loaded-score-settings > section + section {
+    padding-top: 0.85rem;
+    border-top: 1px solid #51436c;
+}
+
+.loaded-score-card .labelled-picker .segmented-picker-options {
+    flex-wrap: nowrap;
+}
+
+.loaded-score-card .labelled-picker .segmented-picker-options > label {
+    flex: 1 1 0;
+}
+
+.loaded-score-card .labelled-picker:not([aria-label="Other staff volume"]) .segmented-picker-options > label:first-child {
+    flex-grow: 1.45;
+}
+
+.loaded-score-help {
+    margin-bottom: 0.85rem;
+    color: #ded1eb;
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
+.loaded-score-help > p {
+    margin: 0;
+}
+
+@media (min-width: 36rem) {
+    .loaded-score-card .loaded-score-passage-fields:has(> .control-checkbox) {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr);
+    }
+
+    .loaded-score-card .loaded-score-passage-fields > .control-checkbox {
+        grid-column: auto;
+    }
+
+    .loaded-score-card .loaded-score-practice-fields,
+    .loaded-score-card .loaded-score-playback-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (width > 56rem) {
+    .loaded-score-settings {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+        gap: 1rem;
+    }
+
+    .loaded-score-settings > section + section {
+        padding: 0 0 0 1rem;
+        border: 0;
+        border-left: 1px solid #51436c;
+    }
+
+    .loaded-score-card .loaded-score-playback-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Keep the quiet unload action at the bottom, across the card, on a phone in either orientation. */
+@media (max-width: 48rem), (max-width: 60rem) and (pointer: coarse) {
+    .loaded-score-card > summary {
+        flex-wrap: wrap;
+        row-gap: 0.3rem;
+    }
+
+    .loaded-score-card > summary > span {
+        flex-basis: 100%;
+        order: 3;
+    }
+
+    .loaded-score-card > summary .card-options-toolbar {
+        margin-left: auto;
+    }
+
+    .loaded-score-unload-heading {
+        display: none;
+    }
+
+    .loaded-score-bottom {
+        display: flex;
+        padding-top: 0.65rem;
+        border-top: 1px solid #51436c;
+    }
+
+    .loaded-score-bottom > button {
         flex: 1;
     }
-
-    .loaded-score-card > .section-pair {
-        margin-top: 1rem;
-    }
 }
 
-/* On its side the two columns of fields fill each box. */
-@media (32rem < width <= 56rem) and (pointer: coarse) {
-    .loaded-score-card .control-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 35.99rem) {
+    .loaded-score-card .control-checkbox {
+        min-height: 2.75rem;
     }
 }
 
@@ -4124,32 +4253,59 @@ kbd {
 }
 
 .practice-term-grid {
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.4rem 1rem;
+    margin: 0;
+}
+
+.practice-term-grid dt {
+    color: #fff8ff;
+    font-weight: 700;
+}
+
+.practice-term-grid dd {
+    margin: 0;
+    color: #b9accf;
 }
 
 
-.practice-panel > p {
-    display: inline-block;
-    margin: 0.5rem 0.75rem 0 0;
+.loaded-score-status,
+.loaded-score-results {
+    margin: 0;
+    border-top: 1px solid #51436c;
     color: #c5b8d7;
     font-size: 0.8rem;
 }
 
-.practice-panel > .learning-disclosure {
-    display: inline-block;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    font-size: 0.78rem;
+.loaded-score-status {
+    padding-block: 0.65rem;
 }
 
-.practice-panel > .learning-disclosure[open] {
-    display: block;
-    margin-top: 0.5rem;
-    padding: 0.7rem var(--box-inset);
-    border: 1px solid #51436c;
-    background: #17112d;
+.loaded-score-results > summary {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 2.75rem;
+    color: #ded1eb;
+    font-weight: 700;
+}
+
+.loaded-score-results > summary::after {
+    margin-left: auto;
+}
+
+.loaded-score-results[open] > summary::after {
+    transform: rotate(225deg);
+}
+
+.loaded-score-results > summary > strong {
+    color: #65e8f0;
+    font-variant-numeric: tabular-nums;
+}
+
+.loaded-score-results .practice-tally {
+    margin: 0 0 0.65rem;
 }
 
 /* Columns wide enough for the longest entry, so a count growing to three digits never wraps a line and changes the
@@ -5251,7 +5407,6 @@ kbd {
     .section-box,
     .timing-section,
     :where(.control-card, .score-card, .visualization-panel) .learning-disclosure,
-    .practice-panel > .learning-disclosure[open],
     .fingering-editor,
     .exercise-progress,
     .saved-score-list,

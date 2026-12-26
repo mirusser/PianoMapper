@@ -1,0 +1,60 @@
+@if (Summary is { } summary)
+{
+    <details class="loaded-score-results">
+        <summary>
+            <span>@(State == PracticeSessionState.Finished ? "Practice results" : "Live practice results")</span>
+            <strong>@(summary.AccuracyPercent.ToString("F1", CultureInfo.InvariantCulture))% accuracy</strong>
+        </summary>
+        <dl class="practice-tally">
+            <div>
+                <dt>Accuracy</dt>
+                <dd>@(summary.AccuracyPercent.ToString("F1", CultureInfo.InvariantCulture))%</dd>
+            </div>
+            @foreach (Verdict verdict in Enum.GetValues<Verdict>())
+            {
+                <div>
+                    <dt>@SightReadingLabels.Verdict(verdict)</dt>
+                    <dd>@(IsGraded(verdict) ? summary.Counts.GetValueOrDefault(verdict).ToString(CultureInfo.InvariantCulture) : NoValue)</dd>
+                </div>
+            }
+        </dl>
+    </details>
+}
+else if (State == PracticeSessionState.CountingIn)
+{
+    <p class="loaded-score-status" role="status">Count-in @CountInTicksDue of @TotalCountInTicks</p>
+}
+else if (State == PracticeSessionState.Idle && IdleNoteReadingMode != NoteReadingMode.Off && !IsNoteCheckingActive)
+{
+    <p class="loaded-score-status" role="status">Note checking paused</p>
+}
+
+@code {
+    // A verdict the selected mode does not grade.
+    private const string NoValue = "–";
+
+    [Parameter]
+    public PracticeSessionState State { get; set; }
+
+    [Parameter]
+    public GradingSummary? Summary { get; set; }
+
+    [Parameter]
+    public int CountInTicksDue { get; set; }
+
+    [Parameter]
+    public int TotalCountInTicks { get; set; }
+
+    [Parameter]
+    public bool IsNoteCheckingActive { get; set; }
+
+    [Parameter]
+    public NoteReadingMode IdleNoteReadingMode { get; set; }
+
+    private bool IsGraded(Verdict verdict) => verdict switch
+    {
+        Verdict.Early or Verdict.Late => IdleNoteReadingMode.GetTimedRunAxes().HasFlag(GradedAxes.Onset),
+        Verdict.TooShort or Verdict.TooLong => IdleNoteReadingMode.GetTimedRunAxes().HasFlag(GradedAxes.Duration),
+        _ => true,
+    };
+}

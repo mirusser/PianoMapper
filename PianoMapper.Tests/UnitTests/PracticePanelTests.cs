@@ -12,7 +12,7 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class PracticePanelTests
 {
-    private const string PlayOtherStaffLabel = "Play the other staff in timed practice";
+    private const string PlayOtherStaffLabel = "Play other staff in timed practice";
     private const string OtherStaffVolumeLabel = "Other staff volume";
 
     /// <summary>Score note checking names its modes as the exercises do (SightReadingLabels), so one mode has one name.</summary>
@@ -33,14 +33,14 @@ public sealed class PracticePanelTests
     }
 
     [Fact]
-    public async Task PracticePanel_PracticeActionsBelongToGrandStaff_ShowsSettingsAndFeedback()
+    public async Task PracticePanel_PracticeActionsBelongToGrandStaff_ShowsSettings()
     {
         string html = await RenderAsync(new Dictionary<string, object?>());
 
         Assert.DoesNotContain("Start / retry timed practice", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Abort practice", html, StringComparison.Ordinal);
         Assert.Contains("Practice staff", html, StringComparison.Ordinal);
-        Assert.Contains("practice-tally", html, StringComparison.Ordinal);
+        Assert.Contains("Repeat passage when correct", html, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -59,6 +59,12 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.CanChangeStaff)] = canChangeStaff,
             [nameof(PracticePanel.PlayOtherStaff)] = true,
         });
+
+        if (selectedStaff is null)
+        {
+            Assert.DoesNotContain(PlayOtherStaffLabel, html, StringComparison.Ordinal);
+            return;
+        }
 
         string checkbox = GetCheckboxBefore(html, PlayOtherStaffLabel);
         Assert.Contains("checked", checkbox, StringComparison.Ordinal);
@@ -84,6 +90,12 @@ public sealed class PracticePanelTests
             [nameof(PracticePanel.CanChangeStaff)] = canChangeStaff,
             [nameof(PracticePanel.PlayOtherStaff)] = playOtherStaff,
         });
+
+        if (selectedStaff is null || !playOtherStaff)
+        {
+            Assert.DoesNotContain($"aria-label=\"{OtherStaffVolumeLabel}\"", html, StringComparison.Ordinal);
+            return;
+        }
 
         Assert.Equal(!expectedEnabled, GetSelectedSegment(html, OtherStaffVolumeLabel).IsDisabled);
     }
@@ -133,44 +145,57 @@ public sealed class PracticePanelTests
         Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The tally keeps the same entries before, during and after a run, so the box does not grow when the first grade
-    /// comes in and push the grand staff below it down.
-    /// </summary>
     [Fact]
-    public async Task PracticePanel_RunSummaryComesIn_KeepsTheSameTallyEntries()
+    public async Task PracticeFeedback_NoRunSummary_OmitsTheTally()
     {
-        string[] expectedLabels =
-            ["Accuracy", "Correct", "Wrong pitch", "Early", "Late", "Too short", "Too long", "Missed", "Extra"];
+        string html = await RenderAsync<PracticeFeedback>(new Dictionary<string, object?>());
 
-        string beforeRun = await RenderAsync(new Dictionary<string, object?>());
-        string duringRun = await RenderAsync(new Dictionary<string, object?>
+        Assert.DoesNotContain("practice-tally", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task PracticeFeedback_NoteChecking_ShowsOnlyThePausedStatus(bool active, bool showsStatus)
+    {
+        string html = await RenderAsync<PracticeFeedback>(new Dictionary<string, object?>
         {
-            [nameof(PracticePanel.State)] = PracticeSessionState.Running,
-            [nameof(PracticePanel.Summary)] = CreateSummary(0, (Verdict.Missed, 6)),
+            [nameof(PracticeFeedback.IdleNoteReadingMode)] = NoteReadingMode.PitchAndOrder,
+            [nameof(PracticeFeedback.IsNoteCheckingActive)] = active,
         });
 
-        Assert.Equal(expectedLabels, GetTally(beforeRun).Select(entry => entry.Label));
-        Assert.Equal(expectedLabels, GetTally(duringRun).Select(entry => entry.Label));
+        Assert.Equal(showsStatus, html.Contains("Note checking paused", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task PracticePanel_NoRunSummary_ShowsADashForEveryTallyValue()
+    public async Task PracticeFeedback_CountIn_ShowsTheRemainingTicks()
     {
-        string html = await RenderAsync(new Dictionary<string, object?>());
-
-        Assert.All(GetTally(html), entry => Assert.Equal("–", entry.Value));
-    }
-
-    [Fact]
-    public async Task PracticePanel_RunSummary_ShowsTheAccuracyAndEveryCountIncludingZeros()
-    {
-        string html = await RenderAsync(new Dictionary<string, object?>
+        string html = await RenderAsync<PracticeFeedback>(new Dictionary<string, object?>
         {
-            [nameof(PracticePanel.State)] = PracticeSessionState.Running,
-            [nameof(PracticePanel.Summary)] = CreateSummary(62.5, (Verdict.Correct, 5), (Verdict.Late, 2), (Verdict.Missed, 1)),
+            [nameof(PracticeFeedback.State)] = PracticeSessionState.CountingIn,
+            [nameof(PracticeFeedback.CountInTicksDue)] = 3,
+            [nameof(PracticeFeedback.TotalCountInTicks)] = 4,
         });
 
+        Assert.Contains("Count-in 3 of 4", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("practice-tally", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PracticeSessionState.Running, "Live practice results")]
+    [InlineData(PracticeSessionState.Finished, "Practice results")]
+    public async Task PracticeFeedback_RunSummary_ShowsAccuracyAndEveryCountInDisclosure(PracticeSessionState state, string heading)
+    {
+        string html = await RenderAsync<PracticeFeedback>(new Dictionary<string, object?>
+        {
+            [nameof(PracticeFeedback.State)] = state,
+            [nameof(PracticeFeedback.Summary)] = CreateSummary(62.5, (Verdict.Correct, 5), (Verdict.Late, 2), (Verdict.Missed, 1)),
+        });
+
+        Assert.Contains("<details class=\"loaded-score-results\">", html, StringComparison.Ordinal);
+        Assert.Contains(heading, html, StringComparison.Ordinal);
+        Assert.Contains("62.5% accuracy", html, StringComparison.Ordinal);
+        Assert.Equal(["Accuracy", "Correct", "Wrong pitch", "Early", "Late", "Too short", "Too long", "Missed", "Extra"], GetTally(html).Select(entry => entry.Label));
         Assert.Equal(["62.5%", "5", "0", "0", "2", "0", "0", "1", "0"], GetTally(html).Select(entry => entry.Value));
     }
 
@@ -178,14 +203,16 @@ public sealed class PracticePanelTests
     [Theory]
     [InlineData(NoteReadingMode.PitchAndOrder, new[] { "100.0%", "8", "0", "–", "–", "–", "–", "0", "0" })]
     [InlineData(NoteReadingMode.PitchAndHold, new[] { "100.0%", "8", "0", "–", "–", "0", "0", "0", "0" })]
+    [InlineData(NoteReadingMode.PitchAndHoldWithCursor, new[] { "100.0%", "8", "0", "–", "–", "0", "0", "0", "0" })]
+    [InlineData(NoteReadingMode.Off, new[] { "100.0%", "8", "0", "0", "0", "0", "0", "0", "0" })]
     [InlineData(NoteReadingMode.PitchHoldAndRhythm, new[] { "100.0%", "8", "0", "0", "0", "0", "0", "0", "0" })]
-    public async Task PracticePanel_RunSummary_ShowsADashForWhatTheModeDoesNotGrade(NoteReadingMode mode, string[] expected)
+    public async Task PracticeFeedback_RunSummary_ShowsADashForWhatTheModeDoesNotGrade(NoteReadingMode mode, string[] expected)
     {
-        string html = await RenderAsync(new Dictionary<string, object?>
+        string html = await RenderAsync<PracticeFeedback>(new Dictionary<string, object?>
         {
-            [nameof(PracticePanel.State)] = PracticeSessionState.Running,
-            [nameof(PracticePanel.IdleNoteReadingMode)] = mode,
-            [nameof(PracticePanel.Summary)] = CreateSummary(100, (Verdict.Correct, 8)),
+            [nameof(PracticeFeedback.State)] = PracticeSessionState.Running,
+            [nameof(PracticeFeedback.IdleNoteReadingMode)] = mode,
+            [nameof(PracticeFeedback.Summary)] = CreateSummary(100, (Verdict.Correct, 8)),
         });
 
         Assert.Equal(expected, GetTally(html).Select(entry => entry.Value));
@@ -213,7 +240,10 @@ public sealed class PracticePanelTests
             .ToArray();
     }
 
-    private static async Task<string> RenderAsync(Dictionary<string, object?> parameters)
+    private static Task<string> RenderAsync(Dictionary<string, object?> parameters) => RenderAsync<PracticePanel>(parameters);
+
+    private static async Task<string> RenderAsync<TComponent>(Dictionary<string, object?> parameters)
+        where TComponent : IComponent
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -221,7 +251,7 @@ public sealed class PracticePanelTests
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<PracticePanel>(ParameterView.FromDictionary(parameters))).ToHtmlString());
+            (await renderer.RenderComponentAsync<TComponent>(ParameterView.FromDictionary(parameters))).ToHtmlString());
     }
 
     /// <summary>The closed list control with this accessible name: its text and whether it is disabled.</summary>

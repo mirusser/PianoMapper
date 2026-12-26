@@ -71,17 +71,25 @@
             mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
         }
 
+        /* The layer is as wide as half the note’s journey, so a transform keeps the motion off the layout thread. */
+        .startup-note-motion {
+            position: absolute;
+            inset-block: 0;
+            left: 50%;
+            width: 18%;
+            animation: startup-note-travel 3s ease-in-out infinite;
+        }
+
         .startup-note {
             position: absolute;
             top: 50%;
-            left: 50%;
+            left: 0;
             width: clamp(10px, 4.7vmin, 25px);
             height: clamp(8px, 3.35vmin, 18px);
             color: #86e8f3;
             background: currentColor;
             border-radius: 50%;
             transform: translate(-50%, -50%) rotate(-18deg);
-            animation: startup-note-travel 3s ease-in-out infinite;
         }
 
         .startup-note::after {
@@ -98,8 +106,8 @@
         }
 
         @keyframes startup-note-travel {
-            0%, 100% { left: 32%; }
-            50% { left: 68%; }
+            0%, 100% { transform: translateX(-100%); }
+            50% { transform: translateX(100%); }
         }
 
         .startup-status {
@@ -115,8 +123,8 @@
             color: #fbc86d;
         }
 
-        .startup-failed .startup-note,
-        #app-startup:has(.startup-noscript) .startup-note {
+        .startup-failed .startup-note-motion,
+        #app-startup:has(.startup-noscript) .startup-note-motion {
             animation: none;
         }
 
@@ -135,7 +143,7 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .startup-note {
+            .startup-note-motion {
                 animation: none;
             }
         }
@@ -160,7 +168,7 @@
             <p class="eyebrow startup-brand">PianoER</p>
             <div class="startup-staff" aria-hidden="true">
                 <i></i><i></i><i></i><i></i><i></i>
-                <span class="startup-note"></span>
+                <span class="startup-note-motion"><span class="startup-note"></span></span>
             </div>
             <p class="startup-status" role="status">Loading…</p>
             <noscript><p class="startup-status startup-noscript">PianoER requires JavaScript and WebAssembly in this browser.</p></noscript>

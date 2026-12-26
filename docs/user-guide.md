@@ -117,7 +117,7 @@ Time-signature changes at measure boundaries preserve the written bar lengths. N
 
 ### Repeats and endings
 
-PianoMapper draws repeat signs and ending brackets as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Play repeats** to play the selected range straight through.
+PianoMapper draws repeat signs and ending brackets as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Follow repeat signs** to play the selected range straight through.
 
 - PianoMapper follows a repeated section only when its start and last backward repeat are inside the selected range.
 - Segno, coda, D.C., D.S., and Fine jumps are not followed.
@@ -125,7 +125,7 @@ PianoMapper draws repeat signs and ending brackets as saved. In the browser, pla
 
 ### Practicing a score
 
-Choose a measure range and pick both staves, treble, or bass for playback and practice in **Loaded score**. Use **Start practice** above the grand staff for a timed run. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
+Choose the shared measure range under **Passage** and pick both staves, treble, or bass separately under **Playback** and **Practice** in **Loaded score**. The info icon in the card heading opens the practice guidance. Expand **Practice results** once grades are available to see the individual verdict counts. Use **Start practice** above the grand staff for a timed run. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
 
 **Note checking** decides what is graded, both while the score waits for you and in a timed run:
 
@@ -140,8 +140,8 @@ In a timed run the cursor never waits. A key counts for its note from when the n
 
 - **Pitch only** note checking starts at once and waits for the right notes without judging timing.
 - **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
-- **Repeat selected measures when complete** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
-- **Play the other staff in timed practice** works when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, and endings, with the selected sound (**This device** or **MIDI piano**). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the MIDI piano a quieter setting sends softer notes.
+- **Repeat passage when correct** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
+- **Play other staff in timed practice** appears when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, and endings, with the selected sound (**This device** or **MIDI piano**). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. When enabled, **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the MIDI piano a quieter setting sends softer notes.
 - When a timed run has finished, pressing any key on your MIDI piano starts it again, as **T** does. That key is neither played nor graded.
 - During timed practice each key you press draws a see-through bar at its pitch, from when you pressed it to when you let go, on the same time axis as the beat lines. A held key's bar grows with the cursor. Timed practice always shows the note length bars, whatever **Note lengths** is set to. Compare the solid edges with the written note's length bar, not its head: heads are not on the time axis, so a key pressed right on beat 1 starts at the barline, left of its head. A key played for a written note is blue and sits at that note's height. Any other key is red and sits at its own pitch, with red ledger lines when it is off the staff. When its line or space alone would read as another pitch, a sharp, flat, or natural sign stands before the press. The bars stay after the run until you start again or abort.
 
