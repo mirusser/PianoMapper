@@ -395,6 +395,9 @@ The sheet must cost nothing while a score plays. It doesn't clip, because that w
 ### Inline alert
 An import failure appears below its input in a full Wrong Pitch border and a 14% tint of that color, with House White 0.82rem text and 0.6rem corners. It is announced as an alert and describes how to recover.
 
+### Crash bar
+`#blazor-error-ui` in `index.html`, which Blazor shows when the app has crashed. A Curtain Violet strip along the window's bottom edge (up to 48rem a card, 0.75rem clear of the edges) holds a piece of the header's staff with one Wrong Pitch note falling off its lines, "Something went wrong.", Reload and ×. It is plain HTML and CSS, because the app no longer runs, and it is announced as an alert.
+
 ### Progress charts and staff pictures
 A chart (`ProgressChartPlot`) shows one skill by practice day: a 2px Cue Cyan line over a 10% fill, with a dot on the latest day, or on every day when there are fewer than five. Hairline Violet grid lines and Muted Lilac labels stay behind it, and a dashed Muted Lilac line marks the score that passes. A single series needs no legend: the kicker names it. Pointing at a day, tapping it, or using the left and right arrow keys shows its figures in a small Riser Violet popover. A skill without runs says so in the middle of its empty plot. A staff picture (`StaffPicture`) shows notes in plain ink on white paper with 0.65rem corners, with the note's name in text beside or below it.
 

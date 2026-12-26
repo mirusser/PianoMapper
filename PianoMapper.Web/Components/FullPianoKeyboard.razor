@@ -28,21 +28,11 @@
                                     Value="@KeyLabels.ToString()"
                                     OnChange="SelectKeyLabelsAsync" />
                 </div>
-                @if (!HintOptions.IsExerciseInProgress)
-                {
-                    <label class="control-checkbox">
-                        <input type="checkbox"
-                               checked="@HintOptions.ShowScoreHints"
-                               disabled="@HintOptions.IsExerciseView"
-                               @onchange="args => ScoreKeyHintsChanged.InvokeAsync(args.Value is true)" />
-                        Highlight next keys
-                    </label>
-                }
                 <label class="control-checkbox">
                     <input type="checkbox"
-                           checked="@HintOptions.ShowExerciseHints"
-                           @onchange="args => ExerciseKeyHintsChanged.InvokeAsync(args.Value is true)" />
-                    @(HintOptions.IsExerciseInProgress ? "Highlight next keys" : "Highlight next keys during exercises")
+                           checked="@ShowNextKeyHints"
+                           @onchange="args => ShowNextKeyHintsChanged.InvokeAsync(args.Value is true)" />
+                    Highlight next keys
                 </label>
             </div>
         </div>
@@ -107,7 +97,7 @@
     private bool shouldRender;
     private bool needsOptionsRender;
     private bool isKeyOptionsOpen;
-    private KeyboardHintOptions lastHintOptions;
+    private bool lastShowNextKeyHints;
     private KeyLabelMode lastKeyLabels;
     private ElementReference keyboardSurface;
     private ElementReference navigationInHeading;
@@ -126,7 +116,7 @@
     public PianoKeyRange ShownKeys { get; set; } = PianoKeyRange.MiddleC;
 
     [Parameter]
-    public KeyboardHintOptions HintOptions { get; set; }
+    public bool ShowNextKeyHints { get; set; }
 
     /// <summary>Which keys show their note name. The page remembers it, also while the piano is hidden.</summary>
     [Parameter]
@@ -136,10 +126,7 @@
     public EventCallback<KeyLabelMode> KeyLabelsChanged { get; set; }
 
     [Parameter]
-    public EventCallback<bool> ScoreKeyHintsChanged { get; set; }
-
-    [Parameter]
-    public EventCallback<bool> ExerciseKeyHintsChanged { get; set; }
+    public EventCallback<bool> ShowNextKeyHintsChanged { get; set; }
 
     [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }
@@ -164,8 +151,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        needsOptionsRender |= (isKeyOptionsOpen && lastHintOptions != HintOptions) || lastKeyLabels != KeyLabels;
-        lastHintOptions = HintOptions;
+        needsOptionsRender |= (isKeyOptionsOpen && lastShowNextKeyHints != ShowNextKeyHints) || lastKeyLabels != KeyLabels;
+        lastShowNextKeyHints = ShowNextKeyHints;
         lastKeyLabels = KeyLabels;
         if (SetNotes(ActiveMidiNumbers, NextMidiNumbers))
         {

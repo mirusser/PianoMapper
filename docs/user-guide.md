@@ -8,7 +8,7 @@ The menu button at the top left (☰) shows or hides each panel, including **Pra
 
 ## On-screen piano
 
-Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. The chosen labels stay visible when you close the options and on your next visit. When the piano is wider than the screen, as on a phone, it starts around middle C and moves to the keys of each exercise or score you open. The arrows move it by an octave, and the text beside them names the keys in view. On a phone both stand under the keys, on wider screens in the panel's heading. **Highlight next keys** lights the keys to play during note checking. Exercises have their own next-key setting.
+Tap or click the keys of the 88-key piano to play. They also light up while notes from your MIDI or computer keyboard sound. Open **Key options** to show all note names, all names with octave numbers, or just numbered C keys. Labels start off, and black keys use sharp names. The chosen labels stay visible when you close the options and on your next visit. When the piano is wider than the screen, as on a phone, it starts around middle C and moves to the keys of each exercise or score you open. The arrows move it by an octave, and the text beside them names the keys in view. On a phone both stand under the keys, on wider screens in the panel's heading. **Highlight next keys** lights the keys to play during note checking, timed practice and exercises. It starts off, and the same choice carries across scores, exercises, free play and review.
 
 ## Practice
 

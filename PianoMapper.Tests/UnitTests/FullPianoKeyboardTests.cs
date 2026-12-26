@@ -122,13 +122,13 @@ public sealed class FullPianoKeyboardTests
             string html = root.ToHtmlString();
             Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
             Assert.Matches("role=\"combobox\"[^>]*aria-label=\"Show note names\"[^>]*>\\s*<span[^>]*>Off</span>", html);
-            Assert.Contains("Highlight next keys", html, StringComparison.Ordinal);
-            Assert.Contains("Highlight next keys during exercises", html, StringComparison.Ordinal);
+            Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*Highlight next keys\\s*</label>", html);
+            Assert.DoesNotContain("Highlight next keys during exercises", html, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public async Task Keyboard_KeyOptionsOpen_SwitchesToTheExerciseHintWhenTheRunStarts()
+    public async Task Keyboard_KeyOptionsOpen_HighlightChoiceChanges_RendersTheSharedCheckbox()
     {
         var runtime = new RecordingJsRuntime();
         await using var services = new ServiceCollection()
@@ -148,12 +148,12 @@ public sealed class FullPianoKeyboardTests
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [true])!;
             typeof(FullPianoKeyboard).GetMethod("ToggleKeyOptions", flags)!.Invoke(host.Keyboard, null);
-            host.Hints = new KeyboardHintOptions(true, false, false, false);
+            host.ShowNextKeyHints = true;
             host.Render();
             await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [false])!;
-            Assert.Contains("Highlight next keys during exercises", root.ToHtmlString(), StringComparison.Ordinal);
+            Assert.Matches("<input type=\"checkbox\" checked[^>]*>\\s*Highlight next keys\\s*</label>", root.ToHtmlString());
 
-            host.Hints = host.Hints with { IsExerciseView = true, IsExerciseInProgress = true };
+            host.ShowNextKeyHints = false;
             host.Render();
 
             string html = root.ToHtmlString();
@@ -405,7 +405,7 @@ public sealed class FullPianoKeyboardTests
 
         public HashSet<int> Active { get; } = [];
         public HashSet<int> Next { get; } = [];
-        public KeyboardHintOptions Hints { get; set; }
+        public bool ShowNextKeyHints { get; set; }
         public PianoKeyRange Shown { get; set; } = PianoKeyRange.MiddleC;
         public KeyLabelMode Labels { get; private set; }
         public FullPianoKeyboard? Keyboard { get; private set; }
@@ -420,7 +420,7 @@ public sealed class FullPianoKeyboardTests
             builder.OpenComponent<FullPianoKeyboard>(0);
             builder.AddComponentParameter(1, nameof(FullPianoKeyboard.ActiveMidiNumbers), Active);
             builder.AddComponentParameter(2, nameof(FullPianoKeyboard.NextMidiNumbers), Next);
-            builder.AddComponentParameter(3, nameof(FullPianoKeyboard.HintOptions), Hints);
+            builder.AddComponentParameter(3, nameof(FullPianoKeyboard.ShowNextKeyHints), ShowNextKeyHints);
             builder.AddComponentParameter(4, nameof(FullPianoKeyboard.ShownKeys), Shown);
             builder.AddComponentParameter(5, nameof(FullPianoKeyboard.KeyLabels), Labels);
             builder.AddComponentParameter(

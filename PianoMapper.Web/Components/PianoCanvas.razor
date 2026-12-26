@@ -145,11 +145,10 @@
                            ActiveMidiNumbers="@ActiveKeyboardMidiNumbers"
                            NextMidiNumbers="@NextKeyboardMidiNumbers"
                            ShownKeys="@ShownKeys"
-                           HintOptions="@KeyboardHintOptions"
+                           ShowNextKeyHints="@ShowNextKeyHints"
                            KeyLabels="@KeyLabels"
                            KeyLabelsChanged="KeyLabelsChanged"
-                           ScoreKeyHintsChanged="ScoreKeyHintsChanged"
-                           ExerciseKeyHintsChanged="ExerciseKeyHintsChanged"
+                           ShowNextKeyHintsChanged="ShowNextKeyHintsChanged"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
                            Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
@@ -469,7 +468,7 @@
     public PianoKeyRange ShownKeys { get; set; } = PianoKeyRange.MiddleC;
 
     [Parameter]
-    public KeyboardHintOptions KeyboardHintOptions { get; set; }
+    public bool ShowNextKeyHints { get; set; }
 
     [Parameter]
     public KeyLabelMode KeyLabels { get; set; }
@@ -478,10 +477,7 @@
     public EventCallback<KeyLabelMode> KeyLabelsChanged { get; set; }
 
     [Parameter]
-    public EventCallback<bool> ScoreKeyHintsChanged { get; set; }
-
-    [Parameter]
-    public EventCallback<bool> ExerciseKeyHintsChanged { get; set; }
+    public EventCallback<bool> ShowNextKeyHintsChanged { get; set; }
 
     [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }

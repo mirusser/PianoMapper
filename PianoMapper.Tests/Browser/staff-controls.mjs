@@ -663,7 +663,7 @@ const checkPiano = async page => {
             await checkPianoHeader(page, width, true);
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);
-            assert.equal(options.rows.flatMap(row => row.texts).length, 3);
+            assert.equal(options.rows.flatMap(row => row.texts).length, 2);
             assert.equal(await page.locator("#piano-key-options .dropdown-select-label").evaluate(label => label.scrollWidth > label.clientWidth),
                 false, `The chosen note names are not cut off ${at}.`);
         }
@@ -731,7 +731,16 @@ const checkRunButtons = async page => {
         }
     };
 
-    await page.locator("#piano-key-options label", { hasText: "during exercises" }).click();
+    const keyOptions = page.getByRole("group", { name: "Key options", exact: true });
+    const keyHint = keyOptions.getByRole("checkbox", { name: "Highlight next keys", exact: true });
+    const nextKeys = page.locator(".piano-key-next");
+    const checkKeyHint = async expected => {
+        assert.equal(await keyOptions.getByRole("checkbox").count(), 1);
+        assert.equal(await keyHint.isChecked(), expected);
+        assert.equal(await keyHint.isEnabled(), true);
+    };
+    await checkKeyHint(false);
+    await keyHint.check();
     await page.getByRole("button", { name: "Staff view", exact: true }).click();
     const staffOptions = page.getByRole("group", { name: "Staff view", exact: true });
     const hints = ["Note names", "Fingering", "Note lengths"].map(name => staffOptions.getByRole("checkbox", { name, exact: true }));
@@ -755,6 +764,12 @@ const checkRunButtons = async page => {
     await hints[2].check();
     await checkHints([false, false, true]);
     await startExercise(page);
+    await checkKeyHint(true);
+    await nextKeys.first().waitFor();
+    await keyHint.uncheck();
+    await nextKeys.first().waitFor({ state: "detached" });
+    await keyHint.check();
+    await nextKeys.first().waitFor();
     await checkHints([false, false, true]);
     await toggleHints();
     await checkHints([true, true, false]);
@@ -763,6 +778,9 @@ const checkRunButtons = async page => {
     await playToTheEnd(page);
     await checkButtons("the next exercise counting down", null, true);
     await page.getByRole("button", { name: "Stay here" }).click();
+    await checkKeyHint(true);
+    await nextKeys.first().waitFor({ state: "detached" });
+    await keyHint.uncheck();
     await checkHints([true, true, false]);
     await toggleHints();
     await checkHints([false, false, true]);
@@ -771,6 +789,10 @@ const checkRunButtons = async page => {
     await checkButtons("a finished run", null, false);
     await page.getByRole("button", { name: "Retry same notes" }).click();
     await page.getByText("Progress: 0 of 8").waitFor();
+    await checkKeyHint(false);
+    assert.equal(await nextKeys.count(), 0, "Retry keeps the choice made in review.");
+    await keyHint.check();
+    await nextKeys.first().waitFor();
     await checkHints([false, true, true]);
     await page.locator(".practice-picker label", { hasText: "scales" }).click();
     await playToTheEnd(page);
@@ -782,7 +804,9 @@ const checkRunButtons = async page => {
     await setNext("Next scale: F♯ harmonic minor");
     await checkButtons("a long scale name", "Next scale: F♯ harmonic minor", false);
     await setNext("Next exercise");
+    await keyHint.uncheck();
     await page.getByRole("button", { name: "End exercise", exact: true }).last().click();
+    await checkKeyHint(false);
     await checkHints([false, true, true]);
     await page.getByRole("button", { name: "Staff view", exact: true }).click();
 };
@@ -968,7 +992,7 @@ const checkCardsOnComputer = async page => {
         return { left, width, height };
     });
     await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
-    await page.locator("#piano-key-options label", { hasText: "during exercises" }).click();
+    await page.getByRole("checkbox", { name: "Highlight next keys", exact: true }).check();
     await checkPianoHeader(page, 1280, false);
     const before = await keyOptions();
     await startExercise(page);

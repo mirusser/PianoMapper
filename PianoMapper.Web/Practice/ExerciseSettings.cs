@@ -40,8 +40,6 @@ internal sealed record ExerciseSettings
 
     internal PracticeTimingOptions ChordTiming { get; init; } = PracticeTimingOptions.Default;
 
-    internal bool RevealKeys { get; init; }
-
     internal bool ClickWhilePlaying { get; init; } = true;
 
     internal bool CoachHints { get; init; }

@@ -77,15 +77,10 @@
                      ActiveKeyboardMidiNumbers="@activeKeyboardMidiNumbers"
                      NextKeyboardMidiNumbers="@nextKeyboardMidiNumbers"
                      ShownKeys="@(sightReadingExerciseCoordinator.KeyRange ?? scoreKeyRange ?? PianoKeyRange.MiddleC)"
-                     KeyboardHintOptions="@(new KeyboardHintOptions(
-                         showNextKeyHints,
-                         sightReadingExerciseCoordinator.RevealKeysWhileActive,
-                         IsSightReadingExerciseActive,
-                         IsSightReadingExerciseInProgress))"
+                     ShowNextKeyHints="@showNextKeyHints"
                      KeyLabels="@keyLabels"
                      KeyLabelsChanged="value => keyLabels = value"
-                     ScoreKeyHintsChanged="SetShowNextKeyHintsAsync"
-                     ExerciseKeyHintsChanged="value => HandleSightReadingExerciseActionAsync(new SightReadingExerciseAction.SetRevealKeys(value))"
+                     ShowNextKeyHintsChanged="SetShowNextKeyHintsAsync"
                      PointerNoteOn="@pointerNoteOn"
                      PointerNoteOff="@pointerNoteOff"
                      ShowsKeyboard="@panelVisibility.IsVisible(PagePanel.PianoKeyboard)"
@@ -1071,13 +1066,6 @@
         bool isSightReadingExerciseActive,
         PracticeSessionState practiceState) =>
         areNoteLengthsChosen || (!isSightReadingExerciseActive && practiceState != PracticeSessionState.Idle);
-
-    /// <summary>
-    /// The next-key hint on the 88-key piano has its own exercise setting, since a lit key would give the answer away.
-    /// </summary>
-    private bool EffectiveShowNextKeyHints => IsSightReadingExerciseInProgress
-        ? sightReadingExerciseCoordinator.RevealKeysWhileActive
-        : showNextKeyHints;
 
     private bool IsNoteCheckingEnabled =>
         IsSightReadingExerciseActive || idleNoteReadingMode != NoteReadingMode.Off;
@@ -2559,10 +2547,6 @@
                 break;
             case SightReadingExerciseAction.SelectPacing selectPacing:
                 sightReadingExerciseCoordinator.SetPacing(selectPacing.Value, selectPacing.Kind);
-                break;
-            case SightReadingExerciseAction.SetRevealKeys setRevealKeys:
-                sightReadingExerciseCoordinator.SetRevealKeysWhileActive(setRevealKeys.Value);
-                await RefreshNotationVisibilityAsync();
                 break;
             case SightReadingExerciseAction.SetClickWhilePlaying setClickWhilePlaying:
                 if (!IsExerciseMetronomeLocked)
@@ -4472,7 +4456,7 @@
 
     private async Task PulseNextPracticeHintAsync()
     {
-        if (!EffectiveShowNextKeyHints || !IsIdleNoteCheckingActive || pianoCanvas?.IsKeyboardVisible != true)
+        if (!showNextKeyHints || !IsIdleNoteCheckingActive || pianoCanvas?.IsKeyboardVisible != true)
         {
             return;
         }
@@ -4490,7 +4474,7 @@
 
     private async Task PulseTimedPracticeHintAsync(bool isRestart = false)
     {
-        if (!EffectiveShowNextKeyHints || !practiceCoordinator.IsActive || pianoCanvas?.IsKeyboardVisible != true)
+        if (!showNextKeyHints || !practiceCoordinator.IsActive || pianoCanvas?.IsKeyboardVisible != true)
         {
             lastTimedPracticeHintPromptCount = null;
             return;
@@ -5038,9 +5022,9 @@
             currentTime,
             testNoteIsActive ? TestPitch : null);
         IReadOnlySet<int> updatedNextKeyboardMidiNumbers = GetNextKeyboardMidiNumbers(
-            EffectiveShowNextKeyHints,
+            showNextKeyHints,
             practiceCoordinator.IsActive,
-            EffectiveShowNextKeyHints ? practiceCoordinator.GetNextPitches() : [],
+            showNextKeyHints ? practiceCoordinator.GetNextPitches() : [],
             IsIdleNoteCheckingActive,
             noteReadingSession.ExpectedNotes);
         bool hasChanged = !activeKeyboardMidiNumbers.SetEquals(updatedActiveKeyboardMidiNumbers) ||

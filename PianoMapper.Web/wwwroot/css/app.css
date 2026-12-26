@@ -5019,13 +5019,128 @@ kbd {
     color: #fff8ff;
 }
 
+/* After a crash Blazor sets display: block on this element, so the row is laid out in the one inside it. */
 #blazor-error-ui {
     display: none;
     position: fixed;
-    right: 1rem;
-    bottom: 1rem;
-    padding: 1rem;
-    background: #7f1d1d;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+}
+
+.crash-bar {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    min-height: 3.5rem;
+    padding-right: 0.75rem;
+    overflow: hidden;
+    border-top: 1px solid #65547e;
+    background: #1d1638;
+    color: #fff8ff;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    animation: crash-bar-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A piece of the header's staff. On a phone only its right end is left, with the note that falls off the lines. */
+.crash-bar-staff {
+    flex: none;
+    width: 138px;
+    height: 56px;
+    fill: #7a679b;
+}
+
+.crash-bar-lines {
+    fill: none;
+    stroke: #65547e;
+    /* Over the whole drawing: measured on the lines alone, Firefox cuts the lowest one off. */
+    mask: linear-gradient(to right, #000 70%, transparent) view-box;
+}
+
+.crash-bar-note {
+    fill: #ea6a64;
+    transform: rotate(-24deg) scale(1.1);
+    animation: crash-bar-note-falls 420ms cubic-bezier(0.22, 1, 0.36, 1) 260ms backwards;
+}
+
+.crash-bar-text {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    text-wrap: balance;
+}
+
+.crash-bar > button {
+    flex: none;
+}
+
+.crash-bar > button:focus-visible {
+    outline-offset: -3px;
+}
+
+.crash-bar > .dismiss {
+    width: 2.75rem;
+    min-height: 2.75rem;
+    margin-left: -0.4rem;
+    padding: 0;
+    border-color: transparent;
+}
+
+@keyframes crash-bar-in {
+    from {
+        opacity: 0;
+        transform: translateY(0.75rem);
+    }
+}
+
+@keyframes crash-bar-note-falls {
+    from {
+        transform: translateY(-22px) scale(1.1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crash-bar,
+    .crash-bar-note {
+        animation: none;
+    }
+}
+
+@media (width <= 48rem) {
+    #blazor-error-ui {
+        right: 0.75rem;
+        bottom: 0.75rem;
+        left: 0.75rem;
+    }
+
+    .crash-bar {
+        gap: 0.6rem;
+        padding-right: 0.25rem;
+        border: 1px solid #65547e;
+        border-radius: 0.7rem;
+    }
+
+    .crash-bar > .reload {
+        min-height: 2.75rem;
+    }
+}
+
+@media (width <= 32rem) {
+    .crash-bar-staff {
+        width: 56px;
+    }
+}
+
+@media (width <= 22rem) {
+    .crash-bar-staff {
+        width: 48px;
+    }
+
+    .crash-bar > .reload > .action-icon {
+        display: none;
+    }
 }
 
 /* In narrower windows and on the smallest phones on their side, give the staff-view buttons their own stable row. */

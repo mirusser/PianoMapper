@@ -212,15 +212,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     /// <summary>
-    /// Opt-in next-key highlighting on the 88-key piano while an exercise is active. The choice persists across exercises.
-    /// </summary>
-    internal bool RevealKeysWhileActive { get; private set; }
-
-    /// <summary>
     /// Keeps a click sounding through a timed exercise: from the first key in beat-graded grading (that key is beat
-    /// one), and from the start in Pitch + hold (as a tempo reference). A durable exercise setting like the
-    /// reveal flags, and on by default because a beginner needs the pulse; Generate/Retry/RetryMissed/End do not
-    /// reset it.
+    /// one), and from the start in Pitch + hold (as a tempo reference). On by default because a beginner needs the pulse.
+    /// Generate/Retry/RetryMissed/End do not reset it.
     /// </summary>
     internal bool ClickWhilePlaying { get; private set; } = true;
 
@@ -462,7 +456,6 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         NoteReadingTiming = NoteReadingTiming,
         ScaleTiming = GetTiming(PracticeExerciseKind.Scales),
         ChordTiming = GetTiming(PracticeExerciseKind.Chords),
-        RevealKeys = RevealKeysWhileActive,
         ClickWhilePlaying = ClickWhilePlaying,
         CoachHints = CoachHints,
         AutoNext = AutoNext,
@@ -490,7 +483,6 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         timingByKind[PracticeExerciseKind.NoteReading] = settings.NoteReadingTiming;
         timingByKind[PracticeExerciseKind.Scales] = settings.ScaleTiming;
         timingByKind[PracticeExerciseKind.Chords] = settings.ChordTiming;
-        SetRevealKeysWhileActive(settings.RevealKeys);
         SetClickWhilePlaying(settings.ClickWhilePlaying);
         SetCoachHints(settings.CoachHints);
         SetAutomaticStart(settings.AutoNext, settings.AutoRestart);
@@ -636,8 +628,6 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         (AutoNext || AutoRestart) &&
         Phase == SightReadingExercisePhase.Review &&
         PromptResults.Any(result => !result.WasMissed);
-
-    internal void SetRevealKeysWhileActive(bool reveal) => RevealKeysWhileActive = reveal;
 
     /// <summary>
     /// Generates a new exercise. <paramref name="mastery"/> is optional local mastery history — typically

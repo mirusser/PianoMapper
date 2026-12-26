@@ -121,7 +121,7 @@ public sealed class PageOptionsJsonTests
             ShowNoteNames = staffView,
             ShowFingerings = staffView,
             ShowNoteLengths = staffView,
-            Exercise = new { RevealNoteNames = exercise, RevealFingering = exercise, ShowNoteLengths = exercise, RevealKeys = true },
+            Exercise = new { RevealNoteNames = exercise, RevealFingering = exercise, ShowNoteLengths = exercise, CoachHints = true },
         });
 
         PageOptions options = PageOptionsJson.Parse(stored);
@@ -129,12 +129,31 @@ public sealed class PageOptionsJsonTests
         Assert.Equal(staffView, options.ShowNoteNames);
         Assert.Equal(staffView, options.ShowFingerings);
         Assert.Equal(staffView, options.ShowNoteLengths);
-        Assert.True(options.Exercise.RevealKeys);
+        Assert.True(options.Exercise.CoachHints);
         using JsonDocument serialized = JsonDocument.Parse(PageOptionsJson.Serialize(options));
         JsonElement savedExercise = serialized.RootElement.GetProperty("Exercise");
         Assert.False(savedExercise.TryGetProperty("RevealNoteNames", out _));
         Assert.False(savedExercise.TryGetProperty("RevealFingering", out _));
         Assert.False(savedExercise.TryGetProperty("ShowNoteLengths", out _));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Parse_ConflictingFormerExerciseKeyHint_KeepsKeyOptionsChoice(bool keyOptions, bool exercise)
+    {
+        string stored = JsonSerializer.Serialize(new
+        {
+            ShowNextKeys = keyOptions,
+            Exercise = new { RevealKeys = exercise, CoachHints = true },
+        });
+
+        PageOptions options = PageOptionsJson.Parse(stored);
+
+        Assert.Equal(keyOptions, options.ShowNextKeys);
+        Assert.True(options.Exercise.CoachHints);
+        using JsonDocument serialized = JsonDocument.Parse(PageOptionsJson.Serialize(options));
+        Assert.False(serialized.RootElement.GetProperty("Exercise").TryGetProperty("RevealKeys", out _));
     }
 
     /// <summary>

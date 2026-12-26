@@ -30,7 +30,6 @@ internal static class PageOptionsSamples
         NoteReadingTiming = new(NoteReadingMode.RhythmOnly, ExercisePacing.PlayAlong, 45),
         ScaleTiming = new(NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, 90),
         ChordTiming = new(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 72),
-        RevealKeys = true,
         ClickWhilePlaying = false,
         CoachHints = true,
         AutoNext = false,

@@ -152,7 +152,6 @@ try {
     await settled();
     await choose("Piano", "Show note names", /^C notes with octaves/);
     await tick("Piano", /^\s*Highlight next keys\s*$/);
-    await tick("Piano", "Highlight next keys during exercises");
     await tick("Free play", "Play notes with the keyboard");
     await type("Timing", "Beats per measure", 7);
     await choose("Timing", "One beat is a", /^Eighth note/);
@@ -212,6 +211,9 @@ try {
     await page.locator("#panel-menu").getByRole("checkbox", { name: "88-key piano" }).check();
     await page.keyboard.press("Escape");
     assert.equal(await card("Piano").locator(".piano-key-label").count(), 8);
+    await card("Piano").getByRole("button", { name: "Key options" }).click();
+    const keyHint = card("Piano").getByRole("checkbox", { name: "Highlight next keys", exact: true });
+    assert.equal(await keyHint.isChecked(), true, "Hiding and showing the piano keeps next-key highlighting.");
 
     // A score adds the choices of its card. Its meter and tempo are its own and replace only what is shown.
     await openScore();
@@ -219,6 +221,13 @@ try {
     for (const label of ["Note names", "Beat lines", "Fingering", "Note lengths"]) {
         assert.equal(shared[`Staff: ${label}`], changed[`Staff: ${label}`], `${label} keeps its free-play choice in a loaded score.`);
     }
+    assert.equal(await keyHint.isChecked(), true, "Next-key highlighting keeps its free-play choice in a loaded score.");
+    const nextKeys = card("Piano").locator(".piano-key-next");
+    await nextKeys.first().waitFor();
+    await keyHint.uncheck();
+    await nextKeys.first().waitFor({ state: "detached" });
+    await keyHint.check();
+    await nextKeys.first().waitFor();
     await type("Staff", "Measures per page", 3);
     await choose("Loaded score", "Playback staff", /^Treble/);
     await tick("Loaded score", "Play with click");

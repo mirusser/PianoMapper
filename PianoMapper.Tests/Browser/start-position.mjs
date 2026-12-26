@@ -118,7 +118,7 @@ const playToTheEnd = async page => {
 };
 const showNextKeys = async page => {
     await page.getByRole("button", { name: "Key options" }).click();
-    await page.getByText("Highlight next keys during exercises").click();
+    await page.getByRole("checkbox", { name: "Highlight next keys", exact: true }).check();
     await page.getByRole("button", { name: "Key options" }).click();
 };
 // A reading run on record in which G4 went wrong, for the drill of weak notes.

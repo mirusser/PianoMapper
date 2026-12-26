@@ -95,7 +95,6 @@ internal static class PageOptionsJson
         [nameof(ExerciseSettings.NoteReadingTiming)] = WriteTiming(settings.NoteReadingTiming),
         [nameof(ExerciseSettings.ScaleTiming)] = WriteTiming(settings.ScaleTiming),
         [nameof(ExerciseSettings.ChordTiming)] = WriteTiming(settings.ChordTiming),
-        [nameof(ExerciseSettings.RevealKeys)] = settings.RevealKeys,
         [nameof(ExerciseSettings.ClickWhilePlaying)] = settings.ClickWhilePlaying,
         [nameof(ExerciseSettings.CoachHints)] = settings.CoachHints,
         [nameof(ExerciseSettings.AutoNext)] = settings.AutoNext,
@@ -204,7 +203,6 @@ internal static class PageOptionsJson
             NoteReadingTiming = ReadTiming(stored, nameof(ExerciseSettings.NoteReadingTiming), isGuided: false),
             ScaleTiming = ReadTiming(stored, nameof(ExerciseSettings.ScaleTiming), isGuided: true),
             ChordTiming = ReadTiming(stored, nameof(ExerciseSettings.ChordTiming), isGuided: true),
-            RevealKeys = Read(stored, nameof(ExerciseSettings.RevealKeys), defaults.RevealKeys),
             ClickWhilePlaying = Read(stored, nameof(ExerciseSettings.ClickWhilePlaying), defaults.ClickWhilePlaying),
             CoachHints = Read(stored, nameof(ExerciseSettings.CoachHints), defaults.CoachHints),
             // Only one of the two can follow an exercise.
