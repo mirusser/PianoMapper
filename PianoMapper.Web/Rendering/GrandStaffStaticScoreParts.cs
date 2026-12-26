@@ -25,6 +25,8 @@ internal readonly record struct GrandStaffStaticScoreParts(
 {
     internal IReadOnlyList<GrandStaffLengthBar> LengthBars { get; init; } = [];
 
+    internal IReadOnlyList<GrandStaffHeadShift> HeadShifts { get; init; } = [];
+
     internal IReadOnlyList<GrandStaffTupletBracket> TupletBrackets { get; init; } = [];
 
     internal IReadOnlyList<GrandStaffDirection> Directions { get; init; } = [];

@@ -228,6 +228,7 @@ public sealed class PianoCanvasTests
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IJSRuntime, FailingJsRuntime>()
+            .AddSingleton<PianoCanvasScript>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
@@ -259,6 +260,7 @@ public sealed class PianoCanvasTests
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .AddSingleton<PianoCanvasScript>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>

@@ -141,6 +141,72 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Theory]
+    [InlineData(4, NoteLetter.C, 4, 1.15)]
+    [InlineData(2, NoteLetter.C, 4, 1.32)]
+    [InlineData(1, NoteLetter.C, 4, 1.54)]
+    [InlineData(4, NoteLetter.D, 5, -1.15)] // Its stem goes down, so the lower head goes to its left.
+    public void BuildScore_ChordNotesASecondApart_SaysHowFarAHeadStandsFromItsColumn(
+        int denominator,
+        NoteLetter lower,
+        int octave,
+        double expectedDistance)
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(lower, 0, octave), new NoteValue(denominator), 0, 0, Staff.Treble),
+            new(new Pitch(lower + 1, 0, octave), new NoteValue(denominator), 0, 0, Staff.Treble, IsChordContinuation: true),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffHeadShift shift = Assert.Single(scene.HeadShifts);
+        Assert.Equal(expectedDistance, shift.DistanceInStaffSpaces);
+        GrandStaffNote moved = scene.Notes[expectedDistance > 0 ? 1 : 0];
+        GrandStaffNote inColumn = scene.Notes[expectedDistance > 0 ? 0 : 1];
+        Assert.Equal(moved.X, shift.X);
+        Assert.Equal(inColumn.X, shift.ColumnX);
+        Assert.Equal(Math.Sign(expectedDistance), Math.Sign(shift.LimitX - shift.X));
+    }
+
+    [Fact]
+    public void BuildScore_SecondNextToAnotherOnset_LimitsItsHeadToThatNote()
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.C, 0, 4), new NoteValue(8), 0, 0, Staff.Treble),
+            new(new Pitch(NoteLetter.D, 0, 4), new NoteValue(8), 0, 0, Staff.Treble, IsChordContinuation: true),
+            new(new Pitch(NoteLetter.G, 0, 4), new NoteValue(8), 0, 0.5, Staff.Treble),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        Assert.Equal(scene.Notes[2].X, Assert.Single(scene.HeadShifts).LimitX);
+    }
+
+    [Theory]
+    [InlineData(NoteLetter.C, 6, Staff.Treble, 4)] // Two ledger lines over the staff, stem down.
+    [InlineData(NoteLetter.C, 6, Staff.Treble, 8)]
+    [InlineData(NoteLetter.C, 2, Staff.Bass, 4)] // Two under it, stem up.
+    public void BuildScore_NoteFarOffTheStaff_HasAStemToTheMiddleLine(NoteLetter letter, int octave, Staff staff, int denominator)
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(letter, 0, octave), new NoteValue(denominator), 0, 0, staff, BeamState: BeamState.Begin),
+            new(new Pitch(letter, 0, octave), new NoteValue(denominator), 0, 0.5, staff, BeamState: BeamState.End),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(
+            ScoreWithNotes(denominator == 8 ? notes : [notes[0] with { BeamState = BeamState.None }]), firstVisibleMeasure: 0);
+
+        double[] staffLines = [.. scene.Lines
+            .Where(line => line.Kind == GrandStaffLineKind.Staff)
+            .Select(line => line.Y0)
+            .OrderDescending()];
+        double middleY = staffLines[staff == Staff.Treble ? 2 : 7];
+        Assert.All(scene.Notes, note => Assert.Equal(middleY, note.StemEndY!.Value, 6));
+    }
+
+    [Theory]
     [InlineData(1, true)]
     [InlineData(2, false)] // The upper head of a half note chord draws no stem either, but it is no whole note.
     [InlineData(4, false)]
@@ -3913,7 +3979,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal("𝄽", rest.Text);
         Assert.Equal(referenceNoteAtBeatTwo.X, rest.X, precision: 6);
         Assert.Equal(GrandStaffLayout.SeparateStaffY(staffLines[2], staff), rest.Y, precision: 6);
-        Assert.Equal(3 * GrandStaffLayout.GetRenderedStaffSpace(staff), rest.Height!.Value, precision: 6);
+        Assert.Equal(3.1 * GrandStaffLayout.GetRenderedStaffSpace(staff), rest.Height!.Value, precision: 6);
     }
 
     [Theory]
@@ -3947,7 +4013,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         Assert.Equal("𝄾", rest.Text);
         Assert.Equal(referenceNoteAtBeatThree.X, rest.X, precision: 6);
         Assert.Equal(GrandStaffLayout.SeparateStaffY(staffLines[2], staff), rest.Y, precision: 6);
-        Assert.Equal(2 * GrandStaffLayout.GetRenderedStaffSpace(staff), rest.Height!.Value, precision: 6);
+        Assert.Equal(1.98 * GrandStaffLayout.GetRenderedStaffSpace(staff), rest.Height!.Value, precision: 6);
     }
 
     [Theory]

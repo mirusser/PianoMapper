@@ -977,6 +977,7 @@ public sealed class AiScoreComponentsTests
         services.AddSingleton(store);
         services.AddSingleton<IJSRuntime, SilentPageRuntime>();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<PianoCanvasScript>();
         services.AddSingleton<WebAudioSession>();
         services.AddSingleton<IBrowserScoreAudio>(provider => provider.GetRequiredService<WebAudioSession>());
         services.AddSingleton<IBrowserMetronomeAudio>(provider => provider.GetRequiredService<WebAudioSession>());

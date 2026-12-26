@@ -92,17 +92,25 @@ internal static class GrandStaffSceneBuilder
     // GrandStaffLayout.DiatonicStep or "one staff space": canvas.js maps scene-X and scene-Y to
     // pixels using independent scale factors (the canvas is wide and short, not square), so a
     // Y-sized quantity reused as an X quantity here previously rendered roughly 5-6x too wide.
-    // Re-tune only by measuring a real render again, not by recomputing from Y or from a formula.
+    // Re-tune only by measuring a real render again, not by recomputing from Y or from a formula. It is what the spacing
+    // reckons with: canvas.js draws the head as far aside as SecondDistanceInStaffSpaces says (see GrandStaffHeadShift).
     private const double ChordNoteheadDisplacement = 0.016;
+    // The same for half notes, whose heads are a little wider.
+    private const double HalfNoteheadDisplacement = 0.0165;
     // The same where the left head of the 2nd is a whole note's, which reaches further right. As engraved it would be 1.45
     // staff spaces, or 0.025 on the canvas the value above was measured on, but on a 1800 px wide one that leaves a gap.
     private const double WholeNoteheadDisplacement = 0.02;
+    // How far apart the heads of a 2nd stand on the staff, less the stem between them: a quarter's or half note's touches the
+    // stem from the other side, as wide as canvas.js draws it, and whole notes overlap a little, as in the music-theory book.
+    private const double SecondDistanceInStaffSpaces = 1.15;
+    private const double HalfNoteSecondDistanceInStaffSpaces = 1.32;
+    private const double WholeNoteSecondDistanceInStaffSpaces = 1.54;
     // How much of the gap to the neighbouring stem a partial secondary beam may take. Its length is canvas.js's
     // beamHookLengthInStaffSpaces (scene X and staff spaces do not scale alike on a responsive canvas), but sixteenths in
     // a row of five measures are closer than that, and a hook that reaches the next stem reads as that note's beam too.
     private const double BeamHookMaximumGapFraction = 0.5;
     // How far apart canvas.js draws the beams of one group (drawBeam).
-    private const double BeamSpacingInStaffSpaces = 0.6;
+    private const double BeamSpacingInStaffSpaces = 0.75;
     // An octave leap is 3.5 staff spaces; a beam that followed it all the way would be far steeper than an engraved one.
     private const double MaximumBeamRiseInStaffSpaces = 1;
     // Minimum visual gap a displaced chord notehead must keep from its nearest same-staff
@@ -110,20 +118,10 @@ internal static class GrandStaffSceneBuilder
     private const double MinimumOnsetClearance = ChordNoteheadDisplacement * 0.15;
     // An accidental over a note, among the marks: canvas.js draws none of them taller than this.
     private const double AccidentalMarkHeightInStaffSpaces = 2.6;
-    // Smaller than a printed accidental: articulation/ornament marks (a dot, dash, wedge, "tr")
-    // read clearly at a more modest size than an accidental glyph needs to stay legible.
-    private const double NotationMarkHeightInStaffSpaces = 1.2;
-    // canvas.js draws a flat sign in a font of five times its height (the clamp in getGlyphFontSize), so this is what makes a
-    // tenuto's dash as long as a notehead is wide: 1.3 staff spaces. At the other marks' height it was a bar of three.
-    private const double TenutoHeightInStaffSpaces = 0.5;
+    // How far over its clearance from the staff or stem (GrandStaffLayout.GetPointGlyphY) the lowest mark's ink starts.
+    private const double LowestMarkInsetInStaffSpaces = 0.6;
     // The air (in staff spaces) between a mark over a note and what is under it.
     private const double MarkGapInStaffSpaces = 0.2;
-
-    /// <summary>A quarter rest is about three staff spaces tall, centered on the middle line.</summary>
-    private const double RestHeightInStaffSpaces = 3.0;
-
-    /// <summary>An eighth rest is about two staff spaces tall, centered on the middle line.</summary>
-    private const double EighthRestHeightInStaffSpaces = 2.0;
 
     private const int RestStaffLineIndex = 2;
     // How far left of the leftmost chord notehead an arpeggio mark sits — tuned the same way as
@@ -140,9 +138,11 @@ internal static class GrandStaffSceneBuilder
     // score canvas, where a staff space is 7.5 px.
     private const double TupletNumeralHalfHeightInStaffSpaces = 0.9;
     // A slur arcs over its end notes by a cubic Bezier whose control points sit at most canvas.js's
-    // slurMaximumHeightInStaffSpaces (1.6) from the chord between them, so the arc's highest point is 0.75 of that, plus
-    // half its 0.12 staff space stroke.
-    internal const double SlurMaximumApexInStaffSpaces = (0.75 * 1.6) + 0.06;
+    // slurMaximumHeightInStaffSpaces (1.6) from the line between its tips, which stand one staff space off the notes, so the
+    // arc's highest point is 0.75 of that, plus half its 0.19 staff space thickness.
+    internal const double SlurMaximumApexInStaffSpaces = 1 + (0.75 * 1.6) + 0.095;
+    // A slur's tip is that staff space off a head, and half of one off the middle of a staccato dot.
+    private const double SlurTipDotOverlapInStaffSpaces = 0.5;
     private const double OctaveShiftClearanceInStaffSpaces = 2.25;
     private const double OctaveShiftNoteClearanceInStaffSpaces = 0.5;
     private const double OctaveShiftPeakRiseInStaffSpaces = 0.75;
@@ -424,11 +424,14 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<ScoreTie> ties = drawTies
             ? BuildScoreTies(score, visibleNotes, beamOverrides, chordOverrides, rowEndX, trebleLift)
             : [];
+        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords = GetMarkedChords(visibleNotes, keyFifthsByMeasure, trebleLift);
         IReadOnlyList<ScoreSlurArc> slurs = BuildScoreSlurs(
             score,
             visibleNotes,
             visibleNoteAddresses,
+            beamOverrides,
             chordOverrides,
+            markedChords,
             scoreUsesBothStaves,
             clampedMeasure,
             lastMeasureIndexExclusive,
@@ -624,7 +627,6 @@ internal static class GrandStaffSceneBuilder
             }
         }
 
-        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords = GetMarkedChords(visibleNotes, keyFifthsByMeasure, trebleLift);
         var noteAccidentalGlyphIndexes = new int?[visibleNotes.Count];
         for (int visibleNoteIndex = 0; visibleNoteIndex < visibleNotes.Count; visibleNoteIndex++)
         {
@@ -670,7 +672,7 @@ internal static class GrandStaffSceneBuilder
             StemDirection stemDirection = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
             double? renderedStemEndY = isBeamed
                 ? beamOverride.StemEndY
-                : GetImportedStemEndY(note, layout, stemDirection, trebleLift);
+                : layout.HasStem ? GetStemEndY(note, layout, stemDirection, trebleLift) : null;
             renderedNotes.Add(new GrandStaffNote(
                 note.Pitch.ToString(),
                 layout.X,
@@ -766,7 +768,7 @@ internal static class GrandStaffSceneBuilder
                             markedChords[note].GetStaccatoHeadY(stemDirection, renderedStaffSpace), layout.Position.Staff, stemDirection, trebleLift)
                         : marks.Ys[stackedMarkCount++],
                     GrandStaffGlyphKind.Articulation,
-                    GetArticulationHeight(articulation) * renderedStaffSpace));
+                    GetMarkHeight(GetArticulationGlyph(articulation)) * renderedStaffSpace));
             }
 
             foreach (var ornament in GetSetFlags(note.Ornament))
@@ -776,7 +778,7 @@ internal static class GrandStaffSceneBuilder
                     layout.X,
                     marks.Ys[stackedMarkCount++],
                     GrandStaffGlyphKind.Ornament,
-                    NotationMarkHeightInStaffSpaces * renderedStaffSpace));
+                    GetMarkHeight(GetOrnamentGlyph(ornament)) * renderedStaffSpace));
             }
 
             if (note.AccidentalMark is { } accidentalMark)
@@ -836,6 +838,7 @@ internal static class GrandStaffSceneBuilder
             LengthBars = showLengthBars && notationMeasureLayouts.Count > 0
                 ? BuildScoreLengthBars()
                 : [],
+            HeadShifts = GetHeadShifts(visibleNotes, chordOverrides, barlineXs),
             OctaveShifts = octaveShifts,
             TupletBrackets = tupletBrackets,
             Directions = directions,
@@ -1100,8 +1103,9 @@ internal static class GrandStaffSceneBuilder
         double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(layout.Position.Staff);
         List<double> heights =
         [
-            .. GetSetFlags(note.Articulation).Where(mark => mark != ScoreArticulation.Staccato).Select(GetArticulationHeight),
-            .. GetSetFlags(note.Ornament).Select(_ => NotationMarkHeightInStaffSpaces),
+            .. GetSetFlags(note.Articulation).Where(mark => mark != ScoreArticulation.Staccato)
+                .Select(mark => GetMarkHeight(GetArticulationGlyph(mark))),
+            .. GetSetFlags(note.Ornament).Select(mark => GetMarkHeight(GetOrnamentGlyph(mark))),
         ];
         if (note.AccidentalMark is not null)
         {
@@ -1145,7 +1149,7 @@ internal static class GrandStaffSceneBuilder
         foreach (double height in heights)
         {
             double lowestY = GrandStaffLayout.GetPointGlyphY(noteY, layout, stemEndY, trebleLift) +
-                ((height - NotationMarkHeightInStaffSpaces) * staffSpace / 2);
+                (((height / 2) - LowestMarkInsetInStaffSpaces) * staffSpace);
             ys.Add(PlaceNext(height, lowestY));
         }
 
@@ -1422,16 +1426,6 @@ internal static class GrandStaffSceneBuilder
                     continue;
                 }
 
-                double restHeightInStaffSpaces = denominator switch
-                {
-                    1 or 2 => 0.5,
-                    8 => EighthRestHeightInStaffSpaces,
-                    32 => 3.5,
-                    64 => 4,
-                    128 => 4.5,
-                    _ => RestHeightInStaffSpaces,
-                };
-
                 ScoreNotationMeasureLayout layout = notationMeasureLayouts[measureIndex];
                 double x = rest.IsMeasureRest
                     ? (layout.StartX + layout.EndX) / 2
@@ -1443,14 +1437,16 @@ internal static class GrandStaffSceneBuilder
                 double centerY = GrandStaffLayout.SeparateStaffY(staffLines[RestStaffLineIndex], rest.Staff, trebleLift);
                 double verticalOffset = denominator switch { 1 => 0.75, 2 => 0.25, _ => 0 };
                 double y = centerY + (verticalOffset * staffSpace);
-                double halfHeight = restHeightInStaffSpaces * staffSpace / 2;
+                var (above, below) = GetRestInk(restGlyph);
+                above *= staffSpace;
+                below *= staffSpace;
                 int movedSpaces = rest.IsMeasureRest
                     ? 0
-                    : GetRestShiftInStaffSpaces(rest, y, halfHeight, visibleNotes, beamOverrides, chordOverrides, trebleLift);
+                    : GetRestShiftInStaffSpaces(rest, y + above, y - below, visibleNotes, beamOverrides, chordOverrides, trebleLift);
                 if (movedSpaces != 0)
                 {
                     y += movedSpaces * staffSpace;
-                    movedRests.Add(new StaffInk(measureIndex, rest.Staff, y + halfHeight, y - halfHeight));
+                    movedRests.Add(new StaffInk(measureIndex, rest.Staff, y + above, y - below));
                 }
 
                 glyphs.Add(new GrandStaffGlyph(
@@ -1458,7 +1454,7 @@ internal static class GrandStaffSceneBuilder
                     x,
                     y,
                     GrandStaffGlyphKind.Rest,
-                    restHeightInStaffSpaces * staffSpace,
+                    2 * Math.Max(above, below),
                     Dots: rest.IsMeasureRest ? 0 : rest.NoteValue.Dots));
             }
         }
@@ -1473,8 +1469,8 @@ internal static class GrandStaffSceneBuilder
     /// </summary>
     private static int GetRestShiftInStaffSpaces(
         ScoreRest rest,
-        double y,
-        double halfHeight,
+        double restTopY,
+        double restBottomY,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
@@ -1494,7 +1490,7 @@ internal static class GrandStaffSceneBuilder
         double headReach = (GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces + MarkGapInStaffSpaces) * staffSpace;
         double topY = notes.Max(item => GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, rest.Staff, trebleLift)) + headReach;
         double bottomY = notes.Min(item => GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, rest.Staff, trebleLift)) - headReach;
-        if (y - halfHeight >= topY || y + halfHeight <= bottomY)
+        if (restBottomY >= topY || restTopY <= bottomY)
         {
             return 0;
         }
@@ -1513,8 +1509,8 @@ internal static class GrandStaffSceneBuilder
         }
 
         return goesOver
-            ? (int)Math.Ceiling((topY - (y - halfHeight)) / staffSpace)
-            : -(int)Math.Ceiling(((y + halfHeight) - bottomY) / staffSpace);
+            ? (int)Math.Ceiling((topY - restBottomY) / staffSpace)
+            : -(int)Math.Ceiling((restTopY - bottomY) / staffSpace);
     }
 
     /// <summary>
@@ -1600,7 +1596,9 @@ internal static class GrandStaffSceneBuilder
         Score score,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyList<ScoreNoteAddress> visibleNoteAddresses,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords,
         bool scoreUsesBothStaves,
         int firstMeasureIndex,
         int lastMeasureIndexExclusive,
@@ -1612,26 +1610,42 @@ internal static class GrandStaffSceneBuilder
             .Select((address, index) => (address, index))
             .ToDictionary(item => item.address, item => item.index);
 
-        (double X, double Y, Staff Staff)? GetHead(ScoreNoteAddress address)
+        IReadOnlyList<IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)>> chords = BuildChordGroups(visibleNotes);
+
+        // The head of the slurred note's chord that the slur bends around, and the staccato dot on it, if it has one there.
+        (double X, double Y, Staff Staff)? GetHead(ScoreNoteAddress address, StemDirection curveDirection)
         {
             if (!visibleIndexes.TryGetValue(address, out int index))
             {
                 return null;
             }
 
-            var (note, layout) = visibleNotes[index];
-            return (
-                layout.X + (float)(chordOverrides.TryGetValue(note, out var chordOverride) ? chordOverride.XOffset : 0),
-                GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff, trebleLift),
-                layout.Position.Staff);
+            ScoreNote note = visibleNotes[index].Note;
+            var chord = chords.First(chord => chord.Any(item => ReferenceEquals(item.Note, note)));
+            var head = curveDirection == StemDirection.Up
+                ? chord.MaxBy(item => item.Layout.Position.Y)
+                : chord.MinBy(item => item.Layout.Position.Y);
+            Staff staff = head.Layout.Position.Staff;
+            double y = GrandStaffLayout.SeparateStaffY(head.Layout.Position.Y, staff, trebleLift);
+            StemDirection stemDirection = GetDrawnStemDirection(head.Note, head.Layout, beamOverrides, chordOverrides);
+            if (stemDirection != curveDirection &&
+                chord.Any(item => item.Note.Articulation?.HasFlag(ScoreArticulation.Staccato) == true))
+            {
+                double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+                double dotY = GrandStaffLayout.GetStaccatoY(
+                    markedChords[head.Note].GetStaccatoHeadY(stemDirection, staffSpace), staff, stemDirection, trebleLift);
+                y = dotY - ((curveDirection == StemDirection.Up ? 1 : -1) * SlurTipDotOverlapInStaffSpaces * staffSpace);
+            }
+
+            return (GetHeadX(head, chordOverrides), y, staff);
         }
 
         foreach (ScoreSlurSpan span in ScoreSlurSpan.Find(score).Where(span =>
             span.Start.MeasureIndex < lastMeasureIndexExclusive && span.Stop.MeasureIndex >= firstMeasureIndex))
         {
-            var start = GetHead(span.Start);
-            var stop = GetHead(span.Stop);
             var (staff, curveDirection) = GetSlurShape(score, span, scoreUsesBothStaves);
+            var start = GetHead(span.Start, curveDirection);
+            var stop = GetHead(span.Stop, curveDirection);
             IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
             double passingY = GrandStaffLayout.SeparateStaffY(
                 curveDirection == StemDirection.Up ? staffLines[^1] : staffLines[0], staff, trebleLift) +
@@ -2481,6 +2495,7 @@ internal static class GrandStaffSceneBuilder
             TupletBrackets = staticParts.TupletBrackets,
             Directions = staticParts.Directions,
             LengthBars = staticParts.LengthBars,
+            HeadShifts = staticParts.HeadShifts,
             VerticalFitScale = staticParts.VerticalFit.Scale,
         };
     }
@@ -2497,6 +2512,7 @@ internal static class GrandStaffSceneBuilder
             TupletBrackets = staticParts.TupletBrackets,
             Directions = staticParts.Directions,
             LengthBars = staticParts.LengthBars,
+            HeadShifts = staticParts.HeadShifts,
             VerticalFitScale = staticParts.VerticalFit.Scale,
         };
 
@@ -2666,7 +2682,7 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides) =>
         notes
             .Where(item => chordOverrides.TryGetValue(item.Note, out var chordOverride) && chordOverride.XOffset < 0)
-            .Select(item => GetSecondDisplacement([item]))
+            .Select(item => GetSecondDisplacement([item]).X)
             .Append(0)
             .Max();
 
@@ -3000,6 +3016,9 @@ internal static class GrandStaffSceneBuilder
                     16 => 2,
                     _ => 0,
                 };
+                double? stemEndY = hasStem
+                    ? GrandStaffLayout.GetUsualStemEndY(noteY, position.Staff, stemDirection)
+                    : null;
                 renderedNotes.Add(new GrandStaffNote(
                     note.Pitch.ToString(),
                     renderedX,
@@ -3014,6 +3033,7 @@ internal static class GrandStaffSceneBuilder
                     DurationEndX: isActiveSegment && !growsInBrowser
                         ? Math.Max(renderedX, segment.DurationEndX)
                         : null,
+                    StemEndY: stemEndY,
                     LabelY: showNoteLabels ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
                     DurationGrowthLimitX: growsInBrowser ? measureEndX : null,
                     DotOffsetInHalfSpaces: noteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0,
@@ -3046,9 +3066,7 @@ internal static class GrandStaffSceneBuilder
                     renderedX,
                     position.Staff,
                     stemDirection,
-                    hasStem
-                        ? noteY + (stemDirection == StemDirection.Up ? GrandStaffLayout.StemLength : -GrandStaffLayout.StemLength)
-                        : null,
+                    stemEndY,
                     isWhole);
                 tieNoteheads.Add(notehead);
                 if (segment.HasIncomingTie)
@@ -3502,7 +3520,7 @@ internal static class GrandStaffSceneBuilder
         double stemLength = GrandStaffLayout.StemLength + GetExtraLength(levelsThatFit: 3);
         double minimumLength =
             (GrandStaffLayout.MinimumStemLengthInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble)) +
-            GetExtraLength(levelsThatFit: 2);
+            GetExtraLength(levelsThatFit: 1);
         // Heights are counted along the stems, so the outermost one is the highest whichever way they point.
         double[] heads = [.. group.Select(stem => sign * GetBeamSideHeadY(stem, direction, trebleLift))];
         if (group.Any(stem => stem[0].Layout.Position.Staff != group[0][0].Layout.Position.Staff))
@@ -3518,7 +3536,10 @@ internal static class GrandStaffSceneBuilder
         }
 
         double rise = sign * GetBeamRise(group, direction, trebleLift);
-        double usualFirst = Math.Max(heads[0], heads[^1] - rise) + stemLength;
+        Staff staff = group[0][0].Layout.Position.Staff;
+        double middleY = sign * GrandStaffLayout.SeparateStaffY(
+            (staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs)[2], staff, trebleLift);
+        double usualFirst = Math.Max(Math.Max(heads[0], heads[^1] - rise) + stemLength, middleY - Math.Min(0, rise));
         (double first, double last) = (GetImportedEnd(group[0]), GetImportedEnd(group[^1])) is ({ } importedFirst, { } importedLast)
             ? (importedFirst, importedLast)
             : (usualFirst, usualFirst + rise);
@@ -3566,8 +3587,11 @@ internal static class GrandStaffSceneBuilder
         StemDirection direction,
         double trebleLift) =>
         GetImportedStemEndY(note, layout, direction, trebleLift) ??
-        GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff, trebleLift) +
-            (direction == StemDirection.Up ? GrandStaffLayout.StemLength : -GrandStaffLayout.StemLength);
+        GrandStaffLayout.GetUsualStemEndY(
+            GrandStaffLayout.SeparateStaffY(layout.Position.Y, layout.Position.Staff, trebleLift),
+            layout.Position.Staff,
+            direction,
+            trebleLift);
 
     // An imported end belongs to the stem as it was written, so one drawn the other way does not have it.
     private static double? GetImportedStemEndY(
@@ -3660,13 +3684,15 @@ internal static class GrandStaffSceneBuilder
     /// notehead (and everything anchored to it — ledger lines, accidental, fermata) is displaced
     /// to the side of the shared stem, and whether this member draws its own stem/flags at all
     /// (only the chord's stem-owning member does; the rest share its stem visually). <c>StemXOffset</c> is how far that stem
-    /// itself is moved, with its whole chord, beside another voice.
+    /// itself is moved, with its whole chord, beside another voice. <c>DistanceInStaffSpaces</c> is what XOffset stands for on
+    /// the staff (see <see cref="GrandStaffHeadShift"/>).
     /// </summary>
     private readonly record struct ChordNoteOverride(
         double XOffset,
         bool SuppressStem,
         StemDirection? DirectionOverride = null,
-        double StemXOffset = 0);
+        double StemXOffset = 0,
+        double DistanceInStaffSpaces = 0);
 
     /// <summary>
     /// Groups simultaneous notes that form one true MusicXML chord (contiguous
@@ -3717,19 +3743,21 @@ internal static class GrandStaffSceneBuilder
             }
 
             double displacementSign = direction == StemDirection.Up ? 1 : -1;
+            var (secondDisplacement, distanceInStaffSpaces) = GetSecondDisplacement(ordered);
             double maxDisplacement = ClampDisplacementToNeighbor(
                 notes,
                 ordered[0].Note,
                 ordered[0].Layout.Position.Staff,
                 ordered[0].Layout.X,
                 displacementSign,
-                GetSecondDisplacement(ordered));
+                secondDisplacement);
 
             for (int index = 0; index < ordered.Length; index++)
             {
                 chordOverrides[ordered[index].Note] = new ChordNoteOverride(
                     displaced[index] ? displacementSign * maxDisplacement : 0,
-                    SuppressStem: index > 0);
+                    SuppressStem: index > 0,
+                    DistanceInStaffSpaces: displaced[index] ? displacementSign * distanceInStaffSpaces : 0);
             }
 
             if (isBeamed)
@@ -3738,9 +3766,8 @@ internal static class GrandStaffSceneBuilder
             }
 
             Staff staff = ordered[0].Layout.Position.Staff;
-            double stemOffset = direction == StemDirection.Up ? GrandStaffLayout.StemLength : -GrandStaffLayout.StemLength;
-            double stemEndY =
-                GrandStaffLayout.SeparateStaffY(ordered[^1].Layout.Position.Y, staff, trebleLift) + stemOffset;
+            double stemEndY = GrandStaffLayout.GetUsualStemEndY(
+                GrandStaffLayout.SeparateStaffY(ordered[^1].Layout.Position.Y, staff, trebleLift), staff, direction, trebleLift);
             beamOverrides[ordered[0].Note] = (direction, stemEndY, BeamCount: 0);
         }
 
@@ -3749,9 +3776,52 @@ internal static class GrandStaffSceneBuilder
 
     private static bool IsWholeNote(ScoreNoteLayout layout) => !layout.HasStem;
 
-    /// <summary>How far apart the heads of a 2nd stand when <paramref name="left"/> are the ones on its left.</summary>
-    private static double GetSecondDisplacement(IEnumerable<(ScoreNote Note, ScoreNoteLayout Layout)> left) =>
-        left.Any(item => IsWholeNote(item.Layout)) ? WholeNoteheadDisplacement : ChordNoteheadDisplacement;
+    /// <summary>
+    /// How far apart the heads of a 2nd stand when <paramref name="left"/> are the ones on its left: in scene-X units, and on
+    /// the staff.
+    /// </summary>
+    private static (double X, double InStaffSpaces) GetSecondDisplacement(IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> left) =>
+        left.Any(item => IsWholeNote(item.Layout))
+            ? (WholeNoteheadDisplacement, WholeNoteSecondDistanceInStaffSpaces)
+            : left.Any(item => item.Layout.HeadStyle != NoteHeadStyle.Filled)
+                ? (HalfNoteheadDisplacement, HalfNoteSecondDistanceInStaffSpaces)
+                : (ChordNoteheadDisplacement, SecondDistanceInStaffSpaces);
+
+    /// <summary>The heads that <see cref="ApplyChordLayout"/> moved aside, once per place.</summary>
+    private static GrandStaffHeadShift[] GetHeadShifts(
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> notes,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        IReadOnlyList<float> barlineXs)
+    {
+        var shifts = new Dictionary<double, GrandStaffHeadShift>();
+        foreach (var item in notes)
+        {
+            var (note, layout) = item;
+            if (!chordOverrides.TryGetValue(note, out var chordOverride) || chordOverride.XOffset == 0)
+            {
+                continue;
+            }
+
+            double[] others =
+            [
+                GrandStaffLayout.ScoreX0,
+                GrandStaffLayout.ScoreX1,
+                .. barlineXs,
+                .. notes
+                    .Where(other =>
+                        other.Layout.Position.Staff == layout.Position.Staff &&
+                        (other.Note.MeasureIndex, other.Note.BeatOffset) != (note.MeasureIndex, note.BeatOffset))
+                    .Select(other => (double)GetHeadX(other, chordOverrides)),
+            ];
+            double limitX = chordOverride.XOffset > 0
+                ? others.Where(x => x > layout.X).DefaultIfEmpty(GrandStaffLayout.ScoreX1).Min()
+                : others.Where(x => x < layout.X).DefaultIfEmpty(GrandStaffLayout.ScoreX0).Max();
+            float x = GetHeadX(item, chordOverrides);
+            shifts.TryAdd(x, new GrandStaffHeadShift(x, layout.X, chordOverride.DistanceInStaffSpaces, limitX));
+        }
+
+        return [.. shifts.Values];
+    }
 
     /// <summary>
     /// Clamps a requested chord-notehead displacement so it can never cross past the nearest
@@ -3860,18 +3930,21 @@ internal static class GrandStaffSceneBuilder
             for (int index = 0; index < ordered.Length; index++)
             {
                 double shift = 0;
+                double distanceInStaffSpaces = 0;
                 if (displaced[index])
                 {
                     StemDirection ownDirection = directionOverrides[index] ?? ResolveChordStemDirection(ordered[index]);
                     double displacementSign = ownDirection == StemDirection.Up ? 1 : -1;
                     var anchor = ordered[index][0];
+                    var second = GetSecondDisplacement(displacementSign > 0 ? ordered[index - 1] : ordered[index]);
+                    distanceInStaffSpaces = displacementSign * second.InStaffSpaces;
                     shift = ClampDisplacementToNeighbor(
                         notes,
                         anchor.Note,
                         anchor.Layout.Position.Staff,
                         anchor.Layout.X,
                         displacementSign,
-                        GetSecondDisplacement(displacementSign > 0 ? ordered[index - 1] : ordered[index])) * displacementSign;
+                        second.X) * displacementSign;
                 }
 
                 if (shift == 0 && directionOverrides[index] is null)
@@ -3888,6 +3961,7 @@ internal static class GrandStaffSceneBuilder
                     {
                         XOffset = existing.XOffset + shift,
                         StemXOffset = shift,
+                        DistanceInStaffSpaces = existing.DistanceInStaffSpaces + distanceInStaffSpaces,
                         DirectionOverride = directionOverrides[index] ?? existing.DirectionOverride,
                     };
                 }
@@ -4216,17 +4290,41 @@ internal static class GrandStaffSceneBuilder
         _ => string.Empty,
     };
 
-    private static double GetArticulationHeight(ScoreArticulation articulation) => articulation switch
+    /// <summary>
+    /// How tall a mark over or under a note is, in staff spaces: the outlines that canvas.js draws
+    /// (wwwroot/js/grand-staff-marks.js).
+    /// </summary>
+    internal static double GetMarkHeight(string mark) => mark switch
     {
-        ScoreArticulation.Staccato => GrandStaffLayout.StaccatoHeightInStaffSpaces,
-        ScoreArticulation.Tenuto => TenutoHeightInStaffSpaces,
-        _ => NotationMarkHeightInStaffSpaces,
+        "●" => GrandStaffLayout.StaccatoHeightInStaffSpaces,
+        "–" => 0.14,
+        ">" or "▾" => 0.92,
+        "^" => 1.3,
+        "𝄒" => 1.06,
+        "𝄓" => 2.03,
+        "tr" => 1.54,
+        "𝆗" or "𝆘" => 1.19,
+        "𝆜𝆠𝆝" => 1.69,
+        "𝆜𝆝" => 1,
+        "𝆜𝆜𝆝" => 1.01,
+        "𝄐" or "𝄑" => GrandStaffLayout.FermataHeightInStaffSpaces,
+        _ => throw new ArgumentOutOfRangeException(nameof(mark), mark, message: null),
     };
 
-    // "●" (not the visually lighter "•") and ">" both measure a normal, letter-like bounding
-    // box height in canvas.js's dynamic glyph-sizing math, unlike "–" (an en dash, tenuto's mark)
-    // — see the minimumMeasuredHeight comment in canvas.js's drawGlyph for why that still needs a
-    // defensive clamp rather than a "just pick a well-behaved character" fix alone.
+    /// <summary>How far a rest's ink reaches above and below its place, in staff spaces (see <see cref="GetMarkHeight"/>).</summary>
+    internal static (double Above, double Below) GetRestInk(string rest) => rest switch
+    {
+        "𝄻" => (0.25, 0.33),
+        "𝄼" => (0.26, 0.25),
+        "𝄽" => (1.55, 1.44),
+        "𝄾" => (0.86, 0.99),
+        "𝄿" => (0.86, 2.04),
+        "𝅀" => (1.87, 2.02),
+        "𝅁" => (1.86, 3.04),
+        "𝅂" => (2.87, 3.05),
+        _ => throw new ArgumentOutOfRangeException(nameof(rest), rest, message: null),
+    };
+
     private static string GetArticulationGlyph(ScoreArticulation articulation) => articulation switch
     {
         ScoreArticulation.Staccato => "●",

@@ -87,7 +87,7 @@ typography:
     fontWeight: 900
     letterSpacing: "0.1em"
   notation:
-    fontFamily: "'Noto Music', 'Bravura Text', serif"
+    fontFamily: "'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif"
 rounded:
   key: "0.18rem"
   check: "0.35rem"
@@ -275,7 +275,7 @@ Grades, as dark/light pairs: correct #5ed99e / #007650 (a bluish green), wrong p
 ## Typography
 
 **UI Font:** Inter, then ui-sans-serif, system-ui, sans-serif. No font file ships with the app, so it renders in the system sans wherever Inter is not installed (Noto Sans on the developer's machine).
-**Notation Fonts:** Noto Music, then Bravura Text, for rests, ornaments and other glyphs. The clefs, the accidentals and time signatures are outlines, not text (see Shapes).
+**Notation Font:** Noto Serif, then Georgia and DejaVu Serif, for the words beside the notes: tempo, dynamics, chord symbols, tuplet and octave numerals. Every sign is an outline, not text (see Shapes), because a phone may have no music font. Only the note in a tempo mark is still a character.
 
 Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by default (700), and headings go heavier (800 to 900) instead of larger. Uppercase with wide letter spacing marks the labels of the page's structure.
 
@@ -320,7 +320,9 @@ Flat, with tonal layers. Depth comes from see-through violet fills over the lit 
 
 Gently rounded and consistent. Controls use 0.6rem corners, tiles and canvases 0.65rem, section boxes 0.7rem, cards and popovers 0.75rem, so each container is a little rounder than what it holds. Status notices use 0.7rem corners. Counters are pills (999px). Up to 48rem the boxes inside a card have no border, so they have no corners either. Piano keys are square at the top with tiny 0.18rem corners at the bottom, like real keys. Inside a joined row (segmented pickers, the sound source picker), only the end segments are rounded, at `calc(0.6rem - 1px)`, so a chosen end segment's ring follows the corner.
 
-Marks are drawn by hand in CSS or SVG: chevrons are rotated 2px Spotlight Magenta Glow corners, the tick is an SVG path with round caps, and the ☰ icon is three 2px gradient bars. On the staff, the brace and the note flags are filled outlines traced from the user's reference engravings (`grand-staff-brace.js`, `grand-staff-flag.js`). The clefs, the accidentals and the digits of a time signature are filled outlines from an openly licensed engraving font (`grand-staff-signs.js`), at the sizes of the music-theory book; the small staff pictures draw the same ones. Spacing on the staff is measured in staff spaces, not in canvas units.
+Marks are drawn by hand in CSS or SVG: chevrons are rotated 2px Spotlight Magenta Glow corners, the tick is an SVG path with round caps, and the ☰ icon is three 2px gradient bars. On the staff, the brace and the note flags are filled outlines traced from the user's reference engravings (`grand-staff-brace.js`, `grand-staff-flag.js`). The clefs, the accidentals and the digits of a time signature are filled outlines from an openly licensed engraving font (`grand-staff-signs.js`), at the sizes of the music-theory book; the small staff pictures draw the same ones. Rests, articulations, ornaments, pedal marks, segno and coda come from the same font (`grand-staff-marks.js`). Spacing on the staff is measured in staff spaces, not in canvas units.
+
+Staff lines, ledger lines, barlines, stems and brackets are ruled at one thickness, 0.08 staff space and at least 1px. A stem's outer edge is flush with its notehead's, and a beam is 0.5 staff space thick with upright ends flush with its outer stems.
 
 ## Components
 

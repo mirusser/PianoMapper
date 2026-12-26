@@ -105,6 +105,7 @@ public sealed class GrandStaffColorKeyTests
         await using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .AddSingleton<PianoCanvasScript>()
             .BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 

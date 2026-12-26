@@ -201,7 +201,7 @@ public sealed class PianoInputLatencyTests
 
             if (identifier == "render")
             {
-                DrawnRows.Add((GrandStaffScene)args![1]!);
+                DrawnRows.Add(((CanvasSceneJson)args![1]!).Scene);
             }
 
             return identifier switch

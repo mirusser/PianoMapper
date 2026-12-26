@@ -22,7 +22,8 @@ public static class GrandStaffLayout
     // ledger lines; a score window that reaches further (a C7 has five) is moved, or shrunk, to fit by the web
     // project's GrandStaffVerticalFit, which leaves every window that already fits exactly as placed here.
     private const double GrandStaffVerticalOffset = -0.12;
-    public const double StemLength = DiatonicStep * GrandStaffVerticalScale * 6;
+    // An octave (3.5 staff spaces), as in the music-theory book (figure 4.2.1, p. 18).
+    public const double StemLength = DiatonicStep * GrandStaffVerticalScale * 7;
     // The gap between the staves holds the treble staff's low notes and note names and, since fingering moved above
     // each staff, the bass fingering lane too. Each staff sits one diatonic step further from the centre than it did
     // (6 steps before): 3.8 px each, so 7.5 px more gap, at the 240 px minimum score canvas. That keeps a high bass
@@ -48,11 +49,11 @@ public static class GrandStaffLayout
     // One without a beam is 3.5 long, longer to keep clear of other notation, or as long as it takes to reach the middle line.
     private const double MaximumOrdinaryStemLengthInStaffSpaces = 8;
     public const double NotationStrokePaddingInStaffSpaces = 0.25;
-    public const double FermataHeightInStaffSpaces = 1.5;
+    public const double FermataHeightInStaffSpaces = 1.6;
     public const double FermataClearanceInStaffSpaces = 0.75;
     public const double PointGlyphClearanceInStaffSpaces = 0.75;
 
-    public const double StaccatoHeightInStaffSpaces = 0.35;
+    public const double StaccatoHeightInStaffSpaces = 0.4;
 
     private const int TrebleBottomDiatonicIndex = 30; // E4
     private const int BassBottomDiatonicIndex = 18; // G2
@@ -578,6 +579,18 @@ public static class GrandStaffLayout
             dotHalfSpacesFromTop >= Math.Min(bottomLine, halfSpacesFromTop) &&
             dotHalfSpacesFromTop <= Math.Max(0, halfSpacesFromTop);
         return noteY + (sign * (isOnLine ? 1.5 : 1.0) * staffSpace);
+    }
+
+    /// <summary>
+    /// Where a stem without a written end ends: an octave from its note, or at the staff's middle line when its note is further
+    /// off the staff than that.
+    /// </summary>
+    public static double GetUsualStemEndY(double noteY, Staff staff, StemDirection direction, double trebleLift = 0)
+    {
+        double middleY = SeparateStaffY((staff == Staff.Treble ? TrebleLineYs : BassLineYs)[2], staff, trebleLift);
+        return direction == StemDirection.Up
+            ? Math.Max(noteY + StemLength, middleY)
+            : Math.Min(noteY - StemLength, middleY);
     }
 
     /// <summary>Whether a note is on a line (the staff's or a ledger line) rather than in a space.</summary>

@@ -517,9 +517,8 @@ test("the rows of the staff share one sheet that has the canvas's own paper and 
     assert.doesNotMatch(sheet, /gap/);
     assert.match(sheet, /background:\s*var\(--sheet-paper\);/);
     assert.match(sheet, /border:\s*1px solid var\(--sheet-edge\);/);
-    assert.match(canvas, /border-color:\s*transparent;/, "The sheet has the only edge.");
+    assert.match(canvas, /border:\s*0;/, "The sheet has the only edge, and the picture is not fitted inside another.");
     assert.match(canvas, /background:\s*none;/);
-    assert.match(declarationsOf(rules, ".score-canvas-layer"), /margin-inline:\s*-1px;/, "The canvases keep their size.");
     // Clipping would put the playback cursor's layer behind a mask, and an inset shadow in place of the border dropped
     // frames in Firefox while a score was playing.
     assert.doesNotMatch(sheet, /overflow|clip-path|mask|box-shadow/);

@@ -14,6 +14,7 @@ import {
     hitTestScoreNote,
     initialize,
     initializeScoreCanvas,
+    ledgerLineKind,
     mapAbsoluteBeatToScoreX,
     mapScoreNotationBeatToX,
     nextLiveFrameTime,
@@ -25,6 +26,7 @@ import {
     repeatBackwardLineKind,
     repeatBothLineKind,
     repeatForwardLineKind,
+    restGlyphKind,
     setGrandStaffVerticalFitScale,
     staffLineKind,
     startLiveGrandStaffCursor,
@@ -40,6 +42,7 @@ import {
     initialize as initializeAudio,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
 import { grandStaffBraceAspect } from "../../PianoMapper.Web/wwwroot/js/grand-staff-brace.js";
+import { grandStaffMarks } from "../../PianoMapper.Web/wwwroot/js/grand-staff-marks.js";
 import { grandStaffSigns } from "../../PianoMapper.Web/wwwroot/js/grand-staff-signs.js";
 
 test("score cursor mapping fits five measures across the score width", () => {
@@ -314,7 +317,6 @@ class FakeCanvas {
     height = 0;
     clientWidth = 640;
     clientHeight = 240;
-    clientLeft = 0;
     style = {
         height: "",
         removeProperty(property) {
@@ -1365,18 +1367,16 @@ test("a live cursor stands on the first beat until the first key, then moves fro
     }
 });
 
-test("the resting live cursor covers the barline it stands on, inside the canvas's border", async () => {
+test("the resting live cursor covers the barline it stands on", async () => {
     const harness = await createScoreCursorHarness(1);
     const cursorOverlay = { style: {} };
     const canvas = harness.createCanvas(cursorOverlay);
-    canvas.clientLeft = 1;
 
     try {
         render(canvas, createEditableScoreScene([]), false, false);
         startLiveGrandStaffCursor(canvas, { ...liveCursorAtSixtyBpm, anchorSeconds: null });
 
-        // The browser fits the 640 px picture between the 1 px borders, so into 638 px that start 1 px in.
-        const barlineX = 1 + mapSceneXToPixels(mapAbsoluteBeatToScoreX(0, 4, 0)) * 638 / 640;
+        const barlineX = mapSceneXToPixels(mapAbsoluteBeatToScoreX(0, 4, 0));
         assertClose(Number.parseFloat(cursorOverlay.style.transform.slice(12)) + 1, barlineX);
     } finally {
         await harness.dispose();
@@ -2372,8 +2372,8 @@ test("a forward repeat sign draws a heavy line, a thin line and two dots on each
     const [heavy, thin] = sign.lines;
     assertClose(heavy.width, 0.6 * signStaffSpace, "heavy line");
     assertClose(thin.left - heavy.right, 0.45 * signStaffSpace, "gap between the lines");
-    // 0.13 staff space would be 0.98 px; the thin line is never thinner than a plain barline.
-    assertClose(thin.width, 1.5, "thin line");
+    // 0.13 staff space would be 0.98 px; the thin line is never thinner than a pixel.
+    assertClose(thin.width, 1, "thin line");
     for (const line of sign.lines) {
         assertClose(line.top, signPixelY(signTrebleBottomY + (4 * 0.0738)), "a line starts at the top treble line");
         assertClose(line.bottom, signPixelY(signBassBottomY), "a line ends at the bottom bass line");
@@ -2514,7 +2514,7 @@ for (const [width, height, staffSpace] of [[928, 240, signStaffSpace], [1810, 30
         assert.equal(lines.length, 2);
         const [thin, thick] = lines;
         assertClose((thin.left + thin.right) / 2, pixelX(0.5), "the thin line on the measure's end");
-        assertClose(thin.width, 1.5, "thin line");
+        assertClose(thin.width, engravedLineWidth(staffSpace), "thin line");
         assertClose(thick.width, 0.6 * staffSpace, "thick line, as heavy as a repeat sign's");
         assertClose(thick.left - thin.right, 0.45 * staffSpace, "gap between the lines");
     });
@@ -3108,7 +3108,7 @@ for (const [side, noteOffset] of [["right", 0.04], ["left", -0.04]]) {
 test("a review ring stays off a repeat sign's whole width", () => {
     // The head's left edge is 1.5 px right of the dots: a ring at its usual distance would cross them.
     const x = 0.1;
-    const signHalfWidth = ((0.6 + 0.45 + 0.57) * signStaffSpace + 1.5 + 2) / 2;
+    const signHalfWidth = ((0.6 + 0.45 + 0.57) * signStaffSpace + 1 + 2) / 2;
     const noteX = x + ((signHalfWidth + 1.5 + (0.6 * signStaffSpace)) / 446);
     const context = renderGrandStaffScene(repeatSignScene(repeatForwardLineKind, x, {
         notes: [{ x: noteX, y: 0.6, isActive: false, isFilled: true, reviewMark: reviewMarkTiming, reviewMarkGroup: 0 }],
@@ -3215,7 +3215,7 @@ test("a bracket at a forward sign stays left of it when it ends there, and start
         ],
         { kind: repeatForwardLineKind });
     const bracket = drawnEndingBracket(context);
-    const signLeft = signPixelX(0.1) - ((((0.6 + 0.45 + 0.57) * signStaffSpace) + 1.5 + 2) / 2);
+    const signLeft = signPixelX(0.1) - ((((0.6 + 0.45 + 0.57) * signStaffSpace) + 1 + 2) / 2);
 
     assertClose(bracket.lines[0].x1, signLeft, "the end");
     assertClose(bracket.lines[1].x, signLeft, "the start");
@@ -3279,9 +3279,10 @@ test("a tuplet bracket runs past its outer heads, hooks down and leaves a gap fo
     assert.equal(text, "3");
     assertClose(x, (left.x + right.x1) / 2, "numeral's centre");
     assertClose(y, bracketLinePixelY, "numeral's height");
-    // The fake font is half an em (9 px) wide.
-    assertClose(left.x1, x - 4.5 - 3, "gap's left edge");
-    assertClose(right.x, x + 4.5 + 3, "gap's right edge");
+    // The fake font is half an em wide.
+    const halfWidth = Number.parseFloat(/([\d.]+)px/.exec(labels[0].font)[1]) / 4;
+    assertClose(left.x1, x - halfWidth - 3, "gap's left edge");
+    assertClose(right.x, x + halfWidth + 3, "gap's right edge");
 });
 
 const directionY = signTrebleBottomY + (8 * 0.0738);
@@ -3302,27 +3303,25 @@ test("direction texts start over their head's left edge, and dynamics and pedal 
     const context = renderDirections([
         { kind: 0, text: "Grave", x: -0.6 },
         { kind: 3, text: "ff", x: 0 },
-        { kind: 4, text: "P", x: 0.4 },
+        { kind: 4, text: "𝆮", x: 0.4 },
     ]);
 
-    const [words, dynamics, pedal] = ["Grave", "ff", "P"].map(text => context.fillTextCalls.find(call => call.args[0] === text));
+    const [words, dynamics] = ["Grave", "ff"].map(text => context.fillTextCalls.find(call => call.args[0] === text));
     assertClose(textExtent(words).left, signPixelX(-0.6) - (0.6 * signStaffSpace), "words");
-    for (const [call, x] of [[dynamics, 0], [pedal, 0.4]]) {
-        const { left, right } = textExtent(call);
-        assertClose((left + right) / 2, signPixelX(x), call.args[0]);
-    }
+    const { left, right } = textExtent(dynamics);
+    assertClose((left + right) / 2, signPixelX(0), "dynamics");
     assert.match(words.font, /bold .*serif/);
     assert.match(dynamics.font, /italic bold .*serif/);
-    assert.match(pedal.font, /^[\d.]+px 'Noto Music'/);
-    for (const call of [words, dynamics, pedal]) {
+    for (const call of [words, dynamics]) {
         const size = Number.parseFloat(/([\d.]+)px/.exec(call.font)[1]);
         assert.ok(size > 1.5 * signStaffSpace && size < 4 * signStaffSpace, `${call.args[0]} is ${size} px`);
     }
     for (const call of [words, dynamics]) {
         assert.ok(Math.abs(call.args[2] - directionPixelY) < signStaffSpace, `${call.args[0]} is near the middle of its lane`);
     }
-    // The fake font's ink reaches 80 up from the baseline and 20 down.
-    assertClose(pedal.args[2], directionPixelY + 30, "a pedal sign's ink is centred in its lane");
+    const pedal = inkOf(context.filledPolygonCalls.at(-1));
+    assertClose((pedal.left + pedal.right) / 2, signPixelX(0.4), "the pedal sign's centre");
+    assertClose((pedal.top + pedal.bottom) / 2, directionPixelY, "a pedal sign's ink is centred in its lane");
 });
 
 test("the parentheses of a held pedal are as tall as its sign, around it and centred with it", () => {
@@ -3331,22 +3330,33 @@ test("the parentheses of a held pedal are as tall as its sign, around it and cen
         ...repeatSignScene(barlineKind, 0.5),
         directions: [{ kind: 4, text: `(${sign})`, x: 0.4, y: directionY, endX: null, startOpening: 0, endOpening: 0 }],
     }, 928, 240, {
-        // At one font size the sign's ink is 50 px tall and a parenthesis' 100, reaching further under the baseline.
-        [sign]: { actualBoundingBoxAscent: 45, actualBoundingBoxDescent: 5, actualBoundingBoxRight: 50, width: 60 },
         "(": { actualBoundingBoxAscent: 75, actualBoundingBoxDescent: 25, actualBoundingBoxRight: 30, width: 30 },
         ")": { actualBoundingBoxAscent: 75, actualBoundingBoxDescent: 25, actualBoundingBoxRight: 30, width: 30 },
     });
 
-    const [left, middle, right] = ["(", sign, ")"].map(text => context.fillTextCalls.find(call => call.args[0] === text));
-    const fontSize = call => Number.parseFloat(/([\d.]+)px/.exec(call.font)[1]);
-    assertClose(middle.args[2], directionPixelY + 20, "the sign's ink is centred in its lane");
+    const [left, right] = ["(", ")"].map(text => context.fillTextCalls.find(call => call.args[0] === text));
+    const pedal = inkOf(context.filledPolygonCalls.at(-1));
+    assertClose((pedal.top + pedal.bottom) / 2, directionPixelY, "the sign's ink is centred in its lane");
     for (const parenthesis of [left, right]) {
-        assertClose(fontSize(parenthesis), fontSize(middle) / 2, "a parenthesis is as tall as the sign");
+        // Its ink is as tall as its font size.
+        assertClose(Number.parseFloat(/([\d.]+)px/.exec(parenthesis.font)[1]), pedal.bottom - pedal.top, "as tall as the sign");
         assertClose(parenthesis.args[2], directionPixelY + 25, "its ink is centred in the lane");
     }
-    assertClose(middle.args[1], left.args[1] + 30, "the sign follows the left one");
-    assertClose(right.args[1], middle.args[1] + 60, "the right one follows the sign");
-    assertClose(middle.args[1] + 30, signPixelX(0.4), "the sign is centred on its onset");
+    assertClose(pedal.left, left.args[1] + 30, "the sign follows the left one");
+    assertClose(right.args[1], pedal.right, "the right one follows the sign");
+    assertClose((pedal.left + pedal.right) / 2, signPixelX(0.4), "the sign is centred on its onset");
+});
+
+test("a segno or coda in a line of words is drawn from its outline, in its place among them", () => {
+    const context = renderDirections([{ kind: 0, text: "𝄋 Allegro", x: 0 }]);
+
+    const segno = inkOf(context.filledPolygonCalls.at(-1));
+    const [words] = context.fillTextCalls;
+    assert.deepEqual(context.fillTextCalls.map(call => call.args[0]), [" Allegro"]);
+    assertClose(segno.left, signPixelX(0) - (0.6 * signStaffSpace), "the segno starts the line");
+    assertClose(words.args[1], segno.right, "the words follow it");
+    assertClose((segno.top + segno.bottom) / 2, directionPixelY, "the segno is centred in the lane");
+    assert.ok(segno.bottom - segno.top <= 2.2 * signStaffSpace, "it stays inside its lane");
 });
 
 test("direction marks of one lane move apart where they would overlap, and stay on the staff", () => {
@@ -4082,19 +4092,65 @@ test("score-only canvas owns independent resize, scene cache, and disposal state
     });
 });
 
-test("grand staff sizes a glyph drawn as text to its requested height", () => {
-    const scoreContext = renderGrandStaffScene({
-        kind: 0,
-        lines: [],
-        glyphs: [{ text: "𝄐", x: -0.87, y: 0.2, kind: 4, height: 0.2 }],
-        notes: [],
-        beams: [],
-        shouldClipNotesAtClefs: false,
-    });
+const inkOf = ({ contours }) => {
+    const points = contours.flat();
+    const [xs, ys] = [points.map(point => point.x), points.map(point => point.y)];
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+};
 
-    assert.equal(scoreContext.measureTextCalls, 2);
-    assert.equal(scoreContext.fillTextCalls[0].args[0], "𝄐");
-    assert.ok(Math.abs(Number.parseFloat(scoreContext.fillTextCalls[0].font) - 20.4) < 1e-9);
+for (const [name, kind, texts] of [
+    ["fermatas", 4, ["𝄐", "𝄑"]],
+    ["articulations", 6, ["●", "–", ">", "^", "▾", "𝄒", "𝄓"]],
+    ["ornaments", 7, ["tr", "𝆗", "𝆘", "𝆜𝆠𝆝", "𝆜𝆝", "𝆜𝆜𝆝"]],
+]) {
+    test(`${name} are drawn from their engraved outlines, centred on their places, without any font`, () => {
+        for (const text of texts) {
+            const context = renderGrandStaffScene(
+                { ...repeatSignScene(barlineKind, 0.5), glyphs: [{ text, x: 0, y: 0, kind, height: 0.1 }] }, 928);
+            const ink = inkOf(context.filledPolygonCalls[0]);
+            const { width, top, bottom } = grandStaffMarks[text];
+
+            assert.deepEqual(context.fillTextCalls, [], text);
+            assertClose((ink.left + ink.right) / 2, signPixelX(0), `${text}'s centre`);
+            assertClose((ink.top + ink.bottom) / 2, signPixelY(0), `${text}'s height on the canvas`);
+            assertClose(ink.right - ink.left, width * signStaffSpace, `${text}'s width`);
+            assertClose(ink.bottom - ink.top, (bottom - top) * signStaffSpace, `${text}'s size`);
+        }
+    });
+}
+
+test("a rest stands on the line that it belongs to, whatever its shape", () => {
+    // The scene has a whole and a half rest a quarter of a space off that line, and the others on the middle line.
+    for (const [text, edge, offset] of [["𝄻", "top", -0.25], ["𝄼", "bottom", 0.25], ["𝄽", "top", -1.548], ["𝄿", "bottom", 2.04]]) {
+        const context = renderGrandStaffScene(
+            { ...repeatSignScene(barlineKind, 0.5), glyphs: [{ text, x: 0, y: 0, kind: restGlyphKind, height: 0.2 }] }, 928);
+        const ink = inkOf(context.filledPolygonCalls[0]);
+
+        assert.deepEqual(context.fillTextCalls, [], text);
+        assertClose((ink.left + ink.right) / 2, signPixelX(0), `${text}'s centre`);
+        assertClose(ink[edge], signPixelY(0) + (offset * signStaffSpace), `${text}'s ${edge}`);
+    }
+});
+
+test("a tuplet's and an octave line's numerals are bold italics, and the tuplet's are little taller than a staff space", () => {
+    const context = renderGrandStaffScene({
+        ...repeatSignScene(barlineKind, 0.5),
+        glyphs: [
+            { text: "3", x: 0, y: 0.6, kind: 5 },
+            { text: "8va", x: 0.2, y: 0.6, kind: octaveShiftNumeralGlyphKind },
+        ],
+        tupletBrackets: [{ x0: -0.4, x1: -0.1, y: 0.6, text: "3" }],
+    }, 928);
+
+    for (const { args: [text], font } of context.fillTextCalls) {
+        assert.match(font, /^italic bold [\d.]+px 'Noto Serif'/, text);
+    }
+    const sizes = context.fillTextCalls.map(({ font }) => Number.parseFloat(/([\d.]+)px/.exec(font)[1]));
+    assert.equal(sizes.length, 3);
+    // Digits of a serif font are about 0.7 of its size tall.
+    for (const size of [Math.min(...sizes)]) {
+        assert.ok(size * 0.7 >= signStaffSpace && size * 0.7 <= 1.3 * signStaffSpace, `${size} px`);
+    }
 });
 
 test("grand staff draws octave-shift lines dashed and resets the dash pattern", () => {
@@ -4110,37 +4166,6 @@ test("grand staff draws octave-shift lines dashed and resets the dash pattern", 
     assert.equal(scoreContext.lineDashCalls.length, 2);
     assert.ok(scoreContext.lineDashCalls[0].length > 0);
     assert.deepEqual(scoreContext.lineDashCalls[1], []);
-});
-
-test("grand staff clamps a flat glyph's computed font size instead of blowing it up", () => {
-    // Regression test for a real bug found by screenshot-verifying the tenuto articulation mark
-    // (an en dash "–") against the running app: its actualBoundingBoxAscent+Descent measures far
-    // smaller than a normal letter/digit/musical-symbol glyph (a "flat" mark, centered near the
-    // baseline), which inflated the computed font size unboundedly and rendered as an oversized
-    // blob overlapping neighboring notes. drawGlyph now floors the measured-height divisor.
-    const normalGlyph = { text: "X", x: 0, y: 0, kind: 5, height: 0.2 };
-    const flatGlyph = { text: "-", x: 0, y: 0, kind: 5, height: 0.2 };
-    const baseScene = { kind: 0, lines: [], notes: [], beams: [], shouldClipNotesAtClefs: false };
-
-    const normalContext = renderGrandStaffScene(
-        { ...baseScene, glyphs: [normalGlyph] },
-        640,
-        240,
-        { X: { actualBoundingBoxAscent: 60, actualBoundingBoxDescent: 15, actualBoundingBoxRight: 40 } });
-    const flatContext = renderGrandStaffScene(
-        { ...baseScene, glyphs: [flatGlyph] },
-        640,
-        240,
-        { "-": { actualBoundingBoxAscent: 5, actualBoundingBoxDescent: 1, actualBoundingBoxRight: 40 } });
-
-    const normalFontSize = Number.parseFloat(normalContext.fillTextCalls[0].font);
-    const flatFontSize = Number.parseFloat(flatContext.fillTextCalls[0].font);
-    // Unclamped, this would be a 75/6 ≈ 12.5x blowup relative to the normal glyph. The floor
-    // bounds it to 75/20 = 3.75x.
-    assert.ok(
-        flatFontSize <= normalFontSize * 4,
-        `expected the flat glyph's font size (${flatFontSize}) to stay within a bounded multiple ` +
-            `of the normal glyph's (${normalFontSize}), not blow up unbounded`);
 });
 
 test("grand staff colors an accidental glyph to match its note", () => {
@@ -4370,7 +4395,7 @@ test("grand staff draws score beams", () => {
         shouldClipNotesAtClefs: false,
     });
 
-    assert.equal(context.strokeCalls, 1);
+    assert.equal(context.filledPolygonCalls.length, 1);
 });
 
 test("grand staff offsets a secondary beam from its primary", () => {
@@ -4386,7 +4411,8 @@ test("grand staff offsets a secondary beam from its primary", () => {
     const primary = renderBeam(0).lineSegments[0];
     const secondary = renderBeam(1).lineSegments[0];
 
-    assert.ok(Math.abs((secondary.y - primary.y) - 6.6) < 0.000001);
+    // The staff space is the 11 px default.
+    assertClose(secondary.y - primary.y, 0.75 * 11, "the second beam's distance");
 });
 
 // The stub canvas has no staff lines, so its staff space is the 11 px default.
@@ -4436,16 +4462,16 @@ for (const [mode, isLightMode, noteColor] of [["dark", false, "#e2e8f0"], ["ligh
             shouldClipNotesAtClefs: false,
         }, 640, 240, undefined, isLightMode);
 
-        assert.equal(context.lineSegments.length, 3, "two primary beams and one hook");
-        for (const { strokeStyle } of context.lineSegments) {
-            const [red, green, blue] = [1, 3, 5].map(index => Number.parseInt(strokeStyle.slice(index, index + 2), 16));
-            assert.notEqual(strokeStyle, noteColor);
+        assert.equal(context.filledPolygonCalls.length, 3, "two primary beams and one hook");
+        for (const { fillStyle } of context.filledPolygonCalls) {
+            const [red, green, blue] = [1, 3, 5].map(index => Number.parseInt(fillStyle.slice(index, index + 2), 16));
+            assert.notEqual(fillStyle, noteColor);
             assert.ok(
                 Math.max(red, green, blue) - Math.min(red, green, blue) <= 40,
-                `beam color ${strokeStyle} is not gray-ish`);
+                `beam color ${fillStyle} is not gray-ish`);
             assert.ok(
                 Math.min(red, green, blue) >= 0x50 && Math.max(red, green, blue) <= 0xb0,
-                `beam color ${strokeStyle} is neither a dark nor a pale gray in ${mode} mode`);
+                `beam color ${fillStyle} is neither a dark nor a pale gray in ${mode} mode`);
         }
     });
 }
@@ -4500,18 +4526,16 @@ test("grand staff paints every head above the beams, but still paints stems unde
 
     const lastBeam = context.operations.findLastIndex(operation => operation.kind === "line");
     const firstBeam = context.operations.findIndex(operation =>
-        operation.kind === "line" && operation.segment.lineWidth > 3);
+        operation.kind === "line" && operation.segment.y === operation.segment.y1);
     const headIndexes = context.operations
         .map((operation, index) => operation.kind === "ellipse" ? index : -1)
         .filter(index => index >= 0);
-    const stemIndexes = context.operations
-        .map((operation, index) => operation.kind === "line" && operation.segment.lineWidth === 2 ? index : -1)
-        .filter(index => index >= 0);
+    const stemsBeforeBeam = context.operations.slice(0, firstBeam)
+        .filter(operation => operation.kind === "line" && operation.segment.x === operation.segment.x1);
 
     assert.equal(headIndexes.length, 3);
-    assert.equal(stemIndexes.length, 3);
+    assert.equal(stemsBeforeBeam.length, 3, "every stem is painted before the beam");
     assert.ok(headIndexes.every(index => index > lastBeam), "every head follows the beam");
-    assert.ok(stemIndexes.every(index => index < firstBeam), "every stem is painted before the beam");
 });
 
 test("grand staff draws compact angled noteheads", () => {
@@ -4623,7 +4647,6 @@ for (const [label, stemDirection, side] of [["up", 0, 1], ["down", 1, -1]]) {
             const stem = head.context.lineSegments.find(segment => segment.x === segment.x1);
             const innerEdge = side * (stem.x - head.outline.x) - (stem.lineWidth / 2);
 
-            assert.equal(stem.y, head.outline.y);
             assert.ok(innerEdge < ovalRadiusAt(head.outline, 0), "no gap between the stem and the head");
             assert.ok(innerEdge > ovalRadiusAt(head.opening, 0), "the stem is not in the opening");
         }
@@ -4689,58 +4712,168 @@ test("a wrong key stands clear of the whole note it was graded against", async (
     }
 });
 
-test("grand staff stem overlaps the rotated notehead at its attachment", () => {
+// Every line an engraver rules is one weight in the music-theory book (figure 4.2.1, p. 18): 0.08 staff space, but never less
+// than a pixel here.
+const engravedLineWidth = staffSpace => Math.max(1, staffSpace * 0.08);
+
+// A stemmed note between two staff lines, so the staff space follows the canvas height.
+const renderStemmedNote = (overrides, height = 240, scene = {}) => {
     const context = renderGrandStaffScene({
         kind: 0,
-        lines: [],
+        lines: [
+            { x0: -0.8, y0: 0.0738, x1: 0.8, y1: 0.0738, kind: staffLineKind },
+            { x0: -0.8, y0: 0, x1: 0.8, y1: 0, kind: staffLineKind },
+        ],
         glyphs: [],
-        notes: [{
-            x: 0,
-            y: 0,
-            isActive: false,
-            isFilled: true,
-            hasStem: true,
-            stemDirection: 0,
-            hasDot: false,
-            flagCount: 0,
-            label: "C4",
-        }],
+        notes: [{ x: 0, y: 0, isActive: false, isFilled: true, hasStem: true, stemDirection: 0, label: "B4", ...overrides }],
         beams: [],
         shouldClipNotesAtClefs: false,
-    });
+        ...scene,
+    }, 640, height);
+    const [x, y, radiusX, radiusY, rotation] = context.ellipseCalls[0];
+    return {
+        context,
+        staffSpace: 0.0738 * (height - 36) / 2,
+        stem: context.lineSegments.find(segment => segment.x === segment.x1),
+        head: { x, y, radiusX, radiusY, rotation, reach: Math.hypot(radiusX * Math.cos(rotation), radiusY * Math.sin(rotation)) },
+    };
+};
 
-    const [noteX, , noteHeadRadiusX] = context.ellipseCalls[0];
-    const stem = context.lineSegments.at(-1);
+for (const [value, isFilled] of [["quarter", true], ["half", false]]) {
+    for (const [label, stemDirection, side] of [["up", 0, 1], ["down", 1, -1]]) {
+        test(`a ${value} note's ${label} stem ends flush with the side of its head and starts where the head reaches it`, () => {
+            for (const height of [184, 240, 480, 760]) {
+                const { stem, head, staffSpace } = renderStemmedNote({ isFilled, stemDirection }, height);
+                const outerEdge = side * (stem.x - head.x) + (stem.lineWidth / 2);
+                // The height at which a tilted oval is widest, on the side the stem is on.
+                const widestY = head.y + (side * (head.radiusX ** 2 - head.radiusY ** 2) *
+                    Math.sin(head.rotation) * Math.cos(head.rotation) / head.reach);
 
-    // A vertical stem starts inside the ink of a rotated notehead rather than at its unrotated bounding edge.
-    assert.ok(stem.x - noteX < noteHeadRadiusX * 0.86,
-        `stem offset ${stem.x - noteX} does not overlap the rotated notehead`);
+                assertClose(stem.lineWidth, engravedLineWidth(staffSpace), "stem width");
+                assertClose(outerEdge, head.reach, "the stem's outer edge");
+                assertClose(stem.y, widestY, "the stem's start");
+            }
+        });
+    }
+}
+
+test("a stem without an end of its own is an octave long, as in the book", () => {
+    for (const [stemDirection, sign] of [[0, -1], [1, 1]]) {
+        const { stem, head, staffSpace } = renderStemmedNote({ stemDirection });
+
+        assertClose(stem.y1 - head.y, sign * 3.5 * staffSpace, "stem length");
+    }
 });
 
-test("grand staff beam ends attach to the same point as their stems", () => {
+// A 2nd over middle C on a stem up: what belongs to its upper head, at 0.016, is where the scene has that head.
+const secondScene = (shift = {}, notes = []) => ({
+    notes: [
+        { x: 0, y: 0, isFilled: true, hasStem: true, stemDirection: 0, label: "C4" },
+        { x: 0.016, y: 0.0369, isFilled: true, hasStem: false, stemDirection: 0, label: "D4", hasDot: true, dotAnchorX: 0.016 },
+        ...notes,
+    ],
+    lines: [
+        { x0: -0.8, y0: 0.0738, x1: 0.8, y1: 0.0738, kind: staffLineKind },
+        { x0: -0.8, y0: 0, x1: 0.8, y1: 0, kind: staffLineKind },
+        { x0: 0.016 - 0.065, y0: 0.0369, x1: 0.016 + 0.065, y1: 0.0369, kind: ledgerLineKind },
+    ],
+    ties: [],
+    headShifts: [{ x: 0.016, columnX: 0, distanceInStaffSpaces: 1.15, limitX: 0.5, ...shift }],
+});
+
+test("the heads of a 2nd touch their stem from both sides on a phone's canvas and on a wide one", () => {
+    for (const [width, height] of [[360, 217], [928, 240], [1810, 304]]) {
+        const context = renderGrandStaffScene({ kind: 0, glyphs: [], beams: [], ...secondScene() }, width, height);
+        const [[lowerX, , radiusX, radiusY, rotation], [upperX]] = context.ellipseCalls;
+        const reach = Math.hypot(radiusX * Math.cos(rotation), radiusY * Math.sin(rotation));
+        const stem = context.lineSegments.find(segment => segment.x === segment.x1);
+        const ledgerLine = context.lineSegments.at(-1);
+
+        assertClose(stem.x + (stem.lineWidth / 2), lowerX + reach, `the stem beside the lower head on ${width} px`);
+        assert.ok(
+            Math.abs(stem.x - (stem.lineWidth / 2) - (upperX - reach)) < 0.02,
+            `the stem beside the upper head on ${width} px`);
+        assertClose((ledgerLine.x + ledgerLine.x1) / 2, upperX, "the ledger line under the upper head");
+        assert.ok(context.arcCalls[0][0] > upperX + reach, "the dot clears the upper head");
+    }
+});
+
+test("the head of a 2nd does not run into the next head", () => {
+    const width = 360;
+    const pixelsPerSceneX = (width - 36) / 2;
+    const nextX = 0.075;
     const context = renderGrandStaffScene({
-        kind: 0,
-        lines: [],
-        glyphs: [],
-        notes: [{
-            x: -0.5,
-            y: 0,
-            isActive: false,
-            isFilled: true,
-            hasStem: true,
-            stemDirection: 0,
-            hasDot: false,
-            flagCount: 0,
-            label: "C4",
-        }],
-        beams: [{ x0: -0.5, y0: -0.2, x1: 0.2, y1: -0.2, count: 1, stemDirection: 0 }],
-        shouldClipNotesAtClefs: false,
+        kind: 0, glyphs: [], beams: [],
+        ...secondScene({ limitX: nextX }, [{ x: nextX, y: 0.0369, isFilled: true, label: "D4" }]),
+    }, width, 217);
+    const [[lowerX], [upperX, , radiusX, radiusY, rotation], [followingX]] = context.ellipseCalls;
+    const reach = Math.hypot(radiusX * Math.cos(rotation), radiusY * Math.sin(rotation));
+
+    assert.ok(upperX + reach <= followingX - reach || upperX - lowerX <= (0.016 * pixelsPerSceneX) + 1e-6);
+    assert.ok(upperX - lowerX >= (0.016 * pixelsPerSceneX) - 1e-6, "never closer than the scene has it");
+});
+
+test("a head beside its column keeps its place on the staff when the canvas is resized", () => {
+    const scene = { kind: 0, glyphs: [], beams: [], shouldClipNotesAtClefs: false, ...secondScene() };
+    const distances = [[360, 217], [928, 240], [360, 217]].map(([width, height]) => {
+        const [[lowerX], [upperX]] = renderGrandStaffScene(scene, width, height).ellipseCalls;
+        return upperX - lowerX;
     });
 
-    const [beam] = context.lineSegments;
-    const stem = context.lineSegments.at(-1);
+    assertClose(distances[2], distances[0], "back on the first canvas");
+    assert.ok(distances[1] > distances[0]);
+});
 
-    assert.equal(beam.x, stem.x);
+test("staff lines, ledger lines, barlines and stems are ruled in one weight", () => {
+    for (const height of [184, 240, 760]) {
+        const { context, stem, staffSpace } = renderStemmedNote({}, height, {
+            lines: [
+                { x0: -0.8, y0: 0.0738, x1: 0.8, y1: 0.0738, kind: staffLineKind },
+                { x0: -0.8, y0: 0, x1: 0.8, y1: 0, kind: staffLineKind },
+                { x0: -0.02, y0: -0.0738, x1: 0.02, y1: -0.0738, kind: ledgerLineKind },
+                { x0: 0.5, y0: 0.0738, x1: 0.5, y1: 0, kind: barlineKind },
+            ],
+        });
+
+        assert.deepEqual(
+            [...new Set(context.lineSegments.map(segment => segment.lineWidth))],
+            [stem.lineWidth],
+            `line widths at ${height} px`);
+        assertClose(stem.lineWidth, engravedLineWidth(staffSpace), "line width");
+    }
+});
+
+for (const [label, stemDirection, side] of [["up", 0, 1], ["down", 1, -1]]) {
+    test(`a beam of ${label} stems ends flush with their outer sides and at their ends, half a staff space thick`, () => {
+        const stemEndY = side * 0.2;
+        const { context, staffSpace } = renderStemmedNote({ stemDirection, stemEndY, x: -0.5 }, 240, {
+            notes: [-0.5, 0.2].map(x => (
+                { x, y: 0, isActive: false, isFilled: true, hasStem: true, stemDirection, stemEndY, label: "B4" })),
+            beams: [{ x0: -0.5, y0: stemEndY, x1: 0.2, y1: stemEndY, count: 2, stemDirection }],
+        });
+        const stems = context.lineSegments.filter(segment => segment.x === segment.x1).slice(0, 2);
+        const inwards = stemDirection === 0 ? 1 : -1;
+        const [primary, secondary] = context.filledPolygonCalls.map(call => call.contours[0]);
+        const xs = primary.map(point => point.x);
+        const ys = primary.map(point => point.y);
+
+        assertClose(Math.min(...xs), Math.min(...stems.map(stem => stem.x - (stem.lineWidth / 2))), "left end");
+        assertClose(Math.max(...xs), Math.max(...stems.map(stem => stem.x + (stem.lineWidth / 2))), "right end");
+        assertClose(inwards > 0 ? Math.min(...ys) : Math.max(...ys), stems[0].y1, "outer side");
+        assertClose(Math.max(...ys) - Math.min(...ys), staffSpace / 2, "thickness");
+        assertClose(secondary[0].y - primary[0].y, inwards * 0.75 * staffSpace, "the second beam's distance");
+    });
+}
+
+test("a sloping beam ends in vertical cuts, along its stems", () => {
+    const { context } = renderStemmedNote({}, 240, {
+        beams: [{ x0: -0.5, y0: 0.2, x1: 0.2, y1: 0.35, count: 1, stemDirection: 0 }],
+    });
+    const [[topLeft, topRight, bottomRight, bottomLeft]] = context.filledPolygonCalls.map(call => call.contours[0]);
+
+    assert.equal(topLeft.x, bottomLeft.x);
+    assert.equal(topRight.x, bottomRight.x);
+    assertClose(topRight.y - topLeft.y, bottomRight.y - bottomLeft.y, "the slope of both sides");
 });
 
 test("grand staff eighth and sixteenth flags begin at the stem end", () => {
@@ -5689,7 +5822,7 @@ test("grand staff scenes without ties keep their previous canvas operations", ()
     assert.deepEqual(omittedTies.lineSegments, emptyTies.lineSegments);
 });
 
-test("grand staff draws a slur as a thin stroked arc, distinct from a tie's filled shape", () => {
+test("grand staff draws a slur as the music-theory book does: a tapered arc over its heads, clear of them", () => {
     const context = renderGrandStaffScene({
         kind: 0,
         lines: [
@@ -5702,15 +5835,21 @@ test("grand staff draws a slur as a thin stroked arc, distinct from a tie's fill
             { x: 0.2, y: 0.05, isActive: false, isFilled: true, label: "E4" },
         ],
         beams: [],
-        slurs: [{ x0: -0.2, y0: 0, x1: 0.2, y1: 0.05, curveDirection: 1 }],
+        slurs: [{ x0: -0.2, y0: 0, x1: 0.2, y1: 0.05, curveDirection: 0 }],
         shouldClipNotesAtClefs: false,
     });
 
-    assert.equal(context.filledPathCalls.length, 0);
-    const slurStroke = context.strokedPathCalls[0];
-    assert.ok(slurStroke, "expected a stroked bezier path for the slur");
-    assert.equal(slurStroke.bezierCurves.length, 1);
-    assert.equal(slurStroke.start.x, 18 + (0.8 / 2) * 604);
+    const staffSpace = 0.1 * 102;
+    const [slur] = context.filledPathCalls;
+    const [outer, inner] = slur.bezierCurves;
+    const [startHead, endHead] = context.ellipseCalls;
+    const middleY = curve => (curve.y + (3 * curve.controlY1) + (3 * curve.controlY2) + curve.y1) / 8;
+    // p. 151: the tips stand over the middle of the heads, a staff space up, and the arc is 0.19 staff space at its thickest.
+    assertClose(slur.start.x, startHead[0], "the start");
+    assertClose(slur.start.y, startHead[1] - staffSpace, "the start's distance from its head");
+    assertClose(outer.x1, endHead[0], "the end");
+    assertClose(outer.y1, endHead[1] - staffSpace, "the end's distance from its head");
+    assertClose(middleY(inner) - middleY(outer), 0.19 * staffSpace, "the thickness");
 });
 
 test("grand staff slurs curve away from the note group, opposite a downward automatic stem", () => {
@@ -5729,9 +5868,9 @@ test("grand staff slurs curve away from the note group, opposite a downward auto
         shouldClipNotesAtClefs: false,
     });
 
-    const slurStroke = context.strokedPathCalls[0];
-    const midpointY = (slurStroke.start.y + slurStroke.bezierCurves[0].y1) / 2;
-    const curveMidY = (slurStroke.bezierCurves[0].controlY1 + slurStroke.bezierCurves[0].controlY2) / 2;
+    const slur = context.filledPathCalls[0];
+    const midpointY = (slur.start.y + slur.bezierCurves[0].y1) / 2;
+    const curveMidY = (slur.bezierCurves[0].controlY1 + slur.bezierCurves[0].controlY2) / 2;
     assert.ok(curveMidY < midpointY);
 });
 
@@ -5748,8 +5887,8 @@ test("grand staff scenes without slurs keep their previous canvas operations", (
     const omittedSlurs = renderGrandStaffScene(scene);
     const emptySlurs = renderGrandStaffScene({ ...scene, slurs: [] });
 
-    assert.equal(omittedSlurs.strokedPathCalls.length, 0);
-    assert.equal(emptySlurs.strokedPathCalls.length, 0);
+    assert.equal(omittedSlurs.filledPathCalls.length, 0);
+    assert.equal(emptySlurs.filledPathCalls.length, 0);
     assert.equal(omittedSlurs.strokeCalls, emptySlurs.strokeCalls);
 });
 
@@ -5990,7 +6129,7 @@ test("review marks stay off barlines and rests", () => {
 
     const ring = ringsOf(context)[0];
     assert.ok(ring.x - (ring.lineWidth / 2) >= mapXForTest(barlineX), "the ring crosses the barline");
-    const restHalfWidth = (0.12 / 2 * 204) * 0.2;
+    const restHalfWidth = 0.1 * 102 * grandStaffMarks["𝄽"].width / 2;
     assert.ok(ring.x + ring.width + (ring.lineWidth / 2) <= mapXForTest(0.0736) - restHalfWidth + 1e-9,
         "the ring reaches into the rest");
 });

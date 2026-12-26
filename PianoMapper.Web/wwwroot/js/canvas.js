@@ -2,6 +2,7 @@ import { getAnalyserNode, getCurrentTime, isAudioActive } from "./audio.js";
 import { toAudioTime } from "./audio-clock.js";
 import { grandStaffBraceAspect, grandStaffBraceOutline } from "./grand-staff-brace.js";
 import { noteFlagLengthInStaffSpaces, noteFlagOutline } from "./grand-staff-flag.js";
+import { grandStaffMarks } from "./grand-staff-marks.js";
 import { grandStaffSigns } from "./grand-staff-signs.js";
 
 const canvases = new Map();
@@ -33,7 +34,7 @@ export const timeSignatureGlyphKind = 3; // GrandStaffGlyphKind.TimeSignature
 export const accidentalMarkGlyphKind = 8; // GrandStaffGlyphKind.AccidentalMark
 export const octaveShiftNumeralGlyphKind = 9; // GrandStaffGlyphKind.OctaveShiftNumeral
 export const directionKinds = { text: 0, expression: 1, boxedText: 2, dynamics: 3, pedal: 4, hairpin: 5 }; // GrandStaffDirectionKind
-export const restGlyphKind = 10; // GrandStaffGlyphKind.Rest (drawn by the generic height-scaled glyph path)
+export const restGlyphKind = 10; // GrandStaffGlyphKind.Rest
 // Review marks are their own channel (GrandStaffNote.reviewMark), never a Verdict: do not index verdictColors with them.
 export const reviewMarkClean = 0; // PianoMapper.Web.Rendering.ReviewMark.Clean
 export const reviewMarkTiming = 1; // ReviewMark.Timing
@@ -180,12 +181,14 @@ const wholeNoteHead = {
 };
 // The thinnest part of an open head's stroke is 0.1 staff space, which on a short canvas is less than a pixel and fades.
 const openHeadMinimumStrokePixels = 1;
-// A stem is drawn slightly inside the rotated oval. This avoids the hairline gap that appears
-// when a vertical line starts at the unrotated horizontal radius rather than at the oval's ink.
-const stemAttachmentOverlapInStaffSpaces = 0.04;
-const noteStemWidth = 2;
+// Staff lines, ledger lines, barlines and stems are ruled in one weight, as in the same table of the book. On a short canvas
+// that is less than a pixel, which would fade.
+const ruledLineInStaffSpaces = 0.08;
+const ruledLineMinimumPixels = 1;
+const durationTrailWidth = 2;
 const noteFlagWidthInStaffSpaces = Math.max(...noteFlagOutline.filter((_, index) => index % 2 === 0));
-const stemLengthInStaffSpaces = 3;
+// An octave, also as in the book.
+const stemLengthInStaffSpaces = 3.5;
 // The flags of a sixteenth (and shorter) stack this far apart, as in an engraved sixteenth note, each shortened so the stack
 // ends where an eighth's flag ends. Only four flags (a 64th) would leave each less than the shortest length, and they stack
 // closer instead.
@@ -200,13 +203,15 @@ const dotMinimumRadiusPixels = 2;
 // head for that, at most to the middle of the gap, and only then shrinks, to no less than this.
 const dotAirBeforeLimitInStaffSpaces = 0.2;
 const dotNarrowestRadiusPixels = 1;
+// A beam lies inside its stems' ends, and the next one of the group starts this far from it: half as much air as beam.
+const beamThicknessInStaffSpaces = 0.5;
+const beamSpacingInStaffSpaces = 0.75;
 // A partial beam (hook) is as long as in the engraved reference score, unless the scene leaves it less room than that.
 const beamHookLengthInStaffSpaces = 1;
 // Review marks (the halo): a ring around the heads of one prompt on one staff. The ring stays outside the head by
 // this much (never less than the pixel floor, so it still clears the head on a very short canvas).
 const reviewMarkHaloPaddingInStaffSpaces = 0.4;
 const reviewMarkHaloMinimumPaddingPixels = 3;
-const reviewMarkRestHalfWidthInGlyphHeights = 0.2;
 // Clear pixels kept between a ring's outer edge and an annotation strip or the canvas edge.
 const reviewMarkStripGapPixels = 1.5;
 // The least gap kept when the head leaves no room for the preferred one.
@@ -254,7 +259,9 @@ const tieMinimumCenterThicknessPixels = 2;
 const slurMinimumHeightInStaffSpaces = 0.6;
 const slurMaximumHeightInStaffSpaces = 1.6;
 const slurHeightToLengthRatio = 0.12;
-const slurStrokeWidthInStaffSpaces = 0.12;
+// Measured on the book's slurs (p. 151).
+const slurCenterThicknessInStaffSpaces = 0.19;
+const slurTipOffsetInStaffSpaces = 1;
 const arpeggioMarkStrokeWidthInStaffSpaces = 0.12;
 const arpeggioMarkAccidentalGapInStaffSpaces = 0.6;
 const arpeggioMarkWaveAmplitudeInStaffSpaces = 0.25;
@@ -262,7 +269,6 @@ const arpeggioMarkWaveSegmentHeightInStaffSpaces = 0.5;
 const arpeggioMarkBracketTickWidthInStaffSpaces = 0.35;
 const octaveShiftDashLengthInStaffSpaces = 0.7;
 const octaveShiftDashGapInStaffSpaces = 0.45;
-const staffLineWidth = 1.5;
 const lengthBarHeightInStaffSpaces = 1;
 const lengthBarStartHeightInStaffSpaces = 1.3;
 const lengthBarFrameWidth = 1;
@@ -279,15 +285,13 @@ const playedBarEdgeWidth = 2;
 // press edge.
 const playedBarAccidentalGapPixels = 2;
 // A repeat sign, measured on the engraved reference score: a heavy line through both staves, a thin line beside it (never
-// thinner than a plain barline is drawn) on each side that repeats, and that side's dots next to each staff's middle line.
+// less than a pixel) on each side that repeats, and that side's dots next to each staff's middle line.
 const repeatHeavyLineInStaffSpaces = 0.6;
 const repeatLineGapInStaffSpaces = 0.45;
 const repeatThinLineInStaffSpaces = 0.13;
-const repeatThinLineMinimumPixels = 1.5;
 const repeatThinLineToDotInStaffSpaces = 0.57;
 // A final barline's thin line is the scene's plain barline on the last measure's end, stroked as drawLine strokes one, and
 // its thick line stands after it, as heavy as a repeat sign's and as far clear of the thin line as a repeat sign's lines are.
-const thinBarlineWidth = 1.5;
 const finalBarlineThickLineInStaffSpaces = repeatHeavyLineInStaffSpaces;
 const finalBarlineGapInStaffSpaces = repeatLineGapInStaffSpaces;
 // A score beat line nearer than this to a repeat sign's ink is left out: against the sign it reads as another of its lines.
@@ -295,7 +299,6 @@ const beatLineRepeatSignClearancePixels = 3;
 const staffLineCount = 5;
 // The bracket over a first or second ending, measured on the same score: the scene places its line, the hooks hang down
 // from it, and the label's digits stand between them, this far right of the left hook and under the line.
-const endingBracketLineWidth = 1.5;
 const endingBracketHookInStaffSpaces = 1.8;
 const endingLabelInsetInStaffSpaces = 0.55;
 const endingLabelGapInStaffSpaces = 0.4;
@@ -305,14 +308,17 @@ const endingLabelMinimumFitScale = 0.5;
 const tupletBracketOverhangInStaffSpaces = 0.7;
 const tupletBracketHookInStaffSpaces = 0.8;
 const tupletBracketNumeralGapPixels = 3;
+const tupletNumeralFontSizeInStaffSpaces = 1.6;
 // The marks around the staves (tempo, dynamics, hairpins, pedal), in lanes 2.2 staff spaces tall.
 const directionFontSizeInStaffSpaces = 1.9;
-const pedalSign = "\u{1D1AE}";
-const pedalSignHeightInStaffSpaces = 1.6;
+const directionSignMaximumHeightInStaffSpaces = 2.1;
+// The texts beside the notes, all in one serif family. The music font is for a tempo's note; the other signs among them are in
+// grand-staff-marks.js.
+const textFontFamily = "'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif";
+const directionSignPattern = /([𝆮𝆯𝄋𝄌])/u;
 const directionTextOutdentInStaffSpaces = 0.6;
 const directionGapInStaffSpaces = 0.5;
 const directionBoxPaddingInStaffSpaces = 0.3;
-const directionLineWidth = 1.5;
 const hairpinOpeningInStaffSpaces = 1.2;
 const grandStaffBraceGapPixels = 5;
 const spectrumReleaseClearMilliseconds = 120;
@@ -713,10 +719,20 @@ function applyScoreFeedback(state, feedback = []) {
 
     // Feedback belongs to this view. A prepared page can be shown again on either row with its original colors.
     if (state.preparedScorePage) {
+        const { headShifts = [] } = state.scene;
+        const copy = items => items?.map(item => ({ ...item }));
         state.scene = {
             ...state.scene,
-            notes: state.scene.notes.map(note => ({ ...note })),
-            glyphs: state.scene.glyphs.map(glyph => ({ ...glyph })),
+            notes: copy(state.scene.notes),
+            glyphs: copy(state.scene.glyphs),
+            // What a shifted head moves with it, when this view is resized and the page is not.
+            ...(headShifts.length > 0 && {
+                headShifts: copy(headShifts),
+                lines: copy(state.scene.lines),
+                ties: copy(state.scene.ties),
+                slurs: copy(state.scene.slurs),
+                beams: copy(state.scene.beams),
+            }),
         };
         state.preparedScorePage = undefined;
     }
@@ -1000,7 +1016,7 @@ function drawWrongKey(context, wrongKey, width, height, staffSpace, palette) {
     if (wrongKey.ledgerLineYs?.length) {
         const halfWidth = staffSpace * ledgerLineWidthInStaffSpaces / 2;
         context.strokeStyle = color;
-        context.lineWidth = 1.5;
+        context.lineWidth = getRuledLineWidth(staffSpace);
         context.beginPath();
         for (const ledgerY of wrongKey.ledgerLineYs) {
             const lineY = mapY(ledgerY, height);
@@ -1073,7 +1089,7 @@ function drawPlayedBarLedgerLines(context, bar, x0, height, staffSpace, color) {
 
     const halfWidth = staffSpace * ledgerLineWidthInStaffSpaces / 2;
     context.strokeStyle = color;
-    context.lineWidth = 1.5;
+    context.lineWidth = getRuledLineWidth(staffSpace);
     context.beginPath();
     for (const ledgerY of bar.ledgerLineYs) {
         const y = mapY(ledgerY, height);
@@ -1193,6 +1209,7 @@ function paintScoreLayer(layer, state, width, height, pixelRatio) {
 function drawGrandStaff(context, state, width, height) {
     const { scene } = state;
     const staffSpace = getCachedStaffSpace(state, height);
+    placeShiftedHeads(scene, width, staffSpace);
     const palette = getGrandStaffPalette(state);
     if (palette.background) {
         context.fillStyle = palette.background;
@@ -1692,13 +1709,13 @@ function getBarlineAndRestBoxes(scene, width, height, staffSpace) {
         if (glyph.kind === restGlyphKind) {
             const x = mapX(glyph.x, width);
             const y = mapY(glyph.y, height);
-            const glyphHeight = mapHeight(glyph.height, height);
+            const { width: restWidth, top, bottom } = grandStaffMarks[glyph.text];
             obstacles.push({
                 sceneX: glyph.x,
-                left: x - (glyphHeight * reviewMarkRestHalfWidthInGlyphHeights),
-                right: x + (glyphHeight * reviewMarkRestHalfWidthInGlyphHeights),
-                top: y - (glyphHeight / 2),
-                bottom: y + (glyphHeight / 2),
+                left: x - (staffSpace * restWidth / 2),
+                right: x + (staffSpace * restWidth / 2),
+                top: y + (staffSpace * top),
+                bottom: y + (staffSpace * bottom),
                 hasHalo: false,
             });
         }
@@ -1813,10 +1830,49 @@ function drawReviewMarkHalo(context, style, memberBoxes, otherBoxes, bands, widt
     context.setLineDash([]);
 }
 
+// The heads that stand beside their stem's column (GrandStaffHeadShift): a 2nd touches its stem from both sides, which is a
+// distance on the staff and not in the scene's X. Everything the scene has at such a head's X goes with it.
+function placeShiftedHeads(scene, width, staffSpace) {
+    const pixelsPerSceneX = mapX(1, width) - mapX(0, width);
+    for (const shift of scene.headShifts ?? []) {
+        const side = Math.sign(shift.distanceInStaffSpaces);
+        shift.sceneDistance ??= Math.abs(shift.x - shift.columnX);
+        const wanted = ((Math.abs(shift.distanceInStaffSpaces) * staffSpace) - getRuledLineWidth(staffSpace)) / pixelsPerSceneX;
+        const room = Math.abs(shift.limitX - shift.columnX) - (2 * getHeadReach(filledNoteHead) * staffSpace / pixelsPerSceneX);
+        const from = shift.x;
+        const to = shift.columnX + (side * Math.min(wanted, Math.max(room, shift.sceneDistance)));
+        if (Math.abs(to - from) < sameSceneX) {
+            continue;
+        }
+
+        const move = (items, ...keys) => {
+            for (const item of items ?? []) {
+                for (const key of keys) {
+                    if (Number.isFinite(item[key]) && Math.abs(item[key] - from) < sameSceneX) {
+                        item[key] = to;
+                    }
+                }
+            }
+        };
+        move(scene.notes, "x", "dotAnchorX", "dotLimitX");
+        move(scene.glyphs, "x", "noteX", "anchorX");
+        move(scene.ties, "x0", "x1");
+        move(scene.slurs, "x0", "x1");
+        move(scene.beams, "x0", "x1");
+        for (const line of scene.lines) {
+            if (line.kind === ledgerLineKind && Math.abs(((line.x0 + line.x1) / 2) - from) < sameSceneX) {
+                line.x0 += to - from;
+                line.x1 += to - from;
+            }
+        }
+        shift.x = to;
+    }
+}
+
 function drawLedgerLines(context, scene, width, height, staffSpace, palette = darkGrandStaffPalette) {
     let hasLedgerLines = false;
     context.strokeStyle = palette.ledgerLine;
-    context.lineWidth = 1.5;
+    context.lineWidth = getRuledLineWidth(staffSpace);
     context.beginPath();
     for (const line of scene.lines ?? []) {
         if (line.kind === ledgerLineKind) {
@@ -2430,11 +2486,7 @@ function updateLiveGrandStaffCursorOverlay(state, liveGrandStaffPlaybackBeats) {
         return;
     }
 
-    // The canvas shows its picture inside its border, while the overlay starts at the outer edge. The waiting line stands on
-    // a barline, which would stick out beside it.
-    const border = state.canvas.clientLeft;
-    const drawnX = mapX(mapAbsoluteBeatToScoreX(beats, cursor.beatsPerMeasure, cursor.firstVisibleMeasure), width);
-    const x = border + (drawnX * (width - (2 * border)) / width);
+    const x = mapX(mapAbsoluteBeatToScoreX(beats, cursor.beatsPerMeasure, cursor.firstVisibleMeasure), width);
     const y0 = mapY(cursor.cursorY0, height);
     const y1 = mapY(cursor.cursorY1, height);
     cursorElement.style.display = "block";
@@ -2945,13 +2997,9 @@ function drawLine(context, line, width, height, staffSpace, palette = darkGrandS
                 : line.kind === glissandoLineKind
                     ? palette.glissando
                     : line.kind === octaveShiftLineKind ? palette.octaveShift : palette.ledgerLine;
-    context.lineWidth = line.kind === staffLineKind
-        ? staffLineWidth
-        : line.kind === cursorLineKind
-            ? 2
-            : line.kind === beatLineKind
-                ? 1
-                : line.kind === glissandoLineKind ? 2 : 1.5;
+    context.lineWidth = line.kind === cursorLineKind || line.kind === glissandoLineKind
+        ? 2
+        : line.kind === beatLineKind ? 1 : getRuledLineWidth(staffSpace);
     let x0 = mapX(line.x0, width);
     let x1 = mapX(line.x1, width);
     if (line.kind === ledgerLineKind) {
@@ -3010,7 +3058,7 @@ function getBarlineSpan(line, scene, width, staffSpace) {
  */
 function getRepeatSignShape(line, scene, width, staffSpace) {
     const heavyWidth = staffSpace * repeatHeavyLineInStaffSpaces;
-    const thinWidth = Math.max(staffSpace * repeatThinLineInStaffSpaces, repeatThinLineMinimumPixels);
+    const thinWidth = Math.max(staffSpace * repeatThinLineInStaffSpaces, ruledLineMinimumPixels);
     const gap = staffSpace * repeatLineGapInStaffSpaces;
     const thinToDot = staffSpace * repeatThinLineToDotInStaffSpaces;
     const dotRadius = Math.max(staffSpace * dotRadiusInStaffSpaces, dotMinimumRadiusPixels);
@@ -3044,7 +3092,7 @@ function getRepeatSignShape(line, scene, width, staffSpace) {
 // Where a final barline's thick line is centred, in pixels: after the thin line on the scene's X.
 function getFinalBarlineThickX(line, width, staffSpace) {
     const thickWidth = staffSpace * finalBarlineThickLineInStaffSpaces;
-    return mapX(line.x0, width) + (thinBarlineWidth / 2) + (staffSpace * finalBarlineGapInStaffSpaces) + (thickWidth / 2);
+    return mapX(line.x0, width) + (getRuledLineWidth(staffSpace) / 2) + (staffSpace * finalBarlineGapInStaffSpaces) + (thickWidth / 2);
 }
 
 /**
@@ -3055,9 +3103,9 @@ function drawFinalBarline(context, line, scene, width, height, staffSpace, palet
     const thickWidth = staffSpace * finalBarlineThickLineInStaffSpaces;
     const thickX = getFinalBarlineThickX(line, width, staffSpace);
     const right = thickX + (thickWidth / 2);
-    const thinRight = mapX(line.x0, width) + (thinBarlineWidth / 2);
+    const thinRight = mapX(line.x0, width) + (getRuledLineWidth(staffSpace) / 2);
     context.strokeStyle = palette.staffLine;
-    context.lineWidth = staffLineWidth;
+    context.lineWidth = getRuledLineWidth(staffSpace);
     for (const staffLine of scene.lines) {
         if (staffLine.kind === staffLineKind && staffLine.x1 >= line.x0 - 1e-6 && mapX(staffLine.x1, width) < right) {
             const y = mapY(staffLine.y0, height);
@@ -3127,13 +3175,14 @@ function drawEndingBracket(context, bracket, scene, width, height, staffSpace, p
         ? mapX(bracket.x1, width)
         : endSign.kind === repeatForwardLineKind ? endSign.left : endSign.thinXs[0];
     const y = mapY(bracket.y, height);
+    const lineWidth = getRuledLineWidth(staffSpace);
     context.strokeStyle = palette.endingBracket;
-    context.lineWidth = endingBracketLineWidth;
+    context.lineWidth = lineWidth;
     context.beginPath();
     context.moveTo(x0, y);
     context.lineTo(x1, y);
     for (const hookX of [...(bracket.hasLeftHook ? [x0] : []), ...(bracket.hasRightHook ? [x1] : [])]) {
-        context.moveTo(hookX, y - (endingBracketLineWidth / 2));
+        context.moveTo(hookX, y - (lineWidth / 2));
         context.lineTo(hookX, y + (staffSpace * endingBracketHookInStaffSpaces));
     }
     context.stroke();
@@ -3142,7 +3191,7 @@ function drawEndingBracket(context, bracket, scene, width, height, staffSpace, p
         return;
     }
 
-    const getFont = fontSize => `${fontSize}px 'Noto Serif', Georgia, 'DejaVu Serif', serif`;
+    const getFont = fontSize => `${fontSize}px ${textFontFamily}`;
     const measurementFontSize = 100;
     context.font = getFont(measurementFontSize);
     context.textAlign = "left";
@@ -3152,7 +3201,7 @@ function drawEndingBracket(context, bracket, scene, width, height, staffSpace, p
     const fontSize = measurementFontSize * staffSpace * endingLabelHeightInStaffSpaces / digitHeight;
     // A label with several numbers gives way in a narrow measure: it never reaches past its bracket.
     const labelWidth = context.measureText(bracket.label).width * fontSize / measurementFontSize;
-    const room = x1 - endingBracketLineWidth - labelX;
+    const room = x1 - lineWidth - labelX;
     context.font = getFont(fontSize * Math.max(endingLabelMinimumFitScale, Math.min(1, room / labelWidth)));
     context.fillStyle = palette.endingLabel;
     context.fillText(
@@ -3167,7 +3216,7 @@ function drawTupletBracket(context, bracket, width, height, staffSpace, palette)
     const x1 = mapX(bracket.x1, width) + overhang;
     const y = mapY(bracket.y, height);
     const middleX = (x0 + x1) / 2;
-    context.font = unsizedGlyphFont;
+    context.font = getTupletNumeralFont(staffSpace);
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillStyle = palette.glyph;
@@ -3175,7 +3224,7 @@ function drawTupletBracket(context, bracket, width, height, staffSpace, palette)
 
     const halfGap = (context.measureText(bracket.text).width / 2) + tupletBracketNumeralGapPixels;
     context.strokeStyle = palette.endingBracket;
-    context.lineWidth = endingBracketLineWidth;
+    context.lineWidth = getRuledLineWidth(staffSpace);
     context.beginPath();
     for (const [endX, gapX] of [[x0, middleX - halfGap], [x1, middleX + halfGap]]) {
         context.moveTo(endX, y + (staffSpace * tupletBracketHookInStaffSpaces));
@@ -3189,27 +3238,43 @@ function drawTupletBracket(context, bracket, width, height, staffSpace, palette)
     context.stroke();
 }
 
-/** The parts of a direction's text that are drawn in a font size of their own, each with how far its baseline is under the lane. */
+/**
+ * The parts of a direction's text: signs with an outline (a pedal mark, a segno, a coda), which stand in the middle of the
+ * lane, and runs of text, each with how far its baseline is under it.
+ */
 function getDirectionTextParts(context, { kind, text }, staffSpace) {
-    if (kind !== directionKinds.pedal) {
-        const style = kind === directionKinds.dynamics ? "italic bold " : kind === directionKinds.expression ? "italic " : "bold ";
-        context.font = `${style}${staffSpace * directionFontSizeInStaffSpaces}px 'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif`;
-        return [{
-            text, font: context.font, width: context.measureText(text).width, baseline: staffSpace * directionFontSizeInStaffSpaces * 0.3,
-        }];
-    }
+    const style = kind === directionKinds.dynamics ? "italic bold " : kind === directionKinds.expression ? "italic " : "bold ";
+    const runs = text.split(directionSignPattern).filter(run => run !== "");
+    const signScale = sign => staffSpace * Math.min(1, directionSignMaximumHeightInStaffSpaces / (sign.bottom - sign.top));
+    return runs.map(run => {
+        const sign = grandStaffMarks[run];
+        if (sign) {
+            return { sign, scale: signScale(sign), width: sign.width * signScale(sign) };
+        }
 
-    // All pedal marks stand on the line of the sign that they go with. The parentheses of a held pedal come from a text font
-    // with other proportions, so they are sized and centred by their own ink.
-    return [...text].map(character => {
-        const measuredText = character === "(" || character === ")" ? character : pedalSign;
-        const fontSize = getGlyphFontSize(context, kind, measuredText, staffSpace * pedalSignHeightInStaffSpaces);
-        context.font = getGlyphFont(fontSize);
-        const ink = context.measureText(measuredText);
+        if (kind !== directionKinds.pedal) {
+            context.font = `${style}${staffSpace * directionFontSizeInStaffSpaces}px ${textFontFamily}`;
+            return {
+                text: run,
+                font: context.font,
+                width: context.measureText(run).width,
+                baseline: staffSpace * directionFontSizeInStaffSpaces * 0.3,
+            };
+        }
+
+        // The parentheses of a held pedal are as tall as its sign.
+        const measurementFontSize = 100;
+        const getFont = fontSize => `${fontSize}px ${textFontFamily}`;
+        context.font = getFont(measurementFontSize);
+        const measured = context.measureText(run);
+        const { top, bottom } = runs.map(other => grandStaffMarks[other]).find(Boolean);
+        context.font = getFont(measurementFontSize * staffSpace * (bottom - top) /
+            (measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent));
+        const ink = context.measureText(run);
         return {
-            text: character,
+            text: run,
             font: context.font,
-            width: context.measureText(character).width,
+            width: ink.width,
             baseline: (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2,
         };
     });
@@ -3259,13 +3324,18 @@ function drawDirections(context, directions, width, height, staffSpace, palette)
         const texts = placeDirectionTexts(context, lane, width, staffSpace);
         context.fillStyle = palette.glyph;
         context.strokeStyle = palette.glyph;
-        context.lineWidth = directionLineWidth;
+        context.lineWidth = getRuledLineWidth(staffSpace);
         context.textAlign = "left";
         for (const { direction, parts, left, width: textWidth } of texts) {
             let partLeft = left;
             for (const part of parts) {
-                context.font = part.font;
-                context.fillText(part.text, partLeft, y + part.baseline);
+                if (part.sign) {
+                    drawMark(context, part.sign, partLeft + (part.width / 2), y, part.scale);
+                } else {
+                    context.font = part.font;
+                    context.fillText(part.text, partLeft, y + part.baseline);
+                }
+
                 partLeft += part.width;
             }
 
@@ -3395,7 +3465,7 @@ function getSignaturePlaces(scene, clefRight, width, staffSpace) {
     // What a change inside the row can stand after, by where the scene has it.
     const rightEdges = scene.lines.filter(isBarline).map(line => ({
         sceneX: line.x0,
-        x: getBarlineSpan(line, scene, width, staffSpace).right + (isRepeatSign(line) ? 0 : thinBarlineWidth / 2),
+        x: getBarlineSpan(line, scene, width, staffSpace).right + (isRepeatSign(line) ? 0 : getRuledLineWidth(staffSpace) / 2),
     }));
     const getRightEdgeBefore = sceneX => Math.max(...rightEdges.filter(edge => edge.sceneX < sceneX).map(edge => edge.x));
     const changeGap = signatureChangeMinimumGapInStaffSpaces * staffSpace;
@@ -3471,33 +3541,13 @@ function getSignaturePlaces(scene, clefRight, width, staffSpace) {
 }
 
 // A glyph without a height of its own, such as an octave shift's or a tuplet's numeral.
-const unsizedGlyphFont = "18px 'Noto Music', 'Bravura Text', serif";
-
-// The glyphs that are still text: rests and the marks over and under notes.
-function getGlyphFont(fontSize) {
-    return `${fontSize}px 'Noto Music', 'Bravura Text', serif`;
+// Numerals beside the staff are bold italics. A tuplet's digits are 1.15 staff spaces tall in the book (p. 21), which has no
+// octave lines: theirs are as tall as the digits of a meter, as engraved ones are.
+function getTupletNumeralFont(staffSpace) {
+    return `italic bold ${staffSpace * tupletNumeralFontSizeInStaffSpaces}px ${textFontFamily}`;
 }
 
-// The font size at which a glyph's ink is targetHeight pixels tall, from its ink measured at a reference size.
-function getGlyphFontSize(context, kind, text, targetHeight) {
-    const measurementFontSize = 100;
-    context.font = getGlyphFont(measurementFontSize);
-    const measurement = context.measureText(text);
-    const measuredHeight = measurement.actualBoundingBoxAscent + measurement.actualBoundingBoxDescent;
-    // A visually "flat" character (a dash/underscore-shaped mark, centered near the
-    // baseline) measures a tiny actualBoundingBoxAscent+Descent relative to a normal
-    // letter/digit/musical-symbol glyph — dividing by that near-zero height below would
-    // blow the computed font size up by 10x+ and render as an oversized, overlapping blob
-    // (found by screenshot-verifying the tenuto articulation mark, an en dash "–", against
-    // the real running app — see docs/plans/notations-rendering.md). Floor the divisor at a
-    // fraction of the reference size so a flat glyph renders at a comparable scale to its
-    // neighbors instead of blowing up; every glyph kind already in use here (clef,
-    // accidental, signatures, fermata, tuplet numerals) measures well above this floor, so
-    // the clamp is a no-op for them.
-    // Whole and half rests are intentionally flat rectangles; retain their measured ink height.
-    const minimumMeasuredHeight = kind === restGlyphKind ? 1 : measurementFontSize * 0.2;
-    return measurementFontSize * targetHeight / Math.max(measuredHeight, minimumMeasuredHeight);
-}
+const octaveShiftNumeralFont = `italic bold 18px ${textFontFamily}`;
 
 // Where the notes' accidentals are drawn: their middle in pixels, their size, and the box of their ink.
 function getAccidentalPlaces(scene, width, height, staffSpace, signaturePlaces = new Map()) {
@@ -3612,14 +3662,14 @@ function getAccidentalObstacles(scene, signaturePlaces, width, height, staffSpac
         const sceneX = note.x;
         obstacles.push({ sceneX, ...getHeadBox(note, width, height, staffSpace) });
         if (note.hasStem) {
-            const { x, endY, goesUp } = getStem(note, width, height, staffSpace);
+            const { x, endY, goesUp, width: stemWidth } = getStem(note, width, height, staffSpace);
             const y = mapY(note.y, height);
-            obstacles.push({ sceneX, right: x + (noteStemWidth / 2), top: Math.min(y, endY), bottom: Math.max(y, endY) });
+            obstacles.push({ sceneX, right: x + (stemWidth / 2), top: Math.min(y, endY), bottom: Math.max(y, endY) });
             if (note.flagCount > 0) {
                 const flagEndY = endY + ((goesUp ? 1 : -1) * noteFlagLengthInStaffSpaces * staffSpace);
                 obstacles.push({
                     sceneX,
-                    right: x + (noteStemWidth / 2) + (noteFlagWidthInStaffSpaces * staffSpace),
+                    right: x + (stemWidth / 2) + (noteFlagWidthInStaffSpaces * staffSpace),
                     top: Math.min(endY, flagEndY),
                     bottom: Math.max(endY, flagEndY),
                 });
@@ -3697,35 +3747,41 @@ function drawGlyph(
         return drawSignGlyph(context, glyph, signs, width, height, staffSpace, signaturePlace);
     }
 
-    context.textAlign = "center";
     const x = mapX(glyph.x, width);
     const y = mapY(glyph.y, height);
-    if (glyph.height > 0) {
-        const fontSize = getGlyphFontSize(context, glyph.kind, glyph.text, mapHeight(glyph.height, height));
-        context.font = getGlyphFont(fontSize);
-
-        // Measured on the baseline it is drawn on: an unsized numeral before it leaves another one set.
-        context.textBaseline = "alphabetic";
-        const metrics = context.measureText(glyph.text);
-        const baselineY = y + ((metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
-        context.fillText(glyph.text, x, baselineY);
-        if (glyph.kind === restGlyphKind && Number.isInteger(glyph.dots) && glyph.dots > 0) {
-            const dotRadius = Math.max(1.5, staffSpace * 0.12);
-            const firstDotX = x + metrics.actualBoundingBoxRight + (staffSpace * 0.35) + dotRadius;
-            const dotY = y - (staffSpace * 0.5);
-            for (let index = 0; index < glyph.dots; index++) {
-                context.beginPath();
-                context.arc(firstDotX + (index * staffSpace * 0.5), dotY, dotRadius, 0, Math.PI * 2);
-                context.fill();
-            }
+    const mark = grandStaffMarks[glyph.text];
+    if (glyph.kind === restGlyphKind) {
+        const left = x - (mark.width * staffSpace / 2);
+        drawSigns(context, { outlines: [mark] }, left, y, staffSpace);
+        const dotRadius = getDotRadius(staffSpace);
+        for (let index = 0; index < (glyph.dots ?? 0); index++) {
+            context.beginPath();
+            context.arc(
+                left + ((mark.width + 0.35 + (index * 0.65)) * staffSpace) + dotRadius,
+                y - (staffSpace * 0.5),
+                dotRadius,
+                0,
+                Math.PI * 2);
+            context.fill();
         }
 
         return;
     }
 
-    context.font = unsizedGlyphFont;
+    if (mark) {
+        drawMark(context, mark, x, y, staffSpace);
+        return;
+    }
+
+    context.font = glyph.kind === octaveShiftNumeralGlyphKind ? octaveShiftNumeralFont : getTupletNumeralFont(staffSpace);
+    context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(glyph.text, x, y);
+}
+
+// A sign that belongs to no line or space: its ink is centred on its place.
+function drawMark(context, mark, x, y, scale) {
+    drawSigns(context, { outlines: [mark] }, x - (mark.width * scale / 2), y - ((mark.top + mark.bottom) * scale / 2), scale);
 }
 
 function drawNote(
@@ -3766,7 +3822,7 @@ function drawNoteBody(
     const noteColor = getNoteColor(note, colorOverride, palette);
     context.strokeStyle = noteColor;
     context.fillStyle = context.strokeStyle;
-    context.lineWidth = noteStemWidth;
+    context.lineWidth = durationTrailWidth;
     if (Number.isFinite(note.durationEndX)) {
         const durationEndX = mapX(note.durationEndX, width);
         if (durationEndX > x) {
@@ -3781,9 +3837,11 @@ function drawNoteBody(
     let stemX = x;
     const stemGoesUp = note.stemDirection === stemDirectionUp;
     if (note.hasStem) {
-        ({ x: stemX, endY: stemEndY } = getStem(note, width, height, staffSpace));
+        const stem = getStem(note, width, height, staffSpace);
+        ({ x: stemX, endY: stemEndY } = stem);
+        context.lineWidth = stem.width;
         context.beginPath();
-        context.moveTo(stemX, y);
+        context.moveTo(stemX, stem.startY);
         context.lineTo(stemX, stemEndY);
         context.stroke();
     }
@@ -3828,12 +3886,32 @@ function drawNoteBody(
     }
 }
 
-// A note's stem: its X and the end that has no head, in pixels.
+function getRuledLineWidth(staffSpace) {
+    return Math.max(ruledLineMinimumPixels, staffSpace * ruledLineInStaffSpaces);
+}
+
+// Closer than this, two X of a scene are one place whose sums were rounded differently.
+const sameSceneX = 1e-6;
+
+// How far a tilted head reaches to either side of its centre, in staff spaces.
+function getHeadReach(head) {
+    return Math.hypot(head.radiusX * Math.cos(head.rotation), head.radiusY * Math.sin(head.rotation));
+}
+
+// A note's stem, in pixels. Its outer side is flush with its head's, whatever the canvas makes of its width, and it starts at
+// the height where the tilted head reaches that far.
 function getStem(note, width, height, staffSpace) {
     const goesUp = note.stemDirection === stemDirectionUp;
+    const side = goesUp ? 1 : -1;
+    const head = getNoteHead(note);
+    const reach = getHeadReach(head);
+    const stemWidth = getRuledLineWidth(staffSpace);
+    const widestY = (head.radiusX ** 2 - head.radiusY ** 2) * Math.sin(head.rotation) * Math.cos(head.rotation) / reach;
     return {
         goesUp,
-        x: mapX(note.x, width) + ((goesUp ? 1 : -1) * getStemAttachmentOffset(getNoteHead(note), staffSpace)),
+        x: mapX(note.x, width) + (side * ((staffSpace * reach) - (stemWidth / 2))),
+        width: stemWidth,
+        startY: mapY(note.y, height) + (side * staffSpace * widestY),
         endY: Number.isFinite(note.stemEndY)
             ? mapY(note.stemEndY, height)
             : mapY(note.y, height) + ((goesUp ? -1 : 1) * staffSpace * stemLengthInStaffSpaces),
@@ -3977,17 +4055,6 @@ function drawGradeMark(context, mark) {
     }
 }
 
-function getStemAttachmentOffset(head, staffSpace) {
-    const noteHeadRadiusX = staffSpace * head.radiusX;
-    const noteHeadRadiusY = staffSpace * head.radiusY;
-    const sine = Math.sin(head.rotation);
-    const cosine = Math.cos(head.rotation);
-    const rotatedVerticalRadius = 1 / Math.sqrt(
-        ((cosine * cosine) / (noteHeadRadiusX * noteHeadRadiusX)) +
-        ((sine * sine) / (noteHeadRadiusY * noteHeadRadiusY)));
-    return Math.max(0, rotatedVerticalRadius - (staffSpace * stemAttachmentOverlapInStaffSpaces));
-}
-
 // A note's flags, filled from the traced outline right of its stem whichever way the stem points, as engraved: an up stem's
 // hang from its top, a down stem's are mirrored and rise from its bottom. The last one ends where an eighth's flag ends,
 // clear of the head.
@@ -4021,27 +4088,33 @@ function drawNoteFlags(context, stemX, stemEndY, stemGoesUp, flagCount, staffSpa
 function drawBeam(context, beam, width, height, staffSpace, palette = darkGrandStaffPalette) {
     const stemGoesUp = beam.stemDirection === stemDirectionUp;
     // Only quarter-headed notes have beams.
-    const stemXOffset = getStemAttachmentOffset(filledNoteHead, staffSpace) * (stemGoesUp ? 1 : -1);
-    const beamSpacingDirection = stemGoesUp ? 1 : -1;
-    const x0 = mapX(beam.x0, width) + stemXOffset;
+    const headReach = staffSpace * getHeadReach(filledNoteHead);
+    const stemWidth = getRuledLineWidth(staffSpace);
+    const stemXOffset = (stemGoesUp ? 1 : -1) * (headReach - (stemWidth / 2));
+    const inwards = stemGoesUp ? 1 : -1;
+    const stemX = mapX(beam.x0, width) + stemXOffset;
     const roomEndX = mapX(beam.x1, width) + stemXOffset;
-    const y0 = mapY(beam.y0, height);
-    const roomEndY = mapY(beam.y1, height);
-    const drawnFraction = beam.isHook
-        ? Math.min(1, staffSpace * beamHookLengthInStaffSpaces / Math.abs(roomEndX - x0))
-        : 1;
-    const x1 = x0 + ((roomEndX - x0) * drawnFraction);
-    const y1 = y0 + ((roomEndY - y0) * drawnFraction);
-    context.strokeStyle = palette.beam;
-    context.lineWidth = Math.max(3, staffSpace * 0.45);
-    context.lineCap = "butt";
+    const stemEndY = mapY(beam.y0, height);
+    const slope = roomEndX === stemX ? 0 : (mapY(beam.y1, height) - stemEndY) / (roomEndX - stemX);
+    const direction = roomEndX < stemX ? -1 : 1;
+    // From the far side of its first stem to that of its last.
+    const x0 = stemX - (direction * stemWidth / 2);
+    const length = Math.abs(roomEndX - stemX) + stemWidth;
+    const x1 = x0 + (direction * (beam.isHook ? Math.min(length, staffSpace * beamHookLengthInStaffSpaces) : length));
+    const thickness = inwards * staffSpace * beamThicknessInStaffSpaces;
+    context.fillStyle = palette.beam;
     const beamLevel = Number.isInteger(beam.level) && beam.level > 0 ? beam.level : 0;
     for (let beamIndex = 0; beamIndex < beam.count; beamIndex++) {
-        const yOffset = (beamLevel + beamIndex) * staffSpace * 0.6 * beamSpacingDirection;
+        const y = stemEndY + ((beamLevel + beamIndex) * staffSpace * beamSpacingInStaffSpaces * inwards);
+        const y0 = y + (slope * (x0 - stemX));
+        const y1 = y + (slope * (x1 - stemX));
         context.beginPath();
-        context.moveTo(x0, y0 + yOffset);
-        context.lineTo(x1, y1 + yOffset);
-        context.stroke();
+        context.moveTo(x0, y0);
+        context.lineTo(x1, y1);
+        context.lineTo(x1, y1 + thickness);
+        context.lineTo(x0, y0 + thickness);
+        context.closePath();
+        context.fill();
     }
 }
 
@@ -4070,15 +4143,21 @@ function drawTie(context, tie, width, height, staffSpace, palette = darkGrandSta
     const heightInStaffSpaces = Math.min(
         tieMaximumHeightInStaffSpaces,
         Math.max(tieMinimumHeightInStaffSpaces, lengthInStaffSpaces * tieHeightToLengthRatio));
-    const controlHeight = curveDirection * staffSpace * heightInStaffSpaces * 4 / 3;
+    context.fillStyle = tie.isActive ? palette.activeTie : palette.tie;
+    fillTaperedArc(
+        context,
+        { x0, y0, x1, y1 },
+        curveDirection * staffSpace * heightInStaffSpaces * 4 / 3,
+        Math.max(staffSpace * tieCenterThicknessInStaffSpaces, tieMinimumCenterThicknessPixels));
+}
+
+// An arc between two points, thick in the middle and pointed at both ends. The control height's sign says which way it bends.
+function fillTaperedArc(context, { x0, y0, x1, y1 }, controlHeight, centerThickness) {
     const controlX1 = x0 + ((x1 - x0) / 3);
     const controlX2 = x0 + ((x1 - x0) * 2 / 3);
     const centerControlY1 = y0 + ((y1 - y0) / 3) + controlHeight;
     const centerControlY2 = y0 + ((y1 - y0) * 2 / 3) + controlHeight;
-    const thicknessControlOffset = curveDirection
-        * Math.max(staffSpace * tieCenterThicknessInStaffSpaces, tieMinimumCenterThicknessPixels)
-        * 2 / 3;
-    context.fillStyle = tie.isActive ? palette.activeTie : palette.tie;
+    const thicknessControlOffset = Math.sign(controlHeight) * centerThickness * 2 / 3;
     context.beginPath();
     context.moveTo(x0, y0);
     context.bezierCurveTo(
@@ -4099,31 +4178,24 @@ function drawTie(context, tie, width, height, staffSpace, palette = darkGrandSta
     context.fill();
 }
 
-// A slur (a thin stroked bezier arc over a whole phrase) shares GrandStaffTie's X0/Y0/X1/Y1/
-// direction shape but is drawn with its own simpler curve, not drawTie's tapered filled shape —
-// see the "Curve rendering exists but is tuned for a different shape" note in
-// docs/plans/notations-rendering.md.
+// A slur looks like a tie, but it arcs over a whole phrase, so it rises more, and its tips stand over the middle of the heads.
 function drawSlur(context, slur, width, height, staffSpace, palette = darkGrandStaffPalette) {
+    const curveDirection = slur.curveDirection === stemDirectionUp ? -1 : 1;
+    const tipOffset = curveDirection * staffSpace * slurTipOffsetInStaffSpaces;
     const x0 = mapX(slur.x0, width);
     const x1 = mapX(slur.x1, width);
-    const y0 = mapY(slur.y0, height);
-    const y1 = mapY(slur.y1, height);
-    const curveDirection = slur.curveDirection === stemDirectionUp ? -1 : 1;
+    const y0 = mapY(slur.y0, height) + tipOffset;
+    const y1 = mapY(slur.y1, height) + tipOffset;
     const lengthInStaffSpaces = Math.hypot(x1 - x0, y1 - y0) / staffSpace;
     const heightInStaffSpaces = Math.min(
         slurMaximumHeightInStaffSpaces,
         Math.max(slurMinimumHeightInStaffSpaces, lengthInStaffSpaces * slurHeightToLengthRatio));
-    const controlHeight = curveDirection * staffSpace * heightInStaffSpaces;
-    const controlX1 = x0 + ((x1 - x0) / 3);
-    const controlX2 = x0 + ((x1 - x0) * 2 / 3);
-    const controlY1 = y0 + ((y1 - y0) / 3) + controlHeight;
-    const controlY2 = y0 + ((y1 - y0) * 2 / 3) + controlHeight;
-    context.strokeStyle = palette.slur;
-    context.lineWidth = Math.max(1, staffSpace * slurStrokeWidthInStaffSpaces);
-    context.beginPath();
-    context.moveTo(x0, y0);
-    context.bezierCurveTo(controlX1, controlY1, controlX2, controlY2, x1, y1);
-    context.stroke();
+    context.fillStyle = palette.slur;
+    fillTaperedArc(
+        context,
+        { x0, y0, x1, y1 },
+        curveDirection * staffSpace * heightInStaffSpaces,
+        Math.max(1, staffSpace * slurCenterThicknessInStaffSpaces));
 }
 
 // A vertical arpeggio mark to the left of a chord: a wavy line (quadratic-curve zigzag) for

@@ -8,6 +8,18 @@
     <link rel="stylesheet" href="css/app.css" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/piano-192.svg" />
+    <!-- The staff's script and all that it imports: the page is first shown with the staff drawn on it. -->
+    <link rel="modulepreload" href="js/canvas.js" />
+    <link rel="modulepreload" href="js/grand-staff-brace.js" />
+    <link rel="modulepreload" href="js/grand-staff-flag.js" />
+    <link rel="modulepreload" href="js/grand-staff-marks.js" />
+    <link rel="modulepreload" href="js/grand-staff-signs.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/audio-clock.js" />
+    <link rel="modulepreload" href="js/audio-preferences.js" />
+    <link rel="modulepreload" href="js/local-library.js" />
+    <link rel="modulepreload" href="js/midi.js" />
+    <link rel="modulepreload" href="js/piano-samples.js" />
     <!-- Scripts the app first imports on a later action, loaded with the page so that they also work once it is offline. -->
     <link rel="modulepreload" href="js/keyboard.js" />
     <link rel="modulepreload" href="js/confirm-dialog.js" />

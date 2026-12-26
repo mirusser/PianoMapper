@@ -38,6 +38,7 @@ import {
     verdictColors,
     verdictMarks,
 } from "../../PianoMapper.Web/wwwroot/js/canvas.js";
+import { grandStaffMarks } from "../../PianoMapper.Web/wwwroot/js/grand-staff-marks.js";
 import { grandStaffSigns } from "../../PianoMapper.Web/wwwroot/js/grand-staff-signs.js";
 
 test("scene kind constants match PianoCanvasSceneKind ordinals", () => {
@@ -98,6 +99,30 @@ test("the clefs' outlines reach as far as GrandStaffSceneBuilder.GetClefInk says
 
 test("octave-shift numeral kind constant matches GrandStaffGlyphKind ordinal", () => {
     assert.equal(octaveShiftNumeralGlyphKind, 9);
+});
+
+test("every mark has an outline of the height that the scene reckons with", () => {
+    // GrandStaffSceneContractTests.cs pins the same heights on GrandStaffSceneBuilder.GetMarkHeight.
+    const heights = {
+        "●": 0.4, "–": 0.14, ">": 0.92, "^": 1.3, "▾": 0.92, "𝄒": 1.06, "𝄓": 2.03,
+        "tr": 1.54, "𝆗": 1.19, "𝆘": 1.19, "𝆜𝆠𝆝": 1.69, "𝆜𝆝": 1, "𝆜𝆜𝆝": 1.01, "𝄐": 1.6, "𝄑": 1.6,
+    };
+    for (const [text, height] of Object.entries(heights)) {
+        const { top, bottom } = grandStaffMarks[text];
+        assert.ok(Math.abs(bottom - top - height) < 0.011, `${text} is ${bottom - top}`);
+    }
+});
+
+test("every rest has an outline that reaches as far from its place as the scene reckons with", () => {
+    // GrandStaffSceneContractTests.cs pins the same numbers on GrandStaffSceneBuilder.GetRestInk.
+    const inks = {
+        "𝄻": [0.25, 0.33], "𝄼": [0.26, 0.25], "𝄽": [1.55, 1.44], "𝄾": [0.86, 0.99],
+        "𝄿": [0.86, 2.04], "𝅀": [1.87, 2.02], "𝅁": [1.86, 3.04], "𝅂": [2.87, 3.05],
+    };
+    for (const [text, [above, below]] of Object.entries(inks)) {
+        const { top, bottom } = grandStaffMarks[text];
+        assert.ok(Math.abs(-top - above) < 0.011 && Math.abs(bottom - below) < 0.011, `${text} reaches ${-top} and ${bottom}`);
+    }
 });
 
 test("rest glyph kind constant matches GrandStaffGlyphKind.Rest ordinal", () => {

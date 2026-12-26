@@ -36,8 +36,8 @@ internal sealed class GrandStaffVerticalFit
     private const double NoteNameInkPixels = 12;
     private const double FingeringInkReachPixels = 6;
     private const double TextGlyphHalfHeightPixels = 9;
-    // A stem without an end of its own (an unbeamed, unimported note) is canvas.js's 3 staff spaces long.
-    private const double DefaultStemLengthInStaffSpaces = 3;
+    // A stem without an end of its own (an unbeamed, unimported note) is canvas.js's 3.5 staff spaces long.
+    private const double DefaultStemLengthInStaffSpaces = 3.5;
 
     private GrandStaffVerticalFit(double scale, double offset)
     {

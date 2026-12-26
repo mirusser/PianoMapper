@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ILogger<PianoCanvas> Logger
+@inject PianoCanvasScript CanvasScript
 
 <div class="visualization-stack">
     <section class="visualization-panel" @ref="staffPanel" aria-labelledby="piano-view-heading">
@@ -327,7 +328,7 @@
 
         preparedScorePages.Add(pageIndex, page);
         preparedScorePageIndices[page] = pageIndex;
-        return module.InvokeModuleVoidAsync("prepareScorePage", canvas, secondaryCanvas, pageIndex, page);
+        return module.InvokeModuleVoidAsync("prepareScorePage", canvas, secondaryCanvas, pageIndex, new CanvasSceneJson(page));
     }
 
     /// <summary>Forgets the pages past <paramref name="pageCount"/> and paints the look-ahead pages off screen.</summary>
@@ -581,7 +582,7 @@
         // render callbacks cannot observe a null module.
         if (module is null)
         {
-            module = await JS.ImportModuleAsync("./js/canvas.js");
+            module = await CanvasScript.GetAsync();
             await module.InvokeModuleVoidAsync(
                 "initialize",
                 canvas,
@@ -778,7 +779,9 @@
             : module!.InvokeModuleVoidAsync("startScoreCursor", scoreCanvas, cursor);
 
     private object GetSceneForRendering(IPianoCanvasScene scene, ScoreCursorPlaybackState? cursor) =>
-        cursor is not null && preparedScorePageIndices.TryGetValue(scene, out int pageIndex) ? pageIndex : scene;
+        cursor is not null && preparedScorePageIndices.TryGetValue(scene, out int pageIndex)
+            ? pageIndex
+            : new CanvasSceneJson((GrandStaffScene)scene);
 
     private Task SelectPrimaryScoreNoteAsync(MouseEventArgs eventArgs) =>
         SelectScoreNoteAsync(canvas, eventArgs);
@@ -821,6 +824,5 @@
 
         await module.InvokeModuleVoidAsync("dispose", secondaryCanvas);
         await module.InvokeModuleVoidAsync("dispose", canvas);
-        await module.DisposeAsync();
     }
 }

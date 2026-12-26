@@ -89,6 +89,42 @@ public sealed class GrandStaffSceneContractTests
         Assert.Equal((above, below), GrandStaffSceneBuilder.GetClefInk(clef));
     }
 
+    // scene-contract.test.mjs pins the same numbers on the outlines that canvas.js draws (wwwroot/js/grand-staff-marks.js).
+    [Theory]
+    [InlineData("●", 0.4)]
+    [InlineData("–", 0.14)]
+    [InlineData(">", 0.92)]
+    [InlineData("^", 1.3)]
+    [InlineData("▾", 0.92)]
+    [InlineData("𝄒", 1.06)]
+    [InlineData("𝄓", 2.03)]
+    [InlineData("tr", 1.54)]
+    [InlineData("𝆗", 1.19)]
+    [InlineData("𝆘", 1.19)]
+    [InlineData("𝆜𝆠𝆝", 1.69)]
+    [InlineData("𝆜𝆝", 1)]
+    [InlineData("𝆜𝆜𝆝", 1.01)]
+    [InlineData("𝄐", 1.6)]
+    [InlineData("𝄑", 1.6)]
+    public void MarkHeight_MatchesTheOutlinesThatCanvasJsDraws(string mark, double height)
+    {
+        Assert.Equal(height, GrandStaffSceneBuilder.GetMarkHeight(mark));
+    }
+
+    [Theory]
+    [InlineData("𝄻", 0.25, 0.33)]
+    [InlineData("𝄼", 0.26, 0.25)]
+    [InlineData("𝄽", 1.55, 1.44)]
+    [InlineData("𝄾", 0.86, 0.99)]
+    [InlineData("𝄿", 0.86, 2.04)]
+    [InlineData("𝅀", 1.87, 2.02)]
+    [InlineData("𝅁", 1.86, 3.04)]
+    [InlineData("𝅂", 2.87, 3.05)]
+    public void RestInk_MatchesTheOutlinesThatCanvasJsDraws(string rest, double above, double below)
+    {
+        Assert.Equal((above, below), GrandStaffSceneBuilder.GetRestInk(rest));
+    }
+
     [Fact]
     public void GrandStaffGlyphKind_OctaveShiftNumeralMatchesCanvasJsConstant()
     {

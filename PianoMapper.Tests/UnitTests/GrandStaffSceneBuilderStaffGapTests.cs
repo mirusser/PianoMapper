@@ -22,8 +22,10 @@ public sealed partial class GrandStaffSceneBuilderTests
         double[] writtenStaffLineYs = [.. StaffLineYsOf(writtenParts).OrderDescending()];
         double lift = Unfit(parts, StaffLineYsOf(parts).Max()) - Unfit(writtenParts, writtenStaffLineYs[0]);
         Assert.True(lift > 0, $"The treble staff moved by {lift}.");
-        // Every Y of the window as written is either the treble staff's, over the middle of the gap, or the bass staff's.
-        double gapMiddleY = (writtenStaffLineYs[4] + writtenStaffLineYs[5]) / 2;
+        // Every Y of the window as written is either the treble staff's, over the middle of the gap, or the bass staff's. The
+        // treble's note names hang so far under its stems that their band ends just below it.
+        double gapMiddleY = ((writtenStaffLineYs[4] + writtenStaffLineYs[5]) / 2) -
+            (writtenParts.Bands[0].Y1 - writtenParts.Bands[0].Y0);
         void AssertLifted(double y, double writtenY, string what) =>
             Assert.True(
                 Math.Abs(Unfit(parts, y) - (Unfit(writtenParts, writtenY) + (writtenY > gapMiddleY ? lift : 0))) <

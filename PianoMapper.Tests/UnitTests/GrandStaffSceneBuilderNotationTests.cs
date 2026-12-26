@@ -90,6 +90,46 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
+    public void BuildScore_SlurOverAStaccatoNote_PassesOutsideItsDot()
+    {
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.D, 0, 5), new NoteValue(4), 0, 0, Staff.Treble, Slur: new ScoreSlur(true, 1)),
+            new(new Pitch(NoteLetter.E, 0, 5), new NoteValue(4), 0, 1, Staff.Treble,
+                Articulation: ScoreArticulation.Staccato, Slur: new ScoreSlur(false, 1)),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffSlur slur = Assert.Single(scene.Slurs);
+        GrandStaffGlyph dot = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Articulation);
+        Assert.Equal(StemDirection.Up, slur.CurveDirection);
+        Assert.Equal(scene.Notes[0].Y, slur.Y0);
+        // canvas.js starts a slur one staff space off the place that it is given.
+        double tipY = slur.Y1 + GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
+        Assert.True(tipY > dot.Y + (dot.Height!.Value / 2), $"The tip is at {tipY}, the dot at {dot.Y}.");
+    }
+
+    [Fact]
+    public void BuildScore_SlurOverChords_StartsAndEndsAtTheHeadsItBendsAround()
+    {
+        // MusicXML puts a chord's slur on its first note, usually the lowest one.
+        ScoreNote[] notes =
+        [
+            new(new Pitch(NoteLetter.B, 0, 4), new NoteValue(4), 0, 0, Staff.Treble, Slur: new ScoreSlur(true, 1)),
+            new(new Pitch(NoteLetter.F, 0, 5), new NoteValue(4), 0, 0, Staff.Treble, IsChordContinuation: true),
+            new(new Pitch(NoteLetter.C, 0, 5), new NoteValue(4), 0, 1, Staff.Treble, Slur: new ScoreSlur(false, 1)),
+            new(new Pitch(NoteLetter.G, 0, 5), new NoteValue(4), 0, 1, Staff.Treble, IsChordContinuation: true),
+        ];
+
+        GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), firstVisibleMeasure: 0);
+
+        GrandStaffSlur slur = Assert.Single(scene.Slurs);
+        Assert.Equal(StemDirection.Up, slur.CurveDirection);
+        Assert.Equal((scene.Notes[1].Y, scene.Notes[3].Y), (slur.Y0, slur.Y1));
+    }
+
+    [Fact]
     public void BuildScore_TwoSlursStartingTogether_DrawsBothArcs()
     {
         var score = ScoreWithNotes(
@@ -136,7 +176,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         var mark = Assert.Single(scene.Glyphs, glyph => glyph.Kind == GrandStaffGlyphKind.Articulation);
         double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Bass) * scene.VerticalFitScale;
         Assert.Equal("●", mark.Text);
-        Assert.InRange(mark.Height!.Value, 0.2 * staffSpace, 0.4 * staffSpace);
+        Assert.InRange(mark.Height!.Value, 0.2 * staffSpace, 0.41 * staffSpace);
         Assert.Equal(isBelow, mark.Y < rendered.Y);
         Assert.InRange(Math.Abs(mark.Y - rendered.Y), 0.5 * staffSpace, 1.0 * staffSpace);
         Assert.True(rendered.HasDot);
@@ -1421,17 +1461,27 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildScore_Tenuto_IsAboutAsLongAsItsHead()
+    public void BuildScore_MarkOverAWholeNote_StandsWhereItDoesOverNoStem()
     {
-        // canvas.js draws a flat sign in a font of five times its height, and the ink of an en dash is half of that long.
-        const double lengthPerHeight = 5 * 0.517;
+        GrandStaffGlyph AccentOver(int denominator) => Assert.Single(
+            GrandStaffSceneBuilder.BuildScore(
+                ScoreWithNotes([new(
+                    new Pitch(NoteLetter.G, 0, 4), new NoteValue(denominator), 0, 0, Staff.Treble, Articulation: ScoreArticulation.Accent)]),
+                firstVisibleMeasure: 0).Glyphs,
+            glyph => glyph.Kind == GrandStaffGlyphKind.Articulation);
+
+        // A half G4 has its stem up past the top line's reach of the accent; a whole one has none.
+        Assert.True(AccentOver(1).Y < AccentOver(2).Y);
+    }
+
+    [Fact]
+    public void BuildScore_TenutoAndAccent_StandClearOfEachOther()
+    {
         var scene = GrandStaffSceneBuilder.BuildScore(
             ScoreWithNotes([NoteAt(0, articulation: ScoreArticulation.Tenuto | ScoreArticulation.Accent)]), firstVisibleMeasure: 0);
 
         GrandStaffGlyph tenuto = scene.Glyphs.Single(glyph => glyph.Text == "–");
         GrandStaffGlyph accent = scene.Glyphs.Single(glyph => glyph.Text == ">");
-        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
-        Assert.InRange(tenuto.Height!.Value * lengthPerHeight / staffSpace, 1.2, 1.5);
-        Assert.True(Math.Abs(accent.Y - tenuto.Y) >= (accent.Height!.Value + tenuto.Height.Value) / 2);
+        Assert.True(Math.Abs(accent.Y - tenuto.Y) > (accent.Height!.Value + tenuto.Height!.Value) / 2);
     }
 }

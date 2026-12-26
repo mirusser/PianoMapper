@@ -3,6 +3,7 @@ using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using PianoMapper.Web;
 using PianoMapper.Web.Audio;
+using PianoMapper.Web.Components;
 using PianoMapper.Web.Importing;
 using PianoMapper.Web.Playback;
 using PianoMapper.Web.Practice;
@@ -21,6 +22,7 @@ builder.Services.AddScoped(_ => new ScoreFileImporter(new HttpClient
     Timeout = Timeout.InfiniteTimeSpan,
 }));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<PianoCanvasScript>();
 builder.Services.AddScoped<WebAudioSession>();
 builder.Services.AddScoped<IBrowserScoreAudio>(services => services.GetRequiredService<WebAudioSession>());
 builder.Services.AddScoped<IBrowserMetronomeAudio>(services => services.GetRequiredService<WebAudioSession>());
@@ -34,4 +36,5 @@ builder.Services.AddScoped<ProgressStore>();
 
 var host = builder.Build();
 BrowserAiKeyStore.RemoveLegacyKey(host.Services.GetRequiredService<IJSRuntime>());
+await host.Services.GetRequiredService<PianoCanvasScript>().PreloadAsync();
 await host.RunAsync();

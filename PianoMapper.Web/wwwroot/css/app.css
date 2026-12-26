@@ -3692,16 +3692,16 @@ kbd {
     background: #0d0a1c;
 }
 
-/* The sheet has the paper and the edge, which shows through the canvas's own border at both sides. */
+/* The sheet has the paper and the edge. A border of the canvas's own, even one that does not show, makes the browser fit the
+   picture into less room than it was drawn for, which blurs every line of the staff. */
 .piano-canvas {
     height: clamp(25rem, 46vw, 34rem);
-    border-color: transparent;
+    border: 0;
     background: none;
 }
 
 .score-canvas-layer {
     position: relative;
-    margin-inline: -1px;
 }
 
 .score-playback-cursor {

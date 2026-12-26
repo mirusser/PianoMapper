@@ -1,0 +1,37 @@
+using System.Text.Json;
+using PianoMapper.Rendering;
+using PianoMapper.Web.Rendering;
+
+namespace PianoMapper.Tests.UnitTests;
+
+public sealed class CanvasSceneJsonTests
+{
+    // canvas.js reads the names and numbers that Blazor's own options give.
+    [Fact]
+    public void Serialize_SceneWithEveryKindOfPart_GivesWhatBlazorsOptionsGive()
+    {
+        var scene = new GrandStaffScene(
+            [new GrandStaffLine(-1, 0.5, 1, 0.5, GrandStaffLineKind.Staff)],
+            [new GrandStaffGlyph("♯", 0.1, 0.2, GrandStaffGlyphKind.Accidental, 0.3, NoteX: 0.4)],
+            [new GrandStaffNote("C#4", 0.1, 0.2, 1.5, IsActive: true, HasStem: true, Address: new ScoreNoteAddress(1, 2))],
+            ShouldClipNotesAtClefs: true)
+        {
+            Beams = [new GrandStaffBeam(0, 0.1, 0.2, 0.3, 2, StemDirection.Down)],
+            Ties = [new GrandStaffTie(0, 0.1, 0.2, 0.3, StemDirection.Up, false, 0.4, 0.5, 0.6)],
+            Bands = [new GrandStaffBand(0, 0.1, 0.2, 0.3)],
+            Slurs = [new GrandStaffSlur(0, 0.1, 0.2, 0.3, StemDirection.Down)],
+            ArpeggioMarks = [new GrandStaffArpeggioMark(0, 0.1, 0.2, true)],
+            EndingBrackets = [new GrandStaffEndingBracket(0, 0.1, 0.2, "1.", true, false)],
+            TupletBrackets = [new GrandStaffTupletBracket(0, 0.1, 0.2, "3")],
+            Directions = [new GrandStaffDirection(GrandStaffDirectionKind.Dynamics, "mf", 0.1, 0.2)],
+            LengthBars = [new GrandStaffLengthBar(0, 0.1, 0.2, true, false, 3, true, 0.4, 0.5)],
+            HeadShifts = [new GrandStaffHeadShift(0.1, 0.2, 1.15, 0.3)],
+            VerticalFitScale = 0.8,
+        };
+
+        string json = JsonSerializer.Serialize(new CanvasSceneJson(scene), JsonSerializerOptions.Web);
+
+        Assert.Equal(JsonSerializer.Serialize(scene, JsonSerializerOptions.Web), json);
+        Assert.DoesNotContain(":[]", json, StringComparison.Ordinal);
+    }
+}

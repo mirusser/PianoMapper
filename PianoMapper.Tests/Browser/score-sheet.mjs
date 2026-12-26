@@ -99,7 +99,9 @@ const checkFreePlay = async size => {
     const [sheet] = sheets;
     assert.ok(Math.abs(canvases[1].top - canvases[0].bottom - lineHeight) < 0.1, `Only a line is between the rows ${at}`);
     for (const { left, right } of canvases) {
-        assert.ok(Math.abs(left - sheet.left) < 0.1 && Math.abs(right - sheet.right) < 0.1, `The rows are as wide as the sheet ${at}`);
+        assert.ok(
+            Math.abs(left - sheet.left - lineHeight) < 0.1 && Math.abs(sheet.right - right - lineHeight) < 0.1,
+            `The rows fill the sheet inside its edge ${at}`);
     }
     for (const [mode, paper] of modes) {
         await toMode(page, mode);
@@ -125,7 +127,9 @@ const checkSheet = async size => {
     const gap = canvases[1].top - canvases[0].bottom;
     assert.ok(Math.abs(gap - labelHeight - lineHeight) < 0.1, `Only the label and a line are between the rows ${at}: ${gap}`);
     for (const { left, right } of canvases) {
-        assert.ok(Math.abs(left - sheet.left) < 0.1 && Math.abs(right - sheet.right) < 0.1, `The rows are as wide as the sheet ${at}`);
+        assert.ok(
+            Math.abs(left - sheet.left - lineHeight) < 0.1 && Math.abs(sheet.right - right - lineHeight) < 0.1,
+            `The rows fill the sheet inside its edge ${at}`);
     }
     assert.deepEqual(labels.map(label => label.height), [labelHeight, labelHeight]);
     assert.deepEqual(statuses, ["Current"]);

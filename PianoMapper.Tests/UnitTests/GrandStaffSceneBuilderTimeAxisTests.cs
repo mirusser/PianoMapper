@@ -174,10 +174,10 @@ public sealed partial class GrandStaffSceneBuilderTests
             .Notes.Where(note => note.Label == "B4").Select(note => note.X).Order()];
 
         // At eight per row an eighth is 0.02375; a head and its displaced neighbour need 0.0362. The moved head of beat 2
-        // is drawn 0.016 right of its place.
+        // is drawn 0.0165, a half note's second, right of its place.
         Assert.Equal(8, xs.Length);
-        Assert.Equal(0.0362, xs[4] - 0.016 - xs[3], precision: 4);
-        Assert.Equal(0.0362, xs[5] - (xs[4] - 0.016), precision: 4);
+        Assert.Equal(0.0362, xs[4] - 0.0165 - xs[3], precision: 4);
+        Assert.Equal(0.0362, xs[5] - (xs[4] - 0.0165), precision: 4);
     }
 
     [Fact]
