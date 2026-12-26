@@ -5,6 +5,13 @@ namespace PianoMapper.Practice;
 public sealed record GradingOptions
 {
     /// <summary>
+    /// How far a hold may stray from the written length, as a fraction of that length, in a timed run and while the score
+    /// waits (<see cref="NoteReadingSession"/>). Players routinely lift a key early, so a hold is not judged as tightly as an
+    /// onset.
+    /// </summary>
+    internal const double HoldToleranceRatio = 0.5;
+
+    /// <summary>
     /// How near a note's onset a key counts for it at any tempo. Slower music gives a right key longer; see
     /// <see cref="ExpectedNotes"/>.
     /// </summary>
@@ -12,9 +19,9 @@ public sealed record GradingOptions
 
     public TimeSpan OnTimeTolerance { get; init; } = TimeSpan.FromMilliseconds(60);
 
-    public double MinimumDurationRatio { get; init; } = 0.5;
+    public double MinimumDurationRatio { get; init; } = 1 - HoldToleranceRatio;
 
-    public double MaximumDurationRatio { get; init; } = 1.5;
+    public double MaximumDurationRatio { get; init; } = 1 + HoldToleranceRatio;
 
     /// <summary>
     /// Whether a right key is early or late. When it isn't graded, a right key is right whenever it counts for its note.

@@ -124,6 +124,23 @@ public sealed class PianoCanvasTests
         Assert.Contains($"<span>{expected}</span>", html, StringComparison.Ordinal);
     }
 
+    /// <summary>The countdown changes every second, so a screen reader is told once what starts, and not each second.</summary>
+    [Theory]
+    [InlineData(false, "Next exercise in 10 seconds")]
+    [InlineData(true, "Restart in 10 seconds")]
+    public async Task PianoCanvas_CountingDown_AnnouncesItOnce(bool autoRestart, string expected)
+    {
+        string first = await RenderCanvasAsync(isScoreView: true, autoNextSecondsRemaining: 10, autoRestart: autoRestart);
+        string later = await RenderCanvasAsync(isScoreView: true, autoNextSecondsRemaining: 7, autoRestart: autoRestart);
+        string idle = await RenderCanvasAsync(isScoreView: true, autoRestart: autoRestart);
+
+        Assert.Equal([expected, expected, string.Empty], new[] { first, later, idle }.Select(GetAnnouncement));
+        Assert.Contains("<div class=\"score-auto-next-countdown\" aria-hidden=\"true\">", later, StringComparison.Ordinal);
+
+        static string GetAnnouncement(string html) =>
+            Assert.Single(Regex.Matches(html, "class=\"score-auto-next-announcement\" role=\"status\">(?<text>[^<]*)<")).Groups["text"].Value;
+    }
+
     /// <summary>Both rows stand on one sheet of paper. Those of a score have a label; free play has nothing to put in one.</summary>
     [Theory]
     [InlineData(true, 2)]

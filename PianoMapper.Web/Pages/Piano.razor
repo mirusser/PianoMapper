@@ -2842,7 +2842,7 @@
         }
 
         RefreshCanvasScene(currentTime);
-        AudioStatus = "Rhythm exercise ready. Play the first note when you are ready: the click starts with it.";
+        AudioStatus = string.Empty;
     }
 
     /// <summary>
@@ -4327,7 +4327,7 @@
                 lastNoteCheckGrade = result.IsCorrect ? result.Verdict ?? Verdict.Correct : Verdict.WrongPitch;
             }
 
-            string? notice = GetNoteReadingNotice(command.Pitch.Value, result);
+            string? notice = GetNoteReadingNotice(result);
             if (notice is not null || isNoteReadingNotice)
             {
                 AudioStatus = notice ?? string.Empty;
@@ -5016,31 +5016,21 @@
     internal static ScorePerformance? GetNotationPerformance(Score? score, ScorePerformance? performance) =>
         score is not null && ReferenceEquals(score, performance?.Written) ? performance : null;
 
-    private string? GetNoteReadingNotice(Pitch pitch, NoteReadingSession.CheckResult result)
+    /// <summary>What a checked key needs said that the staff, its latest grade and its timing gauge do not show.</summary>
+    private string? GetNoteReadingNotice(NoteReadingSession.CheckResult result)
     {
-        if (!result.IsCorrect)
+        if (IsSightReadingExerciseActive)
         {
-            return IsSightReadingExerciseActive && !result.IsComplete &&
-                sightReadingExerciseCoordinator.GetCoachHint() is { } coachHint
-                    ? $"{pitch} is not the highlighted exercise note. {ExerciseCoachHintText.Describe(coachHint)}"
-                    : null;
+            return !result.IsCorrect && !result.IsComplete && sightReadingExerciseCoordinator.GetCoachHint() is { } coachHint
+                ? ExerciseCoachHintText.Describe(coachHint)
+                : null;
         }
 
-        if (ActiveNoteReadingMode.GetGradedAxes().HasFlag(GradedAxes.Onset) &&
-            result.Verdict is Verdict.Early or Verdict.Late && result.BeatShift != 0)
-        {
-            return $"Right pitch, but {SightReadingLabels.DescribeBeatShift(result.BeatShift)}. Continue with the highlighted notes.";
-        }
-
-        if (IsSightReadingExerciseActive && sightReadingExerciseCoordinator.IsGuidedChordRun && !result.IsComplete &&
-            !ActiveNoteReadingMode.GetGradedAxes().HasFlag(GradedAxes.Duration))
-        {
-            return result.DidAdvance
-                ? "Release the keys, then play the next chord."
-                : "Keep this key held and play the rest of the chord.";
-        }
-
-        return null;
+        // Only an exercise has a timing gauge. The grade of a loaded score says Late, but not by how many beats.
+        return ActiveNoteReadingMode.GetGradedAxes().HasFlag(GradedAxes.Onset) &&
+            result.Verdict is Verdict.Early or Verdict.Late && result.BeatShift != 0
+                ? $"Right pitch, but {SightReadingLabels.DescribeBeatShift(result.BeatShift)}. Continue with the highlighted notes."
+                : null;
     }
 
     private bool RefreshKeyboardState(TimeSpan currentTime, IReadOnlyList<PerformedNote>? liveNotes = null)

@@ -59,6 +59,16 @@ for (const [distance, rows] of [[6.4, 2], [3.2, 4]]) {
     });
 }
 
+test("with a limit of two rows, the texts that have no room in them are left out", () => {
+    const columns = run(16, 3.2);
+    const boxes = boxesOf(columns.filter(([name]) => spreadCrowdedNames(columns, { bottom: 160, mostRows: 2 }).get(name) !== null),
+        spreadCrowdedNames(columns, { bottom: 160, mostRows: 2 }));
+
+    assertClear(boxes);
+    assert.equal(new Set(boxes.map(box => box.row)).size, 2);
+    assert.ok(boxes.length >= 8 && boxes.length < 16, `${boxes.length} of 16`);
+});
+
 test("the names of a chord stay together, the highest on top", () => {
     const columns = run(8, 7, 8, 2);
     const spread = spreadCrowdedNames(columns, { bottom: 160 });

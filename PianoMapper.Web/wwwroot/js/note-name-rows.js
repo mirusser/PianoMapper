@@ -1,6 +1,6 @@
 // Note names under a crowded stretch of a staff. One row holds names as far apart as they are wide. Closer ones take turns in
 // several rows, each still under its own note: as few rows as show them in a comfortable size, or else the largest size that
-// fits. Everything here is in CSS pixels.
+// fits. Fingerings over a staff take turns in the same way, upside down. Everything here is in CSS pixels.
 
 export const comfortableSize = 10;
 export const readableSize = 8;
@@ -25,12 +25,13 @@ const recentLayoutLimit = 20;
  * `columns` holds the names of one staff from left to right, those of one moment together from the top down. A name has the
  * `x` of its note, how far its centre is `offset` from it, the `y` of its row, its `size` and `normalSize`, whether it
  * `isSquashed` or `isTight`, and, for a size of one pixel, its `width`, `inkTop` and `inkBottom`. The rest is the room they
- * have: between `top` and `bottom`, on their side of the `barlines`, and off the boxes that `getObstacles` returns. Without a
- * `top` none goes over the first row.
+ * have: between `top` and `bottom`, on their side of the `barlines`, off the boxes that `getObstacles` returns, and in
+ * `mostRows` rows beside each other. Without a `top` none goes over the first row.
  *
  * Returns the new `size`, `offset` and `y` of each name that changes, or null for one that has no room at all.
  */
-export function spreadCrowdedNames(columns, { top = Infinity, bottom, barlines = [], getObstacles = () => [] }) {
+export function spreadCrowdedNames(
+    columns, { top = Infinity, bottom, barlines = [], getObstacles = () => [], mostRows = Infinity }) {
     const spread = new Map();
     const boxes = columns.map(column => column.map(getNameBox));
     const crowded = findCrowdedColumns(columns, boxes);
@@ -46,7 +47,7 @@ export function spreadCrowdedNames(columns, { top = Infinity, bottom, barlines =
         measure.forEach(index => waiting.delete(index));
         const run = measure.map(index => columns[index]);
         const names = boxes.filter((_, index) => !waiting.has(index) && !measure.includes(index)).flat();
-        const layout = getLayout(run, { top, bottom, barlines, obstacles, names });
+        const layout = getLayout(run, { top, bottom, barlines, obstacles, names, mostRows });
         if (!measure.some(index => crowded[index]) && layout.size < comfortableSize) {
             continue;
         }
@@ -144,7 +145,7 @@ function getLayout(run, room) {
         names: room.names.filter(isInReach),
     };
     const values = [
-        room.top, room.bottom, reached.barlines.length, reached.obstacles.length,
+        room.top, room.bottom, room.mostRows, reached.barlines.length, reached.obstacles.length,
         ...run.map(column => column.length),
         ...all.flatMap(({ x, y, size, normalSize, width, inkTop, inkBottom }) =>
             [x, y, size, normalSize, width, inkTop, inkBottom]),
@@ -173,7 +174,7 @@ function findLayout(run, room) {
     return findClearLayout(run, room) ?? findClearLayout(run, { ...room, obstacles: thickObstacles }) ?? {
         size: smallestSize,
         columns: placeColumns(getRows(run, { ...room, obstacles: thickObstacles }), {
-            rowsAbove: 0, turns: Infinity, size: smallestSize,
+            rowsAbove: 0, turns: room.mostRows, size: smallestSize, leavesOut: true,
         }),
     };
 }
@@ -181,14 +182,15 @@ function findLayout(run, room) {
 function findClearLayout(run, room) {
     const rows = getRows(run, room);
     let best;
-    for (let rowsAbove = 0; rowsAbove <= mostRowsAbove && !(best?.size >= readableSize); rowsAbove++) {
+    const highest = Math.min(mostRowsAbove, room.mostRows - 1);
+    for (let rowsAbove = 0; rowsAbove <= highest && !(best?.size >= readableSize); rowsAbove++) {
         best = findLargestLayout(rows, rowsAbove, best);
     }
 
     return best;
 }
 
-function getRows(run, { top, bottom, barlines, obstacles, names }) {
+function getRows(run, { top, bottom, barlines, obstacles, names, mostRows }) {
     const all = run.flat();
     const firstRowY = Math.min(...all.map(name => name.y));
     const crossedBarlines = barlines.filter(barline => !(barline.bottom <= firstRowY));
@@ -196,6 +198,7 @@ function getRows(run, { top, bottom, barlines, obstacles, names }) {
         firstRowY,
         top,
         bottom,
+        mostTurns: Math.min(run.length + 1, mostRows),
         tallest: Math.max(...run.map(column => column.length)),
         largestSize: Math.min(...all.map(name => name.normalSize)),
         columns: run.map(column => ({
@@ -214,7 +217,7 @@ function isNear(column, box) {
 }
 
 function findLargestLayout(rows, rowsAbove, best) {
-    for (let turns = 1; turns <= rows.columns.length + 1; turns++) {
+    for (let turns = 1; turns <= rows.mostTurns; turns++) {
         const largest = turns === 1 ? rows.largestSize : Math.min(largestSizeInTurns, rows.largestSize);
         for (let size = best ? best.size + sizeStep : smallestSize; size <= largest; size += sizeStep) {
             const columns = placeColumns(rows, { rowsAbove, turns, size });
@@ -235,8 +238,8 @@ function findLargestLayout(rows, rowsAbove, best) {
 }
 
 // Each column takes the first rows that are free under its notes, so that a run steps down and starts over. In one turn, all
-// start in the first row. Returns undefined when a column finds none, or leaves it out when there is no limit to the turns.
-function placeColumns(rows, { rowsAbove, turns, size }) {
+// start in the first row. Returns undefined when a column finds none, unless it `leavesOut` those.
+function placeColumns(rows, { rowsAbove, turns, size, leavesOut = false }) {
     const rowDistance = size * rowDistanceInSizes;
     const rowEnds = [];
     const placed = [];
@@ -256,7 +259,7 @@ function placeColumns(rows, { rowsAbove, turns, size }) {
         }
 
         if (first > last) {
-            if (turns !== Infinity) {
+            if (!leavesOut) {
                 return undefined;
             }
 

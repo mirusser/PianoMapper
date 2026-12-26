@@ -505,7 +505,8 @@ p {
     display: none;
 }
 
-.midi-status-announcement {
+.midi-status-announcement,
+.score-auto-next-announcement {
     position: absolute;
     width: 1px;
     height: 1px;

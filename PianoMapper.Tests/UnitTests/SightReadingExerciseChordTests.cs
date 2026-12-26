@@ -60,6 +60,7 @@ public sealed class SightReadingExerciseChordTests
         ScoreMeasure missedChord = Assert.Single(coordinator.Score!.Measures);
         Assert.Equal([60, 64, 67], missedChord.Notes.Select(note => note.Pitch.MidiNumber));
         Assert.All(missedChord.Notes, note => Assert.Equal(new NoteValue(1), note.NoteValue));
+        Assert.Equal([1, 3, 5], missedChord.Notes.Select(note => note.Fingering?.Number));
     }
 
     [Theory]

@@ -101,6 +101,32 @@ public sealed class SightReadingExercisePanelTests
             Assert.Single(Regex.Matches(html, $"<input type=\"checkbox\"(?<ticked> checked)?[^>]*>\\s*{label}\\s*</label>")).Groups["ticked"].Success;
     }
 
+    /// <summary>The progress line changes with every key, so a screen reader is told the result alone.</summary>
+    [Theory]
+    [InlineData(ExercisePacing.WaitForMe, "Progress: 1 of 4 chords")]
+    [InlineData(ExercisePacing.PlayAlong, "Progress: 1 of 4 entrances have passed.")]
+    public async Task Progress_RunningAndComplete_AnnouncesOnlyTheResult(ExercisePacing pacing, string expectedProgress)
+    {
+        SightReadingExercisePresentation running = CreatePresentation() with
+        {
+            SelectedKind = PracticeExerciseKind.Chords,
+            RunKind = PracticeExerciseKind.Chords,
+            RunPacing = pacing,
+            PromptCount = 4,
+            CompletedPromptCount = 1,
+        };
+        string progress = await RenderAsync(running);
+        string complete = await RenderAsync(running with { CompletedPromptCount = 4, FirstTryCorrectCount = 3, IsComplete = true });
+
+        Assert.Contains(expectedProgress, progress, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, GetAnnouncement(progress));
+        Assert.StartsWith("Complete: 3 of 4 first-try correct", GetAnnouncement(complete), StringComparison.Ordinal);
+
+        static string GetAnnouncement(string html) => Assert.Single(Regex.Matches(
+            html, "class=\"exercise-progress-summary\">\\s*<span role=\"status\">(?<text>.*?)</span>", RegexOptions.Singleline))
+            .Groups["text"].Value.Trim();
+    }
+
     /// <summary>The drill chooses the settings it needs, so its button never points at the range that is chosen now.</summary>
     [Fact]
     public async Task DrillMyWeakNotes_EnabledAndDisabled_SaysWhatItDoesOrWhyItCannot()

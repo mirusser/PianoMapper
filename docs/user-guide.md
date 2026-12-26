@@ -67,7 +67,11 @@ The diminished and minor patterns use the roots of the minor keys, so you get C�
 
 Choose **Both hands** to add the chord's root in the left hand while the right hand plays the triad. For the inversions, the left hand plays the triad's lowest note. In C major, play C3 in the bass together with C4–E4–G4 on the treble staff. Use a MIDI piano or multitouch on the on-screen **88-key piano** to play all four notes together. [Royal Conservatory keyboard-style chord progressions](https://teacherportal.rcmusic.com/getattachment/ca8bb6d9-8334-4eef-b876-c8e1f17afaea/rcm-musicianship-addendum-2024.pdf#page=25).
 
-For one-hand practice, use a MIDI piano, the computer keys, or multitouch on the on-screen piano. The computer keys reach from the C of the chosen **Octave** to the D above the next C, so chords that go beyond that need one of the other two. The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths. A progression in **Pitch only** counts toward the **Chords** path when it is one of its levels.
+For one-hand practice, use a MIDI piano, the computer keys, or multitouch on the on-screen piano. The computer keys reach from the C of the chosen **Octave** to the D above the next C, so chords that go beyond that need one of the other two.
+
+With **Fingering** on in **Staff view**, every chord shows the usual fingers for its hand. They are the same in every key: 1-3-5, 1-2-5 and 1-3-5 for the right hand's root position, first inversion and second inversion, and 5-3-1, 5-3-1 and 5-2-1 for the left hand's ([Pianote on chord inversions](https://www.pianote.com/blog/how-to-practice-chord-inversions/)). With **Both hands**, the left hand's single notes get fingers that keep the hand in one place: 5 on the lowest note, and the finger that lies over each of the others.
+
+The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths. A progression in **Pitch only** counts toward the **Chords** path when it is one of its levels.
 
 ## Timing
 
@@ -83,7 +87,7 @@ How PianoMapper judges a key:
 - The click never moves once it starts. The grading anchor owns it for the whole run, so changing controls can't re-phase it mid-exercise.
 - Each key is judged against the nearest matching position within a main beat, at most half a beat early or late, keeping the note's written subdivision.
 - In 6/8 the main beat is a dotted quarter. The indicator counts two beats per bar with three eighth-note subdivisions each, and both main beats get visual and audible emphasis.
-- A key that lands a whole number of main beats away from the previous key (a held note cut short, a skipped beat, a pause) is a wrong beat. The note turns early/late orange and counts as a timing mistake, and the gauge, status line, and review say "a beat late" or "2 beats early".
+- A key that lands a whole number of main beats away from the previous key (a held note cut short, a skipped beat, a pause) is a wrong beat. The note turns early/late orange and counts as a timing mistake, and the gauge and the review say "a beat late" or "2 beats early". **Note checking** of a loaded score has no gauge, so a message at the top says it there.
 - If you stay a whole beat behind, PianoMapper marks it once, where you slipped. Playing on the wrong subdivision counts as a timing error on every note.
 
 Score playback can share the same click anchor.
@@ -136,7 +140,9 @@ Choose the shared measure range under **Passage** and pick both staves, treble, 
 | **Pitch + hold + rhythm** | Also when you press them, counted from your first right key | Also when you press them |
 | **Off** | Nothing | Everything: keys, start, and length |
 
-In a timed run the cursor never waits. A key counts for its note from when the note before it is due (at least one beat ahead) until the cursor reaches the next note on the same staff, or a full beat after it was due, whichever is later. When your timing is graded, a right key in that range but more than the **On-time tolerance** off is **Early** or **Late**. A note turns **Missed** only when that range has passed. A key you hold keeps its grade until you let go too early or hold it past one and a half times its length. A staccato note is never too short and a note under a fermata never too long.
+In a timed run the cursor never waits. A key counts for its note from when the note before it is due (at least one beat ahead) until the cursor reaches the next note on the same staff, or a full beat after it was due, whichever is later. When your timing is graded, a right key in that range but more than the **On-time tolerance** off is **Early** or **Late**. A note turns **Missed** only when that range has passed.
+
+How long you hold a key is judged the same in both kinds of practice, and in the exercises: letting go before half of the note's length is **Too short**, and holding past one and a half times its length is **Too long**. A staccato note is never too short and a note under a fermata never too long.
 
 - **Pitch only** note checking starts at once and waits for the right notes without judging timing.
 - **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
@@ -150,7 +156,7 @@ In a timed run the cursor never waits. A key counts for its note from when the n
 Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Measures per page** for scores and exercises, and on a phone the tempo. The left and right chevrons beneath the notation move between measure pages. Their hover labels are **Previous measure** and **Next measure**. The `[` and `]` shortcuts also change pages. The browser remembers these settings for your next visit, like the options in the other panels. The selected measures, meter and tempo of a loaded score are not among them: opening the score again starts from its own.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
-- **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note; fewer **Measures per page** make them larger. Their settings carry across free play, scores, exercises and review.
+- **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note, and fingering numbers take turns in two. Numbers that have no room in two rows are left out. Fewer **Measures per page** make both larger and bring those numbers back. Their settings carry across free play, scores, exercises and review.
 - **Simple note names** (off by default) shows the names without their octave (C and F# instead of C4 and F#4), and names a note that repeats only the first time it comes in a measure. The same letter in another octave or on the other staff is another note and has its own name. This leaves more room for the names that stay. It is available while **Note names** is on.
 - **Note lengths** (off by default) draws a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. In note checking and **Wait for me** exercises, each bar fills from the moment you press its key, even when the score cursor is waiting.
 

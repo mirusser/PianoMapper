@@ -1063,7 +1063,7 @@ const checkCardsOnComputer = async page => {
     await page.getByText("Practice feedback", { exact: true }).click();
     await page.getByRole("checkbox", { name: "Coach hints" }).check();
     await playKey(".piano-key:not(.piano-key-next)");
-    await page.locator(".status-chip", { hasText: "is not the highlighted exercise note" }).waitFor();
+    await page.locator(".status-chip").waitFor();
     await playKey(".piano-key-next");
     await page.locator(".status-chip").waitFor({ state: "detached" });
     await page.locator(".run-bar-grade", { hasText: "Correct" }).waitFor();

@@ -18,10 +18,12 @@
     {
         <section class="exercise-progress" aria-labelledby="current-practice-heading">
             <h3 id="current-practice-heading">On the staff · @SightReadingLabels.PracticeKind(runKind)</h3>
-            <p class="exercise-progress-summary" role="status">
+            @* The progress changes with every key, so a screen reader is told the result alone. *@
+            <p class="exercise-progress-summary">
+            <span role="status">
             @if (Presentation.IsComplete)
             {
-                <span>
+                <text>
                     Complete: @Presentation.FirstTryCorrectCount of @Presentation.CompletedPromptCount first-try correct
                     (@Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%),
                     @Presentation.WrongAttemptCount mistake(s), @Presentation.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed.
@@ -33,13 +35,14 @@
                     {
                         <text> Run: @SightReadingLabels.DescribeVerdictCounts(Presentation.PlayAlongVerdictCounts).</text>
                     }
-                </span>
+                </text>
             }
-            else if (Presentation.RunPacing == ExercisePacing.PlayAlong)
+            </span>
+            @if (!Presentation.IsComplete && Presentation.RunPacing == ExercisePacing.PlayAlong)
             {
                 <span>Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount entrances have passed.</span>
             }
-            else
+            else if (!Presentation.IsComplete)
             {
                 <span>
                     Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount @PromptUnit ·

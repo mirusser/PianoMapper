@@ -334,7 +334,7 @@ public sealed class NoteReadingSessionTests
         session.Check(secondTrebleNote.Pitch, TimeSpan.FromMilliseconds(300));
         NoteReadingSession.ReleaseResult result = session.Release(
             bassNote.Pitch,
-            TimeSpan.FromMilliseconds(500));
+            TimeSpan.FromMilliseconds(400));
 
         Assert.True(result.WasTracked);
         Assert.Equal(Verdict.TooShort, result.Verdict);
@@ -389,7 +389,7 @@ public sealed class NoteReadingSessionTests
 
         NoteReadingSession.ReleaseResult releaseResult = session.Release(
             note.Pitch,
-            TimeSpan.FromMilliseconds(700));
+            TimeSpan.FromMilliseconds(800));
 
         Assert.Equal(Verdict.TooLong, releaseResult.Verdict);
         Assert.Equal(Verdict.TooLong, session.Verdicts[note]);
@@ -418,7 +418,7 @@ public sealed class NoteReadingSessionTests
             TimeSpan.FromMilliseconds(60));
 
         session.Check(firstNote.Pitch, TimeSpan.Zero);
-        session.Release(firstNote.Pitch, TimeSpan.FromMilliseconds(500));
+        session.Release(firstNote.Pitch, TimeSpan.FromMilliseconds(400));
 
         Assert.Equal(Verdict.TooShort, session.Verdicts[firstNote]);
         Assert.Equal(Verdict.TooShort, session.Verdicts[tiedNote]);
@@ -468,7 +468,7 @@ public sealed class NoteReadingSessionTests
         session.Check(bassNote.Pitch, TimeSpan.Zero);
         session.Check(trebleNote.Pitch, TimeSpan.Zero);
 
-        session.ReleaseAll(TimeSpan.FromMilliseconds(500));
+        session.ReleaseAll(TimeSpan.FromMilliseconds(400));
 
         Assert.Equal(Verdict.TooShort, session.Verdicts[bassNote]);
         Assert.Equal(Verdict.Correct, session.Verdicts[trebleNote]);
@@ -574,71 +574,55 @@ public sealed class NoteReadingSessionTests
         Assert.Equal(100, session.FirstTryAccuracyPercent);
     }
 
-    // Deliberately updated for Task 2 (proportional release tolerance): the quarter note lasts 500 ms at 120 BPM, so
-    // its release window is now max(60 ms onset tolerance, 25% of 500 ms) = 125 ms instead of the fixed 60 ms.
-    // The inclusive edges therefore moved from 440/560 ms to 375/625 ms; the inclusive behavior itself is unchanged.
+    /// <summary>
+    /// The quarter note lasts 500 ms at 120 BPM. A hold may be from half to one and a half times as long, edges included,
+    /// and a timed run judges it the same.
+    /// </summary>
     [Theory]
-    [InlineData(374, Verdict.TooShort)]
-    [InlineData(375, Verdict.Correct)]
-    [InlineData(625, Verdict.Correct)]
-    [InlineData(626, Verdict.TooLong)]
-    public void Release_PitchAndHoldAtToleranceBoundary_ClassifiesInclusively(
+    [InlineData(249, Verdict.TooShort)]
+    [InlineData(250, Verdict.Correct)]
+    [InlineData(750, Verdict.Correct)]
+    [InlineData(751, Verdict.TooLong)]
+    public void Release_PitchAndHoldAtToleranceBoundary_IsJudgedAsInATimedRun(
         int releaseMilliseconds,
         Verdict expectedVerdict)
     {
         var note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        Score score = CreateScore([note]);
+        TimeSpan timingTolerance = TimeSpan.FromMilliseconds(60);
+        TimeSpan releaseTime = TimeSpan.FromMilliseconds(releaseMilliseconds);
         var session = new NoteReadingSession();
-        session.Reset(
-            CreateScore([note]),
-            NoteReadingMode.PitchAndHold,
-            TimeSpan.FromMilliseconds(60));
+        session.Reset(score, NoteReadingMode.PitchAndHold, timingTolerance);
         session.Check(note.Pitch, TimeSpan.Zero);
 
-        NoteReadingSession.ReleaseResult result = session.Release(
-            note.Pitch,
-            TimeSpan.FromMilliseconds(releaseMilliseconds));
+        NoteReadingSession.ReleaseResult result = session.Release(note.Pitch, releaseTime);
+        GradingResult timedResult = Grader.Grade(
+            [new ScoreEvent(note.Pitch, 0, 1, Staff.Treble, [note])],
+            score.Tempo,
+            [new PerformedNote { Pitch = note.Pitch, StartTime = TimeSpan.Zero, ReleaseTime = releaseTime }],
+            TimeSpan.Zero,
+            TimeSpan.FromSeconds(2),
+            GradingOptions.ForMode(NoteReadingMode.PitchAndHold, timingTolerance));
 
         Assert.Equal(expectedVerdict, result.Verdict);
+        Assert.Equal(expectedVerdict, Assert.Single(timedResult.Events).Verdict);
     }
 
     [Theory]
-    [InlineData(400, Verdict.Correct)]
-    [InlineData(300, Verdict.TooShort)]
-    [InlineData(700, Verdict.TooLong)]
-    public void Release_PitchAndHoldReleasedAtFractionOfWrittenValue_UsesProportionalWindow(
-        int releaseMilliseconds,
-        Verdict expectedVerdict)
-    {
-        var note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
-        var session = new NoteReadingSession();
-        session.Reset(
-            CreateScore([note]),
-            NoteReadingMode.PitchAndHold,
-            TimeSpan.FromMilliseconds(60));
-        session.Check(note.Pitch, TimeSpan.Zero);
-
-        NoteReadingSession.ReleaseResult result = session.Release(
-            note.Pitch,
-            TimeSpan.FromMilliseconds(releaseMilliseconds));
-
-        Assert.Equal(expectedVerdict, result.Verdict);
-    }
-
-    [Theory]
-    [InlineData(66, Verdict.Correct)]
-    [InlineData(64, Verdict.TooShort)]
-    [InlineData(184, Verdict.Correct)]
-    [InlineData(186, Verdict.TooLong)]
+    [InlineData(3, Verdict.Correct)]
+    [InlineData(2, Verdict.TooShort)]
+    [InlineData(122, Verdict.Correct)]
+    [InlineData(123, Verdict.TooLong)]
     public void Release_PitchAndHoldVeryShortNote_NeverGetsWindowBelowOnsetTolerance(
         int releaseMilliseconds,
         Verdict expectedVerdict)
     {
-        // A sixteenth note lasts 125 ms at 120 BPM; 25% of that is only about 31 ms, so the 60 ms floor applies.
+        // A thirty-second note lasts 62.5 ms at 120 BPM; half of that is only about 31 ms, so the 60 ms floor applies.
         var note = CreateNote(
             NoteLetter.C,
             measureIndex: 0,
             beatOffset: 0,
-            noteValue: new NoteValue(16));
+            noteValue: new NoteValue(32));
         var session = new NoteReadingSession();
         session.Reset(
             CreateScore([note]),
@@ -1235,7 +1219,7 @@ public sealed class NoteReadingSessionTests
             TimeSpan.FromMilliseconds(60));
 
         session.Check(note.Pitch, TimeSpan.Zero);
-        session.Release(note.Pitch, TimeSpan.FromMilliseconds(700));
+        session.Release(note.Pitch, TimeSpan.FromMilliseconds(800));
 
         NoteReadingPromptResult result = Assert.Single(session.PromptResults);
         Assert.Equal(1, result.WrongAttemptCount);
@@ -2520,7 +2504,7 @@ public sealed class NoteReadingSessionTests
         held.Check(first.Pitch, TimeSpan.Zero);
         held.Release(first.Pitch, TimeSpan.FromSeconds(1));
         lifted.Check(first.Pitch, TimeSpan.Zero);
-        lifted.Release(first.Pitch, TimeSpan.FromSeconds(0.5));
+        lifted.Release(first.Pitch, TimeSpan.FromSeconds(0.4));
 
         Assert.Equal(Verdict.Correct, held.PromptResults[0].DurationVerdict);
         Assert.Equal(Verdict.TooShort, lifted.PromptResults[0].DurationVerdict);

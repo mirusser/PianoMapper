@@ -126,13 +126,15 @@ internal static class GrandStaffGraceNoteBuilder
         [
             chord.StemEndY,
             .. chord.Heads.SelectMany(head => new[] { head.Y + headReach, head.Y - headReach }),
-            .. from head in chord.Heads
-                where head.Accidental is not null
-                let ink = GrandStaffSceneBuilder.GetAccidentalInk(head.Accidental)
-                from y in new[] { head.Y + (ink.Above * Scale * staffSpace), head.Y - (ink.Below * Scale * staffSpace) }
-                select y,
+            .. chord.Heads.SelectMany(head => head.Accidental is { } accidental ? GetAccidentalYs(head.Y, accidental) : []),
         ];
         return (ys.Max(), ys.Min());
+
+        double[] GetAccidentalYs(double headY, string accidental)
+        {
+            var (above, below, _) = GrandStaffSceneBuilder.GetAccidentalInk(accidental);
+            return [headY + (above * Scale * staffSpace), headY - (below * Scale * staffSpace)];
+        }
     }
 
     private static ScoreGraceNote[][] GetChords(ScoreMeasure measure, ScoreGraceSequence sequence) =>

@@ -1,13 +1,14 @@
 namespace PianoMapper.Music;
 
 /// <summary>
-/// Writes one simultaneous triad per measure. A progression, and a triad with its inversions, uses the key signature of its
-/// tonic.
+/// Writes one simultaneous triad per measure, with its fingering. A progression, and a triad with its inversions, uses the
+/// key signature of its tonic.
 /// </summary>
 public static class ChordExerciseComposer
 {
     private static readonly NoteValue WholeNote = new(1);
     private static readonly TimeSignature Meter = new(4, new NoteValue(4));
+    private const int LittleFinger = 5;
     private static readonly IReadOnlyList<Scale> MajorKeys = Array.AsReadOnly(
         ScaleCatalog.Scales.Where(scale => scale.Type == ScaleType.Major).ToArray());
     private static readonly IReadOnlyList<Scale> MinorKeys = Array.AsReadOnly(
@@ -68,8 +69,12 @@ public static class ChordExerciseComposer
     {
         int keyFifths = GetKeyFifths(options);
         int octave = GetOctave(options);
-        ScoreMeasure[] measures = GetSteps(options.Pattern)
-            .Select((step, index) => CreateMeasure(options, step, index, octave, keyFifths))
+        Pitch[][] triads = GetSteps(options.Pattern)
+            .Select(step => SpellTriad(GetRoot(options.Key, step.Degree, octave, keyFifths), step))
+            .ToArray();
+        IReadOnlyDictionary<Pitch, int> bassFingers = GetBassFingers(triads.Select(GetBassNote));
+        ScoreMeasure[] measures = triads
+            .Select((triad, index) => CreateMeasure(options, triad, bassFingers, index, keyFifths))
             .ToArray();
         return new Score(GetTitle(options), Meter, new Tempo(tempoQuarterNotesPerMinute), keyFifths, measures)
         {
@@ -79,30 +84,72 @@ public static class ChordExerciseComposer
 
     private static ScoreMeasure CreateMeasure(
         ChordExerciseOptions options,
-        ChordStep step,
+        Pitch[] triad,
+        IReadOnlyDictionary<Pitch, int> bassFingers,
         int measureIndex,
-        int octave,
         int keyFifths)
     {
-        Pitch[] pitches = SpellTriad(GetRoot(options.Key, step.Degree, octave, keyFifths), step);
-
-        ScoreNote CreateNote(Pitch pitch, Staff staff, bool continuesChord = false) => new(
+        ScoreNote CreateNote(Pitch pitch, Staff staff, int finger, bool continuesChord = false) => new(
             pitch,
             WholeNote,
             measureIndex,
             BeatOffset: 0,
             staff,
+            Fingering: new ScoreFingering(finger),
             IsChordContinuation: continuesChord,
             Accidental: SightReadingExerciseComposer.GetPrintedAccidental(pitch, keyFifths));
 
-        IEnumerable<ScoreNote> notes = pitches.Select((pitch, index) => CreateNote(pitch, options.TriadStaff, index > 0));
+        int[] fingers = GetTriadFingers(triad, options.TriadStaff);
+        IEnumerable<ScoreNote> notes = triad.Select((pitch, index) =>
+            CreateNote(pitch, options.TriadStaff, fingers[index], index > 0));
         if (options.IsGrandStaff)
         {
-            // The lowest note of all decides the inversion, so the left hand doubles the lowest one of the triad.
-            notes = notes.Append(CreateNote(ShiftOctaves(pitches[0], -1), Staff.Bass));
+            Pitch bassNote = GetBassNote(triad);
+            notes = notes.Append(CreateNote(bassNote, Staff.Bass, bassFingers[bassNote]));
         }
 
         return new ScoreMeasure(notes.ToArray(), []);
+    }
+
+    /// <summary>
+    /// The left hand's note with both hands. The lowest note of all decides the inversion, so it doubles the lowest one of
+    /// the triad.
+    /// </summary>
+    private static Pitch GetBassNote(Pitch[] triad) => ShiftOctaves(triad[0], -1);
+
+    /// <summary>
+    /// The usual fingering of a closed triad, the same in every key: the thumb and the little finger outside, and inside the
+    /// third finger, or the second where a fourth separates the note from the little finger's. That is 1-3-5, 1-2-5 and
+    /// 1-3-5 for the right hand's root position and inversions, and 5-3-1, 5-3-1 and 5-2-1 for the left's.
+    /// </summary>
+    private static int[] GetTriadFingers(Pitch[] triad, Staff hand)
+    {
+        const int fourth = 3;
+        bool isRightHand = hand == Staff.Treble;
+        int stepsToLittleFinger = isRightHand
+            ? triad[2].DiatonicIndex - triad[1].DiatonicIndex
+            : triad[1].DiatonicIndex - triad[0].DiatonicIndex;
+        int innerFinger = stepsToLittleFinger == fourth ? 2 : 3;
+        return isRightHand ? [1, innerFinger, LittleFinger] : [LittleFinger, innerFinger, 1];
+    }
+
+    /// <summary>
+    /// A finger for each of the left hand's single notes, which it keeps through the exercise: the little finger on the
+    /// lowest, and on the others the one that lies over them from there. Notes past a fifth would all be the thumb's, so
+    /// each takes a finger further down than the note over it.
+    /// </summary>
+    private static IReadOnlyDictionary<Pitch, int> GetBassFingers(IEnumerable<Pitch> bassNotes)
+    {
+        Pitch[] fromTheTop = [.. bassNotes.Distinct().OrderByDescending(pitch => pitch.DiatonicIndex)];
+        var fingers = new Dictionary<Pitch, int>();
+        int finger = 0;
+        foreach (Pitch pitch in fromTheTop)
+        {
+            finger = Math.Max(finger + 1, LittleFinger - (pitch.DiatonicIndex - fromTheTop[^1].DiatonicIndex));
+            fingers.Add(pitch, finger);
+        }
+
+        return fingers;
     }
 
     /// <summary>The triad from its lowest note up. Each inversion moves the lowest note an octave up.</summary>

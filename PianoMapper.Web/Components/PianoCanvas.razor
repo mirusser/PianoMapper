@@ -106,11 +106,14 @@
                     </canvas>
                     <div @ref="scoreCursorElement" class="score-playback-cursor @(IsLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
                 </div>
+                @* The countdown changes every second, so a screen reader is told once what starts by itself. *@
+                <span class="score-auto-next-announcement" role="status">@(ShowsAutoNextCountdown
+                    ? $"{AutoNextLabel} in {SightReadingExerciseCoordinator.AutoNextDelay.TotalSeconds} seconds" : null)</span>
                 @if (ShowsAutoNextCountdown)
                 {
-                    <div class="score-auto-next-countdown" role="status" aria-live="polite">
-                        <span class="score-auto-next-timer" aria-hidden="true">@AutoNextSecondsRemaining</span>
-                        <span>@(AutoRestart ? "Restart" : "Next exercise") in @AutoNextSecondsRemaining s</span>
+                    <div class="score-auto-next-countdown" aria-hidden="true">
+                        <span class="score-auto-next-timer">@AutoNextSecondsRemaining</span>
+                        <span>@AutoNextLabel in @AutoNextSecondsRemaining s</span>
                     </div>
                 }
                 <div class="score-row" hidden="@(!HasSecondaryRow)">
@@ -538,6 +541,8 @@
 
     private bool ShowsAutoNextCountdown =>
         IsScoreView && Scene.Kind == PianoCanvasSceneKind.GrandStaff && AutoNextSecondsRemaining is not null;
+
+    private string AutoNextLabel => AutoRestart ? "Restart" : "Next exercise";
 
     private string SceneContext => ExerciseKind is { } kind
         ? SightReadingLabels.PracticeKind(kind)

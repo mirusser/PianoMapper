@@ -4,6 +4,7 @@ import test from "node:test";
 import {
     accidentalGlyphKind,
     barlineKind,
+    directionKinds,
     beatLineKind,
     braceLineKind,
     cursorLineKind,
@@ -29,6 +30,7 @@ import {
     restGlyphKind,
     setGrandStaffVerticalFitScale,
     staffLineKind,
+    stemDirectionUp,
     startLiveGrandStaffCursor,
     startScoreCursor,
     stopLiveGrandStaffCursor,
@@ -159,7 +161,10 @@ class FakeCanvasContext {
         this.measuredTexts.push({ text, textBaseline: this.textBaseline });
         const metrics = this.metricsByText[text];
         const size = Number.parseFloat(/([\d.]+)px/.exec(this.font)?.[1]) || 16;
-        return (typeof metrics === "function" ? metrics(this.textBaseline) : metrics) ?? {
+        return (typeof metrics === "function" ? metrics(this.textBaseline) : metrics) ?? (this.font?.startsWith("600") ? {
+            // A fingering's digits, which only its middle places.
+            actualBoundingBoxAscent: 0.36 * size, actualBoundingBoxDescent: 0.36 * size, width: size * text.length * 0.5,
+        } : undefined) ?? {
             // The ink of capitals and digits starts a little under the top of their line and ends a little over its bottom.
             actualBoundingBoxAscent: this.textBaseline === "top" ? -0.15 * size : 80,
             actualBoundingBoxDescent: this.textBaseline === "top" ? 0.9 * size : 20,
@@ -5575,22 +5580,26 @@ test("names in further rows stay off the notes, stems and fingerings of the staf
     }
 });
 
-test("names in further rows stay off a slur of the staff below", () => {
-    const slur = { x0: -0.55, y0: -0.3, x1: -0.1, y1: -0.3, curveDirection: 0 };
-    const context = renderGrandStaffScene(denseScene(denseRun(0.02), { slurs: [slur] }));
+function assertSlurIsClear(context, texts) {
     const { start, bezierCurves: [outer] } = context.filledPathCalls.find(({ bezierCurves }) => bezierCurves.length === 2);
     const point = (share, from, control1, control2, to) => (((1 - share) ** 3) * from) +
         (3 * ((1 - share) ** 2) * share * control1) + (3 * (1 - share) * (share ** 2) * control2) + ((share ** 3) * to);
+    for (let share = 0; share <= 1; share += 0.05) {
+        const x = point(share, start.x, outer.controlX1, outer.controlX2, outer.x1);
+        const y = point(share, start.y, outer.controlY1, outer.controlY2, outer.y1);
+        const crossed = texts.find(text => text.left < x && text.right > x && text.top < y && text.bottom > y);
+        assert.equal(crossed?.text, undefined, `the slur at ${x}, ${y}`);
+    }
+}
+
+test("names in further rows stay off a slur of the staff below", () => {
+    const slur = { x0: -0.55, y0: -0.3, x1: -0.1, y1: -0.3, curveDirection: 0 };
+    const context = renderGrandStaffScene(denseScene(denseRun(0.02), { slurs: [slur] }));
     const names = drawnNames(context);
 
     assert.equal(names.length, 16);
     assertNamesAreClear(names);
-    for (let share = 0; share <= 1; share += 0.05) {
-        const x = point(share, start.x, outer.controlX1, outer.controlX2, outer.x1);
-        const y = point(share, start.y, outer.controlY1, outer.controlY2, outer.y1);
-        const crossed = names.find(name => name.left < x && name.right > x && name.top < y && name.bottom > y);
-        assert.equal(crossed?.text, undefined, `the slur at ${x}, ${y}`);
-    }
+    assertSlurIsClear(context, names);
 });
 
 test("a playing note's name lights up in the row that it has", () => {
@@ -5756,15 +5765,16 @@ test("grand staff shrinks fingerings that would touch their neighbour so they ke
     }
 });
 
-test("grand staff never shrinks a fingering below its floor, however close the neighbour", () => {
+test("two chords' fingerings that would overlap at their floor take two rows", () => {
     const context = renderGrandStaffScene(fingeringScene([
         { x: -0.01, fingering: "R135" },
         { x: 0.01, fingering: "R135" },
     ]));
+    const fingerings = drawnFingerings(context);
 
-    for (const { size } of fingeringDraws(context)) {
-        assert.ok(Math.abs(size - 7.5) < 1e-9, `expected the 7.5 px floor (half the normal size), got ${size}`);
-    }
+    assert.equal(fingerings.length, 2);
+    assertNamesAreClear(fingerings);
+    assert.ok(fingerings.every(({ size }) => size > 8), `${fingerings[0].size}`);
 });
 
 test("grand staff only compares fingerings in the same lane", () => {
@@ -5893,6 +5903,156 @@ test("grand staff leaves a fingering where it is when no barline reaches its lan
     assert.ok(Math.abs(draw.x - fingeringPixelX(noteX)) < 1e-6);
 });
 
+// The ink of the drawn fingerings, as the fake canvas measures it.
+const drawnFingerings = context => context.fillTextCalls.filter(({ args: [text] }) => /^[LR]\d+$/.test(text))
+    .map(({ args: [text, x, y], font }) => {
+        const size = Number.parseFloat(/([\d.]+)px/.exec(font)[1]);
+        const halfWidth = text.length * size / 4;
+        return { text, size, x, y, left: x - halfWidth, right: x + halfWidth, top: y - (0.36 * size), bottom: y + (0.36 * size) };
+    });
+
+// Two staves with fingerings over the notes of the upper one, and room for a second row over them and under them.
+const upperStaffLines = [0.3, 0.25, 0.2, 0.15, 0.1].map(y => ({ x0: -0.8, y0: y, x1: 0.8, y1: y, kind: staffLineKind }));
+const lowerStaffLines = [-0.5, -0.55, -0.6, -0.65, -0.7].map(y => ({ x0: -0.8, y0: y, x1: 0.8, y1: y, kind: staffLineKind }));
+const fingeredRun = (distance, count = 12, overrides = {}) => Array.from({ length: count }, (_, index) => ({
+    x: -0.5 + (index * distance), y: 0.12, isActive: false, isFilled: true, fingering: `R${(index % 5) + 1}`, fingeringY: 0.55,
+    scoreOnsetBeats: index, ...overrides,
+}));
+const twoStaffScene = (notes, overrides = {}) => ({
+    kind: 0, lines: [...upperStaffLines, ...lowerStaffLines], glyphs: [], notes, beams: [], shouldClipNotesAtClefs: false, ...overrides,
+});
+
+for (const [name, distance] of [["sixteenths", 0.02], ["close sixteenths", 0.016]]) {
+    test(`the fingerings of a phone's ${name} take turns in two rows instead of printing over each other`, () => {
+        const context = renderGrandStaffScene(twoStaffScene(fingeredRun(distance)));
+        const fingerings = drawnFingerings(context);
+
+        assert.equal(fingerings.length, 12);
+        assertNamesAreClear(fingerings);
+        assert.equal(new Set(fingerings.map(({ y }) => y)).size, 2);
+        assert.ok(fingerings.every(({ size }) => size >= 8), `${fingerings[0].size}`);
+        for (const [index, { x }] of fingerings.entries()) {
+            assert.ok(Math.abs(x - fingeringPixelX(-0.5 + (index * distance))) < 1e-6, "over its note");
+        }
+    });
+}
+
+test("fingerings with room keep their one row beside a crowded measure", () => {
+    const barline = { x0: -0.27, y0: 0.3, x1: -0.27, y1: -0.7, kind: barlineKind };
+    const roomy = [0, 0.15, 0.3].map(x => ({ ...fingeredRun(0, 1)[0], x, fingering: "R2", scoreOnsetBeats: 20 + x }));
+    const scene = twoStaffScene([...fingeredRun(0.016), ...roomy]);
+    const context = renderGrandStaffScene({ ...scene, lines: [...scene.lines, barline] });
+    const later = drawnFingerings(context).filter(({ x }) => x > fingeringPixelX(-0.27));
+
+    assert.deepEqual(later.map(({ size }) => size), [15, 15, 15]);
+    assert.equal(new Set(later.map(({ y }) => y)).size, 1);
+});
+
+// The second row goes over the first, or else under it: never into what stands there.
+const markOver = { x0: -0.55, x1: -0.1, y: 0.64 };
+for (const [name, marks, top, bottom] of [
+    ["a chord symbol", { directions: [{ kind: directionKinds.text, text: "Cmaj7 Dm7 G7 C", x: -0.52, y: 0.68, endX: null }] }, 0.72, 0.64],
+    ["an ending bracket", { endingBrackets: [{ ...markOver, label: "1.", hasLeftHook: true, hasRightHook: false }] }, 0.66, 0.6],
+    ["a tuplet bracket", { tupletBrackets: [{ ...markOver, text: "3" }] }, 0.66, 0.62],
+    ["an 8va line", { octaveShift: markOver }, 0.66, 0.62],
+]) {
+    test(`a second row of fingerings stays off ${name} over the first`, () => {
+        const { octaveShift, ...overrides } = marks;
+        const scene = twoStaffScene(fingeredRun(0.02), overrides);
+        if (octaveShift) {
+            scene.lines.push({ x0: octaveShift.x0, x1: octaveShift.x1, y0: octaveShift.y, y1: octaveShift.y, kind: octaveShiftLineKind });
+        }
+
+        const fingerings = drawnFingerings(renderGrandStaffScene(scene));
+        const toPixel = value => 18 + ((1 - value) / 2 * (240 - 36));
+
+        assert.equal(fingerings.length, 12);
+        assertNamesAreClear(fingerings);
+        assert.ok(fingerings.every(box => box.bottom <= toPixel(top) || box.top >= toPixel(bottom)), JSON.stringify(fingerings));
+    });
+}
+
+test("a second row of fingerings stays off a slur over the first", () => {
+    const slur = { ...markOver, y0: 0.58, y1: 0.58, curveDirection: stemDirectionUp };
+    const context = renderGrandStaffScene(twoStaffScene(fingeredRun(0.02), { slurs: [slur] }));
+    const fingerings = drawnFingerings(context);
+
+    assert.equal(fingerings.length, 12);
+    assertNamesAreClear(fingerings);
+    assertSlurIsClear(context, fingerings);
+});
+
+test("a second row of fingerings stays off grace notes under the first", () => {
+    const chord = { heads: [{ y: 0.45 }], ledgerLineYs: [], stemDirection: stemDirectionUp, stemEndY: 0.49, strokeCount: 1 };
+    const scene = twoStaffScene(fingeredRun(0.02), {
+        graceGroups: [{ anchorX: -0.38, chords: [chord] }],
+        directions: [{ kind: directionKinds.text, text: "Cmaj7 Dm7 G7 C", x: -0.52, y: 0.68, endX: null }],
+    });
+    const context = renderGrandStaffScene(scene);
+    const [headX, headY, radiusX, radiusY] = context.ellipseCalls.find(([, y]) => Math.abs(y - 74.1) < 0.1);
+
+    assert.ok(drawnFingerings(context).every(box => box.right <= headX - radiusX || box.left >= headX + radiusX ||
+        box.bottom <= headY - radiusY || box.top >= headY + radiusY));
+});
+
+test("a second row of fingerings stays off high notes under the first", () => {
+    const notes = fingeredRun(0.02).map((note, index) => index === 3 ? { ...note, y: 0.46 } : note);
+    const scene = twoStaffScene(notes, { directions: [{ kind: directionKinds.text, text: "Cmaj7 Dm7 G7 C", x: -0.52, y: 0.68, endX: null }] });
+    const context = renderGrandStaffScene(scene);
+    const [headX, headY, radiusX, radiusY] = context.ellipseCalls.find(([, y]) => Math.abs(y - 73) < 2);
+    const fingerings = drawnFingerings(context);
+
+    assertNamesAreClear(fingerings);
+    assert.ok(fingerings.every(box =>
+        box.right <= headX - radiusX || box.left >= headX + radiusX || box.bottom <= headY - radiusY || box.top >= headY + radiusY));
+});
+
+for (const [name, labelY] of [["over it", -0.12], ["that made room for it", -0.22]]) {
+    test(`the lower staff's fingerings take their second row under the first where names are ${name}`, () => {
+        const names = fingeredRun(0.08, 4, { fingering: undefined, fingeringY: undefined })
+            .map((note, index) => ({ ...note, label: `${"CDEF"[index]}4`, labelY }));
+        const fingered = fingeredRun(0.02, 12, { y: -0.6, fingeringY: -0.36 });
+        const context = renderGrandStaffScene(twoStaffScene([...names, ...fingered]));
+        const boxes = [...drawnFingerings(context), ...drawnNames(context)];
+
+        assert.equal(boxes.length, 16);
+        assertNamesAreClear(boxes);
+        assert.ok(drawnNames(context).every(({ size }) => size === 16), "The names keep their size.");
+    });
+}
+
+test("a second row of fingerings stays off the name that a barline moves toward it", () => {
+    const barline = { x0: -0.53, y0: 0.3, x1: -0.53, y1: -0.7, kind: barlineKind };
+    const name = { ...fingeredRun(0, 1)[0], x: -0.51, label: "A4", labelY: -0.24, y: 0.12, fingering: undefined, fingeringY: undefined };
+    const fingered = fingeredRun(0.04, 4, { y: -0.42, fingering: "L31", fingeringY: -0.36 }).map(note => ({ ...note, x: note.x + 0.012 }));
+    const scene = twoStaffScene([name, ...fingered]);
+    const context = renderGrandStaffScene({ ...scene, lines: [...scene.lines, barline] });
+    const [moved] = drawnNames(context);
+
+    assert.ok(moved.x > fingeringPixelX(-0.51) + 1, "The barline moves the name.");
+    assertNamesAreClear([moved, ...drawnFingerings(context)]);
+});
+
+test("a name beside a second row of fingerings keeps its size", () => {
+    const name = { ...fingeredRun(0, 1)[0], x: -0.558, label: "D5", labelY: -0.24, fingering: "L3", y: -0.6, fingeringY: -0.36 };
+    const fingered = fingeredRun(0.02, 5, { y: -0.6, fingeringY: -0.36 }).map((note, index) =>
+        index % 2 === 0 ? { ...note, y: -0.42, hasStem: true, stemDirection: stemDirectionUp, stemEndY: -0.4 } : note);
+    const context = renderGrandStaffScene(twoStaffScene([name, ...fingered]));
+    const boxes = [...drawnFingerings(context), ...drawnNames(context)];
+
+    assert.equal(boxes.length, 7);
+    assertNamesAreClear(boxes);
+    assert.equal(drawnNames(context)[0].size, 16);
+});
+
+test("fingerings too close for two rows leave out some of them, and those that are left can be read", () => {
+    const fingerings = drawnFingerings(renderGrandStaffScene(twoStaffScene(fingeredRun(0.008))));
+
+    assertNamesAreClear(fingerings);
+    assert.ok(fingerings.length >= 6 && fingerings.length < 12, `${fingerings.length} of 12`);
+    assert.ok(new Set(fingerings.map(({ y }) => y)).size <= 2);
+});
+
 test("grand staff leaves a fingering that clears every barline where it is", () => {
     const context = renderGrandStaffScene(fingeringScene(
         [{ x: 0.1, fingering: "R3" }],
@@ -6012,6 +6172,18 @@ test("a name between a stem and a fingering shrinks to the room there is, and th
     assert.ok(first.y + (first.size * 12.6 / 16) <= 117 - 2 + 1e-6, "clear of the fingering");
     assert.ok(first.y + (first.size * 2.6 / 16) >= 108, "clear of the stem");
     assert.deepEqual([next.text, next.size, next.y], ["E4", first.size, first.y]);
+});
+
+test("a stem that passes a name from end to end does not keep the names of its measure down", () => {
+    // From a note of the staff below up to a beam over the staff above.
+    const stem = { x: -0.01, y: -0.9, hasStem: true, stemDirection: 1, stemEndY: 0.5 };
+
+    const draws = stackDraws(renderGrandStaffScene(raisedNamesScene([stem]), 640, 240, stackMetrics));
+
+    assert.deepEqual(draws.map(draw => [draw.text, draw.size]), [["G4", 16], ["E4", 16]]);
+    for (const { text, y } of draws) {
+        assert.ok(Math.abs(y - raisedNameRow) < 1e-6, `${text} at ${y}, not ${raisedNameRow}`);
+    }
 });
 
 test("the name of a held key goes up too, off the fingering", () => {

@@ -143,6 +143,106 @@ public sealed class ChordExerciseComposerTests
             ChordExerciseComposer.GetTitle(options));
     }
 
+    /// <summary>
+    /// The usual fingerings of closed triads. Hutchinson has none, so they are general knowledge, checked against
+    /// https://www.pianote.com/blog/how-to-practice-chord-inversions/. The shape is read off the written notes: two thirds in
+    /// root position, a third under a fourth in first inversion, a fourth under a third in second.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PatternsAndHands))]
+    public void Compose_EveryKey_FingersEachTriadByItsShape(ChordExercisePattern pattern, ChordExerciseHands hands)
+    {
+        Assert.All(ChordExerciseComposer.GetKeys(pattern), key =>
+        {
+            var options = new ChordExerciseOptions(pattern, key, hands);
+            Assert.All(ChordExerciseComposer.Compose(options, 60).Measures, measure =>
+            {
+                ScoreNote[] triad = [.. measure.Notes.Where(note => note.Staff == options.TriadStaff)];
+                int lower = triad[1].Pitch.DiatonicIndex - triad[0].Pitch.DiatonicIndex;
+                int upper = triad[2].Pitch.DiatonicIndex - triad[1].Pitch.DiatonicIndex;
+                string expected = (lower, upper, hands == ChordExerciseHands.Left) switch
+                {
+                    (2, 2, false) => "135",
+                    (2, 3, false) => "125",
+                    (3, 2, false) => "135",
+                    (2, 2, true) => "531",
+                    (2, 3, true) => "531",
+                    (3, 2, true) => "521",
+                    _ => throw new InvalidOperationException($"Not a closed triad: {string.Join(' ', triad.Select(note => note.Pitch))}."),
+                };
+                Assert.Equal(expected, GetFingers(triad));
+                Assert.All(measure.Notes, note => Assert.NotNull(note.Fingering));
+            });
+        });
+    }
+
+    /// <summary>
+    /// With both hands the left hand plays one low note to a chord: the little finger on the lowest of them, and a finger of
+    /// its own on each of the others. A root alone is the little finger's.
+    /// </summary>
+    [Theory]
+    [InlineData(ChordExercisePattern.MajorTriad, "A♭", "5")]
+    [InlineData(ChordExercisePattern.MajorCadence, "C", "5215")]
+    [InlineData(ChordExercisePattern.MajorCadence, "G", "1541")]
+    [InlineData(ChordExercisePattern.MinorCadence, "F", "2152")]
+    [InlineData(ChordExercisePattern.PopProgression, "C", "5213")]
+    [InlineData(ChordExercisePattern.PopProgression, "G", "1435")]
+    [InlineData(ChordExercisePattern.PopProgression, "E", "3152")]
+    [InlineData(ChordExercisePattern.MajorInversions, "D", "53135")]
+    [InlineData(ChordExercisePattern.MinorInversions, "E♭", "53135")]
+    public void Compose_BothHands_FingersTheBassNotesInOneHandPosition(
+        ChordExercisePattern pattern,
+        string tonic,
+        string expected)
+    {
+        Scale key = ChordExerciseComposer.GetKeys(pattern).Single(scale => scale.TonicName == tonic);
+
+        Score score = ChordExerciseComposer.Compose(new ChordExerciseOptions(pattern, key, ChordExerciseHands.Both), 60);
+
+        Assert.Equal(expected, GetFingers(GetBassNotes(score)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Patterns))]
+    public void Compose_BothHandsInEveryKey_GivesHigherBassNotesFingersNearerTheThumb(ChordExercisePattern pattern) =>
+        Assert.All(ChordExerciseComposer.GetKeys(pattern), key =>
+        {
+            Score score = ChordExerciseComposer.Compose(new ChordExerciseOptions(pattern, key, ChordExerciseHands.Both), 60);
+            ScoreNote[] bass = [.. GetBassNotes(score).DistinctBy(note => note.Pitch.MidiNumber).OrderBy(note => note.Pitch.MidiNumber)];
+
+            Assert.Equal(5, bass[0].Fingering!.Number);
+            Assert.All(bass.Zip(bass.Skip(1)), pair =>
+                Assert.True(pair.Second.Fingering!.Number < pair.First.Fingering!.Number));
+            Assert.All(
+                GetBassNotes(score).GroupBy(note => note.Pitch),
+                samePitch => Assert.Single(samePitch.Select(note => note.Fingering).Distinct()));
+        });
+
+    public static TheoryData<ChordExercisePattern> Patterns => new(Enum.GetValues<ChordExercisePattern>());
+
+    public static TheoryData<ChordExercisePattern, ChordExerciseHands> PatternsAndHands
+    {
+        get
+        {
+            var data = new TheoryData<ChordExercisePattern, ChordExerciseHands>();
+            foreach (ChordExercisePattern pattern in Enum.GetValues<ChordExercisePattern>())
+            {
+                foreach (ChordExerciseHands hands in Enum.GetValues<ChordExerciseHands>())
+                {
+                    data.Add(pattern, hands);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    private static string GetFingers(IEnumerable<ScoreNote> notes) =>
+        string.Concat(notes.Select(note => note.Fingering?.Number.ToString() ?? "-"));
+
+    private static ScoreNote[] GetBassNotes(Score score) =>
+        [.. score.Measures.SelectMany(measure => measure.Notes).Where(note => note.Staff == Staff.Bass)];
+
     /// <summary>As the other chords: B3 to F♯4 in root position already goes just over the bass staff's second ledger line.</summary>
     [Fact]
     public void Compose_InversionsInEveryKey_NeedAtMostTwoLedgerLines()

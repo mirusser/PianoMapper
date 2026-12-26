@@ -8,14 +8,6 @@ public sealed class NoteReadingSession
     private const double BeatComparisonTolerance = 1e-9;
     private static readonly TimeSpan DefaultTimingTolerance = TimeSpan.FromMilliseconds(60);
 
-    /// <summary>
-    /// How far a release may stray from the written duration, as a fraction of that duration. Players routinely lift
-    /// a key slightly early, so judging a release as tightly as an onset (a fixed +/-60 ms) flags normal playing.
-    /// The release window is <c>max(onset tolerance, 25% of the written duration)</c>: long notes get a
-    /// proportionally forgiving window, and very short notes never get less than the onset tolerance.
-    /// </summary>
-    private const double ReleaseToleranceRatio = 0.25;
-
     private readonly TimeProvider timeProvider;
     private readonly HashSet<int> matchedMidiNumbers = [];
     private readonly Dictionary<int, HoldAttempt> activeHolds = [];
@@ -520,9 +512,10 @@ public sealed class NoteReadingSession
 
         TimeSpan performedDuration = eventTime - hold.StartTime;
         TimeSpan expectedDuration = MusicalTime.BeatsToDuration(scoreEvent.DurationBeats, scoreTempo);
+        // A very short note never gets less room than its onset.
         TimeSpan releaseTolerance = TimeSpan.FromTicks(Math.Max(
             timingTolerance.Ticks,
-            (long)(expectedDuration.Ticks * ReleaseToleranceRatio)));
+            (long)(expectedDuration.Ticks * GradingOptions.HoldToleranceRatio)));
         if (!scoreEvent.IsStaccato && performedDuration + releaseTolerance < expectedDuration)
         {
             return Verdict.TooShort;
