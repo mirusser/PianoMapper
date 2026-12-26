@@ -109,7 +109,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void IsVerdictDue_OnsetWindowCloses_ReturnsTrue()
+    public void HasPassed_CursorLeavesTheOnset_ReturnsTrue()
     {
         var time = new FakeTimeProvider();
         var session = new PracticeSession(CreateScore(), time);
@@ -118,9 +118,9 @@ public sealed class PracticeSessionTests
         session.Update();
         var expected = Assert.Single(ScoreDerivation.Flatten(CreateScore()));
 
-        Assert.False(session.IsVerdictDue(expected));
+        Assert.False(session.HasPassed(expected));
         time.Advance(TimeSpan.FromMilliseconds(200));
-        Assert.True(session.IsVerdictDue(expected));
+        Assert.True(session.HasPassed(expected));
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class PracticeSessionTests
         var time = new FakeTimeProvider();
         var session = new PracticeSession(CreateMelodyScore(), time);
         session.Start(TimeSpan.Zero);
-        time.Advance(TimeSpan.FromMilliseconds(5500));
+        time.Advance(TimeSpan.FromMilliseconds(6000));
         session.Update();
         PerformedNote[] performed =
         [
@@ -150,7 +150,7 @@ public sealed class PracticeSessionTests
 
         GradingSummary summary = session.SummarizeDueVerdicts(result);
 
-        // C4 and D4 are due 1.5 s after the anchor; E4 and G4 are still ahead and must not count as missed.
+        // At 60 BPM the cursor is on E4 and G4, which must not count as missed yet; D4 closed when it reached them.
         Assert.Equal(3, result.Summary.Counts[Verdict.Missed]);
         Assert.Equal(1, summary.Counts[Verdict.Correct]);
         Assert.Equal(1, summary.Counts[Verdict.Missed]);
@@ -173,6 +173,122 @@ public sealed class PracticeSessionTests
         Assert.Equal(PracticeSessionState.Finished, session.State);
         Assert.Equal(result.Summary.Counts, summary.Counts);
         Assert.Equal(0, summary.AccuracyPercent);
+    }
+
+    /// <summary>
+    /// A right key is graded the moment it is pressed, ahead of the beat too; a wrong one once the beat has passed, as the
+    /// right one may follow; and a note is only missed once the cursor has reached the next.
+    /// </summary>
+    [Fact]
+    public void BuildVisibleVerdicts_Running_ShowsEachVerdictWhenItIsSettled()
+    {
+        var time = new FakeTimeProvider();
+        Score score = CreateMelodyScore();
+        var session = new PracticeSession(score, time);
+        session.Start(TimeSpan.Zero);
+        IReadOnlyList<ScoreNote> notes = score.Measures[0].Notes;
+        PerformedNote[] performed =
+        [
+            new() { Pitch = new Pitch(NoteLetter.F, 1, 5), StartTime = TimeSpan.FromSeconds(4) },
+            new() { Pitch = notes[1].Pitch, StartTime = TimeSpan.FromSeconds(4.9) },
+        ];
+
+        Verdict?[] ShowAt(double seconds)
+        {
+            time.Advance(TimeSpan.FromSeconds(seconds) - session.CurrentTime);
+            session.Update();
+            GradingResult result = session.Grade(performed);
+            IReadOnlyDictionary<ScoreNote, Verdict> verdicts = session.BuildVisibleVerdicts(result);
+            return [.. notes.Select(note => verdicts.TryGetValue(note, out Verdict verdict) ? verdict : (Verdict?)null)];
+        }
+
+        Assert.Equal([null, null, null, null], ShowAt(4.1));
+        Assert.Equal([Verdict.WrongPitch, null, null, null], ShowAt(4.2));
+        Assert.Equal([Verdict.WrongPitch, Verdict.Early, null, null], ShowAt(4.9));
+        Assert.Equal([Verdict.WrongPitch, Verdict.Early, null, null], ShowAt(6.9));
+        Assert.Equal([Verdict.WrongPitch, Verdict.Early, Verdict.Missed, Verdict.Missed], ShowAt(7));
+    }
+
+    /// <summary>Totals, accuracy and what is shown count the main notes only, whether the grace note before beat 1 is played or not.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Grade_GraceNoteBeforeTheFirstBeat_CountsOnlyTheMainNotes(bool isPlayed)
+    {
+        var time = new FakeTimeProvider();
+        Score score = CreateScore();
+        var graceNote = new ScoreGraceNote(new Pitch(NoteLetter.D, 0, 4), new NoteValue(8), 0, Staff.Treble, HasSlash: true);
+        score = score with { Measures = [score.Measures[0] with { GraceNotes = [graceNote] }] };
+        var session = new PracticeSession(score, time);
+        session.Start(TimeSpan.Zero);
+        time.Advance(TimeSpan.FromSeconds(10));
+        session.Update();
+        PerformedNote graceKey = PerformedNote.Completed(graceNote.Pitch, TimeSpan.FromSeconds(3.88), TimeSpan.FromSeconds(4));
+        PerformedNote mainKey = PerformedNote.Completed(
+            score.Measures[0].Notes[0].Pitch, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(5));
+
+        GradingResult result = session.Grade(isPlayed ? [graceKey, mainKey] : [mainKey]);
+
+        Assert.Equal(Verdict.Correct, Assert.Single(result.Events).Verdict);
+        Assert.Equal(1, session.SummarizeDueVerdicts(result).Counts.Values.Sum());
+        Assert.Equal(isPlayed ? [new GradedGraceNote(graceNote, graceKey)] : [], result.GraceNotes);
+    }
+
+    /// <summary>The run waits for a late last note as long as that note is open, so its key can't start the next run.</summary>
+    [Fact]
+    public void Update_LastNoteShorterThanABeat_FinishesOnceItCloses()
+    {
+        var time = new FakeTimeProvider();
+        Score score = CreateScore();
+        score = score with
+        {
+            Measures = [new ScoreMeasure([score.Measures[0].Notes[0] with { NoteValue = new NoteValue(16) }], [])],
+        };
+        var session = new PracticeSession(score, time);
+        session.Start(TimeSpan.Zero);
+
+        time.Advance(TimeSpan.FromSeconds(4.9));
+        session.Update();
+        Assert.Equal(PracticeSessionState.Running, session.State);
+        time.Advance(TimeSpan.FromSeconds(0.1));
+        session.Update();
+        Assert.Equal(PracticeSessionState.Finished, session.State);
+    }
+
+    /// <summary>In 6/8 the beat a learner counts is a dotted quarter, so a right key half of one late still counts.</summary>
+    [Fact]
+    public void Grade_CompoundMeter_KeepsANoteOpenForADottedQuarter()
+    {
+        var time = new FakeTimeProvider();
+        Score score = CreateMelodyScore() with
+        {
+            TimeSignature = new TimeSignature(6, new NoteValue(8)),
+            Tempo = new Tempo(180),
+        };
+        score = score with
+        {
+            Measures =
+            [
+                new ScoreMeasure(
+                    [.. score.Measures[0].Notes.Take(3).Select((note, index) => note with { NoteValue = new NoteValue(8), BeatOffset = index })],
+                    []),
+            ],
+        };
+        var session = new PracticeSession(score, time, new GradingOptions { GradeOnset = false });
+        session.Start(TimeSpan.Zero);
+        time.Advance(TimeSpan.FromSeconds(10));
+        // Eighths a third of a second apart, each played half a dotted quarter late.
+        PerformedNote[] performed =
+        [
+            .. score.Measures[0].Notes.Select((note, index) => PerformedNote.Completed(
+                note.Pitch,
+                session.PracticeAnchor + TimeSpan.FromSeconds((index / 3.0) + 0.5),
+                session.PracticeAnchor + TimeSpan.FromSeconds((index / 3.0) + 0.8))),
+        ];
+
+        GradingResult result = session.Grade(performed);
+
+        Assert.All(result.Events, graded => Assert.Equal(Verdict.Correct, graded.Verdict));
     }
 
     [Fact]

@@ -10,7 +10,8 @@ internal static class GrandStaffPlayedBars
     /// Places the played bars of a row's measures on their time axes. A key of its written note's pitch shares that note's
     /// height, so the two can be compared; a wrong key stands at its own pitch on the staff of the note it was graded against,
     /// and an extra key at its own pitch (at the octave an octave-shift line over its staff writes it in), each with the
-    /// ledger lines that tell it and, at its press, the sign its line or space needs to read as its own pitch.
+    /// ledger lines that tell it and, at its press, the sign its line or space needs to read as its own pitch. A grace note's
+    /// key is a right one, where its grace note is written.
     /// </summary>
     internal static IReadOnlyList<GrandStaffPlayedBar> Build(
         IReadOnlyList<PlayedBarSpan> spans,
@@ -38,7 +39,8 @@ internal static class GrandStaffPlayedBars
 
             double measureStartBeat = staticParts.Timing.GetMeasureStartBeats(measure);
             ScoreNote? writtenNote = span.WrittenNote;
-            bool isWrongPitch = writtenNote is null || span.Pitch.MidiNumber != writtenNote.Pitch.MidiNumber;
+            bool isWrongPitch = span.GraceNote is null &&
+                (writtenNote is null || span.Pitch.MidiNumber != writtenNote.Pitch.MidiNumber);
             string? accidental = isWrongPitch && span.HasStart
                 ? GetAccidental(span.Pitch, writtenNote, staticParts.Timing.KeyFifthsByMeasure[measure])
                 : null;
@@ -46,9 +48,11 @@ internal static class GrandStaffPlayedBars
             IReadOnlyList<double> ledgerLineYs = [];
             if (writtenNote is null || isWrongPitch || !noteYs.TryGetValue(writtenNote, out y))
             {
-                StaffPlacement position = writtenNote is not null
-                    ? GetWrongKeyPosition(span.Pitch, writtenNote, score)
-                    : GetExtraKeyPosition(span.Pitch, measureStartBeat + span.StartBeat, staticParts.OctaveShifts);
+                StaffPlacement position = span.GraceNote is { } graceNote
+                    ? GrandStaffLayout.GetPosition(GrandStaffGraceNoteBuilder.GetNotatedPitch(graceNote), graceNote.Staff)
+                    : writtenNote is not null
+                        ? GetWrongKeyPosition(span.Pitch, writtenNote, score)
+                        : GetExtraKeyPosition(span.Pitch, measureStartBeat + span.StartBeat, staticParts.OctaveShifts);
                 y = staticParts.VerticalFit.Map(
                     GrandStaffLayout.SeparateStaffY(position.Y, position.Staff, staticParts.TrebleLift));
                 ledgerLineYs = [.. position.LedgerLineYs.Select(ledgerY => staticParts.VerticalFit.Map(

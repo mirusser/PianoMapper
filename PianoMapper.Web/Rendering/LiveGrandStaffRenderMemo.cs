@@ -34,6 +34,7 @@ internal sealed class LiveGrandStaffRenderMemo
         TimeSignature timeSignature,
         Tempo tempo,
         bool showNoteLabels,
+        bool simpleNoteLabels,
         Func<LiveGrandStaffRenderState> build)
     {
         ArgumentNullException.ThrowIfNull(notes);
@@ -51,7 +52,8 @@ internal sealed class LiveGrandStaffRenderMemo
                 heldNoteMeasure,
                 timeSignature,
                 tempo,
-                showNoteLabels))
+                showNoteLabels,
+                simpleNoteLabels))
         {
             return rememberedState;
         }
@@ -67,7 +69,8 @@ internal sealed class LiveGrandStaffRenderMemo
                 heldNoteMeasure,
                 timeSignature,
                 tempo,
-                showNoteLabels)
+                showNoteLabels,
+                simpleNoteLabels)
             : null;
         rememberedState = state;
         return state;
@@ -80,7 +83,8 @@ internal sealed class LiveGrandStaffRenderMemo
         int? heldNoteMeasure,
         TimeSignature timeSignature,
         Tempo tempo,
-        bool showNoteLabels)
+        bool showNoteLabels,
+        bool simpleNoteLabels)
     {
         internal bool Matches(
             IReadOnlyList<PerformedNote> otherNotes,
@@ -89,7 +93,8 @@ internal sealed class LiveGrandStaffRenderMemo
             int? otherHeldNoteMeasure,
             TimeSignature otherTimeSignature,
             Tempo otherTempo,
-            bool otherShowNoteLabels)
+            bool otherShowNoteLabels,
+            bool otherSimpleNoteLabels)
         {
             if (startTime != otherStartTime ||
                 firstVisibleMeasure != otherFirstVisibleMeasure ||
@@ -97,6 +102,7 @@ internal sealed class LiveGrandStaffRenderMemo
                 timeSignature != otherTimeSignature ||
                 tempo != otherTempo ||
                 showNoteLabels != otherShowNoteLabels ||
+                simpleNoteLabels != otherSimpleNoteLabels ||
                 notes.Length != otherNotes.Count)
             {
                 return false;

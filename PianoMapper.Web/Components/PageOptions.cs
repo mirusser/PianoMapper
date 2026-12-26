@@ -17,6 +17,9 @@ internal sealed record PageOptions
 
     internal bool ShowNoteNames { get; init; } = true;
 
+    /// <summary>Note names without their octave, and each only once in a measure.</summary>
+    internal bool SimpleNoteNames { get; init; }
+
     internal bool ShowBeatLines { get; init; } = true;
 
     internal bool ShowFingerings { get; init; } = true;

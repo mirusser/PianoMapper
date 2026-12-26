@@ -123,6 +123,20 @@ public sealed class PlayedBarSpansTests
         Assert.Null(span.WrittenNote);
     }
 
+    /// <summary>A grace note's key has no written note to be graded against, and is no extra one either.</summary>
+    [Fact]
+    public void Create_GraceNotesKey_KnowsItsGraceNote()
+    {
+        Score score = CreateQuarterNoteScore(measureCount: 1);
+        var graceNote = new ScoreGraceNote(new Pitch(NoteLetter.D, 0, 4), new NoteValue(8), 2, Staff.Treble, HasSlash: true);
+        score = score with { Measures = [score.Measures[0] with { GraceNotes = [graceNote] }] };
+
+        PlayedBarSpan span = Assert.Single(Create(
+            score, [Play(graceNote.Pitch, startSeconds: 1.9, releaseSeconds: 2)], currentSeconds: 2.5));
+
+        Assert.Equal((null, graceNote), (span.WrittenNote, span.GraceNote));
+    }
+
     [Fact]
     public void Create_SecondPassOfARepeat_ShowsOnlyThatPassOnItsMeasures()
     {
@@ -153,7 +167,8 @@ public sealed class PlayedBarSpansTests
             score.Tempo,
             performedNotes,
             Anchor,
-            currentTime);
+            currentTime,
+            graceNotes: ScoreDerivation.GetGraceNotes(performance.Played));
         return PlayedBarSpans.Create(performance, score.Tempo, Anchor, currentTime, performedNotes, result);
     }
 

@@ -160,6 +160,6 @@ internal static class GrandStaffGraceNoteBuilder
         ? GrandStaffSceneBuilder.GetAccidentalGlyph(accidental)
         : GrandStaffSceneBuilder.GetScoreAccidentalGlyph(GetNotatedPitch(note), keyFifths);
 
-    private static Pitch GetNotatedPitch(ScoreGraceNote note) =>
+    internal static Pitch GetNotatedPitch(ScoreGraceNote note) =>
         new(note.Pitch.Letter, note.Pitch.Alter, note.Pitch.Octave - note.SoundingOctavesAboveNotated);
 }

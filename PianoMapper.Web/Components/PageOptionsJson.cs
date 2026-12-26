@@ -44,6 +44,7 @@ internal static class PageOptionsJson
         {
             [nameof(PageOptions.IsLightMode)] = options.IsLightMode,
             [nameof(PageOptions.ShowNoteNames)] = options.ShowNoteNames,
+            [nameof(PageOptions.SimpleNoteNames)] = options.SimpleNoteNames,
             [nameof(PageOptions.ShowBeatLines)] = options.ShowBeatLines,
             [nameof(PageOptions.ShowFingerings)] = options.ShowFingerings,
             [nameof(PageOptions.ShowNoteLengths)] = options.ShowNoteLengths,
@@ -115,6 +116,7 @@ internal static class PageOptionsJson
         {
             IsLightMode = Read(stored, nameof(PageOptions.IsLightMode), defaults.IsLightMode),
             ShowNoteNames = Read(stored, nameof(PageOptions.ShowNoteNames), defaults.ShowNoteNames),
+            SimpleNoteNames = Read(stored, nameof(PageOptions.SimpleNoteNames), defaults.SimpleNoteNames),
             ShowBeatLines = Read(stored, nameof(PageOptions.ShowBeatLines), defaults.ShowBeatLines),
             ShowFingerings = Read(stored, nameof(PageOptions.ShowFingerings), defaults.ShowFingerings),
             ShowNoteLengths = Read(stored, nameof(PageOptions.ShowNoteLengths), defaults.ShowNoteLengths),

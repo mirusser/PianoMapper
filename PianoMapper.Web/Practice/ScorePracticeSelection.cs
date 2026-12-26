@@ -12,6 +12,7 @@ internal static class ScorePracticeSelection
             Measures = [.. score.Measures.Select(measure => measure with
             {
                 Notes = [.. measure.Notes.Where(note => note.Staff == staff)],
+                GraceNotes = [.. measure.GraceNotes.Where(note => note.Staff == staff)],
             })],
         };
 

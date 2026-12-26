@@ -324,6 +324,58 @@ public sealed class BrowserScorePlaybackTests
         Assert.Equal(TimeSpan.FromSeconds(10.05), scoreStart);
     }
 
+    /// <summary>
+    /// A grace note before the first beat sounds ahead of it, so the audio engine is given that much more time: the click, the
+    /// cursor and the main notes keep the anchor it picks.
+    /// </summary>
+    [Fact]
+    public async Task StartAsync_GraceNoteBeforeTheFirstBeat_SoundsAheadOfTheAnchor()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        Score score = CreateScoreWithOpeningGraceNote();
+
+        await playback.StartAsync(score);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(130), audio.ScheduledLead);
+        Assert.Equal(
+            [TimeSpan.FromMilliseconds(-100), TimeSpan.Zero],
+            audio.ScheduledEvents.Take(2).Select(scheduledEvent => scheduledEvent.StartTime));
+        TimeSpan anchor = TimeSpan.FromSeconds(playback.GetCursorAnchor()!.Value.AnchorSeconds);
+        Assert.Equal(0, playback.GetCursorBeats(anchor - TimeSpan.FromMilliseconds(50)));
+        // The grace note's key lights up while it sounds.
+        Assert.Equal(new Pitch(NoteLetter.B, 0, 3), Assert.Single(playback.GetStartedNotes(anchor - TimeSpan.FromMilliseconds(50))).Pitch);
+
+        await playback.PauseAsync(anchor - TimeSpan.FromMilliseconds(50));
+        await playback.ResumeAsync(score);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(130), audio.ScheduledLead);
+        Assert.Equal(TimeSpan.FromMilliseconds(-100), audio.ScheduledEvents[0].StartTime);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_PausedAfterAGraceNote_DoesNotPlayItAgain()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        Score score = CreateScoreWithOpeningGraceNote();
+        TimeSpan anchor = await playback.StartAsync(score);
+
+        await playback.PauseAsync(anchor + TimeSpan.FromMilliseconds(600));
+        await playback.ResumeAsync(score);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(30), audio.ScheduledLead);
+        Assert.Equal(3, audio.ScheduledEvents.Count);
+        Assert.All(audio.ScheduledEvents, scheduledEvent => Assert.True(scheduledEvent.StartTime >= TimeSpan.Zero));
+    }
+
+    private static Score CreateScoreWithOpeningGraceNote()
+    {
+        Score score = CreateFourNoteScore();
+        var graceNote = new ScoreGraceNote(new Pitch(NoteLetter.B, 0, 3), new NoteValue(8), 0, Staff.Treble, HasSlash: true);
+        return score with { Measures = [score.Measures[0] with { GraceNotes = [graceNote] }] };
+    }
+
     [Fact]
     public async Task ResumeAsync_PausedInTheSecondPass_PlaysOnInTheSecondPass()
     {

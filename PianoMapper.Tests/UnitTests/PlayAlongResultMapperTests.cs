@@ -93,7 +93,7 @@ public sealed class PlayAlongResultMapperTests
         ScoreEvent[] events = [Event(C4, 0), Event(C4, 1)];
         PerformedNote[] performed = [Played(E4, 0)];
 
-        PlayAlongOutcome outcome = Map(events, performed, NoteReadingMode.RhythmOnly, ignorePitch: true);
+        PlayAlongOutcome outcome = Map(events, performed, NoteReadingMode.RhythmOnly);
 
         Assert.All(outcome.PromptResults, result => Assert.True(result.IsPitchFirstTryCorrect));
         Assert.Empty(outcome.PromptResults[0].WrongPlayedPitches);
@@ -159,18 +159,6 @@ public sealed class PlayAlongResultMapperTests
         Assert.Equal(0, graded.VerdictCounts[Verdict.Correct]);
         Assert.Equal(1, graded.VerdictCounts[Verdict.TooShort]);
         Assert.Equal(1, graded.VerdictCounts[Verdict.TooLong]);
-    }
-
-    [Theory]
-    [InlineData(NoteReadingMode.PitchAndRhythm, Verdict.TooShort, Verdict.Correct)]
-    [InlineData(NoteReadingMode.RhythmOnly, Verdict.TooLong, Verdict.Correct)]
-    [InlineData(NoteReadingMode.PitchHoldAndRhythm, Verdict.TooShort, Verdict.TooShort)]
-    public void MapVerdict_ModeDoesNotGradeDuration_HidesRawDurationVerdict(
-        NoteReadingMode mode,
-        Verdict rawVerdict,
-        Verdict expectedVerdict)
-    {
-        Assert.Equal(expectedVerdict, PlayAlongResultMapper.MapVerdict(rawVerdict, mode));
     }
 
     [Fact]
@@ -375,10 +363,9 @@ public sealed class PlayAlongResultMapperTests
     private static PlayAlongOutcome Map(
         IReadOnlyList<ScoreEvent> events,
         IReadOnlyList<PerformedNote> performed,
-        NoteReadingMode mode,
-        bool ignorePitch = false)
+        NoteReadingMode mode)
     {
-        var options = new GradingOptions { IgnorePitch = ignorePitch };
+        GradingOptions options = GradingOptions.ForMode(mode, Options.OnTimeTolerance);
         GradingResult result = Grader.Grade(events, Tempo, performed, Anchor, Anchor + TimeSpan.FromSeconds(60), options);
         return PlayAlongResultMapper.Map(result, mode, Tempo, Anchor, options);
     }

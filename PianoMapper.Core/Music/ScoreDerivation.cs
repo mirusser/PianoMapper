@@ -5,6 +5,8 @@ namespace PianoMapper.Music;
 public static class ScoreDerivation
 {
     private const double BeatComparisonTolerance = 1e-9;
+    // Beats closer than BeatComparisonTolerance are one.
+    private const int OnsetDecimals = 9;
 
     private static readonly ConditionalWeakTable<Score, IReadOnlyList<ScoreEvent>> FlattenedScores = new();
 
@@ -25,6 +27,9 @@ public static class ScoreDerivation
             .OrderBy(item => item.OnsetBeats)
             .ThenBy(item => item.Note.Pitch.MidiNumber)
             .ToArray();
+        HashSet<ScoreNote> staccatoNotes = GetNotesOfMarkedChords(
+            score, note => note.Articulation?.HasFlag(ScoreArticulation.Staccato) == true);
+        HashSet<ScoreNote> fermataNotes = GetNotesOfMarkedChords(score, note => note.Fermata is not null);
         var consumed = new bool[notes.Length];
         var events = new List<ScoreEvent>(notes.Length);
 
@@ -54,7 +59,69 @@ public static class ScoreDerivation
                 durationBeats += MusicalTime.GetBeats(tiedNote.NoteValue, score.TimeSignature);
             }
 
-            events.Add(new ScoreEvent(note.Pitch, onsetBeats, durationBeats, note.Staff, sourceNotes.ToArray()));
+            events.Add(new ScoreEvent(note.Pitch, onsetBeats, durationBeats, note.Staff, sourceNotes.ToArray())
+            {
+                IsStaccato = sourceNotes.Exists(staccatoNotes.Contains),
+                HasFermata = sourceNotes.Exists(fermataNotes.Contains),
+            });
+        }
+
+        return events;
+    }
+
+    // A mark is written once per chord, on any of its notes, and holds for all of them.
+    private static HashSet<ScoreNote> GetNotesOfMarkedChords(Score score, Func<ScoreNote, bool> isMarked)
+    {
+        var result = new HashSet<ScoreNote>(ReferenceEqualityComparer.Instance);
+        foreach (ScoreMeasure measure in score.Measures)
+        {
+            for (int first = 0; first < measure.Notes.Count;)
+            {
+                int end = first + 1;
+                while (end < measure.Notes.Count && measure.Notes[end].IsChordContinuation)
+                {
+                    end++;
+                }
+
+                ScoreNote[] chord = [.. measure.Notes.Skip(first).Take(end - first)];
+                if (chord.Any(isMarked))
+                {
+                    result.UnionWith(chord);
+                }
+
+                first = end;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The score's grace notes, group by group in the order they are played. A group belongs to one voice; grace notes before a
+    /// closing barline and those that open the next measure lead into the same beat, so they are one group.
+    /// </summary>
+    public static IReadOnlyList<ScoreGraceEvent> GetGraceNotes(Score score)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        double[] measureStartBeats = GetMeasureStartBeats(score);
+        var events = new List<ScoreGraceEvent>();
+        foreach (var group in score.Measures
+            .SelectMany((measure, index) => measure.GraceNotes.Select(note => (Note: note, MainOnset: measureStartBeats[index] + note.BeatOffset)))
+            .GroupBy(item => (item.Note.Staff, item.Note.Voice, Onset: Math.Round(item.MainOnset, OnsetDecimals)))
+            .OrderBy(group => group.Key.Onset))
+        {
+            double mainOnset = group.First().MainOnset;
+            int steps = group.Count(item => !item.Note.IsChordContinuation);
+            int stepsLeft = steps + 1;
+            foreach ((ScoreGraceNote note, _) in group)
+            {
+                if (!note.IsChordContinuation)
+                {
+                    stepsLeft--;
+                }
+
+                events.Add(new ScoreGraceEvent(note, mainOnset, Math.Clamp(stepsLeft, 1, Math.Max(1, steps))));
+            }
         }
 
         return events;

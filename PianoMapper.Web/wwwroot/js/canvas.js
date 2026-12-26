@@ -4,7 +4,10 @@ import { grandStaffBraceAspect, grandStaffBraceOutline } from "./grand-staff-bra
 import { noteFlagLengthInStaffSpaces, noteFlagOutline } from "./grand-staff-flag.js";
 import { dynamicLetters, grandStaffMarks } from "./grand-staff-marks.js";
 import { grandStaffSigns } from "./grand-staff-signs.js";
-import { findFreeRow, getNameBox, spreadCrowdedNames } from "./note-name-rows.js";
+import {
+    comfortableSize as comfortableNameSize, findFreeRow, findFreeRowAbove, getNameBox, readableSize as readableNameSize,
+    spreadCrowdedNames,
+} from "./note-name-rows.js";
 
 const canvases = new Map();
 let scoreFrameTimestamp;
@@ -2701,7 +2704,7 @@ const annotationMetricsLimit = 1000;
 /**
  * What each note's text needs so it stays readable at this canvas size: labelScale and fingeringScale shrink crowded
  * neighbours (see getNoteLabelFitScales and getFingeringFitScales), offsets keep annotations clear of barlines, and
- * stackScale with labelY (a pixel row) close a note-name stack up above a fingering. Names that would still run into each
+ * labelY (a pixel row) with stackScale keeps names above a fingering (see getNamesOverFingerings). Names that would still run into each
  * other get a size and a row of their own from note-name-rows.js, or isLabelHidden when there is no room at all. dotLimit
  * is the left edge of the accidental that a dot gives way to. Only notes that need a fit get one.
  */
@@ -2791,7 +2794,8 @@ function getLiveLabelFits(context, scene, width, height) {
         fits.set(note, { ...fits.get(note), labelOffset });
     }
 
-    spreadNames(context, scene, columns, fits, barlines, width, height);
+    const getObstacles = () => getNameObstacles(context, scene, fits, barlines, width, height);
+    spreadNames(context, scene, columns, fits, getObstacles, barlines, width, height);
     return fits;
 }
 
@@ -2800,15 +2804,22 @@ function getScoreTextFits(context, scene, width, height) {
     const fingeringScales = getFingeringFitScales(context, scene.notes, width, height);
     const barlines = getAnnotationBarlines(scene, width, height);
     const fingeringOffsets = getFingeringBarlineOffsets(context, scene, fingeringScales, barlines, width, height);
-    const nameStacks = getNameStackFits(context, scene, labelScales, fingeringScales, fingeringOffsets, width, height);
-    const nameOffsets = getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines, width, height);
-    const dotLimits = getDotLimits(scene, width, height);
     const fits = new Map();
     for (const note of scene.notes) {
+        if (fingeringScales.has(note) || fingeringOffsets.has(note)) {
+            fits.set(note, { fingeringScale: fingeringScales.get(note), fingeringOffset: fingeringOffsets.get(note) });
+        }
+    }
+
+    let obstacles;
+    const getObstacles = () => obstacles ??= getNameObstacles(context, scene, fits, barlines, width, height);
+    const nameStacks = getNamesOverFingerings(context, scene, labelScales, fits, getObstacles, barlines, width, height);
+    const nameOffsets = getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines, width, height);
+    const dotLimits = getDotLimits(scene, width, height);
+    for (const note of scene.notes) {
         const fit = {
+            ...fits.get(note),
             labelScale: labelScales.get(note),
-            fingeringScale: fingeringScales.get(note),
-            fingeringOffset: fingeringOffsets.get(note),
             stackScale: nameStacks.get(note)?.scale,
             labelY: nameStacks.get(note)?.y,
             labelOffset: nameOffsets.get(note),
@@ -2836,7 +2847,7 @@ function getScoreTextFits(context, scene, width, height) {
     }
 
     const columns = [...moments.values()].map(notes => notes.sort((first, second) => second.labelY - first.labelY));
-    spreadNames(context, scene, columns, fits, barlines, width, height);
+    spreadNames(context, scene, columns, fits, getObstacles, barlines, width, height);
     if (heldNotes.length > 0) {
         placeHeldNames(context, scene, heldNotes, columns.flat(), fits, width, height);
     }
@@ -2847,13 +2858,18 @@ function getScoreTextFits(context, scene, width, height) {
 // A name as note-name-rows.js wants it, where its fit has it.
 function getPlacedName(context, note, fit, width, height) {
     const metrics = measureAnnotation(context, getNameFont(noteLabelFontSizePixels), note.label);
+    // One that closed up over a fingering has its size from that, not from its neighbours.
+    const sizeBetweenNeighbours = fit?.labelScale < 1
+        ? noteLabelFontSizePixels * (note.labelFontScale ?? 1) * fit.labelScale
+        : Infinity;
     return {
         x: mapX(note.x, width),
         offset: fit?.labelOffset ?? 0,
         y: fit?.labelY ?? mapY(note.labelY, height),
         size: noteLabelFontSizePixels * getNameScale(note, fit),
         normalSize: noteLabelFontSizePixels,
-        isSquashed: fit?.labelScale < 1,
+        isSquashed: sizeBetweenNeighbours < readableNameSize,
+        isTight: sizeBetweenNeighbours < comfortableNameSize,
         width: metrics.width / noteLabelFontSizePixels,
         inkTop: -metrics.ascent / noteLabelFontSizePixels,
         inkBottom: metrics.descent / noteLabelFontSizePixels,
@@ -2871,11 +2887,9 @@ function getNameFont(size) {
 
 // Names that the fits leave over each other take turns in more rows (note-name-rows.js). columns holds the names of each
 // moment and staff, from the top down.
-function spreadNames(context, scene, columns, fits, barlines, width, height) {
+function spreadNames(context, scene, columns, fits, getObstacles, barlines, width, height) {
     context.save();
     const lanes = Map.groupBy(columns, ([note]) => getNameLaneBottom(scene, note, height));
-    const staffLineYs = scene.lines.filter(line => line.kind === staffLineKind).map(line => mapY(line.y0, height));
-    let obstacles;
     for (const [bottom, laneColumns] of lanes) {
         const notes = new Map();
         const names = laneColumns
@@ -2887,10 +2901,10 @@ function spreadNames(context, scene, columns, fits, barlines, width, height) {
             .sort(([first], [second]) => first.x - second.x);
         const firstRowY = Math.min(...names.map(([name]) => name.y));
         const spread = spreadCrowdedNames(names, {
-            top: Math.max(...staffLineYs.filter(y => y < firstRowY)) + noteLabelMinimumGapPixels,
+            top: getNameLaneTop(scene, firstRowY, height),
             bottom,
             barlines,
-            getObstacles: () => obstacles ??= getNameObstacles(context, scene, fits, barlines, width, height),
+            getObstacles,
         });
         for (const [name, place] of spread) {
             const note = notes.get(name);
@@ -2914,6 +2928,12 @@ function getNameLaneBottom(scene, note, height) {
     return Math.min(height, ...staffLines.map(line => mapY(line.y0, height))) - noteLabelMinimumGapPixels;
 }
 
+// Where the room for names in a row at `y` starts: at the staff they are under.
+function getNameLaneTop(scene, y, height) {
+    const staffLineYs = scene.lines.filter(line => line.kind === staffLineKind).map(line => mapY(line.y0, height));
+    return Math.max(...staffLineYs.filter(lineY => lineY < y)) + noteLabelMinimumGapPixels;
+}
+
 // The boxes of what a name in a further row could run into: the notes of the staff below with what belongs to them, and the
 // marks and texts of the rows under the names.
 function getNameObstacles(context, scene, fits, barlines, width, height) {
@@ -2930,13 +2950,8 @@ function getNameObstacles(context, scene, fits, barlines, width, height) {
             add(x, x + (goesUp ? flagWidth : 0), startY, endY);
         }
 
-        if (typeof note.fingering === "string" && Number.isFinite(note.fingeringY)) {
-            const fit = fits.get(note);
-            const size = fingeringFontSizePixels * (fit?.fingeringScale ?? 1);
-            const x = mapX(note.x, width) + (fit?.fingeringOffset ?? 0);
-            const y = mapY(note.fingeringY, height);
-            const halfWidth = size * note.fingering.length * fingeringDigitWidthInSizes / 2;
-            add(x - halfWidth, x + halfWidth, y - (size / 2), y + (size / 2));
+        if (hasFingering(note)) {
+            boxes.push(getFingeringBox(note, fits.get(note), width, height));
         }
     }
 
@@ -2986,11 +3001,25 @@ function getNameObstacles(context, scene, fits, barlines, width, height) {
     return boxes;
 }
 
-// A key held over the score has no place of its own among the names: its name goes over the same one, or else under the
-// ones that are there.
+function hasFingering(note) {
+    return typeof note.fingering === "string" && Number.isFinite(note.fingeringY);
+}
+
+function getFingeringBox(note, fit, width, height) {
+    const size = fingeringFontSizePixels * (fit?.fingeringScale ?? 1);
+    const x = mapX(note.x, width) + (fit?.fingeringOffset ?? 0);
+    const y = mapY(note.fingeringY, height);
+    const halfWidth = size * note.fingering.length * fingeringDigitWidthInSizes / 2;
+    return { left: x - halfWidth, right: x + halfWidth, top: y - (size / 2), bottom: y + (size / 2) };
+}
+
+// A key held over the score has no place of its own among the names: its name goes over the same one, or else under the ones
+// that are there. Where that would run into a fingering, it goes over them.
 function placeHeldNames(context, scene, heldNotes, scoreNotes, fits, width, height) {
     const placed = scoreNotes.filter(note => !fits.get(note)?.isLabelHidden)
         .map(note => ({ note, name: getPlacedName(context, note, fits.get(note), width, height) }));
+    const fingerings = scene.notes.filter(hasFingering).map(note => getFingeringBox(note, fits.get(note), width, height));
+    const names = () => placed.map(other => getNameBox(other.name));
     for (const note of heldNotes) {
         const name = getPlacedName(context, note, fits.get(note), width, height);
         const bottom = getNameLaneBottom(scene, note, height);
@@ -3004,7 +3033,14 @@ function placeHeldNames(context, scene, heldNotes, scoreNotes, fits, width, heig
             continue;
         }
 
-        const y = findFreeRow(name, placed.map(other => getNameBox(other.name)), bottom);
+        const box = getNameBox(name);
+        // A fingering's box is about that much larger than its digits.
+        const fingeringTop = Math.min(...fingerings
+            .filter(other => other.left < box.right && other.right > box.left && other.bottom > box.bottom)
+            .map(other => other.top + noteNameFingeringGapPixels));
+        const y = findFreeRow(name, names(), Math.min(bottom, fingeringTop)) ??
+            findFreeRowAbove(name, names(), getNameLaneTop(scene, name.y, height)) ??
+            findFreeRow(name, [...names(), ...fingerings], bottom);
         if (y === undefined) {
             fits.set(note, { ...fits.get(note), isLabelHidden: true });
             continue;
@@ -3221,68 +3257,114 @@ function getNameBarlineOffsets(context, scene, labelScales, nameStacks, barlines
 }
 
 /**
- * The note names that hang into a fingering, closed up so they do not. The fingering lane above the bass staff lies in the
- * gap that the treble names hang into, so a chord's stack of names (one row per note, under the treble staff) can reach down
- * to a fingering in its column. For each fingering, the names that start above the bottom of its ink and share its column are
- * one stack (names of the staff below start far under it): if its lowest
- * ink ends within noteNameFingeringGapPixels of the fingering's ink, the stack closes up toward its first row, which stays
- * where it is, spacing and font together, by just enough to clear it, and by no more than noteLabelMinimumFitScale. Ink is
- * measured with the real font, so the fit holds at every canvas size. Returns each closed-up name's scale and its new row.
+ * Keeps note names above a fingering. The fingering lane above the bass staff lies in the gap that the treble names hang into,
+ * so a chord's lowest name can reach down to a fingering, and where the left hand's stems point up into the gap, the lane is
+ * level with the names. Where one would run into a fingering of its column, the names of its measure go up together, as far
+ * as it needs or as the notation over them lets them. If that is not enough, they close up toward their first row, spacing
+ * and font together, by just enough to clear the fingering. Where they would get smaller than readableNameSize, only the
+ * columns over a fingering do, each as high as it can go, and by no more than noteLabelMinimumFitScale. Ink is measured with
+ * the real font, so this holds at every canvas size. Returns the new row and scale of each name that changes.
  */
-function getNameStackFits(context, scene, labelScales, fingeringScales, fingeringOffsets, width, height) {
-    const fits = new Map();
-    const fingerings = scene.notes.filter(note => typeof note.fingering === "string" && Number.isFinite(note.fingeringY));
+function getNamesOverFingerings(context, scene, labelScales, fits, getObstacles, barlines, width, height) {
+    const places = new Map();
+    const fingerings = scene.notes.filter(hasFingering);
     const names = scene.notes.filter(note =>
         typeof note.label === "string" && note.label.length > 0 && Number.isFinite(note.labelY));
     if (fingerings.length === 0 || names.length === 0) {
-        return fits;
+        return places;
     }
 
     context.save();
     context.textBaseline = "top";
     const nameInks = names.map(note => {
         const labelFontScale = Number.isFinite(note.labelFontScale) ? note.labelFontScale : 1;
-        context.font = `${noteLabelFontSizePixels * labelFontScale * (labelScales.get(note) ?? 1)}px system-ui, sans-serif`;
+        context.font = getNameFont(noteLabelFontSizePixels * labelFontScale * (labelScales.get(note) ?? 1));
         const metrics = context.measureText(note.label);
         return {
             note,
             x: mapX(note.x, width),
             top: mapY(note.labelY, height),
             halfWidth: metrics.width / 2,
+            inkTop: -metrics.actualBoundingBoxAscent,
             inkBottom: metrics.actualBoundingBoxDescent,
         };
     });
     context.textBaseline = "middle";
+    const stacks = [];
     for (const fingering of fingerings) {
-        context.font = getFingeringFont(fingeringScales.get(fingering) ?? 1);
+        context.font = getFingeringFont(fits.get(fingering)?.fingeringScale ?? 1);
         const metrics = context.measureText(fingering.fingering);
-        const centerX = mapX(fingering.x, width) + (fingeringOffsets.get(fingering) ?? 0);
+        const centerX = mapX(fingering.x, width) + (fits.get(fingering)?.fingeringOffset ?? 0);
         const centerY = mapY(fingering.fingeringY, height);
-        const inkTop = centerY - metrics.actualBoundingBoxAscent;
         const inkBottom = centerY + metrics.actualBoundingBoxDescent;
+        // The names of the staff below start far under it.
         const stack = nameInks.filter(name =>
             name.top < inkBottom && Math.abs(name.x - centerX) < name.halfWidth + (metrics.width / 2));
-        if (stack.length === 0) {
-            continue;
-        }
-
-        const firstTop = Math.min(...stack.map(name => name.top));
-        const stackHeight = Math.max(...stack.map(name => name.top + name.inkBottom)) - firstTop;
-        const room = inkTop - noteNameFingeringGapPixels - firstTop;
-        if (stackHeight <= room) {
-            continue;
-        }
-
-        const scale = Math.max(noteLabelMinimumFitScale, room / stackHeight);
-        for (const name of stack) {
-            if (scale < (fits.get(name.note)?.scale ?? 1)) {
-                fits.set(name.note, { scale, y: firstTop + ((name.top - firstTop) * scale) });
-            }
+        const bottom = centerY - metrics.actualBoundingBoxAscent - noteNameFingeringGapPixels;
+        const needed = Math.max(...stack.map(name => name.top + name.inkBottom)) - bottom;
+        if (needed > 0) {
+            stacks.push({ names: stack, bottom, needed });
         }
     }
 
     context.restore();
-    return fits;
+    if (stacks.length === 0) {
+        return places;
+    }
+
+    const obstacles = getObstacles();
+    const getRow = name => `${getNameLaneBottom(scene, name.note, height)}:${barlines.filter(({ x }) => x < name.x).length}`;
+    const rooms = new Map();
+    const getRoom = name => {
+        if (!rooms.has(name)) {
+            rooms.set(name, getRoomOverName(name, obstacles, getNameLaneTop(scene, name.top, height)));
+        }
+
+        return rooms.get(name);
+    };
+    const stacksByRow = Map.groupBy(stacks, stack => getRow(stack.names[0]));
+    const namesByRow = Map.groupBy(nameInks, getRow);
+    for (const [row, rowStacks] of stacksByRow) {
+        const rowNames = namesByRow.get(row);
+        const rise = Math.min(...rowNames.map(getRoom), Math.max(...rowStacks.map(({ needed }) => needed)));
+        const place = (members, ownRise, scale) => {
+            const firstTop = Math.min(...members.map(name => name.top));
+            for (const name of members) {
+                if (ownRise > 0 || scale < (places.get(name.note)?.scale ?? 1)) {
+                    places.set(name.note, { y: firstTop - ownRise + ((name.top - firstTop) * scale), scale });
+                }
+            }
+        };
+        const shared = Math.min(...rowStacks.map(stack => getStackScale(stack, rise)));
+        if (shared * noteLabelFontSizePixels >= readableNameSize) {
+            place(rowNames, rise, shared);
+            continue;
+        }
+
+        place(rowNames, rise, 1);
+        for (const stack of rowStacks) {
+            // Its own column may have more room than the rest of the measure.
+            const ownRise = Math.max(rise, Math.min(stack.needed, ...stack.names.map(getRoom)));
+            place(stack.names, ownRise, Math.max(noteLabelMinimumFitScale, getStackScale(stack, ownRise)));
+        }
+    }
+
+    return places;
+}
+
+// What a stack that goes up by `rise` has to be of its size to end over its fingering.
+function getStackScale({ names, bottom }, rise) {
+    const firstTop = Math.min(...names.map(name => name.top));
+    const stackHeight = Math.max(...names.map(name => name.top + name.inkBottom)) - firstTop;
+    return Math.min(1, (bottom - firstTop + rise) / stackHeight);
+}
+
+// How far a name can go up before its ink meets the notation over it, or the staff.
+function getRoomOverName({ x, top, halfWidth, inkTop }, obstacles, laneTop) {
+    const limit = Math.max(laneTop, ...obstacles
+        .filter(box => box.top < top + inkTop && box.left < x + halfWidth + 1 && box.right + 1 > x - halfWidth)
+        .map(box => box.bottom + 1));
+    return Math.max(0, top + inkTop - limit);
 }
 
 function drawLine(context, line, width, height, staffSpace, palette = darkGrandStaffPalette) {

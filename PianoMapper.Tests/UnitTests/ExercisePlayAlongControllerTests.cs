@@ -235,73 +235,30 @@ public sealed class ExercisePlayAlongControllerTests
         Assert.Equal("playAlong", fixture.Exercise.ConsumeCompletionSummary()?.Pacing);
     }
 
-    [Fact]
-    public async Task BuildPlayAlongReviewVerdicts_CleanPromptsReleasedEarlyWhereHoldsAreNotGraded_AreCorrectLikeInWaitForMe()
+    /// <summary>
+    /// Pitch + rhythm does not grade how long a key is held, so a prompt played on time with the right key is correct however
+    /// soon it is released, as in Wait for me; a mode that grades holds shows it too short.
+    /// </summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndRhythm, Verdict.Correct)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, Verdict.TooShort)]
+    public async Task GetVisibleVerdicts_FinishedRunWithKeysReleasedEarly_JudgesHoldsOnlyWhereTheModeDoes(
+        NoteReadingMode mode,
+        Verdict expectedVerdict)
     {
-        // Pitch + rhythm does not grade how long a key is held, so a prompt played on time with the right key is clean
-        // however soon it is released. The practice engine still calls an early release TooShort, which drew the clean
-        // notes yellow instead of the green Wait for me gives a correct note.
-        Fixture fixture = CreateFixture(mode: NoteReadingMode.PitchAndRhythm);
+        Fixture fixture = CreateFixture(mode: mode);
         await fixture.Controller.StartAsync(Tolerance);
         await fixture.PlayAsync(skippedPromptIndex: 2, states: [], holdFraction: 0.2);
-        IReadOnlyDictionary<ScoreNote, Verdict> engineVerdicts = fixture.Practice.GetVisibleVerdicts();
-        Assert.Contains(Verdict.TooShort, engineVerdicts.Values);
 
-        IReadOnlyDictionary<ScoreNote, Verdict> verdicts = fixture.Exercise.BuildPlayAlongReviewVerdicts(engineVerdicts);
+        IReadOnlyDictionary<ScoreNote, Verdict> verdicts = fixture.Practice.GetVisibleVerdicts();
 
+        Assert.Equal(SightReadingExercisePhase.Review, fixture.Exercise.Phase);
         for (int prompt = 0; prompt < fixture.Exercise.PromptResults.Count; prompt++)
         {
-            NoteReadingPromptResult result = fixture.Exercise.PromptResults[prompt];
             Assert.All(
-                result.ExpectedSourceNotes,
-                note => Assert.Equal(prompt == 2 ? Verdict.Missed : Verdict.Correct, verdicts[note]));
+                fixture.Exercise.PromptResults[prompt].ExpectedSourceNotes,
+                note => Assert.Equal(prompt == 2 ? Verdict.Missed : expectedVerdict, verdicts[note]));
         }
-    }
-
-    [Fact]
-    public async Task BuildPlayAlongReviewVerdicts_PromptsThatWereNotClean_KeepTheEnginesColors()
-    {
-        // A held-too-short note in a mode that does grade holds is a mistake, so it stays the engine's TooShort color,
-        // like a too-short note in Wait for me.
-        Fixture fixture = CreateFixture(mode: NoteReadingMode.PitchHoldAndRhythm);
-        await fixture.Controller.StartAsync(Tolerance);
-        await fixture.PlayAsync(skippedPromptIndex: 2, states: [], holdFraction: 0.2);
-        IReadOnlyDictionary<ScoreNote, Verdict> engineVerdicts = fixture.Practice.GetVisibleVerdicts();
-
-        IReadOnlyDictionary<ScoreNote, Verdict> verdicts = fixture.Exercise.BuildPlayAlongReviewVerdicts(engineVerdicts);
-
-        Assert.Equal(engineVerdicts.OrderBy(pair => pair.Key.BeatOffset).Select(pair => pair.Value), verdicts.OrderBy(pair => pair.Key.BeatOffset).Select(pair => pair.Value));
-        Assert.Contains(Verdict.TooShort, verdicts.Values);
-        Assert.Contains(Verdict.Missed, verdicts.Values);
-        Assert.DoesNotContain(Verdict.Correct, verdicts.Values);
-    }
-
-    [Fact]
-    public async Task BuildPlayAlongReviewVerdicts_PerfectRun_IsAllCorrectAndLeavesTheEnginesDictionaryAlone()
-    {
-        Fixture fixture = CreateFixture();
-        await fixture.Controller.StartAsync(Tolerance);
-        await fixture.PlayAsync(skippedPromptIndex: null, states: []);
-        IReadOnlyDictionary<ScoreNote, Verdict> engineVerdicts = fixture.Practice.GetVisibleVerdicts();
-        int engineCount = engineVerdicts.Count;
-
-        IReadOnlyDictionary<ScoreNote, Verdict> verdicts = fixture.Exercise.BuildPlayAlongReviewVerdicts(engineVerdicts);
-
-        Assert.Equal(engineCount, verdicts.Count);
-        Assert.All(verdicts.Values, verdict => Assert.Equal(Verdict.Correct, verdict));
-    }
-
-    [Fact]
-    public async Task BuildPlayAlongReviewVerdicts_WhileTheRunIsStillGoing_ReturnsTheEnginesVerdictsUnchanged()
-    {
-        Fixture fixture = CreateFixture(mode: NoteReadingMode.PitchAndRhythm);
-        await fixture.Controller.StartAsync(Tolerance);
-        fixture.Audio.CurrentTime = fixture.Practice.PracticeAnchor + TimeSpan.FromSeconds(1.2);
-        await fixture.Controller.UpdateAsync();
-        IReadOnlyDictionary<ScoreNote, Verdict> engineVerdicts = fixture.Practice.GetVisibleVerdicts();
-
-        Assert.Equal(SightReadingExercisePhase.Active, fixture.Exercise.Phase);
-        Assert.Same(engineVerdicts, fixture.Exercise.BuildPlayAlongReviewVerdicts(engineVerdicts));
     }
 
     [Fact]

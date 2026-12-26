@@ -126,6 +126,30 @@ public sealed class ScoreDerivationTests
         Assert.Equal([0, 0, 3, 4, 10, 10], ScoreDerivation.Flatten(score).Select(scoreEvent => scoreEvent.OnsetBeats));
     }
 
+    /// <summary>A mark on one note of a chord, or on one of a tie, holds for the whole chord and the whole tie.</summary>
+    [Fact]
+    public void Flatten_StaccatoAndFermata_MarksTheirWholeChordOrTie()
+    {
+        var quarter = new NoteValue(4);
+        Score score = CreateScore(
+        [
+            new ScoreMeasure(
+                [
+                    new ScoreNote(C4, quarter, 0, 0, Staff.Treble, Articulation: ScoreArticulation.Staccato),
+                    new ScoreNote(E4, quarter, 0, 0, Staff.Treble, IsChordContinuation: true),
+                    new ScoreNote(C4, quarter, 0, 1, Staff.Treble, TiesToNext: true),
+                    new ScoreNote(C4, quarter, 0, 2, Staff.Treble, Fermata: ScoreFermata.Upright),
+                    new ScoreNote(E4, quarter, 0, 3, Staff.Treble),
+                ],
+                []),
+        ]);
+
+        Assert.Equal(
+            [(0, true, false), (0, true, false), (1, false, true), (3, false, false)],
+            ScoreDerivation.Flatten(score).Select(
+                scoreEvent => ((int)scoreEvent.OnsetBeats, scoreEvent.IsStaccato, scoreEvent.HasFermata)));
+    }
+
     [Fact]
     public void Flatten_NoteOutsideTheMeasures_Throws()
     {

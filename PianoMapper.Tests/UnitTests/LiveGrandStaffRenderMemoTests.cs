@@ -133,7 +133,14 @@ public sealed class LiveGrandStaffRenderMemoTests
         foreach (TimeSpan tick in ticks)
         {
             var remembered = memo.GetOrBuild(
-                notes, startTime: TimeSpan.Zero, tick, FourFour, Bpm120, true, () => BuildFresh(notes, tick));
+                notes,
+                startTime: TimeSpan.Zero,
+                tick,
+                FourFour,
+                Bpm120,
+                showNoteLabels: true,
+                simpleNoteLabels: false,
+                () => BuildFresh(notes, tick));
             var fresh = BuildFresh(notes, tick);
 
             Assert.True(
@@ -243,6 +250,19 @@ public sealed class LiveGrandStaffRenderMemoTests
     }
 
     [Fact]
+    public void GetOrBuild_SimpleNoteLabelsToggled_Rebuilds()
+    {
+        var memo = new LiveGrandStaffRenderMemo();
+        var builder = new CountingBuilder();
+        PerformedNote[] notes = [ReleasedNote(NoteLetter.C, 1, 2)];
+
+        Get(memo, builder, notes, AtSeconds(3));
+        Get(memo, builder, notes, AtSeconds(3.1), simpleNoteLabels: true);
+
+        Assert.Equal(2, builder.Builds);
+    }
+
+    [Fact]
     public void GetOrBuild_TimingChanged_Rebuilds()
     {
         var memo = new LiveGrandStaffRenderMemo();
@@ -278,6 +298,7 @@ public sealed class LiveGrandStaffRenderMemoTests
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
         bool showNoteLabels = true,
+        bool simpleNoteLabels = false,
         Tempo? tempo = null,
         TimeSignature? timeSignature = null,
         TimeSpan? startTime = null) =>
@@ -288,6 +309,7 @@ public sealed class LiveGrandStaffRenderMemoTests
             timeSignature ?? FourFour,
             tempo ?? Bpm120,
             showNoteLabels,
+            simpleNoteLabels,
             builder.Build);
 
     private static LiveGrandStaffRenderState BuildFresh(IReadOnlyList<PerformedNote> notes, TimeSpan currentTime)

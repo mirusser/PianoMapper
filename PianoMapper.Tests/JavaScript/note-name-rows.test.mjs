@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findFreeRow, getNameBox, spreadCrowdedNames } from "../../PianoMapper.Web/wwwroot/js/note-name-rows.js";
+import { findFreeRow, findFreeRowAbove, getNameBox, spreadCrowdedNames } from "../../PianoMapper.Web/wwwroot/js/note-name-rows.js";
 
 // A name is as wide as its size and has ink from 0.15 to 0.9 of it under its place, about as in a system font.
 const createName = (text, x, y = 100, size = 8, overrides = {}) => ({
@@ -103,6 +103,26 @@ test("names with too little room under their first row also use the room over it
     assert.ok(boxes.some(box => box.row < 100));
 });
 
+test("crowded names keep the first row only in a size that is clear of what is just under it", () => {
+    // Names of 8 px end at 107.2, over the fingering at 109. In 12 px they would run into it.
+    const columns = run(8, 7);
+    const fingering = { left: 40, right: 110, top: 109, bottom: 120 };
+    const boxes = boxesOf(columns, spreadCrowdedNames(columns, { top: 85, bottom: 160, getObstacles: () => [fingering] }));
+
+    assertClear([...boxes, { ...fingering, name: { text: "a fingering" } }]);
+    assert.ok(boxes.every(box => box.size >= 8));
+});
+
+test("a crowded name in a lower row than the others, under a note, does not go up into that note", () => {
+    const columns = run(4, 9, 12);
+    columns[2][0].y = 112;
+    const note = { left: 62, right: 74, top: 90, bottom: 110 };
+    const boxes = boxesOf(columns, spreadCrowdedNames(columns, { top: 85, bottom: 160, getObstacles: () => [note] }));
+
+    assertClear([...boxes.slice(2, 3), { ...note, name: { text: "a note" } }]);
+    assertClear(boxes);
+});
+
 test("a single name beside a chord shrinks next to its top name instead of moving down", () => {
     const columns = [[createName("A4", 50, 100, 16), createName("C4", 50, 117, 16)], [createName("D4", 64, 100, 16)]];
     const boxes = boxesOf(columns, spreadCrowdedNames(columns, { bottom: 160 }));
@@ -147,6 +167,18 @@ test("small names squeezed by their neighbours take more rows to be readable, an
     assert.equal(spreadCrowdedNames(small, { bottom: 160 }).size, 0);
 });
 
+test("a whole measure of names squeezed below a comfortable size takes more rows, but not for a few of them", () => {
+    const tight = run(8, 9.5, 8.5).map(column => column.map(name => ({ ...name, isTight: true })));
+    const [wide, ...others] = tight;
+
+    const boxes = boxesOf(tight, spreadCrowdedNames(tight, { bottom: 160 }));
+    assertClear(boxes);
+    assert.ok(boxes.every(box => box.size >= 10));
+    assert.equal(new Set(boxes.map(box => box.row)).size, 2);
+    assert.equal(spreadCrowdedNames([[{ ...wide[0], isTight: false }], ...others], { bottom: 160 }).size, 0);
+    assert.equal(spreadCrowdedNames(tight, { bottom: 115 }).size, 0, "Two rows here would not make them comfortable.");
+});
+
 test("names that find no room at the smallest readable size are left out, not printed over another", () => {
     const columns = run(12, 2);
     const spread = spreadCrowdedNames(columns, { bottom: 112 });
@@ -164,6 +196,8 @@ test("a single name goes to the first free row under its own", () => {
     assert.equal(findFreeRow(name, [], 160), 100);
     assert.equal(findFreeRow(name, taken, 160), 120);
     assert.equal(findFreeRow(name, taken, 125), undefined);
+    assert.equal(findFreeRowAbove(name, taken, 80), 90);
+    assert.equal(findFreeRowAbove(name, taken, 92), undefined);
 });
 
 test("all names of a measure have one size when only its first ones touch", () => {

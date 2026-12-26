@@ -72,13 +72,16 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
         ArgumentNullException.ThrowIfNull(score);
         await audio.StopScoreAsync(cancellationToken);
         var schedule = ScorePlayback.CreateSchedule(score, TimeSpan.Zero);
+        // From the start of the score, grace notes before its first beat sound ahead of it.
+        bool isFromTheStart = position == TimeSpan.Zero;
         var remainingEvents = schedule
             .Where(scheduledEvent => (staff is null || scheduledEvent.Event.Staff == staff) &&
-                (scheduledEvent.DueTime >= position || scheduledEvent.DueTime + scheduledEvent.Duration > position))
+                (isFromTheStart || scheduledEvent.DueTime >= position ||
+                    scheduledEvent.DueTime + scheduledEvent.Duration > position))
             .ToArray();
         var audioEvents = remainingEvents.Select((scheduledEvent, index) =>
             {
-                TimeSpan start = scheduledEvent.DueTime > position ? scheduledEvent.DueTime : position;
+                TimeSpan start = isFromTheStart || scheduledEvent.DueTime > position ? scheduledEvent.DueTime : position;
                 return new BrowserScoreAudioEvent(
                     $"score-{index}",
                     scheduledEvent.Event.Pitch.Frequency,
@@ -92,9 +95,12 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
                 MusicalTime.BeatsToDuration(scheduledEvent.Event.DurationBeats, score.Tempo));
         bool hasMoreToPlay = position < scoreDuration;
         ScoreClick? clickFromPosition = hasMoreToPlay && click is not null ? click with { ScorePosition = position } : null;
+        TimeSpan timeAheadOfTheFirstBeat = audioEvents is [{ StartTime: var firstStart }, ..] && firstStart < TimeSpan.Zero
+            ? -firstStart
+            : TimeSpan.Zero;
         TimeSpan firstEventTime = await audio.ScheduleScoreAheadAsync(
             audioEvents,
-            SchedulingLead,
+            SchedulingLead + timeAheadOfTheFirstBeat,
             clickFromPosition,
             cancellationToken);
         TimeSpan scoreStart = firstEventTime - position;

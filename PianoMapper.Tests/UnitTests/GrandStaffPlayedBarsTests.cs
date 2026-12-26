@@ -219,6 +219,26 @@ public sealed class GrandStaffPlayedBarsTests
         Assert.Empty(bar.LedgerLineYs);
     }
 
+    /// <summary>A grace note's key is right, and stands on its grace note, under an octave-shift line too.</summary>
+    [Fact]
+    public void BuildScoreOverlay_GraceNotesKey_IsARightOneOnItsGraceNote()
+    {
+        Score score = CreateOctaveShiftScore();
+        GrandStaffStaticScoreParts parts = GrandStaffSceneBuilder.BuildStaticScoreParts(score, firstVisibleMeasure: 0);
+        var cSharp6 = new Pitch(NoteLetter.C, 1, 6);
+        var span = new PlayedBarSpan(cSharp6, 0, 1.5, 2, HasStart: true, HasEnd: true, IsHeld: false, WrittenNote: null)
+        {
+            GraceNote = new ScoreGraceNote(cSharp6, new NoteValue(8), 2, Staff.Treble, SoundingOctavesAboveNotated: 1),
+        };
+
+        GrandStaffPlayedBar bar = Assert.Single(BuildOverlay(score, parts, span).PlayedBars);
+
+        StaffPlacement position = GrandStaffLayout.GetPosition(new Pitch(NoteLetter.C, 1, 5), Staff.Treble);
+        Assert.Equal(parts.VerticalFit.Map(GrandStaffLayout.SeparateStaffY(position.Y, Staff.Treble)), bar.Y, precision: 9);
+        Assert.False(bar.IsWrongPitch);
+        Assert.Null(bar.Accidental);
+    }
+
     [Fact]
     public void BuildScoreOverlay_ExtraKeyOnTheStaffWithoutTheOctaveShift_StandsAtItsPitch()
     {

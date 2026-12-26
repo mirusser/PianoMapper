@@ -11,7 +11,7 @@ namespace PianoMapper.Practice;
 /// <param name="IsHeld">The key is still down: the bar grows with the clock and <paramref name="EndBeat"/> is the end of the
 /// measure, the furthest it can grow before the next part starts.</param>
 /// <param name="WrittenNote">The written note the key was graded against (a wrong key's too), for the place of its head on
-/// the staff; null for an extra key.</param>
+/// the staff; null for a grace note's key and an extra one.</param>
 public sealed record PlayedBarSpan(
     Pitch Pitch,
     int WrittenMeasureIndex,
@@ -20,4 +20,8 @@ public sealed record PlayedBarSpan(
     bool HasStart,
     bool HasEnd,
     bool IsHeld,
-    ScoreNote? WrittenNote);
+    ScoreNote? WrittenNote)
+{
+    /// <summary>The grace note the key was played for, or null for any other key.</summary>
+    public ScoreGraceNote? GraceNote { get; init; }
+}

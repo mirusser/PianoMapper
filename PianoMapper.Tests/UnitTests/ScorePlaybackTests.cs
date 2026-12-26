@@ -5,6 +5,13 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class ScorePlaybackTests
 {
+    private static readonly Pitch C3 = new(NoteLetter.C, 0, 3);
+    private static readonly Pitch C4 = new(NoteLetter.C, 0, 4);
+    private static readonly Pitch D4 = new(NoteLetter.D, 0, 4);
+    private static readonly Pitch E4 = new(NoteLetter.E, 0, 4);
+    private static readonly Pitch F4 = new(NoteLetter.F, 0, 4);
+    private static readonly Pitch G4 = new(NoteLetter.G, 0, 4);
+
     [Fact]
     public void CreateSchedule_StaccatoChord_ShortensChordWithoutChangingWrittenTimingOrOtherVoice()
     {
@@ -71,6 +78,86 @@ public sealed class ScorePlaybackTests
         Assert.All(schedule.Take(2), note => Assert.Equal(TimeSpan.FromSeconds(0.125), note.Duration));
         Assert.Equal(TimeSpan.FromSeconds(0.25), schedule[2].DueTime);
         Assert.Equal(TimeSpan.FromSeconds(0.25), schedule[2].Duration);
+    }
+
+    /// <summary>Grace notes sound just before the beat, in the time of the note before: every written note stays on its beat.</summary>
+    [Fact]
+    public void CreateSchedule_GraceNotesBeforeABeat_TakeTheirTimeFromTheNoteBefore()
+    {
+        Score score = CreateGraceScore(
+            [Quarter(C4, 0), Quarter(C3, 0, Staff.Bass), Quarter(E4, 1)],
+            [Grace(D4, 1), Grace(G4, 1, isChordContinuation: true), Grace(F4, 1)]);
+
+        Assert.Equal(
+            [
+                // At 120 BPM a quarter lasts half a second. The other hand's note keeps its length.
+                (C3, 0, 500),
+                (C4, 0, 300),
+                (D4, 300, 100),
+                (G4, 300, 100),
+                (F4, 400, 100),
+                (E4, 500, 500),
+            ],
+            GetTimes(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void CreateSchedule_GraceNoteBeforeTheFirstBeat_SoundsAheadOfTheAnchor()
+    {
+        Score score = CreateGraceScore([Quarter(C4, 0)], [Grace(D4, 0)]);
+
+        IReadOnlyList<ScheduledScoreEvent> schedule = ScorePlayback.CreateSchedule(score, TimeSpan.FromSeconds(3));
+
+        Assert.Equal([(D4, 2900, 100), (C4, 3000, 500)], GetTimes(schedule));
+    }
+
+    /// <summary>A grace group never takes more than half of the note before it, so that note is still heard.</summary>
+    [Fact]
+    public void CreateSchedule_GraceNotesAfterAVeryShortNote_LeaveItHalfItsTime()
+    {
+        Score score = CreateGraceScore(
+            [new ScoreNote(C4, new NoteValue(16), 0, 0, Staff.Treble), Quarter(E4, 0.25)],
+            [Grace(D4, 0.25), Grace(F4, 0.25)]);
+
+        Assert.Equal(
+            [(C4, 0, 62.5), (D4, 62.5, 31.25), (F4, 93.75, 31.25), (E4, 125, 500)],
+            GetTimes(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void CreateSchedule_GraceNoteBeforeTheClosingBarline_SoundsAtTheMeasuresEnd()
+    {
+        Score score = CreateGraceScore([new ScoreNote(C4, new NoteValue(1), 0, 0, Staff.Treble)], [Grace(D4, 4)]);
+
+        Assert.Equal(
+            [(C4, 0, 1900), (D4, 1900, 100)],
+            GetTimes(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    /// <summary>A note held on in another voice sounds through a grace note, but a key can't be struck while it is down.</summary>
+    [Fact]
+    public void CreateSchedule_GraceNoteUnderAHeldNote_EndsItOnlyWhenItIsTheSameKey()
+    {
+        ScoreNote Held(Pitch pitch) => new(pitch, new NoteValue(2), 0, 0, Staff.Treble) { Voice = "2" };
+        Score score = CreateGraceScore(
+            [Held(G4), Held(D4), Quarter(C4, 0) with { Voice = "1" }, Quarter(E4, 1) with { Voice = "1" }],
+            [Grace(D4, 1) with { Voice = "1" }]);
+
+        Assert.Equal(
+            [(C4, 0, 400), (D4, 0, 400), (G4, 0, 1000), (D4, 400, 100), (E4, 500, 500)],
+            GetTimes(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void CreateSchedule_GraceNoteInARepeatedMeasure_SoundsInEveryPass()
+    {
+        Score score = CreateGraceScore([Quarter(C4, 0), Quarter(E4, 1)], [Grace(D4, 1)]);
+        score = score with { Measures = [score.Measures[0] with { RightBarline = new ScoreBarline(Repeat: ScoreRepeatDirection.Backward) }] };
+        Score played = ScorePerformance.Create(score, score, 0, 0).Played;
+
+        Assert.Equal(
+            [400, 2400],
+            GetTimes(ScorePlayback.CreateSchedule(played, TimeSpan.Zero)).Where(item => item.Pitch == D4).Select(item => item.Start));
     }
 
     [Fact]
@@ -239,4 +326,18 @@ public sealed class ScorePlaybackTests
         ScheduledScoreEvent second = Assert.Single(schedule, item => item.Event.Pitch == secondPitch);
         Assert.Equal(TimeSpan.FromSeconds(0.5), second.DueTime);
     }
+
+    private static ScoreNote Quarter(Pitch pitch, double beatOffset, Staff staff = Staff.Treble) =>
+        new(pitch, new NoteValue(4), 0, beatOffset, staff);
+
+    private static ScoreGraceNote Grace(Pitch pitch, double beatOffset, bool isChordContinuation = false) =>
+        new(pitch, new NoteValue(8), beatOffset, Staff.Treble, HasSlash: true, isChordContinuation);
+
+    private static Score CreateGraceScore(IReadOnlyList<ScoreNote> notes, IReadOnlyList<ScoreGraceNote> graceNotes) =>
+        new("Grace notes", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure(notes, []) { GraceNotes = graceNotes }]);
+
+    private static IEnumerable<(Pitch Pitch, double Start, double Length)> GetTimes(IEnumerable<ScheduledScoreEvent> schedule) =>
+        schedule.Select(item => (
+            item.Event.Pitch, Math.Round(item.DueTime.TotalMilliseconds, 3), Math.Round(item.Duration.TotalMilliseconds, 3)));
 }

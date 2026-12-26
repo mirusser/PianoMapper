@@ -19,7 +19,6 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
     private TimeSpan? gradeAgainAt;
     private IReadOnlyDictionary<ScoreNote, Verdict>? visibleVerdicts;
     private GradingResult? visibleVerdictsResult;
-    private NoteReadingMode? visibleVerdictsMode;
     private PracticeSessionState visibleVerdictsState;
     private TimeSpan visibleVerdictsUntil;
     private IReadOnlyList<PlayedBarSpan> playedBarSpans = [];
@@ -129,27 +128,23 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
             return;
         }
 
-        // Grading the whole score is too costly for every tick, and a result only changes when a key is pressed or a held
-        // key crosses a hold limit. A release changes nothing graded so far; it only stops its key reaching the next limit.
+        // Grading the whole score is too costly for every tick, and a result only changes when a key is pressed or released or
+        // is held too long.
         int heldNoteCount = capturedPerformedNotes.Count(note => note.ReleaseTime is null);
         if (Result is null || previousState != State || gradedNoteCount != capturedPerformedNotes.Count ||
-            currentTime >= gradeAgainAt)
+            gradedHeldNoteCount != heldNoteCount || currentTime >= gradeAgainAt)
         {
             Result = session.Grade(capturedPerformedNotes);
             gradedNoteCount = capturedPerformedNotes.Count;
-            ScheduleNextGrade(session, Result, currentTime);
-        }
-        else if (heldNoteCount != gradedHeldNoteCount)
-        {
+            gradedHeldNoteCount = heldNoteCount;
             ScheduleNextGrade(session, Result, currentTime);
         }
 
-        gradedHeldNoteCount = heldNoteCount;
         if (!ReferenceEquals(summaryResult, Result) || currentTime >= summaryUntil)
         {
             Summary = session.SummarizeDueVerdicts(Result);
             summaryResult = Result;
-            summaryUntil = session.GetNextVerdictDueTime() ?? TimeSpan.MaxValue;
+            summaryUntil = session.GetNextVerdictDueTime(Result) ?? TimeSpan.MaxValue;
         }
     }
 
@@ -180,24 +175,23 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
     internal int DuePromptCount => session?.DuePromptCount ?? 0;
 
     /// <summary>
-    /// The verdicts due to be shown. They are kept until the result, the mode or the state changes or the next note becomes
-    /// due, as building them goes through the whole score and the page asks for them on every tick.
+    /// The verdicts due to be shown. They are kept until the result or the state changes or the next one becomes due, as
+    /// building them goes through the whole score and the page asks for them on every tick.
     /// </summary>
-    internal IReadOnlyDictionary<ScoreNote, Verdict> GetVisibleVerdicts(NoteReadingMode? mode = null)
+    internal IReadOnlyDictionary<ScoreNote, Verdict> GetVisibleVerdicts()
     {
         if (session is null || Result is null)
         {
             return NoVerdicts;
         }
 
-        if (visibleVerdicts is null || !ReferenceEquals(visibleVerdictsResult, Result) || visibleVerdictsMode != mode ||
-            visibleVerdictsState != State || CurrentTime >= visibleVerdictsUntil)
+        if (visibleVerdicts is null || !ReferenceEquals(visibleVerdictsResult, Result) || visibleVerdictsState != State ||
+            CurrentTime >= visibleVerdictsUntil)
         {
-            visibleVerdicts = MapVisibleVerdicts(session.BuildVisibleVerdicts(Result), mode);
+            visibleVerdicts = session.BuildVisibleVerdicts(Result);
             visibleVerdictsResult = Result;
-            visibleVerdictsMode = mode;
             visibleVerdictsState = State;
-            visibleVerdictsUntil = session.GetNextVerdictDueTime() ?? TimeSpan.MaxValue;
+            visibleVerdictsUntil = session.GetNextVerdictDueTime(Result) ?? TimeSpan.MaxValue;
         }
 
         return visibleVerdicts;
@@ -266,11 +260,4 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
         capturedPerformedNoteIdentities.Clear();
         await audio.StopScoreAsync(cancellationToken);
     }
-
-    private static IReadOnlyDictionary<ScoreNote, Verdict> MapVisibleVerdicts(
-        IReadOnlyDictionary<ScoreNote, Verdict> verdicts,
-        NoteReadingMode? mode) =>
-        mode is { } runMode
-            ? verdicts.ToDictionary(pair => pair.Key, pair => PlayAlongResultMapper.MapVerdict(pair.Value, runMode))
-            : verdicts;
 }

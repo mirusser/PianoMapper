@@ -15,6 +15,14 @@ public static class NoteReadingModeExtensions
     };
 
     /// <summary>
+    /// The axes a timed run of a score grades: its Note checking mode's, or all of them while note checking is off, as
+    /// there is no mode to say less.
+    /// </summary>
+    public static GradedAxes GetTimedRunAxes(this NoteReadingMode mode) => mode == NoteReadingMode.Off
+        ? GradedAxes.Pitch | GradedAxes.Onset | GradedAxes.Duration
+        : mode.GetGradedAxes();
+
+    /// <summary>
     /// Whether the mode judges onset or release timing, not just pitch. False for an undefined mode (stored history can
     /// name a mode this version does not know) instead of throwing like <see cref="GetGradedAxes"/>.
     /// </summary>

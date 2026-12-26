@@ -30,7 +30,7 @@ Start with plain reading and add rhythm, timing, and duration as you go. **Start
 
 After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional [guided paths](#progress) pick the next exercise from your progress history.
 
-Choose **Note names**, **Fingering** and **Note lengths** in **Staff view** before or during an exercise, or in review. These choices apply to scores and exercises alike. Turn them off to test your reading without those hints. Use **Key options** on the 88-key piano for next-key highlighting and **Practice feedback** in the exercise panel for coach hints. **Note lengths** draws each note's length as a colored bar, including in review. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
+Choose **Note names**, **Simple note names**, **Fingering** and **Note lengths** in **Staff view** before or during an exercise, or in review. These choices apply to scores and exercises alike. Turn them off to test your reading without those hints. Use **Key options** on the 88-key piano for next-key highlighting and **Practice feedback** in the exercise panel for coach hints. **Note lengths** draws each note's length as a colored bar, including in review. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
 
 ### Scales
 
@@ -111,7 +111,7 @@ The grand staff draws dotted values through 128th notes, tuplets, chords, beam g
 
 Tuplets that no beam of their own holds together get a bracket. Marks that belong to the music rather than to one note stand in their own rows: tempo words, metronome marks, rehearsal marks, segno and coda signs, and chord symbols above the staves; dynamics, hairpins, and expression words between or below them; pedal signs at the bottom. A pedal held over a page shows its sign in parentheses at the start of the next one.
 
-Grace notes and tremolos are for reading only. Playback leaves grace notes out and holds a tremolo as a plain note, and practice expects neither the grace notes nor the repeated strokes. A score saved before the app could draw tremolos or the C and cut-time signs shows them after you import its file again.
+Playback strikes grace notes just before their main note, which stays on its beat. They last a tenth of a second each, or less after a short note, and take that time from the note before. In practice they are optional: playing them is no mistake, leaving them out costs nothing, and they aren't counted. Tremolos are for reading only: playback holds one as a plain note, and practice doesn't expect the repeated strokes. A score saved before the app could draw tremolos or the C and cut-time signs shows them after you import its file again.
 
 Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with a warning that practice still uses the opening tempo and metronome meter. Import fails with a readable error on more than two staves in total, cue notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
 
@@ -127,6 +127,17 @@ PianoMapper draws repeat signs and ending brackets as saved. In the browser, pla
 
 Choose a measure range and pick both staves, treble, or bass for playback and practice in **Loaded score**. Use **Start practice** above the grand staff for a timed run. You also get count-in practice, random measures, a tempo cursor, and, in the browser, an adjustable page size.
 
+**Note checking** decides what is graded, both while the score waits for you and in a timed run:
+
+| Note checking | Graded while the score waits for you | Graded after **Start practice** |
+| --- | --- | --- |
+| **Pitch only** | The right keys, in order | The right keys. Early and late ones count as correct |
+| **Pitch + hold**, with or without the cursor | Also how long you hold them | Also how long you hold them |
+| **Pitch + hold + rhythm** | Also when you press them, counted from your first right key | Also when you press them |
+| **Off** | Nothing | Everything: keys, start, and length |
+
+In a timed run the cursor never waits. A key counts for its note from when the note before it is due (at least one beat ahead) until the cursor reaches the next note on the same staff, or a full beat after it was due, whichever is later. When your timing is graded, a right key in that range but more than the **On-time tolerance** off is **Early** or **Late**. A note turns **Missed** only when that range has passed. A key you hold keeps its grade until you let go too early or hold it past one and a half times its length. A staccato note is never too short and a note under a fermata never too long.
+
 - **Pitch only** note checking starts at once and waits for the right notes without judging timing.
 - **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
 - **Repeat selected measures when complete** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
@@ -140,6 +151,7 @@ Open **Staff view** next to **Color key** above the Grand staff. It holds the ap
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
 - **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note; fewer **Measures per page** make them larger. Their settings carry across free play, scores, exercises and review.
+- **Simple note names** (off by default) shows the names without their octave (C and F# instead of C4 and F#4), and names a note that repeats only the first time it comes in a measure. The same letter in another octave or on the other staff is another note and has its own name. This leaves more room for the names that stay. It is available while **Note names** is on.
 - **Note lengths** (off by default) draws a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. In note checking and **Wait for me** exercises, each bar fills from the moment you press its key, even when the score cursor is waiting.
 
 ### Saved scores

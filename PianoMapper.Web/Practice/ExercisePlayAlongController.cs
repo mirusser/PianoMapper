@@ -50,12 +50,7 @@ internal sealed class ExercisePlayAlongController(
             throw new InvalidOperationException("A play-along run needs a generated exercise that is play-along paced.");
         }
 
-        gradingOptions = new GradingOptions
-        {
-            OnTimeTolerance = onTimeTolerance,
-            IgnorePitch = exercise.RunMode == NoteReadingMode.RhythmOnly,
-            GradeDuration = exercise.RunMode.GetGradedAxes().HasFlag(GradedAxes.Duration),
-        };
+        gradingOptions = GradingOptions.ForMode(exercise.RunMode, onTimeTolerance);
         hasCompletedRun = false;
         await practice.StartAsync(
             score,

@@ -31,6 +31,12 @@ public static class PlayedBarSpans
         int[] shownPlayedMeasures = PerformanceMarkMapper.GetShownPlayedMeasures(
             performance, Math.Max(0, ToBeats(currentTime - practiceAnchor, tempo)));
         Dictionary<PerformedNote, ScoreEvent> matches = GetMatches(result);
+        var graceNotes = new Dictionary<PerformedNote, ScoreGraceNote>(ReferenceEqualityComparer.Instance);
+        foreach (GradedGraceNote graded in result?.GraceNotes ?? [])
+        {
+            graceNotes.TryAdd(graded.Performed, graded.Note);
+        }
+
         var spans = new List<PlayedBarSpan>();
         foreach (PerformedNote note in performedNotes)
         {
@@ -68,7 +74,10 @@ public static class PlayedBarSpans
                     HasStart: partStart - startBeat <= BeatComparisonTolerance,
                     HasEnd: reachesEnd && !isHeld,
                     isHeld,
-                    GetWrittenNote(performance, match, playedMeasure)));
+                    GetWrittenNote(performance, match, playedMeasure))
+                {
+                    GraceNote = graceNotes.GetValueOrDefault(note),
+                });
             }
         }
 

@@ -24,6 +24,7 @@ internal sealed class GrandStaffSceneCache
     private Score? cachedScore;
     private int cachedFirstVisibleMeasure;
     private bool cachedShowNoteLabels;
+    private bool cachedSimpleNoteLabels;
     private bool cachedShowFingerings;
     private bool cachedShowLengthBars;
     private int cachedVisibleMeasureCount;
@@ -51,7 +52,8 @@ internal sealed class GrandStaffSceneCache
         bool drawRests = false,
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
-        bool showLengthBars = false)
+        bool showLengthBars = false,
+        bool simpleNoteLabels = false)
     {
         GrandStaffScoreRenderState renderState = BuildScoreRenderState(
             score,
@@ -67,7 +69,8 @@ internal sealed class GrandStaffSceneCache
             drawRests,
             drawTies,
             reviewMarks,
-            showLengthBars);
+            showLengthBars,
+            simpleNoteLabels: simpleNoteLabels);
         if (cachedColoredParts is null && cachedFeedback.Count > 0)
         {
             GrandStaffNote[] notes = renderState.StaticParts.Notes.ToArray();
@@ -108,7 +111,8 @@ internal sealed class GrandStaffSceneCache
         bool showLengthBars = false,
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
         IReadOnlyList<NoteReadingPress>? presses = null,
-        IReadOnlyList<WrongKeyPress>? wrongKeys = null)
+        IReadOnlyList<WrongKeyPress>? wrongKeys = null,
+        bool simpleNoteLabels = false)
     {
         ArgumentNullException.ThrowIfNull(score);
 
@@ -116,6 +120,7 @@ internal sealed class GrandStaffSceneCache
             !ReferenceEquals(cachedScore, score) ||
             cachedFirstVisibleMeasure != firstVisibleMeasure ||
             cachedShowNoteLabels != showNoteLabels ||
+            cachedSimpleNoteLabels != simpleNoteLabels ||
             cachedShowFingerings != showFingerings ||
             cachedShowLengthBars != showLengthBars ||
             cachedVisibleMeasureCount != visibleMeasureCount ||
@@ -132,12 +137,14 @@ internal sealed class GrandStaffSceneCache
                 drawRests: drawRests,
                 drawTies: drawTies,
                 reviewMarks: reviewMarks,
-                showLengthBars: showLengthBars);
+                showLengthBars: showLengthBars,
+                simpleNoteLabels: simpleNoteLabels);
             cachedStaticParts = staticParts;
             cachedStaticScene = GrandStaffSceneBuilder.CreateStaticScoreScene(staticParts);
             cachedScore = score;
             cachedFirstVisibleMeasure = firstVisibleMeasure;
             cachedShowNoteLabels = showNoteLabels;
+            cachedSimpleNoteLabels = simpleNoteLabels;
             cachedShowFingerings = showFingerings;
             cachedShowLengthBars = showLengthBars;
             cachedVisibleMeasureCount = visibleMeasureCount;
@@ -174,7 +181,8 @@ internal sealed class GrandStaffSceneCache
                     drawTies,
                     playedBarSpans,
                     presses,
-                    wrongKeys);
+                    wrongKeys,
+                    simpleNoteLabels);
         if (canReusePracticeOverlay)
         {
             cachedPracticeSpans = playedBarSpans;

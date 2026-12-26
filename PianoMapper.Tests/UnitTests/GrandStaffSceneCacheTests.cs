@@ -462,6 +462,24 @@ public sealed class GrandStaffSceneCacheTests
     }
 
     [Fact]
+    public void BuildScore_SimpleNoteLabelsChanges_RebuildsTheNames()
+    {
+        var cache = new GrandStaffSceneCache();
+        var sourceNote = new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble);
+        var score = new Score(
+            "test",
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            0,
+            [new ScoreMeasure([sourceNote], [])]);
+
+        var full = cache.BuildScore(score, firstVisibleMeasure: 0);
+        var simple = cache.BuildScore(score, firstVisibleMeasure: 0, simpleNoteLabels: true);
+
+        Assert.Equal(["C4", "C"], [full.Notes[0].Label, simple.Notes[0].Label]);
+    }
+
+    [Fact]
     public void BuildScore_VisibleMeasureCountUnchanged_ReusesStaticGeometryInstances()
     {
         var cache = new GrandStaffSceneCache();

@@ -40,6 +40,7 @@ internal static class PageOptionsSamples
     {
         IsLightMode = false,
         ShowNoteNames = false,
+        SimpleNoteNames = true,
         ShowBeatLines = false,
         ShowFingerings = false,
         ShowNoteLengths = true,

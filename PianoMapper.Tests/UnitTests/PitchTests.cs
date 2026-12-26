@@ -59,6 +59,15 @@ public sealed class PitchTests
     }
 
     [Theory]
+    [InlineData(NoteLetter.C, 0, "C")]
+    [InlineData(NoteLetter.F, 1, "F#")]
+    [InlineData(NoteLetter.B, -1, "Bb")]
+    public void GetNameWithoutOctave_IsLetterAndAccidental(NoteLetter letter, int alter, string expected)
+    {
+        Assert.Equal(expected, new Pitch(letter, alter, 4).GetNameWithoutOctave());
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("C")]

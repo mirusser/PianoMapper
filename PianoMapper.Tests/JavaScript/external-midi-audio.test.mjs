@@ -670,6 +670,21 @@ test("a score's click starts with its first notes, on their anchor, once the aud
     });
 });
 
+test("a grace note before the first beat sounds ahead of the anchor, and the click stays on it", async () => {
+    await withExternalMidiMetronome(async () => {
+        await setSoundSource("synth");
+        createdClicks.length = 0;
+        const anchor = await scheduleScoreAhead(
+            packScoreEvents([[graceNoteD, -0.1, 0.1], [middleC, 0, 0.5]]), 0.15, 80, scoreClick);
+
+        const startTimeOf = frequency => createdClicks.find(oscillator => oscillator.frequency === frequency)?.startTime;
+        assert.ok(Math.abs(startTimeOf(graceNoteD) - (anchor - 0.1)) < 1e-9, `grace note at ${startTimeOf(graceNoteD)}`);
+        assert.equal(startTimeOf(middleC), anchor);
+        assert.equal(startTimeOf(1760), anchor);
+        stopScore();
+    });
+});
+
 test("a score's click goes to the FP-10 before its notes, which take longer than the lead to hand over, for the same moment", async () => {
     await withExternalMidiMetronome(async ({ sent }) => {
         const events = packScoreEvents([[middleC, 0, 0.5], [middleC, 1, 0.5]]);
@@ -1012,6 +1027,7 @@ const scoreClick = {
     timbre: "sine",
 };
 const middleC = 261.625565;
+const graceNoteD = 293.664768;
 
 function packScoreEvents(events) {
     return new Uint8Array(new Float64Array(events.flat()).buffer);

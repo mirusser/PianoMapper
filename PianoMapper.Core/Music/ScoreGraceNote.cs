@@ -1,8 +1,8 @@
 namespace PianoMapper.Music;
 
 /// <summary>
-/// A small note printed before a main note. It takes no time of its measure and is only drawn: it is not one of the
-/// measure's <see cref="ScoreMeasure.Notes"/>, which are played, counted and practised.
+/// A small note printed before a main note, and played just before it. It takes no time of its measure and is optional in
+/// practice: it is not one of the measure's <see cref="ScoreMeasure.Notes"/>, which are counted and graded.
 /// </summary>
 /// <param name="NoteValue">What it is written as, which gives its flags or beams.</param>
 /// <param name="BeatOffset">Its main note's onset, or the measure's length when it stands before the closing barline.</param>

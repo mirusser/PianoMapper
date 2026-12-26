@@ -5976,6 +5976,57 @@ test("grand staff never closes a name stack up below its floor", () => {
     }
 });
 
+// The names' ink is 10 px high, from 2.6 px under their row, and the staff ends at 89.4 px. The fingering's ink starts at
+// 117 px, so names clear of it start at 102.4 px.
+const raisedNameRow = 117 - 2 - 12.6;
+const raisedNamesScene = (notes, overrides = {}) => ({
+    ...fingeringScene([
+        { x: 0, label: "G4", labelY: stackPixelToScene(110), scoreOnsetBeats: 0 },
+        { x: 0.2, label: "E4", labelY: stackPixelToScene(110), scoreOnsetBeats: 1 },
+        { x: 0, y: -0.9, fingering: "L5", fingeringY: stackPixelToScene(122) },
+        ...notes,
+    ]),
+    ...overrides,
+});
+
+test("the names of a measure go up together where one would run into a fingering", () => {
+    const scene = raisedNamesScene([{ x: 0.6, label: "C4", labelY: stackPixelToScene(110), scoreOnsetBeats: 4 }]);
+    scene.lines.push({ x0: 0.4, y0: 0.5, x1: 0.4, y1: -0.5, kind: barlineKind });
+
+    const draws = stackDraws(renderGrandStaffScene(scene, 640, 240, stackMetrics));
+
+    assert.deepEqual(draws.map(draw => [draw.text, draw.size]), [["G4", 16], ["E4", 16], ["C4", 16]]);
+    for (const [index, y] of [raisedNameRow, raisedNameRow, 110].entries()) {
+        assert.ok(Math.abs(draws[index].y - y) < 1e-6, `${draws[index].text} at ${draws[index].y}, not ${y}`);
+    }
+});
+
+test("a name between a stem and a fingering shrinks to the room there is, and the measure's others with it", () => {
+    // The stem over G4's name ends at 108 px, which leaves its ink 7 px of the 10 it has at its normal size.
+    const stem = { x: 0, y: 0.35, hasStem: true, stemDirection: 1, stemEndY: stackPixelToScene(108) };
+
+    const draws = stackDraws(renderGrandStaffScene(raisedNamesScene([stem]), 640, 240, stackMetrics));
+
+    const [first, next] = draws;
+    assert.ok(first.size < 16 && first.size >= 8, `G4 has ${first.size} px`);
+    assert.ok(first.y + (first.size * 12.6 / 16) <= 117 - 2 + 1e-6, "clear of the fingering");
+    assert.ok(first.y + (first.size * 2.6 / 16) >= 108, "clear of the stem");
+    assert.deepEqual([next.text, next.size, next.y], ["E4", first.size, first.y]);
+});
+
+test("the name of a held key goes up too, off the fingering", () => {
+    const scene = raisedNamesScene([]);
+    scene.notes[0].label = "";
+    scene.notes.push({
+        x: 0, y: 0.35, isFilled: true, label: "C4", labelY: stackPixelToScene(110), isActive: true,
+    });
+
+    const draw = stackDraws(renderGrandStaffScene(scene, 640, 240, stackMetrics)).find(({ text }) => text === "C4");
+
+    assert.ok(Math.abs(draw.y - raisedNameRow) < 1e-6, `at ${draw.y}`);
+    assert.equal(draw.size, 16);
+});
+
 test("grand staff leaves names below a fingering alone", () => {
     // A bass name hangs below the bass staff: under the lane's label, never in its way.
     const context = renderGrandStaffScene(fingeringScene([

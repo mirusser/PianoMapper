@@ -103,6 +103,13 @@
                     Note names
                 </label>
                 <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@simpleNoteLabels"
+                           disabled="@(!showNoteLabels)"
+                           @onchange="SetSimpleNoteLabelsAsync" />
+                    Simple note names
+                </label>
+                <label class="control-checkbox">
                     <input type="checkbox" checked="@showBeatLines" @onchange="SetShowBeatLines" />
                     Beat lines
                 </label>
@@ -709,7 +716,8 @@
     private readonly Dictionary<int, GrandStaffSceneCache> playbackScorePageCaches = [];
     private double playbackScoreRowFitScale = 1;
     private CancellationTokenSource? scorePageWarmUp;
-    private (ScorePerformance Performance, int VisibleMeasureCount, bool ShowNoteLabels, bool ShowFingerings, bool ShowLengthBars)?
+    private (ScorePerformance Performance, int VisibleMeasureCount, bool ShowNoteLabels, bool SimpleNoteLabels, bool ShowFingerings,
+        bool ShowLengthBars)?
         warmedScorePages;
     private readonly NoteReadingSession noteReadingSession = new();
     private readonly SightReadingExerciseCoordinator sightReadingExerciseCoordinator;
@@ -844,6 +852,7 @@
     private bool isLightMode = true;
     private KeyLabelMode keyLabels;
     private bool showNoteLabels = true;
+    private bool simpleNoteLabels;
     private bool showBeatLines = true;
     private bool showFingerings = true;
     private bool showLengthBars;
@@ -1445,6 +1454,7 @@
     {
         IsLightMode = isLightMode,
         ShowNoteNames = showNoteLabels,
+        SimpleNoteNames = simpleNoteLabels,
         ShowBeatLines = showBeatLines,
         ShowFingerings = showFingerings,
         ShowNoteLengths = showLengthBars,
@@ -1475,6 +1485,7 @@
     {
         isLightMode = options.IsLightMode;
         showNoteLabels = options.ShowNoteNames;
+        simpleNoteLabels = options.SimpleNoteNames;
         showBeatLines = options.ShowBeatLines;
         showFingerings = options.ShowFingerings;
         showLengthBars = options.ShowNoteLengths;
@@ -1978,8 +1989,7 @@
         // A timed run (score practice or a play-along exercise) grades by the clock; the rest by note checking.
         LastGrade = practiceCoordinator.State == PracticeSessionState.Idle
             ? lastNoteCheckGrade
-            : GrandStaffRunBarState.GetLatestGrade(practiceCoordinator.GetVisibleVerdicts(
-                IsSightReadingExerciseActive ? sightReadingExerciseCoordinator.RunMode : null)),
+            : GrandStaffRunBarState.GetLatestGrade(practiceCoordinator.GetVisibleVerdicts()),
     });
 
     private Task HandleRunBarCommandAsync(GrandStaffRunBarCommand command) => command switch
@@ -2402,7 +2412,7 @@
             return;
         }
 
-        var pages = (performance, visibleMeasureCount, showNoteLabels, showFingerings, EffectiveShowLengthBars);
+        var pages = (performance, visibleMeasureCount, showNoteLabels, simpleNoteLabels, showFingerings, EffectiveShowLengthBars);
         if (warmedScorePages == pages)
         {
             return;
@@ -2870,7 +2880,7 @@
         bool shouldRender = RefreshCanvasScene(
             practiceCoordinator.CurrentTime,
             playAlongController.VisibleCursorBeats,
-            practiceCoordinator.GetVisibleVerdicts(sightReadingExerciseCoordinator.RunMode));
+            practiceCoordinator.GetVisibleVerdicts());
         if (!isStillRunning)
         {
             await SaveSightReadingHistoryIfCompletedAsync();
@@ -2948,7 +2958,7 @@
         // Only the count-in clicks: a click for beat 1 of the run would already be on the FP-10 when the run stops it.
         await practiceCoordinator.StartAsync(
             score,
-            new GradingOptions { OnTimeTolerance = onTimeTolerance },
+            GradingOptions.ForMode(idleNoteReadingMode, onTimeTolerance),
             cancellationToken => ExerciseClick.StartAsync(score, score.TimeSignature.Numerator, cancellationToken));
         // After the click, whose first beat is only the scheduling lead away: the other staff starts a measure later.
         if (ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherPracticeStaff) is { } accompanimentStaff)
@@ -3478,6 +3488,12 @@
     private Task SetShowNoteLabelsAsync(ChangeEventArgs eventArgs)
     {
         showNoteLabels = eventArgs.Value is true;
+        return RefreshNotationVisibilityAsync();
+    }
+
+    private Task SetSimpleNoteLabelsAsync(ChangeEventArgs eventArgs)
+    {
+        simpleNoteLabels = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
 
@@ -4280,6 +4296,13 @@
             NoteReadingSession.CheckResult result = noteReadingSession.Check(
                 command.Pitch.Value,
                 command.EventTime);
+            if (result.IsGraceNote)
+            {
+                // Optional, and off the beat by design: it leaves the latest grade and the tempo feedback alone.
+                await audioTask;
+                return;
+            }
+
             if (!result.IsCorrect && !result.IsComplete && command.Note is { } wrongNote)
             {
                 shownWrongKeys.Add(wrongNote, promptNotes, promptBeats);
@@ -4620,6 +4643,7 @@
                     displayTimeSignature,
                     displayTempo,
                     showNoteLabels,
+                    simpleNoteLabels,
                     () => BuildLiveGrandStaffRenderState(freePlayClock.PlaceOnStaff(liveNotes), staffTime));
                 canvasScene = PreserveLiveGrandStaffSceneReference(canvasScene, liveRenderState.UpperScene);
                 secondaryCanvasScene = PreserveLiveGrandStaffSceneReference(
@@ -4635,7 +4659,8 @@
                     currentTime,
                     displayTimeSignature,
                     displayTempo,
-                    showNoteLabels);
+                    showNoteLabels,
+                    simpleNoteLabels: simpleNoteLabels);
                 canvasScene = upperLiveScene;
                 secondaryCanvasScene = lowerLiveScene;
                 liveGrandStaffCursorState = null;
@@ -4678,19 +4703,12 @@
             : null;
         // A finished play-along run keeps showing the practice engine's verdicts in review; a pitch-gated run shows
         // the session's.
-        bool isPlayAlongReview = sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review &&
-            sightReadingExerciseCoordinator.RunPacing == ExercisePacing.PlayAlong;
         IReadOnlyDictionary<ScoreNote, Verdict>? effectiveVerdicts = verdicts ??
             (isIdleNoteCheckingActive
                 ? noteReadingSession.Verdicts
                 : hasTimedPracticeFeedback
-                    ? practiceCoordinator.GetVisibleVerdicts(IsSightReadingExerciseActive ? sightReadingExerciseCoordinator.RunMode : null)
+                    ? practiceCoordinator.GetVisibleVerdicts()
                     : null);
-        if (isPlayAlongReview && effectiveVerdicts is not null)
-        {
-            // A clean note is green here too, as in Wait for me (the engine's own verdicts also judge holds).
-            effectiveVerdicts = sightReadingExerciseCoordinator.BuildPlayAlongReviewVerdicts(effectiveVerdicts);
-        }
         IReadOnlySet<ScoreNote>? expectedNotes = isIdleNoteCheckingActive
             ? noteReadingSession.ExpectedNotes
             : null;
@@ -4835,7 +4853,8 @@
             showLengthBars: EffectiveShowLengthBars,
             playedBarSpans: playedBarSpans,
             presses: presses,
-            wrongKeys: wrongKeys);
+            wrongKeys: wrongKeys,
+            simpleNoteLabels: simpleNoteLabels);
 
     private static GrandStaffScoreOverlay PreserveScoreOverlayReference(
         GrandStaffScoreOverlay? current,
@@ -4852,7 +4871,8 @@
             displayTimeSignature,
             displayTempo,
             showNoteLabels,
-            growsActiveNotesInBrowser: true);
+            growsActiveNotesInBrowser: true,
+            simpleNoteLabels: simpleNoteLabels);
         var upperLiveRenderState = SeparateLiveGrandStaffCursor(
             upperLiveScene,
             staffTime,

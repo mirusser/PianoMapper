@@ -759,6 +759,19 @@ const checkRunButtons = async page => {
             await page.waitForFunction(image => document.querySelector(".score-sheet canvas").toDataURL() !== image, before);
         }
     };
+    // Simple names need the names, and keep their choice while the names are off.
+    const simpleNames = staffOptions.getByRole("checkbox", { name: "Simple note names", exact: true });
+    const toggleSimpleNames = async () => {
+        const before = await page.locator(".score-sheet canvas").first().evaluate(canvas => canvas.toDataURL());
+        await simpleNames.setChecked(!await simpleNames.isChecked());
+        await page.waitForFunction(image => document.querySelector(".score-sheet canvas").toDataURL() !== image, before);
+    };
+    await simpleNames.check();
+    await hints[0].uncheck();
+    assert.deepEqual([await simpleNames.isEnabled(), await simpleNames.isChecked()], [false, true]);
+    await hints[0].check();
+    assert.equal(await simpleNames.isEnabled(), true);
+    await simpleNames.uncheck();
     await hints[0].uncheck();
     await hints[1].uncheck();
     await hints[2].check();
@@ -773,6 +786,7 @@ const checkRunButtons = async page => {
     await checkHints([false, false, true]);
     await toggleHints();
     await checkHints([true, true, false]);
+    await toggleSimpleNames();
     assert.ok(await page.getByText("Progress: 0 of 8").count(), "Changing a staff option leaves the exercise running.");
     await checkButtons("a run in progress", null, false);
     await playToTheEnd(page);
@@ -782,6 +796,8 @@ const checkRunButtons = async page => {
     await nextKeys.first().waitFor({ state: "detached" });
     await keyHint.uncheck();
     await checkHints([true, true, false]);
+    assert.equal(await simpleNames.isChecked(), true, "Review keeps the simple names.");
+    await toggleSimpleNames();
     await toggleHints();
     await checkHints([false, false, true]);
     await hints[1].check();
@@ -1060,8 +1076,9 @@ const checkStaffView = async state => {
 
     for (const [width, height] of [...portrait, ...landscape.filter(([width]) => width <= 768)]) {
         await page.setViewportSize({ width, height });
-        const { rows, buttons, overflow } = await page.evaluate(() => {
+        const { rows, tiles, buttons, overflow } = await page.evaluate(() => {
             const panel = document.querySelector("#grand-staff-view-options").getBoundingClientRect();
+            const tiles = [...document.querySelectorAll("#grand-staff-view-options .control-checkbox")].map(tile => tile.offsetHeight);
             const rows = [...document.querySelectorAll("#grand-staff-view-options .view-option-controls")].flatMap(controls => {
                 const parts = [...controls.children].map(part => part.getBoundingClientRect());
                 return [...new Set(parts.map(part => Math.round(part.bottom)))]
@@ -1072,11 +1089,12 @@ const checkStaffView = async state => {
                 const { left, width, height } = button.getBoundingClientRect();
                 return { left, width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
             });
-            return { rows, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
+            return { rows, tiles, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
         assert.ok(rows.length >= 2 && rows.flat().every(gap => Math.abs(gap) < 1), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
+        assert.ok(width <= 320 || Math.max(...tiles) < 50, `Staff view's labels take one line ${at}: ${tiles}`);
         assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
         if (state === "free staff") {
             assert.deepEqual(buttons.map(({ name, title, text }) => [name, title, text]),

@@ -203,7 +203,8 @@ internal static class GrandStaffSceneBuilder
         bool drawRests = false,
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
-        bool showLengthBars = false) =>
+        bool showLengthBars = false,
+        bool simpleNoteLabels = false) =>
         ComposeScore(
             BuildStaticScoreParts(
                 score,
@@ -216,7 +217,8 @@ internal static class GrandStaffSceneBuilder
                 drawRests,
                 drawTies,
                 reviewMarks,
-                showLengthBars),
+                showLengthBars,
+                simpleNoteLabels),
             score,
             firstVisibleMeasure,
             cursorBeats,
@@ -224,7 +226,8 @@ internal static class GrandStaffSceneBuilder
             performedNoteBeats,
             showNoteLabels,
             visibleMeasureCount,
-            drawTies);
+            drawTies,
+            simpleNoteLabels);
 
     /// <summary>
     /// Builds everything about a score's grand-staff rendering that does NOT depend on the
@@ -246,7 +249,8 @@ internal static class GrandStaffSceneBuilder
         bool drawRests = false,
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
-        bool showLengthBars = false) =>
+        bool showLengthBars = false,
+        bool simpleNoteLabels = false) =>
         BuildStaticScoreParts(
             score,
             firstVisibleMeasure,
@@ -259,6 +263,7 @@ internal static class GrandStaffSceneBuilder
             drawTies,
             reviewMarks,
             showLengthBars,
+            simpleNoteLabels,
             nameRowLift: null);
 
     /// <param name="nameRowLift">
@@ -277,6 +282,7 @@ internal static class GrandStaffSceneBuilder
         bool drawTies,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks,
         bool showLengthBars,
+        bool simpleNoteLabels,
         NameRowLift? nameRowLift)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
@@ -474,7 +480,7 @@ internal static class GrandStaffSceneBuilder
             lastMeasureIndexExclusive,
             rowEndX,
             trebleLift);
-        int[] labelRowIndexes = GrandStaffLayout.GetLabelRowIndexes(visibleNotes);
+        int?[] labelRowIndexes = GrandStaffLayout.GetLabelRowIndexes(visibleNotes, namesRepeatsOnce: simpleNoteLabels);
         double trebleNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Treble,
             visibleNotes,
@@ -550,8 +556,8 @@ internal static class GrandStaffSceneBuilder
             .Select(measureIndex => (MeasureIndex: measureIndex, RowCount: 1))
             .Concat(visibleNotes
                 .Zip(labelRowIndexes)
-                .Where(item => showNoteLabels && item.First.Layout.Position.Staff == Staff.Treble)
-                .Select(item => (item.First.Note.MeasureIndex, RowCount: item.Second + 1)))
+                .Where(item => showNoteLabels && item.Second is not null && item.First.Layout.Position.Staff == Staff.Treble)
+                .Select(item => (item.First.Note.MeasureIndex, RowCount: item.Second!.Value + 1)))
             .GroupBy(row => row.MeasureIndex)
             .ToDictionary(rows => rows.Key, rows => rows.Max(row => row.RowCount));
         if (nameRowLift is null && lowestTrebleRowY is { } trebleRowY)
@@ -590,6 +596,7 @@ internal static class GrandStaffSceneBuilder
                     drawTies,
                     reviewMarks,
                     showLengthBars,
+                    simpleNoteLabels,
                     neededLift);
             }
         }
@@ -704,14 +711,13 @@ internal static class GrandStaffSceneBuilder
             bool isSevereLabelCrowding = layout.Position.Staff == Staff.Treble
                 ? isTrebleLabelStackSevere
                 : isBassLabelStackSevere;
-            int labelRowIndex = labelRowIndexes[visibleNoteIndex];
             bool hasStem = !suppressChordStem && layout.HasStem;
             StemDirection stemDirection = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
             double? renderedStemEndY = isBeamed
                 ? beamOverride.StemEndY
                 : layout.HasStem ? GetStemEndY(note, layout, stemDirection, trebleLift) : null;
             renderedNotes.Add(new GrandStaffNote(
-                note.Pitch.ToString(),
+                GetNoteLabel(note.Pitch, simpleNoteLabels),
                 layout.X,
                 noteY,
                 DurationSeconds: 0,
@@ -723,7 +729,7 @@ internal static class GrandStaffSceneBuilder
                 FlagCount: GetDrawnFlagCount(note, layout, beamOverrides, chordOverrides),
                 verdict,
                 StemEndY: renderedStemEndY,
-                LabelY: showNoteLabels && annotationRows.LabelY is { } labelY
+                LabelY: showNoteLabels && labelRowIndexes[visibleNoteIndex] is { } labelRowIndex && annotationRows.LabelY is { } labelY
                     ? labelY - (labelRowIndex * annotationRows.EffectiveLabelRowSeparation)
                     : null,
                 // Shrinks the label font in lockstep with the compressed row spacing above (see the comment
@@ -2490,7 +2496,8 @@ internal static class GrandStaffSceneBuilder
         double? performedNoteBeats = null,
         bool showNoteLabels = true,
         int visibleMeasureCount = GrandStaffLayout.DefaultVisibleMeasureCount,
-        bool drawTies = false)
+        bool drawTies = false,
+        bool simpleNoteLabels = false)
     {
         GrandStaffScoreOverlay overlay = BuildScoreOverlay(
             staticParts,
@@ -2501,7 +2508,8 @@ internal static class GrandStaffSceneBuilder
             performedNoteBeats,
             showNoteLabels,
             visibleMeasureCount,
-            drawTies);
+            drawTies,
+            simpleNoteLabels: simpleNoteLabels);
         return ComposeScore(staticParts, overlay);
     }
 
@@ -2517,7 +2525,8 @@ internal static class GrandStaffSceneBuilder
         bool drawTies = false,
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = null,
         IReadOnlyList<NoteReadingPress>? presses = null,
-        IReadOnlyList<WrongKeyPress>? wrongKeys = null)
+        IReadOnlyList<WrongKeyPress>? wrongKeys = null,
+        bool simpleNoteLabels = false)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
         double? cursorX = GetVisibleScoreX(staticParts, cursorBeats, clampedMeasure, visibleMeasureCount);
@@ -2566,14 +2575,16 @@ internal static class GrandStaffSceneBuilder
                 double? labelY = position.Staff == Staff.Treble
                     ? staticParts.TrebleAnnotationLabelY
                     : staticParts.BassAnnotationLabelY;
+                bool isNamedAlready = simpleNoteLabels && indicatorBeats is { } keyBeats &&
+                    IsNamedEarlierInMeasure(score, staticParts, heldNote.Pitch, position.Staff, keyBeats);
                 overlayNotes.Add(new GrandStaffNote(
-                    heldNote.Pitch.ToString(),
+                    GetNoteLabel(heldNote.Pitch, simpleNoteLabels),
                     noteX,
                     indicatorY,
                     DurationSeconds: 0,
                     IsActive: true,
                     IsFilled: false,
-                    LabelY: showNoteLabels
+                    LabelY: showNoteLabels && !isNamedAlready
                         ? labelY ?? staticParts.VerticalFit.Map(
                             GrandStaffLayout.GetStaffLabelY(position.Staff, staticParts.TrebleLift))
                         : null));
@@ -2600,6 +2611,27 @@ internal static class GrandStaffSceneBuilder
             LengthBarFills = lengthBarFills,
             WrongKeys = wrongKeyGhosts,
         };
+    }
+
+    private static string GetNoteLabel(Pitch pitch, bool simpleNoteLabels) =>
+        simpleNoteLabels ? pitch.GetNameWithoutOctave() : pitch.ToString();
+
+    // With simple names a key is a repeat too when its measure has written it before, on the same staff.
+    private static bool IsNamedEarlierInMeasure(
+        Score score,
+        GrandStaffStaticScoreParts staticParts,
+        Pitch key,
+        Staff staff,
+        double beats)
+    {
+        int measureIndex = staticParts.Timing.FindMeasureIndex(beats);
+        double measureStartBeats = staticParts.Timing.GetMeasureStartBeats(measureIndex);
+        ScoreMeasure measure = score.Measures[measureIndex];
+        Staff[] staves = GetScoreNotationStaves(score, measure, UsesBothStaves(score));
+        return measure.Notes.Zip(staves).Any(item =>
+            item.Second == staff &&
+            item.First.Pitch.MidiNumber == key.MidiNumber &&
+            measureStartBeats + item.First.BeatOffset < beats - BeatComparisonTolerance);
     }
 
     internal static GrandStaffScene ComposeScore(
@@ -3006,27 +3038,31 @@ internal static class GrandStaffSceneBuilder
     internal static GrandStaffScene Build(
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
-        bool showNoteLabels = true) =>
+        bool showNoteLabels = true,
+        bool simpleNoteLabels = false) =>
         Build(
             notes,
             currentTime,
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(120),
-            showNoteLabels);
+            showNoteLabels,
+            simpleNoteLabels);
 
     internal static GrandStaffScene Build(
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
         TimeSignature timeSignature,
         Tempo tempo,
-        bool showNoteLabels = true) =>
+        bool showNoteLabels = true,
+        bool simpleNoteLabels = false) =>
         FitLiveRows(BuildLiveRow(
             notes,
             currentTime,
             timeSignature,
             tempo,
             GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo),
-            showNoteLabels))[0];
+            showNoteLabels,
+            simpleNoteLabels: simpleNoteLabels))[0];
 
     internal static (GrandStaffScene Upper, GrandStaffScene Lower) BuildLivePair(
         IReadOnlyList<PerformedNote> notes,
@@ -3054,7 +3090,8 @@ internal static class GrandStaffSceneBuilder
         TimeSignature timeSignature,
         Tempo tempo,
         bool showNoteLabels = true,
-        bool growsActiveNotesInBrowser = false)
+        bool growsActiveNotesInBrowser = false,
+        bool simpleNoteLabels = false)
     {
         int activePageIndex =
             GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo)
@@ -3068,7 +3105,8 @@ internal static class GrandStaffSceneBuilder
             tempo,
             pair.UpperFirstMeasure,
             showNoteLabels,
-            growsActiveNotesInBrowser);
+            growsActiveNotesInBrowser,
+            simpleNoteLabels);
         var lower = BuildLiveRow(
             notes,
             currentTime,
@@ -3076,7 +3114,8 @@ internal static class GrandStaffSceneBuilder
             tempo,
             pair.LowerFirstMeasure!.Value,
             showNoteLabels,
-            growsActiveNotesInBrowser);
+            growsActiveNotesInBrowser,
+            simpleNoteLabels);
         GrandStaffScene[] fitted = FitLiveRows(upper, lower);
         return (fitted[0], fitted[1]);
     }
@@ -3088,7 +3127,8 @@ internal static class GrandStaffSceneBuilder
         Tempo tempo,
         int firstVisibleMeasure,
         bool showNoteLabels,
-        bool growsActiveNotesInBrowser = false)
+        bool growsActiveNotesInBrowser = false,
+        bool simpleNoteLabels = false)
     {
         var lines = CreateStaffLines();
         var glyphs = CreateClefGlyphs();
@@ -3184,14 +3224,18 @@ internal static class GrandStaffSceneBuilder
         var accidentals = new List<(int GlyphIndex, GrandStaffTieNotehead Head, GrandStaffAccidentalPlacement.Sign Sign)>();
         var tiedNotes = new List<(GrandStaffTieNotehead? Start, GrandStaffTieNotehead? End, double EdgeX, bool IsActive)>();
         var staffHasVisibleNotes = new HashSet<Staff>();
+        // Simple names leave out a note that the same measure has named before: the heads come in the order they were played.
+        var namedInMeasure = new HashSet<(double MeasureStartX, Pitch Pitch)>();
         for (int index = 0; index < placedHeads.Length; index++)
         {
             GrandStaffLiveHead head = placedHeads[index];
             StaffPlacement position = head.Segment.Position;
             staffHasVisibleNotes.Add(position.Staff);
             bool growsInBrowser = growsActiveNotesInBrowser && head.IsActive;
+            bool isNamed = showNoteLabels &&
+                (!simpleNoteLabels || namedInMeasure.Add((head.MeasureStartX, head.Note.Pitch)));
             renderedNotes.Add(new GrandStaffNote(
-                head.Note.Pitch.ToString(),
+                GetNoteLabel(head.Note.Pitch, simpleNoteLabels),
                 head.X,
                 head.Y,
                 growsInBrowser ? 0 : MusicalTime.BeatsToDuration(head.Segment.EndBeat - head.Segment.StartBeat, tempo).TotalSeconds,
@@ -3205,7 +3249,7 @@ internal static class GrandStaffSceneBuilder
                     ? Math.Max(head.X, head.Segment.DurationEndX)
                     : null,
                 StemEndY: head.StemEndY,
-                LabelY: showNoteLabels ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
+                LabelY: isNamed ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
                 DurationGrowthLimitX: growsInBrowser ? head.MeasureEndX : null,
                 DotOffsetInHalfSpaces: head.NoteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0,
                 IsWhole: head.IsWhole));

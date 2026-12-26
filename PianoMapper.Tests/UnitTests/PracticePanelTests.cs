@@ -174,6 +174,23 @@ public sealed class PracticePanelTests
         Assert.Equal(["62.5%", "5", "0", "0", "2", "0", "0", "1", "0"], GetTally(html).Select(entry => entry.Value));
     }
 
+    /// <summary>A timed run grades what Note checking says: a zero for the rest would read as "nothing was late".</summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder, new[] { "100.0%", "8", "0", "–", "–", "–", "–", "0", "0" })]
+    [InlineData(NoteReadingMode.PitchAndHold, new[] { "100.0%", "8", "0", "–", "–", "0", "0", "0", "0" })]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, new[] { "100.0%", "8", "0", "0", "0", "0", "0", "0", "0" })]
+    public async Task PracticePanel_RunSummary_ShowsADashForWhatTheModeDoesNotGrade(NoteReadingMode mode, string[] expected)
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>
+        {
+            [nameof(PracticePanel.State)] = PracticeSessionState.Running,
+            [nameof(PracticePanel.IdleNoteReadingMode)] = mode,
+            [nameof(PracticePanel.Summary)] = CreateSummary(100, (Verdict.Correct, 8)),
+        });
+
+        Assert.Equal(expected, GetTally(html).Select(entry => entry.Value));
+    }
+
     private static GradingSummary CreateSummary(double accuracyPercent, params (Verdict Verdict, int Count)[] counts)
     {
         var allCounts = Enum.GetValues<Verdict>().ToDictionary(verdict => verdict, _ => 0);

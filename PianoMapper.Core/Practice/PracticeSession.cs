@@ -10,12 +10,10 @@ public sealed class PracticeSession
     private readonly TimeProvider timeProvider;
     private readonly GradingOptions gradingOptions;
     private readonly IReadOnlyList<ScoreEvent> expectedEvents;
+    private readonly ExpectedNotes expectedNotes;
     private readonly TimeSpan countInDuration;
     private readonly TimeSpan performanceDuration;
     private readonly TimeSpan maximumPerformanceDuration;
-    // How long after the anchor each expected note's verdict is due, in the order of expectedEvents. That order is by onset,
-    // so these only grow, and the verdicts due at any time are the ones at the start.
-    private readonly TimeSpan[] verdictDueOffsets;
 
     private long startTimestamp;
     private TimeSpan clockOrigin;
@@ -24,8 +22,10 @@ public sealed class PracticeSession
     {
         this.score = score;
         this.timeProvider = timeProvider;
-        this.gradingOptions = gradingOptions ?? new GradingOptions();
+        this.gradingOptions = GradingOptions.ForScore(gradingOptions ?? new GradingOptions(), score);
         expectedEvents = ScoreDerivation.Flatten(score);
+        expectedNotes = new ExpectedNotes(
+            expectedEvents, score.Tempo, this.gradingOptions, ScoreDerivation.GetGraceNotes(score));
         countInDuration = MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
         double totalBeats = expectedEvents.Count == 0
             ? 0
@@ -36,7 +36,6 @@ public sealed class PracticeSession
             : expectedEvents.Max(scoreEvent => scoreEvent.OnsetBeats +
                 (scoreEvent.DurationBeats * this.gradingOptions.MaximumDurationRatio));
         maximumPerformanceDuration = MusicalTime.BeatsToDuration(maximumDurationBeats, score.Tempo);
-        verdictDueOffsets = [.. expectedEvents.Select(GetVerdictDueOffset)];
     }
 
     public PracticeSessionState State { get; private set; } = PracticeSessionState.Idle;
@@ -87,7 +86,9 @@ public sealed class PracticeSession
         }
 
         TimeSpan elapsed = GetElapsedTime();
+        // Until the last note has closed, a key may still be a late one of the piece.
         if (elapsed >= countInDuration + performanceDuration + gradingOptions.OnsetTolerance &&
+            elapsed >= countInDuration + expectedNotes.LastClosing &&
             CanFinish(performedNotes ?? []))
         {
             State = PracticeSessionState.Finished;
@@ -101,13 +102,7 @@ public sealed class PracticeSession
     public GradingResult Grade(IReadOnlyList<PerformedNote> performedNotes)
     {
         var sessionNotes = GetSessionNotes(performedNotes);
-        return Grader.Grade(
-            expectedEvents,
-            score.Tempo,
-            sessionNotes,
-            PracticeAnchor,
-            CurrentTime,
-            gradingOptions);
+        return Grader.Grade(expectedNotes, sessionNotes, PracticeAnchor, CurrentTime, gradingOptions);
     }
 
     /// <summary>When a key held in <paramref name="result"/> next changes its verdict; see <see cref="Grader.GetNextHoldVerdictChange"/>.</summary>
@@ -117,37 +112,49 @@ public sealed class PracticeSession
     public IReadOnlyList<PerformedNote> GetSessionNotes(IReadOnlyList<PerformedNote> performedNotes)
     {
         ArgumentNullException.ThrowIfNull(performedNotes);
-        TimeSpan earliestIncludedOnset = PracticeAnchor - gradingOptions.OnsetTolerance;
+        TimeSpan earliestIncludedOnset = PracticeAnchor + expectedNotes.EarliestKey;
         return performedNotes
             .Where(note => note.StartTime >= earliestIncludedOnset && note.StartTime <= CurrentTime)
             .ToArray();
     }
 
-    public bool IsVerdictDue(ScoreEvent expected) =>
-        State == PracticeSessionState.Finished || CurrentTime >= PracticeAnchor + GetVerdictDueOffset(expected);
+    /// <summary>Whether the cursor has moved past the onset of <paramref name="expected"/>, so the notes to play next are later ones.</summary>
+    public bool HasPassed(ScoreEvent expected) =>
+        State == PracticeSessionState.Finished ||
+        CurrentTime >= PracticeAnchor + MusicalTime.BeatsToDuration(expected.OnsetBeats, score.Tempo) + gradingOptions.OnsetTolerance;
 
     /// <summary>
-    /// When the next expected note that is not due yet becomes due (see <see cref="IsVerdictDue"/>), so the verdicts to show
-    /// stay the same until then; null when none is left.
+    /// When the next verdict in <paramref name="result"/> that is not shown yet is due, so the verdicts to show stay the same
+    /// until then; null when none is left.
     /// </summary>
-    public TimeSpan? GetNextVerdictDueTime()
+    public TimeSpan? GetNextVerdictDueTime(GradingResult result)
     {
+        ArgumentNullException.ThrowIfNull(result);
         if (State == PracticeSessionState.Finished)
         {
             return null;
         }
 
-        int index = GetDueVerdictCount();
-        return index < verdictDueOffsets.Length ? PracticeAnchor + verdictDueOffsets[index] : null;
+        TimeSpan? next = null;
+        for (int index = 0; index < expectedEvents.Count; index++)
+        {
+            TimeSpan dueTime = PracticeAnchor + GetVerdictDueOffset(index, result.Events[index].Verdict);
+            if (dueTime > CurrentTime && (next is null || dueTime < next))
+            {
+                next = dueTime;
+            }
+        }
+
+        return next;
     }
 
-    /// <summary>The number of score entrances (a chord is one) whose onset window has closed, for live play-along progress.</summary>
+    /// <summary>The number of score entrances (a chord is one) the cursor has passed, for live play-along progress.</summary>
     public int DuePromptCount => ScoreDerivation.GroupByOnset(expectedEvents)
-        .Count(prompt => prompt.All(IsVerdictDue));
+        .Count(prompt => prompt.All(HasPassed));
 
     /// <summary>
-    /// The pitches of the chord to play next: the earliest onset whose grading window has not closed yet (the same
-    /// window <see cref="IsVerdictDue"/> uses). Empty while idle, once finished, or when every window has closed.
+    /// The pitches of the chord to play next: the earliest onset the cursor has not passed yet (see <see cref="HasPassed"/>).
+    /// Empty while idle, once finished, or when it has passed them all.
     /// </summary>
     public IReadOnlyList<Pitch> GetNextPitches()
     {
@@ -156,7 +163,7 @@ public sealed class PracticeSession
             return [];
         }
 
-        ScoreEvent[] upcomingEvents = expectedEvents.Where(expected => !IsVerdictDue(expected)).ToArray();
+        ScoreEvent[] upcomingEvents = expectedEvents.Where(expected => !HasPassed(expected)).ToArray();
         if (upcomingEvents.Length == 0)
         {
             return [];
@@ -171,27 +178,25 @@ public sealed class PracticeSession
             .ToArray();
     }
 
+    /// <summary>
+    /// The verdicts to show so far: a right key's as soon as it is pressed, a wrong key's once its note's onset has passed,
+    /// and a missed note's when the note closes (see <see cref="ExpectedNotes"/>).
+    /// </summary>
     public IReadOnlyDictionary<ScoreNote, Verdict> BuildVisibleVerdicts(GradingResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         var verdicts = new Dictionary<ScoreNote, Verdict>();
-        int dueVerdictCount = State == PracticeSessionState.Finished ? expectedEvents.Count : GetDueVerdictCount();
-        for (int index = 0; index < result.Events.Count; index++)
+        for (int index = 0; index < expectedEvents.Count; index++)
         {
-            GradedEvent gradedEvent = result.Events[index];
-            if (gradedEvent.Expected is not { } expected)
+            Verdict verdict = result.Events[index].Verdict;
+            if (!IsVerdictDue(index, verdict))
             {
                 continue;
             }
 
-            if (!IsDue(index, expected, dueVerdictCount))
+            foreach (var sourceNote in expectedEvents[index].SourceNotes)
             {
-                continue;
-            }
-
-            foreach (var sourceNote in expected.SourceNotes)
-            {
-                verdicts.TryAdd(sourceNote, gradedEvent.Verdict);
+                verdicts.TryAdd(sourceNote, verdict);
             }
         }
 
@@ -206,14 +211,13 @@ public sealed class PracticeSession
     {
         ArgumentNullException.ThrowIfNull(result);
         var counts = Enum.GetValues<Verdict>().ToDictionary(verdict => verdict, _ => 0);
-        int dueVerdictCount = State == PracticeSessionState.Finished ? expectedEvents.Count : GetDueVerdictCount();
         int dueExpectedCount = 0;
         for (int index = 0; index < result.Events.Count; index++)
         {
-            GradedEvent gradedEvent = result.Events[index];
-            if (gradedEvent.Expected is { } expected)
+            Verdict verdict = result.Events[index].Verdict;
+            if (index < expectedEvents.Count)
             {
-                if (!IsDue(index, expected, dueVerdictCount))
+                if (!IsVerdictDue(index, verdict))
                 {
                     continue;
                 }
@@ -221,7 +225,7 @@ public sealed class PracticeSession
                 dueExpectedCount++;
             }
 
-            counts[gradedEvent.Verdict]++;
+            counts[verdict]++;
         }
 
         double accuracy = dueExpectedCount == 0 ? 100.0 : 100.0 * counts[Verdict.Correct] / dueExpectedCount;
@@ -233,36 +237,17 @@ public sealed class PracticeSession
         State = PracticeSessionState.Idle;
     }
 
-    // Grade lists the expected notes first, in their order, so a note's place tells whether it is due.
-    private bool IsDue(int resultIndex, ScoreEvent expected, int dueVerdictCount) =>
-        resultIndex < expectedEvents.Count && ReferenceEquals(expected, expectedEvents[resultIndex])
-            ? resultIndex < dueVerdictCount
-            : IsVerdictDue(expected);
+    // Grade lists the expected notes first, in the order of expectedEvents, so index is a note's place in both.
+    private bool IsVerdictDue(int index, Verdict verdict) =>
+        State == PracticeSessionState.Finished || CurrentTime >= PracticeAnchor + GetVerdictDueOffset(index, verdict);
 
-    private TimeSpan GetVerdictDueOffset(ScoreEvent expected) =>
-        MusicalTime.BeatsToDuration(expected.OnsetBeats, score.Tempo) + gradingOptions.OnsetTolerance;
-
-    // The number of expected notes, from the first, whose verdicts are due: the first offset not reached yet.
-    private int GetDueVerdictCount()
+    private TimeSpan GetVerdictDueOffset(int index, Verdict verdict) => verdict switch
     {
-        TimeSpan elapsed = CurrentTime - PracticeAnchor;
-        int low = 0;
-        int high = verdictDueOffsets.Length;
-        while (low < high)
-        {
-            int middle = low + ((high - low) / 2);
-            if (verdictDueOffsets[middle] <= elapsed)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle;
-            }
-        }
-
-        return low;
-    }
+        Verdict.Missed => expectedNotes.GetClosing(index),
+        // The right key may still come, which makes the wrong one an extra.
+        Verdict.WrongPitch => expectedNotes.GetOnset(index) + gradingOptions.OnsetTolerance,
+        _ => expectedNotes.EarliestKey,
+    };
 
     private TimeSpan GetElapsedTime() =>
         State == PracticeSessionState.Idle ? TimeSpan.Zero : timeProvider.GetElapsedTime(startTimestamp);

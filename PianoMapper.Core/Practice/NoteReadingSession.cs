@@ -203,6 +203,11 @@ public sealed class NoteReadingSession
 
         if (stepIndex >= steps.Count)
         {
+            if (IsGraceNote(pitch))
+            {
+                return new CheckResult(IsCorrect: false, DidAdvance: false, IsComplete: IsComplete) { IsGraceNote = true };
+            }
+
             if (RequiresHoldValidation && activeHolds.Count > 0)
             {
                 Step latestPendingStep = activeHolds.Values
@@ -227,6 +232,11 @@ public sealed class NoteReadingSession
         ScoreEvent[] matchingEvents = GradesPitch
             ? pendingEvents.Where(scoreEvent => scoreEvent.Pitch.MidiNumber == pitch.MidiNumber).ToArray()
             : pendingEvents.Take(1).ToArray();
+        if (matchingEvents.Length == 0 && IsGraceNote(pitch))
+        {
+            return new CheckResult(IsCorrect: false, DidAdvance: false, IsComplete: IsComplete) { IsGraceNote = true };
+        }
+
         if (matchingEvents.Length == 0 ||
             RequiresHoldValidation && activeHolds.ContainsKey(pitch.MidiNumber))
         {
@@ -455,6 +465,12 @@ public sealed class NoteReadingSession
         return (deviation > timingTolerance ? Verdict.Late : Verdict.Correct, deviation, 0);
     }
 
+    // Grace notes are optional, so the key of one that leads into the prompt to play, or into the one just played, is no mistake.
+    private bool IsGraceNote(Pitch key) =>
+        GradesPitch &&
+        ((stepIndex < steps.Count && steps[stepIndex].GraceKeys.Contains(key.MidiNumber)) ||
+            (stepIndex > 0 && steps[stepIndex - 1].GraceKeys.Contains(key.MidiNumber)));
+
     private void RecordPress(Pitch key, IReadOnlyList<ScoreEvent> matchedEvents, TimeSpan eventTime)
     {
         recentPresses.RemoveAll(item => item.Press.ReleasedAt.HasValue || item.KeyMidiNumber == key.MidiNumber);
@@ -507,12 +523,12 @@ public sealed class NoteReadingSession
         TimeSpan releaseTolerance = TimeSpan.FromTicks(Math.Max(
             timingTolerance.Ticks,
             (long)(expectedDuration.Ticks * ReleaseToleranceRatio)));
-        if (performedDuration + releaseTolerance < expectedDuration)
+        if (!scoreEvent.IsStaccato && performedDuration + releaseTolerance < expectedDuration)
         {
             return Verdict.TooShort;
         }
 
-        return performedDuration - releaseTolerance > expectedDuration
+        return !scoreEvent.HasFermata && performedDuration - releaseTolerance > expectedDuration
             ? Verdict.TooLong
             : Verdict.Correct;
     }
@@ -677,9 +693,21 @@ public sealed class NoteReadingSession
             scoreEvents = CollapseOverlappingPitches(scoreEvents);
         }
 
-        return ScoreDerivation.GroupByOnset(scoreEvents)
+        Step[] result = ScoreDerivation.GroupByOnset(scoreEvents)
             .Select(group => new Step(group[0].OnsetBeats, group))
             .ToArray();
+        if (result.Length > 0)
+        {
+            foreach (ScoreGraceEvent graceNote in ScoreDerivation.GetGraceNotes(score))
+            {
+                // The prompt on its main note's beat, or else the next one; those before the last barline end the last prompt.
+                Step step = Array.Find(
+                    result, step => step.OnsetBeats >= graceNote.MainOnsetBeats - BeatComparisonTolerance) ?? result[^1];
+                step.GraceKeys.Add(graceNote.Note.Pitch.MidiNumber);
+            }
+        }
+
+        return result;
     }
 
     private static IReadOnlyList<ScoreEvent> CollapseOverlappingPitches(
@@ -714,7 +742,11 @@ public sealed class NoteReadingSession
                     current.OnsetBeats,
                     mergedEnd - current.OnsetBeats,
                     current.Staff,
-                    current.SourceNotes.Concat(next.SourceNotes).ToArray());
+                    current.SourceNotes.Concat(next.SourceNotes).ToArray())
+                {
+                    IsStaccato = current.IsStaccato && next.IsStaccato,
+                    HasFermata = current.HasFermata || next.HasFermata,
+                };
                 continue;
             }
 
@@ -744,6 +776,9 @@ public sealed class NoteReadingSession
         /// not the score's denominator units. Zero when onset is not graded.
         /// </summary>
         public int BeatShift { get; init; }
+
+        /// <summary>The key was a grace note's: it changed nothing, and it is not a wrong one.</summary>
+        public bool IsGraceNote { get; init; }
     }
 
     public readonly record struct ReleaseResult(bool WasTracked, Verdict? Verdict, bool IsComplete)
@@ -758,6 +793,9 @@ public sealed class NoteReadingSession
         public double OnsetBeats { get; } = onsetBeats;
 
         public IReadOnlyList<ScoreEvent> Events { get; } = events;
+
+        /// <summary>The keys of the grace notes that lead into it.</summary>
+        public HashSet<int> GraceKeys { get; } = [];
 
         public bool AttackComplete { get; set; }
 

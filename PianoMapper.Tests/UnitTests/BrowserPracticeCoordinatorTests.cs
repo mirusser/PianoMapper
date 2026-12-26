@@ -181,7 +181,8 @@ public sealed class BrowserPracticeCoordinatorTests
         GradingResult? initialResult = coordinator.Result;
         Assert.Empty(coordinator.GetVisibleVerdicts());
 
-        audio.CurrentTime += TimeSpan.FromMilliseconds(250);
+        // A quarter at 120 BPM closes after half a second.
+        audio.CurrentTime += TimeSpan.FromMilliseconds(500);
         await coordinator.UpdateAsync();
         Assert.Same(initialResult, coordinator.Result);
         ScoreNote expected = Assert.Single(score.Measures[0].Notes);
@@ -191,34 +192,30 @@ public sealed class BrowserPracticeCoordinatorTests
         await coordinator.UpdateAsync();
         Assert.NotSame(initialResult, coordinator.Result);
 
-        audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromMilliseconds(500);
+        audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromMilliseconds(550);
         timeline.Complete(performed, audio.CurrentTime);
         await coordinator.UpdateAsync();
         Assert.Equal(Verdict.Correct, coordinator.GetVisibleVerdicts()[expected]);
     }
 
+    /// <summary>A right key showed "too short" from the moment it was pressed until half its length had passed.</summary>
     [Fact]
-    public async Task UpdateAsync_HeldNote_RegradesOnlyWhenItsHoldCrossesALimit()
+    public async Task UpdateAsync_HeldNote_IsCorrectUntilItIsHeldTooLong()
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
         var coordinator = new BrowserPracticeCoordinator(audio, timeline);
-        await StartAsync(coordinator, audio, CreateScore());
+        Score score = CreateScore();
+        await StartAsync(coordinator, audio, score);
         TimeSpan anchor = coordinator.PracticeAnchor;
         timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor);
 
-        // A quarter at 120 BPM lasts 0.5 s: shorter than 0.25 s is too short, longer than 0.75 s too long.
+        // A quarter at 120 BPM lasts 0.5 s; longer than 0.75 s is too long.
         audio.CurrentTime = anchor;
         await coordinator.UpdateAsync();
-        GradingResult tooShort = Assert.IsType<GradingResult>(coordinator.Result);
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.2);
-        await coordinator.UpdateAsync();
-        Assert.Same(tooShort, coordinator.Result);
-
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.3);
-        await coordinator.UpdateAsync();
         GradingResult correct = Assert.IsType<GradingResult>(coordinator.Result);
-        Assert.Equal(Verdict.Correct, correct.Events[0].Verdict);
+        Assert.Equal(Verdict.Correct, coordinator.GetVisibleVerdicts()[score.Measures[0].Notes[0]]);
+        Assert.Equal(1, coordinator.Summary?.Counts[Verdict.Correct]);
         audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.7);
         await coordinator.UpdateAsync();
         Assert.Same(correct, coordinator.Result);
@@ -228,8 +225,10 @@ public sealed class BrowserPracticeCoordinatorTests
         Assert.Equal(Verdict.TooLong, coordinator.Result?.Events[0].Verdict);
     }
 
-    [Fact]
-    public async Task UpdateAsync_HeldNoteReleased_KeepsTheVerdictItWasReleasedWith()
+    [Theory]
+    [InlineData(0.3, Verdict.TooShort)]
+    [InlineData(0.8, Verdict.Correct)]
+    public async Task UpdateAsync_HeldNoteReleased_GradesTheHoldAndKeepsThatVerdict(double holdSeconds, Verdict expectedVerdict)
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
@@ -237,20 +236,56 @@ public sealed class BrowserPracticeCoordinatorTests
         await StartAsync(coordinator, audio, CreateLongScore(noteCount: 2));
         TimeSpan anchor = coordinator.PracticeAnchor;
         PerformedNote performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor);
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.6);
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.2);
         await coordinator.UpdateAsync();
-        GradingResult whileHeld = Assert.IsType<GradingResult>(coordinator.Result);
+        Assert.Equal(Verdict.Correct, coordinator.Result?.Events[0].Verdict);
 
-        // A quarter at 60 BPM, released before its 1.5 s hold limit: the result already says correct, and stays so past it.
-        timeline.Complete(performed, anchor + TimeSpan.FromSeconds(0.8));
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(1);
+        // A quarter at 60 BPM: right when held between half a second and a second and a half.
+        timeline.Complete(performed, anchor + TimeSpan.FromSeconds(holdSeconds));
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(holdSeconds + 0.1);
         await coordinator.UpdateAsync();
-        Assert.Same(whileHeld, coordinator.Result);
+        GradingResult released = Assert.IsType<GradingResult>(coordinator.Result);
+        Assert.Equal(expectedVerdict, released.Events[0].Verdict);
         audio.CurrentTime = anchor + TimeSpan.FromSeconds(1.7);
         await coordinator.UpdateAsync();
 
-        Assert.Same(whileHeld, coordinator.Result);
-        Assert.Equal(Verdict.Correct, coordinator.Result?.Events[0].Verdict);
+        Assert.Same(released, coordinator.Result);
+    }
+
+    /// <summary>
+    /// The page's report "Start practice doesn't take the configuration from Note checking": a timed run always judged
+    /// pitch, onset and hold. The same loose playing is right wherever the mode doesn't grade what is off.
+    /// </summary>
+    [Theory]
+    [InlineData(NoteReadingMode.Off, Verdict.Late, Verdict.TooShort)]
+    [InlineData(NoteReadingMode.PitchAndOrder, Verdict.Correct, Verdict.Correct)]
+    [InlineData(NoteReadingMode.PitchAndHold, Verdict.Correct, Verdict.TooShort)]
+    [InlineData(NoteReadingMode.PitchAndHoldWithCursor, Verdict.Correct, Verdict.TooShort)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, Verdict.Late, Verdict.TooShort)]
+    public async Task UpdateAsync_RunInAMode_GradesWhatTheModeGrades(
+        NoteReadingMode mode,
+        Verdict lateKeyVerdict,
+        Verdict shortKeyVerdict)
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var timeline = new NoteTimeline();
+        var coordinator = new BrowserPracticeCoordinator(audio, timeline);
+        await StartAsync(
+            coordinator,
+            audio,
+            CreateLongScore(noteCount: 2),
+            GradingOptions.ForMode(mode, TimeSpan.FromMilliseconds(60)));
+        TimeSpan anchor = coordinator.PracticeAnchor;
+        foreach ((double start, double end) in ((double, double)[])[(0.4, 0.95), (1, 1.1)])
+        {
+            PerformedNote key = timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor + TimeSpan.FromSeconds(start));
+            timeline.Complete(key, anchor + TimeSpan.FromSeconds(end));
+        }
+
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(10);
+        await coordinator.UpdateAsync();
+
+        Assert.Equal([lateKeyVerdict, shortKeyVerdict], coordinator.Result?.Events.Select(graded => graded.Verdict));
     }
 
     [Fact]
@@ -262,15 +297,15 @@ public sealed class BrowserPracticeCoordinatorTests
         await StartAsync(coordinator, audio, score);
         TimeSpan anchor = coordinator.PracticeAnchor;
 
-        // At 60 BPM the second note is due one beat plus the 200 ms onset window after the anchor.
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.3);
+        // At 60 BPM each note is missed one beat after its onset.
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(1.1);
         await coordinator.UpdateAsync();
         IReadOnlyDictionary<ScoreNote, Verdict> firstShown = coordinator.GetVisibleVerdicts();
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(1.1);
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(1.9);
         await coordinator.UpdateAsync();
         Assert.Same(firstShown, coordinator.GetVisibleVerdicts());
 
-        audio.CurrentTime = anchor + TimeSpan.FromSeconds(1.3);
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(2);
         await coordinator.UpdateAsync();
         IReadOnlyDictionary<ScoreNote, Verdict> bothShown = coordinator.GetVisibleVerdicts();
         Assert.Equal(Verdict.Missed, bothShown[score.Measures[0].Notes[1]]);
@@ -284,8 +319,8 @@ public sealed class BrowserPracticeCoordinatorTests
         var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
         await StartAsync(coordinator, audio, CreateLongScore(noteCount: 4));
 
-        // At 60 BPM the first two notes are due 1.3 s after the anchor; the last two are still ahead.
-        audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromSeconds(1.3);
+        // At 60 BPM the first two notes have closed 2.3 s after the anchor; the last two can still be played.
+        audio.CurrentTime = coordinator.PracticeAnchor + TimeSpan.FromSeconds(2.3);
         await coordinator.UpdateAsync();
 
         Assert.Equal(4, coordinator.Result?.Summary.Counts[Verdict.Missed]);

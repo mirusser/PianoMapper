@@ -5582,6 +5582,15 @@ kbd {
         flex-basis: 40%;
     }
 
+    /* Note names takes the rest of the theme button's row, so Simple note names under it keeps its text on one line. */
+    .staff-view-options > .control-checkbox:first-of-type {
+        flex-basis: 60%;
+    }
+
+    .staff-view-options > .control-checkbox:nth-of-type(2) {
+        flex-basis: auto;
+    }
+
     .staff-view-options > :is(.measures-per-page, .staff-view-tempo) {
         flex-basis: 100%;
     }

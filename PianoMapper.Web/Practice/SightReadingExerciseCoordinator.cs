@@ -1027,37 +1027,6 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             : null;
 
     /// <summary>
-    /// The colors of a finished play-along run's notes: the practice engine's verdicts, except that every note of a prompt
-    /// the exercise graded clean is <see cref="Verdict.Correct"/>, the color Wait for me gives a correct note. The engine
-    /// judges every release (a key let go early is "too short" even where the mode does not grade holds), but the exercise
-    /// grades only what its mode asks for, so the clean prompts are taken from the exercise's own results. Notes that were
-    /// not clean keep the engine's colors, and until the exercise has results (the run is going) nothing changes.
-    /// </summary>
-    internal IReadOnlyDictionary<ScoreNote, Verdict> BuildPlayAlongReviewVerdicts(
-        IReadOnlyDictionary<ScoreNote, Verdict> engineVerdicts)
-    {
-        ArgumentNullException.ThrowIfNull(engineVerdicts);
-        if (Phase != SightReadingExercisePhase.Review)
-        {
-            return engineVerdicts;
-        }
-
-        var verdicts = new Dictionary<ScoreNote, Verdict>(engineVerdicts);
-        foreach (NoteReadingPromptResult result in PromptResults)
-        {
-            if (result.IsComplete && ExerciseReviewMarks.Classify(result) == ReviewMark.Clean)
-            {
-                foreach (ScoreNote note in result.ExpectedSourceNotes)
-                {
-                    verdicts[note] = Verdict.Correct;
-                }
-            }
-        }
-
-        return verdicts;
-    }
-
-    /// <summary>
     /// Maps every source note of every attempted prompt to whether that prompt was completed on the first try.
     /// Chord members share their prompt's outcome. Intended for review rendering once the exercise reaches the
     /// <see cref="SightReadingExercisePhase.Review"/> phase, but also reflects the currently in-progress prompt.

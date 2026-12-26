@@ -693,12 +693,26 @@ public static class GrandStaffLayout
         return minimumY;
     }
 
-    public static int[] GetLabelRowIndexes(
-        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes)
+    /// <summary>
+    /// The row each note's name takes among the names of the notes that start with it on its staff, from the highest note
+    /// down. With <paramref name="namesRepeatsOnce"/> a pitch written again on the same staff in the same measure has no
+    /// row (null), so its room goes to the other names.
+    /// </summary>
+    public static int?[] GetLabelRowIndexes(
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        bool namesRepeatsOnce = false)
     {
-        var rowIndexes = new int[visibleNotes.Count];
-        var simultaneousNotes = visibleNotes
-            .Select((item, index) => (item.Note, item.Layout, Index: index))
+        var rowIndexes = new int?[visibleNotes.Count];
+        IEnumerable<(ScoreNote Note, ScoreNoteLayout Layout, int Index)> namedNotes = visibleNotes
+            .Select((item, index) => (item.Note, item.Layout, Index: index));
+        if (namesRepeatsOnce)
+        {
+            namedNotes = namedNotes
+                .GroupBy(item => (item.Note.MeasureIndex, item.Layout.Position.Staff, item.Note.Pitch))
+                .Select(notes => notes.MinBy(item => item.Note.BeatOffset));
+        }
+
+        var simultaneousNotes = namedNotes
             .GroupBy(item => (
                 item.Note.MeasureIndex,
                 item.Note.BeatOffset,
@@ -722,14 +736,14 @@ public static class GrandStaffLayout
     public static int GetLabelRowCount(
         Staff staff,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
-        IReadOnlyList<int> labelRowIndexes)
+        IReadOnlyList<int?> labelRowIndexes)
     {
         int rowCount = 0;
         for (int noteIndex = 0; noteIndex < visibleNotes.Count; noteIndex++)
         {
-            if (visibleNotes[noteIndex].Layout.Position.Staff == staff)
+            if (visibleNotes[noteIndex].Layout.Position.Staff == staff && labelRowIndexes[noteIndex] is { } rowIndex)
             {
-                rowCount = Math.Max(rowCount, labelRowIndexes[noteIndex] + 1);
+                rowCount = Math.Max(rowCount, rowIndex + 1);
             }
         }
 

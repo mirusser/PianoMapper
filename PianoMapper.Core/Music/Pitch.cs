@@ -30,7 +30,9 @@ public readonly record struct Pitch
 
     public int DiatonicIndex => (Octave * 7) + (int)Letter;
 
-    public override string ToString()
+    public override string ToString() => $"{GetNameWithoutOctave()}{Octave}";
+
+    public string GetNameWithoutOctave()
     {
         string accidental = Alter switch
         {
@@ -42,7 +44,7 @@ public readonly record struct Pitch
             _ => throw new InvalidOperationException($"Unsupported pitch alteration: {Alter}."),
         };
 
-        return $"{Letter}{accidental}{Octave}";
+        return $"{Letter}{accidental}";
     }
 
     public static bool TryParse(string? value, out Pitch pitch)

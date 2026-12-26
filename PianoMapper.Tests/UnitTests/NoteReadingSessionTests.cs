@@ -693,6 +693,124 @@ public sealed class NoteReadingSessionTests
         Assert.True(session.IsComplete);
     }
 
+    /// <summary>
+    /// A staccato quarter is written to be let go early, and one under a fermata to be held on: neither release is a mistake,
+    /// as neither is in a timed run.
+    /// </summary>
+    [Theory]
+    [InlineData(ScoreArticulation.Staccato, null, 100, Verdict.Correct)]
+    [InlineData(ScoreArticulation.Staccato, null, 1200, Verdict.TooLong)]
+    [InlineData(null, ScoreFermata.Upright, 3000, Verdict.Correct)]
+    [InlineData(null, ScoreFermata.Upright, 100, Verdict.TooShort)]
+    [InlineData(null, null, 100, Verdict.TooShort)]
+    public void Release_StaccatoOrFermata_JudgesTheHoldAsWritten(
+        ScoreArticulation? articulation,
+        ScoreFermata? fermata,
+        int holdMilliseconds,
+        Verdict expectedVerdict)
+    {
+        ScoreNote note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0) with
+        {
+            Articulation = articulation,
+            Fermata = fermata,
+        };
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([note]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(note.Pitch, TimeSpan.Zero);
+
+        NoteReadingSession.ReleaseResult result = session.Release(note.Pitch, TimeSpan.FromMilliseconds(holdMilliseconds));
+
+        Assert.Equal(expectedVerdict, result.Verdict);
+        Assert.Equal(expectedVerdict == Verdict.Correct ? 0 : 1, session.TimingMistakeCount);
+    }
+
+    /// <summary>
+    /// Grace notes are optional in every mode: their keys, before the beat or just after it, are no mistake and leave the
+    /// prompts as they are, and a run without them is as complete.
+    /// </summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder, true)]
+    [InlineData(NoteReadingMode.PitchAndOrder, false)]
+    [InlineData(NoteReadingMode.PitchAndHold, true)]
+    [InlineData(NoteReadingMode.PitchAndHoldWithCursor, true)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, true)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, false)]
+    public void Check_GraceNotesPlayedOrSkipped_CountOnlyTheMainNotes(NoteReadingMode mode, bool arePlayed)
+    {
+        var graceKey = new Pitch(NoteLetter.E, 0, 4);
+        var lastGraceKey = new Pitch(NoteLetter.F, 0, 4);
+        var first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        Score score = CreateScore([first, second]);
+        score = score with
+        {
+            Measures =
+            [
+                score.Measures[0] with
+                {
+                    GraceNotes =
+                    [
+                        new ScoreGraceNote(graceKey, new NoteValue(8), 1, Staff.Treble, HasSlash: true),
+                        new ScoreGraceNote(lastGraceKey, new NoteValue(8), 4, Staff.Treble),
+                    ],
+                },
+            ],
+        };
+        var session = new NoteReadingSession();
+        session.Reset(score, mode, TimeSpan.FromMilliseconds(60));
+
+        void PlayGraceNote(Pitch key, double milliseconds)
+        {
+            if (!arePlayed)
+            {
+                return;
+            }
+
+            NoteReadingSession.CheckResult result = session.Check(key, TimeSpan.FromMilliseconds(milliseconds));
+            Assert.True(result.IsGraceNote);
+            Assert.Null(result.Verdict);
+            Assert.False(session.Release(key, TimeSpan.FromMilliseconds(milliseconds + 60)).WasTracked);
+        }
+
+        session.Check(first.Pitch, TimeSpan.Zero);
+        PlayGraceNote(graceKey, 400);
+        session.Release(first.Pitch, TimeSpan.FromMilliseconds(480));
+        session.Check(second.Pitch, TimeSpan.FromMilliseconds(500));
+        PlayGraceNote(graceKey, 520);
+        PlayGraceNote(lastGraceKey, 900);
+        session.Release(second.Pitch, TimeSpan.FromMilliseconds(1000));
+
+        Assert.True(session.IsComplete);
+        Assert.Equal((2, 2, 0), (session.PromptCount, session.FirstTryCorrectCount, session.WrongAttemptCount));
+        Assert.Equal([Verdict.Correct, Verdict.Correct], [session.Verdicts[first], session.Verdicts[second]]);
+    }
+
+    [Fact]
+    public void Check_GraceNoteOfAnotherBeat_IsAWrongKey()
+    {
+        var graceKey = new Pitch(NoteLetter.E, 0, 4);
+        Score score = CreateScore(
+            [CreateNote(NoteLetter.C, 0, 0), CreateNote(NoteLetter.D, 0, 1), CreateNote(NoteLetter.C, 0, 2)]);
+        score = score with
+        {
+            Measures =
+            [
+                score.Measures[0] with
+                {
+                    GraceNotes = [new ScoreGraceNote(graceKey, new NoteValue(8), 2, Staff.Treble, HasSlash: true)],
+                },
+            ],
+        };
+        var session = new NoteReadingSession();
+        session.Reset(score);
+
+        NoteReadingSession.CheckResult result = session.Check(graceKey);
+
+        Assert.False(result.IsGraceNote);
+        Assert.Equal(Verdict.WrongPitch, result.Verdict);
+        Assert.Equal(1, session.WrongAttemptCount);
+    }
+
     [Fact]
     public void Reset_ActiveHoldAndRhythmAnchor_ClearsModeProgress()
     {

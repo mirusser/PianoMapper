@@ -29,6 +29,21 @@ public sealed class ScorePracticeSelectionTests
         }
     }
 
+    /// <summary>A grace note of the other staff is not the learner's to play, so its key is a wrong one.</summary>
+    [Theory]
+    [InlineData(null, new[] { Staff.Treble, Staff.Bass })]
+    [InlineData(Staff.Treble, new[] { Staff.Treble })]
+    [InlineData(Staff.Bass, new[] { Staff.Bass })]
+    public void FilterStaff_SelectedStaff_KeepsOnlyItsGraceNotes(Staff? staff, Staff[] expected)
+    {
+        ScoreGraceNote CreateGraceNote(Staff graceStaff) =>
+            new(new Pitch(NoteLetter.D, 0, 4), new NoteValue(8), 0, graceStaff, HasSlash: true);
+        var score = new Score("Test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure([], []) { GraceNotes = [CreateGraceNote(Staff.Treble), CreateGraceNote(Staff.Bass)] }]);
+
+        Assert.Equal(expected, ScorePracticeSelection.FilterStaff(score, staff).Measures[0].GraceNotes.Select(note => note.Staff));
+    }
+
     [Theory]
     [InlineData(Staff.Treble, true, Staff.Bass)]
     [InlineData(Staff.Bass, true, Staff.Treble)]
