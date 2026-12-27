@@ -26,6 +26,8 @@ internal sealed record PageOptions
 
     internal bool ShowNoteLengths { get; init; }
 
+    internal bool ShowMetronome { get; init; } = true;
+
     internal int VisibleMeasureCount { get; init; } = GrandStaffLayout.DefaultVisibleMeasureCount;
 
     internal int Octave { get; init; } = 4;

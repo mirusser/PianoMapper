@@ -85,6 +85,7 @@ public sealed class ScorePerformance
 
         var writtenNotes = new Dictionary<ScoreNote, ScoreNote[]>(ReferenceEqualityComparer.Instance);
         ScoreNote[][][] notesByMeasure = [.. selectedScore.Measures.Select(measure => GetEqualNotes(measure.Notes))];
+        TimeSignature[] meters = ScoreMeters.GetMetersByMeasure(selectedScore);
         var measures = new ScoreMeasure[order.Length];
         for (int playedMeasure = 0; playedMeasure < order.Length; playedMeasure++)
         {
@@ -106,6 +107,10 @@ public sealed class ScorePerformance
             {
                 Notes = notes,
                 Rests = [.. measure.Rests.Select(rest => rest with { MeasureIndex = playedMeasure })],
+                // The measure played before this one can be in another meter than the one written before it.
+                TimeSignature = playedMeasure > 0 && order[playedMeasure] != order[playedMeasure - 1] + 1
+                    ? meters[order[playedMeasure]]
+                    : measure.TimeSignature,
             };
         }
 

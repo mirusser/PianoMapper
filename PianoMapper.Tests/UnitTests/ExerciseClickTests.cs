@@ -134,28 +134,42 @@ public sealed class ExerciseClickTests
         Assert.Equal(1, audio.StopCount);
     }
 
-    [Fact]
-    public void CreateScoreClick_CompoundMeter_ClicksAtTheScoresTempoWithItsBeatGroups()
+    /// <summary>
+    /// The beats that click along with a score, counted from its first note, as "start, beat 1, seconds per beat, meter,
+    /// accented beats".
+    /// </summary>
+    [Theory]
+    [InlineData("4/4 4/4", "0 0 1 4/4 [0]")]
+    [InlineData("6/8 6/8", "0 0 0.5 6/8 [0,3]")]
+    // A pickup is the end of a measure: beat 1 comes on the first barline.
+    [InlineData("4/4=1 4/4", "0 -3 1 4/4 [0]")]
+    [InlineData("4/4=0.5 4/4", "0 -3.5 1 4/4 [0]")]
+    [InlineData("4/4 3/4 6/8 4/4", "0 0 1 4/4 [0]", "4 4 1 3/4 [0]", "7 7 0.5 6/8 [0,3]", "10 10 1 4/4 [0]")]
+    // A repeat back to a pickup, which completes the measure before it.
+    [InlineData("4/4=1 4/4 4/4=3 4/4=1 4/4", "0 -3 1 4/4 [0]")]
+    public void CreateScoreClick_Measures_PutsBeatOneOnEveryBarline(string measures, params string[] expected)
     {
-        ScoreClick click = ExerciseClick.CreateScoreClick(CreateScore(new TimeSignature(6, new NoteValue(8)), new Tempo(120)));
+        ScoreClick click = ExerciseClick.CreateScoreClick(ScoresInMeters.Create(measures));
 
-        Assert.Equal(TimeSpan.FromMilliseconds(500), click.BeatDuration);
-        Assert.Equal(6, click.BeatsPerMeasure);
-        Assert.Equal([0, 3], click.GroupStartBeatIndices);
+        Assert.Equal(expected, click.Sections.Select(clicks => FormattableString.Invariant(
+            $"{clicks.Section.Start.TotalSeconds} {clicks.Section.Grid.Anchor.TotalSeconds} {clicks.Section.Grid.BeatDuration.TotalSeconds} {clicks.Section.Grid.TimeSignature.Numerator}/{clicks.Section.Grid.TimeSignature.BeatNoteValue.Denominator} [{string.Join(',', clicks.GroupStartBeatIndices)}]")));
     }
 
     [Fact]
-    public async Task FollowScore_ClickStartedWithTheScore_CountsFromItsAnchorAndStopsWithTheRun()
+    public async Task FollowScore_ClickStartedWithTheScore_CountsItsMeasuresFromItsAnchorAndStopsWithTheRun()
     {
         var audio = new FakeMetronomeAudio();
         var metronome = new BrowserMetronome(audio);
         var click = new ExerciseClick(metronome);
         var anchor = TimeSpan.FromSeconds(42.5);
 
-        click.FollowScore(CreateScore(new TimeSignature(4, new NoteValue(4)), new Tempo(90)), anchor);
+        click.FollowScore(ScoresInMeters.Create("4/4 3/4"), anchor);
 
         Assert.True(click.IsRunning);
-        Assert.Equal(anchor, metronome.Grid?.Anchor);
+        Assert.Equal(anchor, metronome.GetGridAt(anchor)?.Anchor);
+        MetronomeGrid? later = metronome.GetGridAt(anchor + TimeSpan.FromSeconds(5));
+        Assert.Equal(new TimeSignature(3, new NoteValue(4)), later?.TimeSignature);
+        Assert.Equal(anchor + TimeSpan.FromSeconds(4), later?.Anchor);
         // The audio engine started it with the score; starting it again would restart it late.
         Assert.Null(audio.BeatDuration);
         await click.StopAsync();
@@ -175,6 +189,13 @@ public sealed class ExerciseClickTests
         internal int? BeatCount { get; private set; }
 
         internal int StopCount { get; private set; }
+
+        public ValueTask StartMetronomeAlongAsync(
+            TimeSpan lead,
+            IReadOnlyList<MetronomeClickSection> sections,
+            double volume,
+            MetronomeTimbre timbre,
+            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
         public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
             TimeSpan lead,

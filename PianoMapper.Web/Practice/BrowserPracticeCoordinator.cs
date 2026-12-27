@@ -36,6 +36,9 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
 
     internal TimeSpan PerformanceCompletionTime => session?.PerformanceCompletionTime ?? TimeSpan.Zero;
 
+    /// <summary>The run's beats for a metronome to click along with it; see <see cref="PracticeSession.GetMetronomeSections"/>.</summary>
+    internal IReadOnlyList<MetronomeSection> GetMetronomeSections() => session?.GetMetronomeSections() ?? [];
+
     internal GradingResult? Result { get; private set; }
 
     /// <summary>

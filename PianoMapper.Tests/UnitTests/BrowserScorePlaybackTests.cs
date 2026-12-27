@@ -488,7 +488,16 @@ public sealed class BrowserScorePlaybackTests
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
     private static ScoreClick QuarterNoteClick { get; } =
-        new(TimeSpan.FromSeconds(0.5), 4, [0], 1, MetronomeTimbre.Sine);
+        new(
+            [
+                new MetronomeClickSection(
+                    new MetronomeSection(
+                        TimeSpan.Zero,
+                        new MetronomeGrid(TimeSpan.Zero, new Tempo(120), new TimeSignature(4, new NoteValue(4)))),
+                    [0]),
+            ],
+            1,
+            MetronomeTimbre.Sine);
 
     private static Score CreateScore(double beatOffset) =>
         new(

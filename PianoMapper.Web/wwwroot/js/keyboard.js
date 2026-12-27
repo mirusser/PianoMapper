@@ -33,6 +33,13 @@ export function attach(element, dotNetReference, handledCodes, headerAudio) {
             return;
         }
 
+        // A run disables the buttons that would change its clock, and the focus leaves the one it is on. The learner is still
+        // here, so the play surface takes it.
+        if (event?.currentTarget === element && event.target.disabled) {
+            element.focus({ preventScroll: true });
+            return;
+        }
+
         const eventAudioTimeSeconds = toAudioTime(performance.now());
         queueMicrotask(() => invoke(dotNetReference, "HandleFocusLostAsync", eventAudioTimeSeconds));
     };

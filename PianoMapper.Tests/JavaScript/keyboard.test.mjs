@@ -240,6 +240,31 @@ test("losing focus releases keys at the audio-clock time it happened", async () 
     }
 });
 
+test("a button that a run disables gives its focus to the play surface, so the run goes on", async () => {
+    const originalDocument = globalThis.document;
+    globalThis.document = new FakeElement();
+    try {
+        const playSurface = new FakeElement();
+        const calls = [];
+        attach(playSurface, { invokeMethodAsync: (...call) => calls.push(call) }, []);
+        const focused = [];
+        playSurface.focus = options => focused.push(options);
+
+        await withAudioClock(1000, 5, () => playSurface.listeners.get("focusout")({
+            relatedTarget: null,
+            target: { disabled: true },
+            currentTarget: playSurface,
+        }));
+        await Promise.resolve();
+
+        assert.deepEqual(focused, [{ preventScroll: true }]);
+        assert.deepEqual(calls, []);
+        dispose();
+    } finally {
+        restoreGlobal("document", originalDocument);
+    }
+});
+
 test("header audio controls share the play surface's keyboard scope and release keys when focus leaves it", async () => {
     const originalDocument = globalThis.document;
     const originalInputElement = globalThis.HTMLInputElement;

@@ -312,7 +312,11 @@ public sealed class WebAudioSessionTests
         var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
         await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
         await session.InitializeAsync();
-        var click = new ScoreClick(TimeSpan.FromSeconds(0.5), 6, [0, 3], 1, MetronomeTimbre.Triangle)
+        var grid = new MetronomeGrid(TimeSpan.FromSeconds(-1), new Tempo(120), new TimeSignature(6, new NoteValue(8)));
+        var click = new ScoreClick(
+            [new MetronomeClickSection(new MetronomeSection(TimeSpan.Zero, grid), [0, 3])],
+            1,
+            MetronomeTimbre.Triangle)
         {
             ScorePosition = TimeSpan.FromSeconds(1.2),
         };
@@ -321,7 +325,7 @@ public sealed class WebAudioSessionTests
 
         // The names audio.js reads, in the JSON that Blazor sends it.
         Assert.Equal(
-            """{"scorePositionSeconds":1.2,"secondsPerBeat":0.5,"beatsPerMeasure":6,"groupStartBeatIndices":[0,3],"volume":1,"timbre":"triangle"}""",
+            """{"scorePositionSeconds":1.2,"sections":[{"startSeconds":0,"anchorSeconds":-1,"secondsPerBeat":0.5,"beatsPerMeasure":6,"groupStartBeatIndices":[0,3]}],"volume":1,"timbre":"triangle"}""",
             JsonSerializer.Serialize(module.Arguments["scheduleScoreAhead"]![3], JsonSerializerOptions.Web));
     }
 
@@ -371,6 +375,28 @@ public sealed class WebAudioSessionTests
 
         Assert.Equal(TimeSpan.FromSeconds(5.5), anchor);
         Assert.Equal([0.05, 0.5, 6, new[] { 0, 3 }, 1d, "sine", 6], module.Arguments["startMetronomeAhead"]);
+    }
+
+    [Fact]
+    public async Task StartMetronomeAlongAsync_SectionsOfARun_SendsTheirBeatsOnTheAudioClock()
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+        await session.InitializeAsync();
+        var grid = new MetronomeGrid(TimeSpan.FromSeconds(10), new Tempo(120), new TimeSignature(6, new NoteValue(8)));
+
+        await session.StartMetronomeAlongAsync(
+            TimeSpan.FromMilliseconds(50),
+            [new MetronomeClickSection(new MetronomeSection(TimeSpan.FromSeconds(12), grid), [0, 3])],
+            0.6,
+            MetronomeTimbre.Triangle);
+
+        object?[] arguments = module.Arguments["startMetronomeAlong"]!;
+        Assert.Equal([0.05, 0.6, "triangle"], new[] { arguments[0], arguments[2], arguments[3] });
+        Assert.Equal(
+            "[{\"startSeconds\":12,\"anchorSeconds\":10,\"secondsPerBeat\":0.5,\"beatsPerMeasure\":6,\"groupStartBeatIndices\":[0,3]}]",
+            JsonSerializer.Serialize(arguments[1], JsonSerializerOptions.Web));
     }
 
     private sealed class RecordingJsRuntime(List<string> calls, IJSObjectReference module) : IJSRuntime

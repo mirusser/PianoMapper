@@ -19,9 +19,17 @@ import {
     setSoundSource,
     startMetronome,
     startMetronomeAhead,
+    startMetronomeAlong,
     stopMetronome,
     stopScore,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
+
+// The metronome on the page is drawn only in the frames a test asks for.
+let drawFrame;
+globalThis.requestAnimationFrame = callback => {
+    drawFrame = callback;
+    return 1;
+};
 
 test("audio initialization uses this device while the MIDI piano the learner chose is not connected, and keeps the choice", async () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -299,161 +307,39 @@ test("stopping a score cancels FP-10 notes not handed over yet and ends a handed
     });
 });
 
-test("metronome pulse marks every beat indicator on the page and clears them together", async () => {
-    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-    const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-    const indicators = [createFakeIndicator(), createFakeIndicator()];
-    const beatLabels = [{ textContent: "Beat —" }, { textContent: "Beat —" }];
-    const beatCurrent = [{ textContent: "—" }, { textContent: "—" }];
-    const beatTotal = [{ textContent: "—" }, { textContent: "—" }];
-    const timers = [];
-    Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: {
-            cookie: "",
-            querySelector: () => null,
-            querySelectorAll: selector => selector === "[data-metronome-pulse]"
-                ? indicators
-                : selector === "[data-metronome-beat]"
-                    ? beatLabels
-                    : selector === "[data-metronome-beat-current]"
-                        ? beatCurrent
-                        : selector === "[data-metronome-beat-total]"
-                            ? beatTotal
-                            : [],
-        },
-    });
-    Object.defineProperty(globalThis, "fetch", {
-        configurable: true,
-        value: () => Promise.resolve({
-            ok: true,
-            arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
-        }),
-    });
-    Object.defineProperty(globalThis, "window", {
-        configurable: true,
-        value: {
-            AudioContext: FakeAudioContext,
-            clearInterval() {},
-            clearTimeout() {},
-            setInterval() {
-                return 1;
-            },
-            setTimeout(callback) {
-                timers.push(callback);
-                return timers.length;
-            },
-        },
-    });
+test("the metronome on the page lights up with the clicks that are handed over, until it is stopped", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        const metronome = showMetronome();
+        startMetronome(2.05, 0.5, 4);
+        timers.runAll();
+        const firstClick = sent[0].timestamp;
 
-    try {
-        await initialize();
-        startMetronome(2, 0.5, 4);
-
-        assert.ok(timers.length > 0);
-        timers[0]();
-
-        for (const indicator of indicators) {
-            assert.ok(indicator.classes.has("metronome-pulse-active"));
-            assert.ok(indicator.classes.has("metronome-pulse-downbeat"));
-        }
-        assert.deepEqual(beatLabels.map(label => label.textContent), ["Beat 1 of 4", "Beat 1 of 4"]);
-        assert.deepEqual(beatCurrent.map(label => label.textContent), [1, 1]);
-        assert.deepEqual(beatTotal.map(label => label.textContent), [4, 4]);
-        assert.ok(indicators.every(indicator => indicator.styles.get("--metronome-beat-progress") === "0.25"));
+        drawFrame(firstClick);
+        assert.equal(metronome.dataset.beat, "downbeat");
+        assert.equal(metronome.styles.get("--metronome-flash"), 1);
+        drawFrame(firstClick + 500);
+        assert.equal(metronome.dataset.beat, "beat");
+        assert.equal(metronome.styles.get("--metronome-angle"), "-26deg");
 
         stopMetronome();
-
-        for (const indicator of indicators) {
-            assert.equal(indicator.classes.size, 0);
-        }
-    } finally {
-        stopMetronome();
-        await disposeAudio();
-        restoreProperty("document", originalDocument);
-        restoreProperty("fetch", originalFetch);
-        restoreProperty("window", originalWindow);
-    }
+        drawFrame(firstClick + 510);
+        assert.equal(metronome.dataset.beat, undefined);
+    });
 });
 
-test("compound metronome counts felt beats separately from subdivisions and emphasizes both pulses", async () => {
-    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-    const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-    const indicator = createFakeIndicator();
-    const label = { textContent: "" };
-    const current = { textContent: "" };
-    const total = { textContent: "" };
-    const timers = [];
-    Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: {
-            cookie: "",
-            querySelectorAll: selector => ({
-                "[data-metronome-pulse]": [indicator],
-                "[data-metronome-beat]": [label],
-                "[data-metronome-beat-current]": [current],
-                "[data-metronome-beat-total]": [total],
-            })[selector] ?? [],
-        },
-    });
-    Object.defineProperty(globalThis, "fetch", {
-        configurable: true,
-        value: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }),
-    });
-    Object.defineProperty(globalThis, "window", {
-        configurable: true,
-        value: {
-            AudioContext: FakeAudioContext,
-            clearInterval() {},
-            clearTimeout() {},
-            setInterval: () => 1,
-            setTimeout(callback) {
-                timers.push(callback);
-                return timers.length;
-            },
-        },
-    });
+test("the metronome on the page does not light up for a beat that a resumed score leaves out", async () => {
+    await withExternalMidiMetronome(async () => {
+        const metronome = showMetronome();
+        // Paused 20 ms after the second beat, the score plays on in 50 ms: that beat would be 30 ms from now.
+        await scheduleScoreAhead(packScoreEvents([[middleC, 0, 0.5]]), 0.05, 80, { ...scoreClick, scorePositionSeconds: 0.52 });
 
-    try {
-        await initialize();
-        for (const beatsPerMeasure of [6, 9, 12]) {
-            timers.length = 0;
-            const groupStarts = Array.from({ length: beatsPerMeasure / 3 }, (_, index) => index * 3);
-            startMetronome(2, 0.005, beatsPerMeasure, groupStarts);
-            const pulseTimers = timers.slice(0, beatsPerMeasure * 2);
-            assert.equal(pulseTimers.length, beatsPerMeasure * 2);
-            for (const [index, pulse] of pulseTimers.entries()) {
-                pulse();
-                const eighth = index % beatsPerMeasure;
-                const beat = Math.floor(eighth / 3) + 1;
-                assert.equal(label.textContent,
-                    `Beat ${beat} of ${beatsPerMeasure / 3} · subdivision ${eighth % 3 + 1} of 3`);
-                assert.equal(current.textContent, beat);
-                assert.equal(total.textContent, beatsPerMeasure / 3);
-                assert.equal(indicator.classes.has("metronome-pulse-downbeat"), eighth === 0);
-                assert.equal(indicator.classes.has("metronome-pulse-group"), eighth > 0 && eighth % 3 === 0);
-                assert.equal(indicator.styles.get("--metronome-beat-progress"), `${beat / (beatsPerMeasure / 3)}`);
-            }
-            stopMetronome();
-            assert.equal(indicator.classes.size, 0);
-        }
-
-        timers.length = 0;
-        startMetronome(2, 0.01, 5, [0, 2]);
-        const irregularLabels = timers.slice(0, 5).map(pulse => {
-            pulse();
-            return label.textContent;
+        const flashes = [5000, 5040, 5531].map(time => {
+            drawFrame(time);
+            return Math.round(metronome.styles.get("--metronome-flash"));
         });
-        assert.deepEqual(irregularLabels, ["Beat 1 of 2", "Beat 2 of 2", "Beat 1 of 3", "Beat 2 of 3", "Beat 3 of 3"]);
-    } finally {
-        stopMetronome();
-        await disposeAudio();
-        restoreProperty("document", originalDocument);
-        restoreProperty("fetch", originalFetch);
-        restoreProperty("window", originalWindow);
-    }
+        assert.deepEqual(flashes, [0, 0, 1]);
+        stopScore();
+    });
 });
 
 test("metronome accents the downbeat strongest and each beat group start in 6/8 only", async () => {
@@ -634,6 +520,41 @@ test("a metronome started ahead is anchored once the audio clock is fresh and it
     });
 });
 
+test("a metronome started along a run clicks the run's next beats, none of them late or too close to sound", async () => {
+    await withExternalMidiMetronome(async ({ holdTasks }) => {
+        await setSoundSource("synth");
+        const metronome = showMetronome();
+        const tasks = holdTasks();
+        createdClicks.length = 0;
+        // It is 2 s. The run is in 4/4, goes on in 3/4 with a pickup of one beat, and then in 6/8.
+        const starting = startMetronomeAlong(0.05, [
+            { startSeconds: 1, anchorSeconds: 1, secondsPerBeat: 0.02, beatsPerMeasure: 4, groupStartBeatIndices: [0] },
+            { startSeconds: 2.1, anchorSeconds: 2.06, secondsPerBeat: 0.02, beatsPerMeasure: 3, groupStartBeatIndices: [0] },
+            { startSeconds: 2.18, anchorSeconds: 2.18, secondsPerBeat: 0.012, beatsPerMeasure: 6, groupStartBeatIndices: [0, 3] },
+        ], 0.6, "triangle");
+        for (let task = 0; task < 3; task++) {
+            await settleMicrotasks();
+            tasks.shift()();
+        }
+
+        await starting;
+
+        assert.deepEqual(createdClicks.map(click => [Number(click.startTime.toFixed(6)), click.frequency]), [
+            [2.06, 1320], [2.08, 1320],
+            [2.1, 1320], [2.12, 1760], [2.14, 1320], [2.16, 1320],
+            [2.18, 1760], [2.192, 1320],
+        ]);
+        assert.ok(createdClicks.every(click => click.type === "triangle"));
+
+        // The metronome on the page swings with the run at once, and lights up from the first click that sounds.
+        const shown = [5040, 5060, 5120].map(time => {
+            drawFrame(time);
+            return [metronome.dataset.beat, Math.round(metronome.styles.get("--metronome-flash"))];
+        });
+        assert.deepEqual(shown, [["downbeat", 0], ["beat", 1], ["downbeat", 1]]);
+    });
+});
+
 test("a score's click starts with its first notes, on their anchor, once the audio clock is fresh", async () => {
     await withExternalMidiMetronome(async ({ holdTasks, elapse }) => {
         await setSoundSource("synth");
@@ -713,7 +634,11 @@ test("a score resumed between two beats clicks from its next beat on, not the be
         const tasks = holdTasks();
         // Beats of 0.1 s, paused 20 ms after the third.
         const scheduling = scheduleScoreAhead(
-            packScoreEvents([[middleC, 0, 0.5]]), 0.05, 80, { ...scoreClick, secondsPerBeat: 0.1, scorePositionSeconds: 0.22 });
+            packScoreEvents([[middleC, 0, 0.5]]), 0.05, 80, {
+                ...scoreClick,
+                sections: [{ ...scoreClick.sections[0], secondsPerBeat: 0.1 }],
+                scorePositionSeconds: 0.22,
+            });
         for (let task = 0; task < 3; task++) {
             await settleMicrotasks();
             tasks.shift()();
@@ -726,6 +651,37 @@ test("a score resumed between two beats clicks from its next beat on, not the be
         assert.ok(Math.abs(clicks[0].startTime - anchor - 0.08) < 1e-9, `first click ${clicks[0].startTime - anchor} s after`);
         assert.equal(clicks[0].frequency, 1320);
         stopScore();
+    });
+});
+
+test("a score's click accents its pickup and its meters as they are written, from the start and after a pause", async () => {
+    await withExternalMidiMetronome(async () => {
+        await setSoundSource("synth");
+        // A pickup of one beat, a measure of 3/4 and then 6/8.
+        const click = {
+            ...scoreClick,
+            sections: [
+                { startSeconds: 0, anchorSeconds: -0.04, secondsPerBeat: 0.02, beatsPerMeasure: 3, groupStartBeatIndices: [0] },
+                { startSeconds: 0.08, anchorSeconds: 0.08, secondsPerBeat: 0.01, beatsPerMeasure: 6, groupStartBeatIndices: [0, 3] },
+            ],
+        };
+        const play = async scorePositionSeconds => {
+            createdClicks.length = 0;
+            const anchor = await scheduleScoreAhead(
+                packScoreEvents([[middleC, 0, 0.5]]), 0.05, 80, { ...click, scorePositionSeconds });
+            stopScore();
+            return createdClicks.filter(({ frequency }) => frequency !== middleC)
+                .map(({ startTime, frequency }) => [Number((startTime - anchor + scorePositionSeconds).toFixed(6)), frequency]);
+        };
+
+        assert.deepEqual((await play(0)).slice(0, 8), [
+            [0, 1320],
+            [0.02, 1760], [0.04, 1320], [0.06, 1320],
+            [0.08, 1760], [0.09, 1320], [0.1, 1320], [0.11, 1540],
+        ]);
+        assert.deepEqual((await play(0.095)).slice(0, 5), [
+            [0.1, 1320], [0.11, 1540], [0.12, 1320], [0.13, 1320], [0.14, 1760],
+        ]);
     });
 });
 
@@ -1000,29 +956,19 @@ function createFakeTimers() {
     };
 }
 
-function createFakeIndicator() {
-    const classes = new Set();
+// Puts the metronome's button on the page, for the frames that drawFrame draws.
+function showMetronome() {
     const styles = new Map();
-    return {
-        classes,
-        styles,
-        classList: {
-            add: (...names) => names.forEach(name => classes.add(name)),
-            remove: (...names) => names.forEach(name => classes.delete(name)),
-            toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)),
-        },
-        style: {
-            setProperty: (name, value) => styles.set(name, value),
-        },
-    };
+    const style = { setProperty: (name, value) => styles.set(name, value), removeProperty: name => styles.delete(name) };
+    const metronome = { dataset: {}, style, styles };
+    document.getElementById = id => id === "staff-metronome" ? metronome : null;
+    return metronome;
 }
 
 // Four quarter notes a measure at 120 beats per minute.
 const scoreClick = {
     scorePositionSeconds: 0,
-    secondsPerBeat: 0.5,
-    beatsPerMeasure: 4,
-    groupStartBeatIndices: [0],
+    sections: [{ startSeconds: 0, anchorSeconds: 0, secondsPerBeat: 0.5, beatsPerMeasure: 4, groupStartBeatIndices: [0] }],
     volume: 1,
     timbre: "sine",
 };

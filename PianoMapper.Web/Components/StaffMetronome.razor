@@ -1,0 +1,52 @@
+@* js/metronome-pendulum.js finds the button by its id, swings the arm and lights the weight with every click that plays. *@
+<button id="staff-metronome"
+        class="staff-metronome"
+        type="button"
+        disabled="@(!CanToggle)"
+        aria-label="@Label"
+        title="@Label"
+        @onmousedown:preventDefault
+        @onclick="Toggle">
+    <svg viewBox="3 .7 14 17.6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+         aria-hidden="true" focusable="false">
+        <path d="M7.5 2.5h5l3.5 15H4zM5 13.5h10" />
+        <g transform="translate(10 13.5)">
+            <g class="staff-metronome-arm">
+                <path d="M0 0v-12.3" />
+                <g transform="translate(0 -@WeightHeight)">
+                    <rect class="staff-metronome-weight" x="-2.1" y="-1.45" width="4.2" height="2.9" rx=".8" />
+                </g>
+            </g>
+        </g>
+    </svg>
+</button>
+
+@code {
+    private string Label => IsRunning ? "Stop metronome" : "Start metronome";
+
+    // The slower the arm swings, the higher its weight sits, as on a real metronome. In 6/8 a swing is a dotted beat.
+    private string WeightHeight
+    {
+        get
+        {
+            var grid = new MetronomeGrid(TimeSpan.Zero, Tempo, TimeSignature);
+            double swingsPerMinute = Math.Clamp(Tempo.BeatsPerMinute / grid.BeatsPerGroup, 30, 300);
+            return (10 - (5.6 * Math.Log10(swingsPerMinute / 30))).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+    }
+
+    [Parameter, EditorRequired]
+    public TimeSignature TimeSignature { get; set; }
+
+    [Parameter, EditorRequired]
+    public Tempo Tempo { get; set; }
+
+    [Parameter]
+    public bool IsRunning { get; set; }
+
+    [Parameter]
+    public bool CanToggle { get; set; }
+
+    [Parameter]
+    public EventCallback Toggle { get; set; }
+}

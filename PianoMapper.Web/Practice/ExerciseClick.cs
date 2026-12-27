@@ -50,17 +50,17 @@ internal sealed class ExerciseClick(BrowserMetronome metronome)
     internal static ScoreClick CreateScoreClick(Score score)
     {
         ArgumentNullException.ThrowIfNull(score);
-        return BrowserMetronome.CreateScoreClick(score.TimeSignature, score.Tempo);
+        return BrowserMetronome.CreateScoreClick(score);
     }
 
     /// <summary>
-    /// Takes over the click that started together with <paramref name="score"/>, whose first beat is at
+    /// Takes over the click that started together with <paramref name="score"/>, whose first measure starts at
     /// <paramref name="anchor"/> on the audio clock.
     /// </summary>
     internal void FollowScore(Score score, TimeSpan anchor)
     {
         ArgumentNullException.ThrowIfNull(score);
-        metronome.FollowScoreClick(score.TimeSignature, score.Tempo, anchor);
+        metronome.FollowScoreClick(score, anchor);
         startedGrid = metronome.Grid;
     }
 

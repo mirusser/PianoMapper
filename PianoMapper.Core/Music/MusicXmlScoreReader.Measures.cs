@@ -421,7 +421,7 @@ public sealed partial class MusicXmlScoreReader
                         {
                             measure.TimeSignature = parsedTimeSignature;
                             measure.TimeSymbol = timeSymbol;
-                            warnings.Add("meter change (practice metronome uses opening meter)");
+                            warnings.Add("meter change (count-in uses opening meter)");
                         }
                     }
 

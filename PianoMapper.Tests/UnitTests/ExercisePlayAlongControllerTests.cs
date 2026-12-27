@@ -513,6 +513,13 @@ public sealed class ExercisePlayAlongControllerTests
 
         internal int? BeatsPerMeasure { get; private set; }
 
+        public ValueTask StartMetronomeAlongAsync(
+            TimeSpan lead,
+            IReadOnlyList<MetronomeClickSection> sections,
+            double volume,
+            MetronomeTimbre timbre,
+            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
         public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
             TimeSpan lead,
             TimeSpan beatDuration,

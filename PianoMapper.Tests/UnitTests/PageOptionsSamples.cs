@@ -44,6 +44,7 @@ internal static class PageOptionsSamples
         ShowBeatLines = false,
         ShowFingerings = false,
         ShowNoteLengths = true,
+        ShowMetronome = false,
         VisibleMeasureCount = 3,
         Octave = 6,
         KeyLabels = KeyLabelMode.CNotes,

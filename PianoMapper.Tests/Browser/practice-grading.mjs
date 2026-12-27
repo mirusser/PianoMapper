@@ -36,8 +36,8 @@ await context.addInitScript(() => {
     const send = (isDown, note) =>
         input.onmidimessage({ data: new Uint8Array([isDown ? 0x90 : 0x80, note, 80]), timeStamp: performance.now() });
     const status = () => document.querySelector(".loaded-score-results > summary > span")?.textContent.trim();
-    // Plays [note, start, length] keys, in milliseconds after beat 1, and gathers the grades meanwhile.
-    window.playRun = async keys => {
+    // Plays [note, start, length] keys and presses the metronome, in milliseconds after beat 1, and gathers the grades meanwhile.
+    window.playRun = async ([keys, metronomePresses]) => {
         await new Promise(resolve => {
             const observer = new MutationObserver(() => {
                 if (status() === "Live practice results") {
@@ -50,6 +50,9 @@ await context.addInitScript(() => {
         for (const [note, start, length] of keys) {
             setTimeout(() => send(true, note), start);
             setTimeout(() => send(false, note), start + length);
+        }
+        for (const time of metronomePresses) {
+            setTimeout(() => document.getElementById("staff-metronome").click(), time);
         }
 
         const seen = new Set();
@@ -71,12 +74,12 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 
-const run = async (mode, keys) => {
+const run = async (mode, keys, metronomePresses = []) => {
     await page.getByRole("combobox", { name: "Note checking" }).click();
     await page.locator(".dropdown-select-option", { has: page.locator(`span:text-is("${mode}")`) }).click();
     await page.waitForTimeout(200);
     await page.getByRole("button", { name: /^(Start practice|Practice again)/ }).first().click();
-    const grades = await page.evaluate(keys => window.playRun(keys), keys);
+    const grades = await page.evaluate(played => window.playRun(played), [keys, metronomePresses]);
     const results = page.locator(".loaded-score-results");
     if (await results.getAttribute("open") === null) {
         await results.locator("summary").click();
@@ -110,6 +113,9 @@ try {
 
     const everything = await run("Pitch + hold + rhythm", lateTaps);
     assert.deepEqual([everything.tally.Late, everything.tally.Missed, everything.tally.Extra], ["4", "0", "0"]);
+
+    const withClick = await run("Pitch + hold + rhythm", lateTaps, [650, 1150, 1400, 1900]);
+    assert.deepEqual(withClick.tally, everything.tally, "The metronome started and stopped in a run changes no grade");
 
     const off = await run("Off", lateTaps);
     assert.deepEqual(off.tally, everything.tally, "Off grades all of it, as before");

@@ -170,7 +170,7 @@ const checkStaffToolsLayout = async (page, width, touch) => {
 const checkHeaderOnItsSide = async (page, width) => {
     const { buttons, cut, overlap } = await page.evaluate(([commands, playbacks]) => {
         const header = document.querySelector(".grand-staff-header");
-        const shown = [...header.querySelectorAll("button")].filter(button => button.checkVisibility());
+        const shown = [...header.querySelectorAll("button:not(.staff-metronome)")].filter(button => button.checkVisibility());
         const boxes = shown.map(button => button.getBoundingClientRect());
         // Blazor keeps writing to its own text nodes, so they are changed in place and put back.
         const cut = [[".run-bar-command", commands], [".staff-transport-play", playbacks]].flatMap(([selector, texts]) => {
@@ -1186,7 +1186,6 @@ const checkGrandStaffTransport = async () => {
     const play = transport.locator(".staff-transport-play");
     const stop = transport.getByRole("button", { name: "Stop score" });
     assert.equal(await transport.getByRole("button", { name: "Click", exact: true }).count(), 0, "The metronome has its own panel.");
-    assert.equal(await transport.locator("[data-staff-transport-beat]").count(), 0, "Beat indicators are in the metronome panel.");
     assert.equal(await transport.getByText("Tempo", { exact: true }).count(), 0, "BPM identifies the numeric field.");
     const tempo = transport.getByRole("spinbutton", { name: "Tempo (BPM)" });
     assert.equal(await play.isDisabled(), true, "Saved scores in the library alone do not enable playback.");
@@ -1219,7 +1218,7 @@ const checkGrandStaffTransport = async () => {
         await timing.locator(":scope > summary").click();
     }
     await timing.getByRole("button", { name: "Start metronome" }).click();
-    await timing.locator("[data-metronome-pulse].metronome-pulse-active").waitFor();
+    await page.locator(".staff-metronome[data-beat]").waitFor();
     await timing.getByRole("button", { name: "Stop metronome" }).click();
     await timing.getByRole("button", { name: "Start metronome" }).waitFor();
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();

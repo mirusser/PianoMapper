@@ -151,3 +151,6 @@
 [copy] Don't show a header message for every chord or key of an exercise, or one that repeats the staff, the timing gauge or a button just pressed — keep only errors, refusals, results and the coach hints the learner turned on. A reminder to hold a chord's keys together is unnecessary too. (cause: the user found the practice notifications unnecessary, then had that reminder removed)
 
 [layout] In compact Device storage, make Request persistence full width on portrait phones and align Confirm restore and Cancel with the right-aligned Export and Restore buttons at the same width on desktop. (cause: user refined the approved compact actions mockup)
+
+[layout] Don't put the beat back in Timing & metronome or on the score's sheet, and don't let the metronome outgrow the header — it stands after the tempo with a clear gap, and on a phone in the header's top right corner, right of texts like "Loaded score" and no taller than the title's capitals. (cause: the user found the "Beat 3/4" badge out of place and chose the swinging metronome in the header)
+[layout] Don't let a panel grow or move when something in it starts or gets its first value — give a live readout its place from the start, with a dash until there is a value. (cause: starting the metronome made Timing & metronome taller, and the first key again)

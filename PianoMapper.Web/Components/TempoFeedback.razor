@@ -1,23 +1,23 @@
-<div class="tempo-feedback" aria-live="polite">
-    @if (ShowPulse)
-    {
-        <span class="metronome-pulse" data-metronome-pulse aria-hidden="true"></span>
-    }
-    @if (Feedback.LastAlignment is { } alignment &&
-        Feedback.MedianDeviation is { } medianDeviation)
-    {
-        <span class="tempo-feedback-chip @GetVerdictCssClass(alignment.Verdict)">
-            @FormatAlignment(alignment)
-        </span>
-        <span class="tempo-feedback-stats">
-            @Feedback.OnTimeCount/@Feedback.TotalCount on time · median
-            @SightReadingLabels.SignedMilliseconds(medianDeviation)
-        </span>
-    }
-</div>
+@* Every entry has its place from the start, with a dash until there is a value, so the metronome and the first key move nothing. *@
+<dl class="tempo-feedback" aria-live="polite" aria-atomic="true">
+    <div>
+        <dt>Last note</dt>
+        <dd class="@GetVerdictCssClass(Feedback?.LastAlignment?.Verdict)">@FormatAlignment(Feedback?.LastAlignment)</dd>
+    </div>
+    <div>
+        <dt>On time</dt>
+        <dd>@(Feedback is { TotalCount: > 0 } ? $"{Feedback.OnTimeCount}/{Feedback.TotalCount}" : NoValue)</dd>
+    </div>
+    <div>
+        <dt>Median</dt>
+        <dd>@(Feedback?.MedianDeviation is { } median ? SightReadingLabels.SignedMilliseconds(median) : NoValue)</dd>
+    </div>
+</dl>
 
 @code {
-    private static string GetVerdictCssClass(Verdict verdict) => verdict switch
+    private const string NoValue = "–";
+
+    private static string GetVerdictCssClass(Verdict? verdict) => verdict switch
     {
         Verdict.Correct => "verdict-correct",
         Verdict.Early => "verdict-early",
@@ -25,17 +25,15 @@
         _ => string.Empty,
     };
 
-    private static string FormatAlignment(BeatAlignment alignment) => alignment.Verdict switch
+    private static string FormatAlignment(BeatAlignment? alignment) => alignment?.Verdict switch
     {
         Verdict.Correct => "On time",
         Verdict.Early => $"{SightReadingLabels.SignedMilliseconds(alignment.Deviation)} early",
         Verdict.Late => $"{SightReadingLabels.SignedMilliseconds(alignment.Deviation)} late",
-        _ => string.Empty,
+        _ => NoValue,
     };
 
-    [Parameter, EditorRequired]
-    public TempoFeedbackTracker Feedback { get; set; } = null!;
-
+    /// <summary>How the playing lands on the metronome's beats, or null while it is stopped.</summary>
     [Parameter]
-    public bool ShowPulse { get; set; } = true;
+    public TempoFeedbackTracker? Feedback { get; set; }
 }

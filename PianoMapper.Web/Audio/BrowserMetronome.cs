@@ -7,7 +7,10 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
 {
     private static readonly TimeSpan SchedulingLead = TimeSpan.FromMilliseconds(50);
 
-    internal MetronomeGrid? Grid { get; private set; }
+    // What it clicks: the sections of the run it goes along with, or the one of its own; none while stopped.
+    private IReadOnlyList<MetronomeSection> sections = [];
+
+    internal MetronomeGrid? Grid => sections.FirstOrDefault()?.Grid;
 
     internal bool IsRunning => Grid is not null;
 
@@ -31,7 +34,7 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             options.Timbre,
             options.BeatCount,
             cancellationToken);
-        Grid = grid with { Anchor = anchor };
+        SetGrid(grid with { Anchor = anchor });
     }
 
     /// <summary>
@@ -58,32 +61,52 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             options.Timbre,
             options.BeatCount,
             cancellationToken);
-        Grid = grid;
+        SetGrid(grid);
     }
+
+    /// <summary>
+    /// Starts the click on the beats of a run that is going on, from its next beat. The chosen beat grouping is for the meter
+    /// the run opens in.
+    /// </summary>
+    internal async ValueTask StartAsync(
+        IReadOnlyList<MetronomeSection> sections,
+        MetronomeOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        options.Validate();
+        await audio.StartMetronomeAlongAsync(
+            SchedulingLead,
+            CreateClickSections(sections, options),
+            options.Volume,
+            options.Timbre,
+            cancellationToken);
+        this.sections = sections;
+    }
+
+    /// <summary>The beats that click at <paramref name="time"/>, or null while the metronome is stopped.</summary>
+    internal MetronomeGrid? GetGridAt(TimeSpan time) =>
+        sections.LastOrDefault(section => section.Start <= time)?.Grid ?? Grid;
 
     /// <summary>
     /// The click for the audio engine to start together with a score; once it has, <see cref="FollowScoreClick"/> makes it
     /// this metronome's.
     /// </summary>
-    internal static ScoreClick CreateScoreClick(TimeSignature timeSignature, Tempo tempo)
+    internal static ScoreClick CreateScoreClick(Score score)
     {
         var options = new MetronomeOptions();
-        var grid = new MetronomeGrid(TimeSpan.Zero, tempo, timeSignature);
         return new ScoreClick(
-            grid.BeatDuration,
-            grid.TimeSignature.Numerator,
-            MetronomeAccentPattern.Create(grid, options.GroupLengths).GroupStartBeatIndices,
+            CreateClickSections(ScoreMeters.GetMetronomeSections(score, TimeSpan.Zero), options),
             options.Volume,
             options.Timbre);
     }
 
-    internal void FollowScoreClick(TimeSignature timeSignature, Tempo tempo, TimeSpan anchor) =>
-        Grid = new MetronomeGrid(anchor, tempo, timeSignature);
+    internal void FollowScoreClick(Score score, TimeSpan anchor) =>
+        sections = ScoreMeters.GetMetronomeSections(score, anchor);
 
     internal async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {
         await audio.StopMetronomeAsync(cancellationToken);
-        Grid = null;
+        sections = [];
     }
 
     /// <summary>Changes the sound of an active grid without moving its beat positions.</summary>
@@ -97,4 +120,19 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             ? audio.SetMetronomeSoundAsync(volume, timbre, cancellationToken)
             : ValueTask.CompletedTask;
     }
+
+    // The chosen beat grouping is for the meter the first section is in.
+    private static MetronomeClickSection[] CreateClickSections(
+        IReadOnlyList<MetronomeSection> sections,
+        MetronomeOptions options) =>
+        [
+            .. sections.Select(section => new MetronomeClickSection(
+                section,
+                MetronomeAccentPattern.Create(
+                    section.Grid,
+                    section.Grid.TimeSignature == sections[0].Grid.TimeSignature ? options.GroupLengths : null)
+                    .GroupStartBeatIndices)),
+        ];
+
+    private void SetGrid(MetronomeGrid grid) => sections = [new MetronomeSection(grid.Anchor, grid)];
 }

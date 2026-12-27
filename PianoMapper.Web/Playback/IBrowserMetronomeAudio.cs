@@ -29,6 +29,18 @@ internal interface IBrowserMetronomeAudio
         int? beatCount = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Starts the metronome on the beats of a run that has its place on the audio clock already, from the first one that is
+    /// at least <paramref name="lead"/> from now. The audio engine finds it, for the reason it picks the start of a metronome
+    /// on its own.
+    /// </summary>
+    ValueTask StartMetronomeAlongAsync(
+        TimeSpan lead,
+        IReadOnlyList<MetronomeClickSection> sections,
+        double volume,
+        MetronomeTimbre timbre,
+        CancellationToken cancellationToken = default);
+
     ValueTask SetMetronomeSoundAsync(
         double volume,
         MetronomeTimbre timbre,

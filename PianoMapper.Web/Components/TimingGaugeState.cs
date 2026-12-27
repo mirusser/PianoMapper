@@ -10,7 +10,6 @@ namespace PianoMapper.Web.Components;
 /// </summary>
 /// <param name="RecentDeviations">The latest notes' signed offsets from the beat, oldest first.</param>
 /// <param name="OnTimeTolerance">How far off still counts as on time (the exercise's own window).</param>
-/// <param name="IsClickRunning">Whether the exercise click is sounding, so the gauge shows its pulse and beat count.</param>
 /// <param name="LatestBeatShift">
 /// The wrong beat of the latest note in whole beats (positive is late), zero for a note on its beat. The dots show the
 /// offset from the nearest pulse, so a note a beat out can still sit in the middle: this is what names it.
@@ -18,7 +17,6 @@ namespace PianoMapper.Web.Components;
 public sealed record TimingGaugeState(
     IReadOnlyList<TimeSpan> RecentDeviations,
     TimeSpan OnTimeTolerance,
-    bool IsClickRunning = false,
     int LatestBeatShift = 0)
 {
     /// <summary>How many of the learner's latest notes the gauge shows.</summary>

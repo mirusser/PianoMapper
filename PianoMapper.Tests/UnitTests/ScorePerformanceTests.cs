@@ -121,6 +121,24 @@ public sealed class ScorePerformanceTests
         Assert.Equal([1, null, 1, null], played.Measures.Select(measure => measure.LengthInBeats));
     }
 
+    /// <summary>A measure states its meter only where it changes, and a repeat can go back to before the change.</summary>
+    [Fact]
+    public void Create_RepeatAcrossAMeterChange_PlaysEveryMeasureInItsWrittenMeter()
+    {
+        var threeFour = new TimeSignature(3, new NoteValue(4));
+        Score score = RepeatTestScores.Parse("m m:| m");
+        score = score with
+        {
+            Measures = [score.Measures[0], score.Measures[1] with { TimeSignature = threeFour, LengthInBeats = 3 }, score.Measures[2]],
+        };
+
+        Score played = Create(score).Played;
+
+        Assert.Equal(
+            [score.TimeSignature, threeFour, score.TimeSignature, threeFour, threeFour],
+            ScoreMeters.GetMetersByMeasure(played));
+    }
+
     [Fact]
     public void Segments_ReferenceStructure_AreItsTenRuns()
     {

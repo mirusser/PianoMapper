@@ -181,6 +181,63 @@ try {
     const staffViewTempo = reopened.locator(".staff-view-tempo").getByRole("spinbutton", { name: "Tempo (BPM)" });
     await checkPositiveInteger(reopened, staffViewTempo, "Staff view's tempo", "96", "30", "300");
     await checkPositiveInteger(reopened, exerciseTempo, "The exercise's tempo on a phone", "72", "30", "200");
+
+    // Starting the metronome, here or above the staff, playing to it and stopping it again keep the panel's size and move
+    // nothing in it, below it or on the screen.
+    for (const [width, height] of [[1280, 800], [764, 360], [360, 780]]) {
+        const isPhone = width < 1000;
+        const played = await browser.newContext({
+            viewport: { width, height }, isMobile: isPhone, hasTouch: isPhone, ignoreHTTPSErrors: true,
+        });
+        await played.addInitScript(() => {
+            localStorage.setItem("pianomapper-panel-visibility-v1", JSON.stringify({ TimingAndMetronome: true }));
+            // A MIDI piano whose keys the script presses, connected in an earlier visit.
+            const input = { id: "piano", name: "Test piano", manufacturer: "Test", state: "connected", type: "input" };
+            window.pressMidiKey = (isDown, note) =>
+                input.onmidimessage({ data: new Uint8Array([isDown ? 0x90 : 0x80, note, 80]), timeStamp: performance.now() });
+            navigator.requestMIDIAccess = async () => ({ inputs: new Map([[input.id, input]]), outputs: new Map() });
+            const query = navigator.permissions.query.bind(navigator.permissions);
+            navigator.permissions.query = permission =>
+                permission.name === "midi" ? Promise.resolve({ state: "granted" }) : query(permission);
+        });
+        const page = await played.newPage();
+        page.on("pageerror", error => console.error(error.message));
+        await page.goto(url);
+        const staffMetronome = page.locator("#staff-metronome:enabled");
+        await staffMetronome.waitFor({ timeout: 60000 });
+        const timing = page.locator(".timing-metronome-card");
+        await timing.locator(":scope > summary").click();
+        const start = timing.getByRole("button", { name: "Start metronome" });
+        const stop = timing.getByRole("button", { name: "Stop metronome" });
+        await start.scrollIntoViewIfNeeded();
+        const measure = () => timing.evaluate(card => {
+            const next = [...document.querySelectorAll("details")]
+                .find(other => other.compareDocumentPosition(card) === Node.DOCUMENT_POSITION_PRECEDING && other.checkVisibility());
+            const controls = card.querySelectorAll("button, input, legend, .segmented-picker-options, dt");
+            return [scrollY, document.documentElement.scrollHeight, ...[card, next, ...controls].flatMap(element => {
+                const { left, top, width, height } = element.getBoundingClientRect();
+                return [left, top + scrollY, width, height].map(Math.round);
+            })];
+        });
+        const feedback = timing.locator(".tempo-feedback");
+        const rested = await measure();
+        for (const [name, press] of [["Its button", start], ["The metronome above the staff", staffMetronome]]) {
+            // The latter is out of view, and Playwright would scroll to it.
+            await press.dispatchEvent("click");
+            await stop.waitFor();
+            assert.deepEqual(await measure(), rested, `${name} starts it and moves nothing at ${width}px.`);
+            for (let key = 1; key <= 3; key++) {
+                await page.evaluate(() => window.pressMidiKey(true, 60));
+                await page.evaluate(() => window.pressMidiKey(false, 60));
+                await feedback.getByText(new RegExp(`^\\d/${key}$`)).waitFor();
+                assert.deepEqual(await measure(), rested, `Key ${key} moves nothing at ${width}px.`);
+            }
+            await stop.dispatchEvent("click");
+            await start.waitFor();
+            assert.deepEqual(await measure(), rested, `Stopping it moves nothing at ${width}px.`);
+        }
+        await played.close();
+    }
     console.log("Timing & metronome browser checks passed.");
 } finally {
     await browser.close();

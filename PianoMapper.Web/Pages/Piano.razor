@@ -94,6 +94,14 @@
                                      TogglePlayback="ToggleGrandStaffPlaybackAsync"
                                      StopPlayback="StopScorePlaybackAsync"
                                      TempoContent="@StaffTempoControl" />
+                @if (showMetronome)
+                {
+                    <StaffMetronome TimeSignature="@displayTimeSignature"
+                                    Tempo="@displayTempo"
+                                    IsRunning="@Metronome.IsRunning"
+                                    CanToggle="@CanToggleManualMetronome"
+                                    Toggle="ToggleMetronomeAsync" />
+                }
             </TransportContent>
             <StaffViewOptions>
                 <label class="control-checkbox">
@@ -125,6 +133,10 @@
                            checked="@showLengthBars"
                            @onchange="SetShowLengthBarsAsync" />
                     Note lengths
+                </label>
+                <label class="control-checkbox">
+                    <input type="checkbox" checked="@showMetronome" @onchange="SetShowMetronome" />
+                    Metronome
                 </label>
                 @if (NotationScore is not null)
                 {
@@ -605,9 +617,9 @@
                                                      OnChange="SelectManualMetronomeGrouping" />
                                 }
                             </div>
+                            <TempoFeedback Feedback="@(Metronome.IsRunning ? tempoFeedbackTracker : null)" />
                             <MetronomeControls IsRunning="@Metronome.IsRunning"
                                                 CanToggle="@CanToggleManualMetronome"
-                                                Feedback="@tempoFeedbackTracker"
                                                 Toggle="ToggleMetronomeAsync" />
                         </section>
                     </div>
@@ -886,6 +898,7 @@
     private bool showBeatLines = true;
     private bool showFingerings = true;
     private bool showLengthBars;
+    private bool showMetronome = true;
     private bool showNextKeyHints;
     private bool playScoreWithClick;
     private bool playRepeats = true;
@@ -916,7 +929,6 @@
             ? new TimingGaugeState(
                 deviations,
                 onTimeTolerance,
-                ExerciseClick.IsRunning,
                 sightReadingExerciseCoordinator.GetLatestBeatShift())
             : null;
 
@@ -1484,6 +1496,7 @@
         ShowBeatLines = showBeatLines,
         ShowFingerings = showFingerings,
         ShowNoteLengths = showLengthBars,
+        ShowMetronome = showMetronome,
         VisibleMeasureCount = visibleMeasureCount,
         Octave = keyboardState.CurrentOctave,
         KeyLabels = keyLabels,
@@ -1515,6 +1528,7 @@
         showBeatLines = options.ShowBeatLines;
         showFingerings = options.ShowFingerings;
         showLengthBars = options.ShowNoteLengths;
+        showMetronome = options.ShowMetronome;
         visibleMeasureCount = options.VisibleMeasureCount;
         keyboardState.ChangeOctave(options.Octave, TimeSpan.Zero);
         keyLabels = options.KeyLabels;
@@ -3399,15 +3413,21 @@
     private async Task StartMetronomeAsync()
     {
         tempoFeedbackTracker.Reset();
-        await Metronome.StartAsync(
-            displayTimeSignature,
-            displayTempo,
-            options: new MetronomeOptions
-            {
-                Volume = manualMetronomeVolume,
-                Timbre = manualMetronomeTimbre,
-                GroupLengths = ManualMetronomeGroupLengths,
-            });
+        var options = new MetronomeOptions
+        {
+            Volume = manualMetronomeVolume,
+            Timbre = manualMetronomeTimbre,
+            GroupLengths = ManualMetronomeGroupLengths,
+        };
+        // During timed practice it clicks the run's beats.
+        if (practiceCoordinator.IsActive)
+        {
+            await Metronome.StartAsync(practiceCoordinator.GetMetronomeSections(), options);
+        }
+        else
+        {
+            await Metronome.StartAsync(displayTimeSignature, displayTempo, options: options);
+        }
     }
 
     private async Task StopMetronomeAsync()
@@ -3525,6 +3545,8 @@
     }
 
     private void SetShowBeatLines(ChangeEventArgs eventArgs) => showBeatLines = eventArgs.Value is true;
+
+    private void SetShowMetronome(ChangeEventArgs eventArgs) => showMetronome = eventArgs.Value is true;
 
     private Task SetShowFingeringsAsync(ChangeEventArgs eventArgs)
     {
@@ -4347,7 +4369,7 @@
                 isNoteReadingNotice = notice is not null;
             }
             await StartExerciseClickOnRhythmAnchorAsync();
-            tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
+            tempoFeedbackTracker.Record(command.EventTime, Metronome.GetGridAt(command.EventTime), onTimeTolerance);
             await SaveSightReadingHistoryIfCompletedAsync();
             if (result.IsComplete)
             {
@@ -4361,7 +4383,7 @@
         }
         else
         {
-            tempoFeedbackTracker.Record(command.EventTime, Metronome.Grid, onTimeTolerance);
+            tempoFeedbackTracker.Record(command.EventTime, Metronome.GetGridAt(command.EventTime), onTimeTolerance);
         }
 
         await audioTask;

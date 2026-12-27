@@ -84,6 +84,53 @@ public sealed class BrowserMetronomeTests
     }
 
     [Fact]
+    public async Task StartAsync_SectionsOfARun_ClicksThemInTheChosenSoundWithTheGroupingInItsMeterOnly()
+    {
+        var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10));
+        var metronome = new BrowserMetronome(audio);
+        MetronomeSection[] sections = CreateRunSections();
+
+        await metronome.StartAsync(
+            sections,
+            new MetronomeOptions { GroupLengths = [2, 3], Volume = 0.6, Timbre = MetronomeTimbre.Triangle });
+
+        Assert.True(metronome.IsRunning);
+        Assert.Equal(TimeSpan.FromMilliseconds(50), audio.Lead);
+        Assert.Equal(sections, audio.Sections?.Select(section => section.Section));
+        Assert.Equal([[0, 2], [0, 3]], audio.Sections?.Select(section => section.GroupStartBeatIndices));
+        Assert.Equal(0.6, audio.Volume.GetValueOrDefault(), 6);
+        Assert.Equal(MetronomeTimbre.Triangle, audio.Timbre);
+    }
+
+    /// <summary>A key is compared with the beats that click when it is pressed.</summary>
+    [Fact]
+    public async Task GetGridAt_SectionsOfARun_ReturnsTheGridInEffect()
+    {
+        var metronome = new BrowserMetronome(new FakeMetronomeAudio(TimeSpan.FromSeconds(10)));
+        MetronomeSection[] sections = CreateRunSections();
+        await metronome.StartAsync(sections, new MetronomeOptions());
+
+        Assert.Same(sections[0].Grid, metronome.GetGridAt(TimeSpan.FromSeconds(7)));
+        Assert.Same(sections[0].Grid, metronome.GetGridAt(TimeSpan.FromSeconds(12.9)));
+        Assert.Same(sections[1].Grid, metronome.GetGridAt(TimeSpan.FromSeconds(13)));
+
+        await metronome.StopAsync();
+
+        Assert.Null(metronome.GetGridAt(TimeSpan.FromSeconds(13)));
+    }
+
+    private static MetronomeSection[] CreateRunSections()
+    {
+        TimeSpan start = TimeSpan.FromSeconds(8);
+        TimeSpan change = TimeSpan.FromSeconds(13);
+        return
+        [
+            new MetronomeSection(start, new MetronomeGrid(start, new Tempo(120), new TimeSignature(5, new NoteValue(8)))),
+            new MetronomeSection(change, new MetronomeGrid(change, new Tempo(120), new TimeSignature(6, new NoteValue(8)))),
+        ];
+    }
+
+    [Fact]
     public async Task SetSoundAsync_RunningMetronome_UpdatesSoundWithoutRestartingTheGrid()
     {
         var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10));
@@ -140,11 +187,29 @@ public sealed class BrowserMetronomeTests
 
         internal MetronomeTimbre? Timbre { get; private set; }
 
+        internal TimeSpan? Lead { get; private set; }
+
+        internal IReadOnlyList<MetronomeClickSection>? Sections { get; private set; }
+
         internal int StartCount { get; private set; }
 
         internal int StopCount { get; private set; }
 
         internal int SetSoundCount { get; private set; }
+
+        public ValueTask StartMetronomeAlongAsync(
+            TimeSpan lead,
+            IReadOnlyList<MetronomeClickSection> sections,
+            double volume,
+            MetronomeTimbre timbre,
+            CancellationToken cancellationToken = default)
+        {
+            Lead = lead;
+            Sections = sections;
+            Volume = volume;
+            Timbre = timbre;
+            return ValueTask.CompletedTask;
+        }
 
         public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
             TimeSpan lead,

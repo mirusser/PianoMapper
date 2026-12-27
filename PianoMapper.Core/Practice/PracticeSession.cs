@@ -99,6 +99,17 @@ public sealed class PracticeSession
         }
     }
 
+    /// <summary>
+    /// The beats a metronome clicks for this run: those of the count-in, then the score's own (see
+    /// <see cref="ScoreMeters.GetMetronomeSections"/>).
+    /// </summary>
+    public IReadOnlyList<MetronomeSection> GetMetronomeSections()
+    {
+        TimeSpan countInStart = PracticeAnchor - countInDuration;
+        var countIn = new MetronomeSection(countInStart, new MetronomeGrid(countInStart, score.Tempo, score.TimeSignature));
+        return ScoreMeters.GetMetronomeSections(score, PracticeAnchor, countIn);
+    }
+
     public GradingResult Grade(IReadOnlyList<PerformedNote> performedNotes)
     {
         var sessionNotes = GetSessionNotes(performedNotes);

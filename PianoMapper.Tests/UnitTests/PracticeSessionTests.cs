@@ -391,6 +391,33 @@ public sealed class PracticeSessionTests
         Assert.Empty(session.GetNextPitches());
     }
 
+    /// <summary>
+    /// The beats a metronome clicks for a run at 60 quarters a minute whose first measure starts at 10 s, as
+    /// "start, beat 1, seconds per beat, meter". The run counts one measure of its opening meter in.
+    /// </summary>
+    [Theory]
+    [InlineData("4/4 4/4 4/4", "6 6 1 4/4")]
+    [InlineData("6/8 6/8 6/8", "7 7 0.5 6/8")]
+    // A pickup is the end of a measure: beat 1 comes on the first barline.
+    [InlineData("4/4=1 4/4 4/4", "6 6 1 4/4", "10 7 1 4/4")]
+    [InlineData("4/4=0.5 4/4", "6 6 1 4/4", "10 6.5 1 4/4")]
+    [InlineData("4/4 3/4 3/4 6/8 4/4", "6 6 1 4/4", "14 14 1 3/4", "20 20 0.5 6/8", "23 23 1 4/4")]
+    // The first ending is short by the pickup that the repeat plays again: the two are one measure.
+    [InlineData("4/4=1 4/4 4/4=3 4/4=1 4/4", "6 6 1 4/4", "10 7 1 4/4")]
+    // A short measure that nothing completes: the next one still starts with its beat 1.
+    [InlineData("4/4 4/4=3 4/4", "6 6 1 4/4", "17 17 1 4/4")]
+    public void GetMetronomeSections_Measures_PutBeatOneOnEveryBarline(string measures, params string[] expected)
+    {
+        var session = new PracticeSession(ScoresInMeters.Create(measures), new FakeTimeProvider());
+        TimeSpan countIn = TimeSpan.FromSeconds(measures.StartsWith("6/8", StringComparison.Ordinal) ? 3 : 4);
+        session.Start(TimeSpan.FromSeconds(10) - countIn);
+
+        IEnumerable<string> sections = session.GetMetronomeSections().Select(section => FormattableString.Invariant(
+            $"{section.Start.TotalSeconds} {section.Grid.Anchor.TotalSeconds} {section.Grid.BeatDuration.TotalSeconds} {section.Grid.TimeSignature.Numerator}/{section.Grid.TimeSignature.BeatNoteValue.Denominator}"));
+
+        Assert.Equal(expected, sections);
+    }
+
     private static Score CreateMelodyScore() =>
         new(
             "Melody",

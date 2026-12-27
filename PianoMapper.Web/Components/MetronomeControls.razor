@@ -7,17 +7,6 @@
         <ActionIcon Kind="@(IsRunning ? ActionIconKind.Stop : ActionIconKind.Play)" />
         <span>@(IsRunning ? "Stop metronome" : "Start metronome")</span>
     </button>
-    @if (IsRunning)
-    {
-        <div class="metronome-beacon" data-metronome-pulse aria-hidden="true">
-            <span class="metronome-beacon-label">Beat</span>
-            <span class="metronome-beacon-count">
-                <span data-metronome-beat-current>—</span><span class="metronome-beacon-separator">/</span><span data-metronome-beat-total>—</span>
-            </span>
-        </div>
-        <TempoFeedback Feedback="Feedback" ShowPulse="false" />
-        <span class="metronome-beat" data-metronome-beat>Beat —</span>
-    }
 </div>
 
 @code {
@@ -26,9 +15,6 @@
 
     [Parameter]
     public bool CanToggle { get; set; }
-
-    [Parameter]
-    public TempoFeedbackTracker Feedback { get; set; } = null!;
 
     [Parameter]
     public EventCallback Toggle { get; set; }

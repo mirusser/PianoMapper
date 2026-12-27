@@ -7,12 +7,10 @@ namespace PianoMapper.Web.Playback;
 /// them, its first beat is over before it sounds.
 /// </summary>
 internal sealed record ScoreClick(
-    TimeSpan BeatDuration,
-    int BeatsPerMeasure,
-    IReadOnlyList<int> GroupStartBeatIndices,
+    IReadOnlyList<MetronomeClickSection> Sections,
     double Volume,
     MetronomeTimbre Timbre)
 {
-    /// <summary>Where in the score it starts to play; the beats are counted from the score's beginning.</summary>
+    /// <summary>Where in the score it starts to play; the sections' times count from the score's beginning.</summary>
     internal TimeSpan ScorePosition { get; init; }
 }

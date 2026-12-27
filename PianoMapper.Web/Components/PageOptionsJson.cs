@@ -48,6 +48,7 @@ internal static class PageOptionsJson
             [nameof(PageOptions.ShowBeatLines)] = options.ShowBeatLines,
             [nameof(PageOptions.ShowFingerings)] = options.ShowFingerings,
             [nameof(PageOptions.ShowNoteLengths)] = options.ShowNoteLengths,
+            [nameof(PageOptions.ShowMetronome)] = options.ShowMetronome,
             [nameof(PageOptions.VisibleMeasureCount)] = options.VisibleMeasureCount,
             [nameof(PageOptions.Octave)] = options.Octave,
             [nameof(PageOptions.KeyLabels)] = options.KeyLabels.ToString(),
@@ -120,6 +121,7 @@ internal static class PageOptionsJson
             ShowBeatLines = Read(stored, nameof(PageOptions.ShowBeatLines), defaults.ShowBeatLines),
             ShowFingerings = Read(stored, nameof(PageOptions.ShowFingerings), defaults.ShowFingerings),
             ShowNoteLengths = Read(stored, nameof(PageOptions.ShowNoteLengths), defaults.ShowNoteLengths),
+            ShowMetronome = Read(stored, nameof(PageOptions.ShowMetronome), defaults.ShowMetronome),
             VisibleMeasureCount = ReadInteger(
                 stored,
                 nameof(PageOptions.VisibleMeasureCount),

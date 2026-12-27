@@ -18,7 +18,7 @@ Ten seconds after a run ends, the next exercise starts by itself. To repeat the 
 
 The name of the score or exercise stands over the grand staff. A score also shows its opus or work number if its file has one, its length, and its key if the ending makes it clear. In free play the space stays empty.
 
-The grand staff header shows a run's count-in, its latest grade, the accuracy at the end, and a start or end button. **Play score** becomes available when a saved score is loaded and audio is enabled. It pauses or resumes playback, and the square stop button ends playback. Set the tempo directly in the BPM field or use the minus and plus buttons; on a phone, upright or on its side, both are in **Staff view**. Open **Timing & metronome** for the manual click and beat indicators. **Start practice** and **End practice** control the timed run from the staff. Use `P` to play or restart the score, `T` to start or retry timed practice, and `C` to abort it. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
+The grand staff header shows a run's count-in, its latest grade, the accuracy at the end, and a start or end button. **Play score** becomes available when a saved score is loaded and audio is enabled. It pauses or resumes playback, and the square stop button ends playback. Set the tempo directly in the BPM field or use the minus and plus buttons; on a phone, upright or on its side, both are in **Staff view**. Select the metronome beside the tempo to start or stop the click; on a phone it stands in the header's top right corner. Its arm reaches one side on every beat, and its weight lights up amber on beat 1 and cyan on the others. It follows every click: the manual one, the count-in, a timed exercise and **Play with click**. Started during a **Start practice** run, it clicks the run's own beats, with beat 1 on the barlines. While a timed exercise or a playing score uses the metronome, you can't start or stop it here. If your device asks for reduced motion, the arm stands still and the weight only lights up. Hide the metronome in **Staff view**, and open **Timing & metronome** for its sound, its volume and how well your playing lands on the beat. **Start practice** and **End practice** control the timed run from the staff. Use `P` to play or restart the score, `T` to start or retry timed practice, and `C` to abort it. The **Color key** explains the marks on graded notes: a check for correct, a cross for wrong pitch, a left or right wedge for early or late, a short or long end tick for hold errors, a dashed head for missed and a plus for extra. In note checking a wrong key appears beside the target with its accidental and stays visible after release until the next key.
 
 ### Note reading
 
@@ -75,18 +75,18 @@ The exercise uses the selected pitch mode, pacing, and tempo. Review and retry w
 
 ## Timing
 
-Timed exercises have an adjustable tempo, a beat indicator, and an optional continuing click.
+Timed exercises have an adjustable tempo and an optional continuing click, which the metronome above the staff shows.
 
 - **Wait for me:** nothing counts or clicks until you play. Your first correct key sets the beat grid at that note's written position, so reading time never counts as lateness, and the click starts on that grid. The exercise waits at each note for the right key.
 - **Play along:** counts in one measure, keeps time, and records missed or extra notes.
 
-A timing gauge above the staff pulses with the click, counts the beat, and shows how far off the beat your latest notes landed.
+A timing gauge above the staff shows how far off the beat your latest notes landed.
 
 How PianoMapper judges a key:
 
 - The click never moves once it starts. The grading anchor owns it for the whole run, so changing controls can't re-phase it mid-exercise.
 - Each key is judged against the nearest matching position within a main beat, at most half a beat early or late, keeping the note's written subdivision.
-- In 6/8 the main beat is a dotted quarter. The indicator counts two beats per bar with three eighth-note subdivisions each, and both main beats get visual and audible emphasis.
+- In 6/8 the main beat is a dotted quarter. The metronome swings twice per bar and lights up less for the eighth notes between, and both main beats get visual and audible emphasis.
 - A key that lands a whole number of main beats away from the previous key (a held note cut short, a skipped beat, a pause) is a wrong beat. The note turns early/late orange and counts as a timing mistake, and the gauge and the review say "a beat late" or "2 beats early". **Note checking** of a loaded score has no gauge, so a message at the top says it there.
 - If you stay a whole beat behind, PianoMapper marks it once, where you slipped. Playing on the wrong subdivision counts as a timing error on every note.
 
@@ -117,7 +117,7 @@ Tuplets that no beam of their own holds together get a bracket. Marks that belon
 
 Playback strikes grace notes just before their main note, which stays on its beat. They last a tenth of a second each, or less after a short note, and take that time from the note before. In practice they are optional: playing them is no mistake, leaving them out costs nothing, and they aren't counted. Tremolos are for reading only: playback holds one as a plain note, and practice doesn't expect the repeated strokes. A score saved before the app could draw tremolos or the C and cut-time signs shows them after you import its file again.
 
-Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with a warning that practice still uses the opening tempo and metronome meter. Import fails with a readable error on more than two staves in total, cue notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
+Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with warnings that practice still uses the opening tempo, and that its count-in uses the opening meter. **Play with click** and a metronome started during timed practice follow the written meters, with beat 1 on the bar lines after a pickup too. Import fails with a readable error on more than two staves in total, cue notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
 
 ### Repeats and endings
 
@@ -153,7 +153,7 @@ How long you hold a key is judged the same in both kinds of practice, and in the
 
 ### Display options
 
-Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Measures per page** for scores and exercises, and on a phone the tempo. The left and right chevrons beneath the notation move between measure pages. Their hover labels are **Previous measure** and **Next measure**. The `[` and `]` shortcuts also change pages. The browser remembers these settings for your next visit, like the options in the other panels. The selected measures, meter and tempo of a loaded score are not among them: opening the score again starts from its own.
+Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Metronome** to show or hide it, **Measures per page** for scores and exercises, and on a phone the tempo. The left and right chevrons beneath the notation move between measure pages. Their hover labels are **Previous measure** and **Next measure**. The `[` and `]` shortcuts also change pages. The browser remembers these settings for your next visit, like the options in the other panels. The selected measures, meter and tempo of a loaded score are not among them: opening the score again starts from its own.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
 - **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note, and fingering numbers take turns in two. Numbers that have no room in two rows are left out. Fewer **Measures per page** make both larger and bring those numbers back. Their settings carry across free play, scores, exercises and review.

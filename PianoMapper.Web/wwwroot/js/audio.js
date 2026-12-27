@@ -13,6 +13,7 @@ import {
     readSoundSourcePreference,
 } from "./audio-preferences.js";
 import { attachAudioClock, detachAudioClock, toAudioTime, toPageTime } from "./audio-clock.js";
+import { startPendulum, stopPendulum } from "./metronome-pendulum.js";
 import {
     clearMidiOutput,
     hasMidiOutput,
@@ -44,10 +45,9 @@ const warmingPianoLayers = new Set();
 // The MP3 bytes of samples that are downloaded, or on their way, but not decoded yet, by file name.
 const pianoSampleDownloads = new Map();
 let metronomeInterval;
-let metronomeAnchorSeconds;
-let metronomeSecondsPerBeat;
-let metronomeBeatsPerMeasure;
-let metronomeGroupStartBeatIndices = [0];
+// The beats it clicks, in stretches of one meter and tempo: each lasts from its `startSeconds` until the next one starts, and
+// counts its beats from its `anchorSeconds`, a beat 1. The first is the one that the next click belongs to.
+let metronomeSections = [];
 let metronomeVolume = 1;
 let metronomeTimbre = "sine";
 let nextMetronomeBeatIndex;
@@ -306,17 +306,20 @@ export async function scheduleScoreAhead(packedEvents, leadSeconds, velocity, cl
     return anchorSeconds;
 }
 
-function startScoreClick(click, scoreStartSeconds) {
-    startMetronome(
-        scoreStartSeconds - click.scorePositionSeconds,
-        click.secondsPerBeat,
-        click.beatsPerMeasure,
-        click.groupStartBeatIndices,
+function startScoreClick(click, playsFromSeconds) {
+    const scoreStartSeconds = playsFromSeconds - click.scorePositionSeconds;
+    clickSections(
+        click.sections.map(section => ({
+            ...section,
+            startSeconds: scoreStartSeconds + section.startSeconds,
+            anchorSeconds: scoreStartSeconds + section.anchorSeconds,
+        })),
+        // Resumed within the start's grace after a beat, it would sound that beat again, just before the score plays on.
+        playsFromSeconds,
         click.volume,
         click.timbre,
         null,
-        // Resumed within the start's grace after a beat, it would sound that beat again, just before the score plays on.
-        Math.ceil(click.scorePositionSeconds / click.secondsPerBeat));
+        metronomeStartGraceSeconds);
 }
 
 // A long score's events arrive as one byte array of float64 triples (frequency, start offset, duration), which Blazor
@@ -438,35 +441,52 @@ export function startMetronome(
     groupStartBeatIndices = [0],
     volume = 1,
     timbre = "sine",
-    beatCount = null,
-    firstBeatIndex = 0) {
+    beatCount = null) {
     ensureReady();
-    stopMetronome();
-
-    metronomeAnchorSeconds = anchorSeconds;
-    metronomeSecondsPerBeat = secondsPerBeat;
-    metronomeBeatsPerMeasure = beatsPerMeasure;
-    metronomeGroupStartBeatIndices = Array.isArray(groupStartBeatIndices) && groupStartBeatIndices.length > 0
+    let groupStarts = Array.isArray(groupStartBeatIndices) && groupStartBeatIndices.length > 0
         ? groupStartBeatIndices.filter(index => Number.isInteger(index) && index >= 0 && index < beatsPerMeasure)
         : Number.isInteger(groupStartBeatIndices) && groupStartBeatIndices > 0
             ? Array.from(
                 { length: Math.ceil(beatsPerMeasure / groupStartBeatIndices) },
                 (_, group) => group * groupStartBeatIndices)
             : [0];
-    if (metronomeGroupStartBeatIndices.length === 0) {
-        metronomeGroupStartBeatIndices = [0];
+    if (groupStarts.length === 0) {
+        groupStarts = [0];
     }
 
+    clickSections(
+        [{ startSeconds: anchorSeconds, anchorSeconds, secondsPerBeat, beatsPerMeasure, groupStartBeatIndices: groupStarts }],
+        audioContext.currentTime - metronomeStartGraceSeconds,
+        volume,
+        timbre,
+        Number.isInteger(beatCount) ? beatCount : null,
+        metronomeStartGraceSeconds);
+}
+
+// Stops the metronome and starts it again on `sections` (see metronomeSections), from their first beat that is not before
+// `firstClickSeconds`.
+function clickSections(sections, firstClickSeconds, volume, timbre, beatCount = null, lateGraceSeconds = 0) {
+    stopMetronome();
+
+    metronomeSections = sections.map(section => ({
+        ...section,
+        beatCount,
+        firstBeatIndex: findBeatIndex(section, Math.max(section.startSeconds, firstClickSeconds)),
+    }));
     metronomeVolume = Math.min(1, Math.max(0, volume));
     metronomeTimbre = timbre === "triangle" ? "triangle" : "sine";
-    metronomeBeatCount = Number.isInteger(beatCount) ? beatCount : null;
-    nextMetronomeBeatIndex = Math.max(
-        firstBeatIndex,
-        Math.ceil((audioContext.currentTime - metronomeStartGraceSeconds - anchorSeconds) / secondsPerBeat));
-    scheduleMetronomeClicks(metronomeStartGraceSeconds);
+    metronomeBeatCount = beatCount;
+    nextMetronomeBeatIndex = metronomeSections[0].firstBeatIndex;
+    startPendulum(metronomeSections);
+    scheduleMetronomeClicks(lateGraceSeconds);
     metronomeInterval = window.setInterval(
         () => scheduleMetronomeClicks(),
         metronomeSchedulerIntervalMilliseconds);
+}
+
+// The first beat of a section at or after a time. The times are rounded, so one a thousandth of a beat past it still counts.
+function findBeatIndex({ anchorSeconds, secondsPerBeat }, timeSeconds) {
+    return Math.max(0, Math.ceil(((timeSeconds - anchorSeconds) / secondsPerBeat) - 0.001));
 }
 
 // Starts the metronome `leadSeconds` from now and returns the audio-clock time of its first beat. The caller cannot pick
@@ -487,6 +507,15 @@ export async function startMetronomeAhead(
     return anchorSeconds;
 }
 
+// Starts the metronome on beats that something else counts already, a practice run, from the first one that is at least
+// `leadSeconds` away. A closer one is left out: it would come late, or be over before the audio thread got it (see
+// scheduleScoreAhead). The clicks are on the audio clock the run was started on, so they keep in step with it.
+export async function startMetronomeAlong(leadSeconds, sections, volume, timbre) {
+    ensureReady();
+    clickSections(sections, await pickAnchorAhead(leadSeconds), volume, timbre);
+    await nextTask();
+}
+
 export function setMetronomeSound(volume, timbre) {
     ensureReady();
     metronomeVolume = Math.min(1, Math.max(0, volume));
@@ -500,8 +529,6 @@ export function stopMetronome() {
     }
 
     for (const click of scheduledMetronomeClicks) {
-        window.clearTimeout(click.pulseTimer);
-        window.clearTimeout(click.pulseClearTimer);
         window.clearTimeout(click.midiSendTimer);
         window.clearTimeout(click.midiEndTimer);
         if (click.oscillator && audioContext && audioContext.state !== "closed") {
@@ -513,7 +540,7 @@ export function stopMetronome() {
     }
 
     scheduledMetronomeClicks.clear();
-    clearMetronomePulse();
+    stopPendulum();
 }
 
 function scheduleMetronomeClicks(lateGraceSeconds = 0) {
@@ -521,44 +548,47 @@ function scheduleMetronomeClicks(lateGraceSeconds = 0) {
         return;
     }
 
-    const firstUnsoundedBeatIndex = Math.max(
-        0,
-        Math.ceil((audioContext.currentTime - lateGraceSeconds - metronomeAnchorSeconds) / metronomeSecondsPerBeat));
-    nextMetronomeBeatIndex = Math.max(nextMetronomeBeatIndex, firstUnsoundedBeatIndex);
     // A count-in is only a few clicks: they are all scheduled at the start, as a slow page is busy past the next one.
     const scheduleUntil = metronomeBeatCount === null
         ? audioContext.currentTime + metronomeLookaheadSeconds
         : Number.POSITIVE_INFINITY;
     while (true) {
-        const clickTime = metronomeAnchorSeconds + (nextMetronomeBeatIndex * metronomeSecondsPerBeat);
+        const [section, nextSection] = metronomeSections;
+        nextMetronomeBeatIndex = Math.max(
+            nextMetronomeBeatIndex,
+            findBeatIndex(section, audioContext.currentTime - lateGraceSeconds));
+        if (nextSection && nextMetronomeBeatIndex >= findBeatIndex(section, nextSection.startSeconds)) {
+            // The page's metronome still shows the section that ends, so it keeps its own list.
+            metronomeSections = metronomeSections.slice(1);
+            nextMetronomeBeatIndex = nextSection.firstBeatIndex;
+            continue;
+        }
+
+        const clickTime = section.anchorSeconds + (nextMetronomeBeatIndex * section.secondsPerBeat);
         if (clickTime > scheduleUntil ||
             (metronomeBeatCount !== null && nextMetronomeBeatIndex >= metronomeBeatCount)) {
             return;
         }
 
-        const isDownbeat = nextMetronomeBeatIndex % metronomeBeatsPerMeasure === 0;
-        const beatInMeasure = nextMetronomeBeatIndex % metronomeBeatsPerMeasure;
-        const isGroupStart = !isDownbeat && metronomeGroupStartBeatIndices.includes(beatInMeasure);
+        const beatInMeasure = nextMetronomeBeatIndex % section.beatsPerMeasure;
+        const isDownbeat = beatInMeasure === 0;
+        const isGroupStart = !isDownbeat && section.groupStartBeatIndices.includes(beatInMeasure);
         scheduleMetronomeClick(
             Math.max(clickTime, audioContext.currentTime),
             isDownbeat,
-            isGroupStart,
-            nextMetronomeBeatIndex);
+            isGroupStart);
         nextMetronomeBeatIndex++;
     }
 }
 
-function scheduleMetronomeClick(startTime, isDownbeat, isGroupStart = false, beatIndex = 0) {
+function scheduleMetronomeClick(startTime, isDownbeat, isGroupStart = false) {
     // Downbeat strongest, a beat group's start (6/8: beats 1 and 4) in between, every other beat plainest.
     const peakGain = (isDownbeat
         ? metronomeDownbeatPeakGain
         : isGroupStart ? 0.45 : 0.35) * metronomeVolume;
     const frequency = isDownbeat ? 1760 : isGroupStart ? 1540 : 1320;
-    const click = { pulseTimer: undefined, pulseClearTimer: undefined };
+    const click = {};
     scheduledMetronomeClicks.add(click);
-    click.pulseTimer = window.setTimeout(
-        () => pulseMetronome(click, isDownbeat, isGroupStart, beatIndex),
-        Math.max(0, (startTime - audioContext.currentTime) * 1000));
 
     // With the FP-10's own sound selected the click belongs on the FP-10 too, next to the notes it plays.
     if (soundSource === externalMidiSoundSource && hasMidiOutput()) {
@@ -618,81 +648,6 @@ function scheduleExternalMidiClick(click, startTime, frequency, peakGain) {
     click.midiEndTimer = window.setTimeout(
         () => scheduledMetronomeClicks.delete(click),
         delayMilliseconds + (metronomeClickDurationSeconds * 1000));
-}
-
-function pulseMetronome(click, isDownbeat, isGroupStart, beatIndex) {
-    // The beat indicator can be on the page twice (the Timing card and the exercise panel): update them together.
-    const pulses = document.querySelectorAll("[data-metronome-pulse]");
-    if (pulses.length === 0) {
-        return;
-    }
-
-    for (const pulse of pulses) {
-        pulse.classList.toggle("metronome-pulse-downbeat", isDownbeat);
-        pulse.classList.toggle("metronome-pulse-group", isGroupStart);
-        pulse.classList.add("metronome-pulse-active");
-    }
-
-    const beatDetails = getMetronomeBeat(beatIndex);
-    for (const label of document.querySelectorAll("[data-metronome-beat]")) {
-        label.textContent = `Beat ${beatDetails.current} of ${beatDetails.total}` +
-            (beatDetails.subdivision ? ` · subdivision ${beatDetails.subdivision} of 3` : "");
-    }
-
-    for (const current of document.querySelectorAll("[data-metronome-beat-current]")) {
-        current.textContent = beatDetails.current;
-    }
-
-    for (const total of document.querySelectorAll("[data-metronome-beat-total]")) {
-        total.textContent = beatDetails.total;
-    }
-
-    for (const pulse of pulses) {
-        pulse.style.setProperty("--metronome-beat-progress", `${beatDetails.current / beatDetails.total}`);
-    }
-
-    click.pulseClearTimer = window.setTimeout(
-        () => clearMetronomePulse(),
-        90);
-}
-
-function clearMetronomePulse() {
-    for (const pulse of document.querySelectorAll("[data-metronome-pulse]")) {
-        pulse.classList.remove("metronome-pulse-active", "metronome-pulse-downbeat", "metronome-pulse-group");
-    }
-}
-
-function getMetronomeBeat(beatIndex) {
-    const beatInMeasure = beatIndex % metronomeBeatsPerMeasure;
-    // Compound meters have two or more complete groups of three eighths. Keep the felt beat distinct from
-    // its subdivisions; simple and irregular meters retain their existing group counts.
-    const isCompound = metronomeGroupStartBeatIndices.length > 1 &&
-        metronomeBeatsPerMeasure === metronomeGroupStartBeatIndices.length * 3 &&
-        metronomeGroupStartBeatIndices.every((start, index) => start === index * 3);
-    if (isCompound) {
-        return {
-            current: Math.floor(beatInMeasure / 3) + 1,
-            total: metronomeGroupStartBeatIndices.length,
-            subdivision: beatInMeasure % 3 + 1,
-        };
-    }
-
-    let groupStart = 0;
-    let nextGroupStart = metronomeBeatsPerMeasure;
-    for (let index = 0; index < metronomeGroupStartBeatIndices.length; index++) {
-        const candidate = metronomeGroupStartBeatIndices[index];
-        if (candidate > beatInMeasure) {
-            nextGroupStart = candidate;
-            break;
-        }
-
-        groupStart = candidate;
-    }
-
-    return {
-        current: beatInMeasure - groupStart + 1,
-        total: nextGroupStart - groupStart,
-    };
 }
 
 // `volume` (0 to 1) scales how loud the note sounds, apart from how hard it is struck: the PC sounds keep the piano sample

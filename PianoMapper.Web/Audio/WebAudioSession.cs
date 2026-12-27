@@ -213,6 +213,20 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             timbre.ToString().ToLowerInvariant(),
             beatCount);
 
+    public ValueTask StartMetronomeAlongAsync(
+        TimeSpan lead,
+        IReadOnlyList<MetronomeClickSection> sections,
+        double volume,
+        MetronomeTimbre timbre,
+        CancellationToken cancellationToken = default) =>
+        GetInitializedModule().InvokeModuleVoidAsync(
+            "startMetronomeAlong",
+            cancellationToken,
+            lead.TotalSeconds,
+            CreateSectionCommands(sections),
+            volume,
+            timbre.ToString().ToLowerInvariant());
+
     public ValueTask StopMetronomeAsync(CancellationToken cancellationToken = default) =>
         GetInitializedModule().InvokeModuleVoidAsync("stopMetronome", cancellationToken);
 
@@ -254,12 +268,20 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             : new
             {
                 ScorePositionSeconds = click.ScorePosition.TotalSeconds,
-                SecondsPerBeat = click.BeatDuration.TotalSeconds,
-                click.BeatsPerMeasure,
-                click.GroupStartBeatIndices,
+                Sections = CreateSectionCommands(click.Sections),
                 click.Volume,
                 Timbre = click.Timbre.ToString().ToLowerInvariant(),
             };
+
+    private static object[] CreateSectionCommands(IReadOnlyList<MetronomeClickSection> sections) =>
+        sections.Select(section => (object)new
+        {
+            StartSeconds = section.Section.Start.TotalSeconds,
+            AnchorSeconds = section.Section.Grid.Anchor.TotalSeconds,
+            SecondsPerBeat = section.Section.Grid.BeatDuration.TotalSeconds,
+            BeatsPerMeasure = section.Section.Grid.TimeSignature.Numerator,
+            section.GroupStartBeatIndices,
+        }).ToArray();
 
     // Frequency, start and duration of every event as one byte array, which Blazor passes across in a few milliseconds
     // where a thousand event objects took a tenth of a second of WebAssembly time. The audio engine names the notes by
