@@ -163,28 +163,66 @@ public sealed partial class MusicXmlScoreReaderTests
     }
 
     [Theory]
-    [InlineData("dacapo=\"yes\"")]
-    [InlineData("fine=\"yes\"")]
-    [InlineData("forward-repeat=\"yes\"")]
-    public void Read_JumpInstruction_IsAcceptedAndReportedAsNotFollowed(string soundAttribute)
+    [InlineData("dacapo=\"yes\"", ScoreDirectionKind.PlaybackDaCapo, "")]
+    [InlineData("fine=\"yes\"", ScoreDirectionKind.PlaybackFine, "")]
+    [InlineData("fine=\"4\"", ScoreDirectionKind.PlaybackFine, "")] // or a duration, for the last note
+    [InlineData("segno=\"s1\"", ScoreDirectionKind.PlaybackSegno, "s1")]
+    [InlineData("coda=\"c1\"", ScoreDirectionKind.PlaybackCoda, "c1")]
+    public void Read_SoundJump_IsKeptBesideItsWords(string soundAttribute, ScoreDirectionKind kind, string name)
     {
-        var result = ReadMeasure($"<direction><direction-type><words>x</words></direction-type><sound {soundAttribute}/></direction>" + QuarterNote());
+        var result = ReadMeasure(
+            QuarterNote() +
+            $"<direction><direction-type><words>x</words></direction-type><sound {soundAttribute}/></direction>" +
+            QuarterNote());
 
-        Assert.Equal(1, WarningCount(result, "jump instruction"));
-        Assert.Single(Assert.Single(result.Score.Measures).Notes);
+        Assert.Equal(
+            [
+                new ScoreDirection(ScoreDirectionKind.Words, 1, Staff.Treble, "x"),
+                new ScoreDirection(kind, 1, Staff.Treble, name),
+            ],
+            Assert.Single(result.Score.Measures).Directions!);
+        Assert.Equal(0, WarningCount(result, "jump instruction"));
     }
 
     [Fact]
-    public void Read_ToCodaAndDalSegnoWithTheirTargets_AreAcceptedAndReported()
+    public void Read_SoundThatSaysNoToAJump_IsNoJump() =>
+        Assert.Null(ReadFirstMeasure("<sound dacapo=\"no\" fine=\"no\"/>").Directions);
+
+    [Fact]
+    public void Read_SoundOfTheMeasure_StandsAtItsOffset()
+    {
+        var measure = ReadFirstMeasure("<sound dacapo=\"yes\"><offset>2</offset></sound>");
+
+        Assert.Equal([new ScoreDirection(ScoreDirectionKind.PlaybackDaCapo, 1, Staff.Treble)], measure.Directions!);
+    }
+
+    [Fact]
+    public void Read_ToCodaAndDalSegnoWithTheirTargets_AreKeptWithTheirNames()
     {
         var result = ReadMeasures(
             $"<measure number=\"1\">{CommonAttributes}<sound segno=\"s1\"/>{QuarterNote()}</measure>" +
             "<measure number=\"2\"><sound tocoda=\"c1\"/><sound dalsegno=\"s1\"/>" + QuarterNote() + "</measure>" +
             "<measure number=\"3\"><sound coda=\"c1\"/>" + QuarterNote() + "</measure>");
 
-        Assert.Equal(2, WarningCount(result, "jump instruction"));
-        Assert.Equal(3, result.Score.Measures.Count);
+        Assert.Equal(0, WarningCount(result, "jump instruction"));
+        Assert.Equal(
+            [
+                (ScoreDirectionKind.PlaybackSegno, "s1"),
+                (ScoreDirectionKind.PlaybackToCoda, "c1"),
+                (ScoreDirectionKind.PlaybackDalSegno, "s1"),
+                (ScoreDirectionKind.PlaybackCoda, "c1"),
+            ],
+            result.Score.Measures.SelectMany(measure => measure.Directions!).Select(mark => (mark.Kind, mark.Text)));
     }
+
+    // A repeat sign that is not printed is not made up here; a jump whose sign or word is missing goes on to the end.
+    [Theory]
+    [InlineData("<sound forward-repeat=\"yes\"/>")]
+    [InlineData("<direction><direction-type><words>D.C. al Fine</words></direction-type><sound dacapo=\"yes\"/></direction>")]
+    [InlineData("<direction><direction-type><words>D.C. al Coda</words></direction-type></direction>")]
+    [InlineData("<direction><direction-type><words>D.S.</words></direction-type></direction>")]
+    public void Read_JumpThatCannotBeFollowedAsWritten_IsReported(string xml) =>
+        Assert.Equal(1, WarningCount(ReadMeasure(QuarterNote() + xml), "jump instruction"));
 
     [Theory]
     [InlineData("dalsegno=\"segno2\"", "segno2")]

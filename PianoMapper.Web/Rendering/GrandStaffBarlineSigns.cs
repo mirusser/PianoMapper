@@ -5,7 +5,7 @@ namespace PianoMapper.Web.Rendering;
 /// <summary>
 /// Which repeat sign a boundary between two measures of a score window is drawn with. Only repeats are read, and only where
 /// they mean something: a forward one on a measure's left barline and a backward one on its right. Whatever else a stored
-/// barline carries (its style, a fermata, a segno or coda sign) draws nothing.
+/// barline carries (its style, a fermata) draws nothing; a segno or coda sign is a <see cref="ScoreDirectionMark"/>.
 /// </summary>
 internal static class GrandStaffBarlineSigns
 {

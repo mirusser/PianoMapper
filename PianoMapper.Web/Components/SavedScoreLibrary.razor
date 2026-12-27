@@ -360,7 +360,7 @@
             if (status is null && score.TimeSignature != shownMeter)
             {
                 status = $"Saved {savedScore.Score.Title} in {FormatMeter(score.TimeSignature)}, " +
-                    $"because its repeats do not fit {FormatMeter(shownMeter)}.";
+                    $"because its repeats or jumps do not fit {FormatMeter(shownMeter)}.";
             }
         }
         catch (Exception exception) when (

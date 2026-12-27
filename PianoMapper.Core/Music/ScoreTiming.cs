@@ -63,7 +63,7 @@ public static class ScoreTiming
 
     /// <summary>
     /// What to save of a <paramref name="source"/> that is <paramref name="shown"/> in another meter: the shown score, unless
-    /// that meter has no place for the source's repeats and endings or changes the written meter sequence.
+    /// that meter has no place for the source's repeats, endings and jumps or changes the written meter sequence.
     /// In that case save the source in its own meter, at the tempo that sounds like the shown one.
     /// </summary>
     public static Score GetScoreToSave(Score source, Score shown)
@@ -72,7 +72,7 @@ public static class ScoreTiming
         ArgumentNullException.ThrowIfNull(shown);
         bool losesMeterChanges = source.Measures.Any(measure => measure.TimeSignature is not null) &&
             !shown.Measures.Any(measure => measure.TimeSignature is not null);
-        if (!losesMeterChanges && (!HasRepeatsOrEndings(source) || HasRepeatsOrEndings(shown)))
+        if (!losesMeterChanges && (!HasRepeatsOrJumps(source) || HasRepeatsOrJumps(shown)))
         {
             return shown;
         }
@@ -84,8 +84,9 @@ public static class ScoreTiming
             new Tempo(shown.Tempo.BeatsPerMinute * sourceBeatsPerShownBeat));
     }
 
-    private static bool HasRepeatsOrEndings(Score score) =>
-        score.Measures.Any(measure => HasRepeatOrEnding(measure.LeftBarline) || HasRepeatOrEnding(measure.RightBarline));
+    private static bool HasRepeatsOrJumps(Score score) =>
+        score.Measures.Any(measure => HasRepeatOrEnding(measure.LeftBarline) || HasRepeatOrEnding(measure.RightBarline)) ||
+        ScoreJumps.Find(score).Returns.Count > 0;
 
     private sealed class MeasureMarks
     {
@@ -102,7 +103,7 @@ public static class ScoreTiming
 
     // Key changes, barline signs, directions and grace notes belong to where they sit in the source; under the new bar lines
     // they go to the measure that holds that musical position, which is the same measure when the meter is unchanged.
-    // Repeats and endings mean something only on a barline, and only together: unless all of them still fall on one,
+    // Repeats, endings and jumps mean something only on a barline, and only together: unless all of them still fall on one,
     // none is kept.
     private static MeasureMarks[] MapMeasureMarks(
         Score source,
@@ -111,7 +112,15 @@ public static class ScoreTiming
         int targetMeasureCount)
     {
         MeasureMarks[] marks = Enumerable.Range(0, targetMeasureCount).Select(_ => new MeasureMarks()).ToArray();
-        bool keepsRepeats = DoRepeatsFallOnBarlines(source, targetTimeSignature, targetBeatsPerSourceBeat);
+        ScoreJumps jumps = ScoreJumps.Find(source);
+        bool keepsRepeats = DoRepeatsFallOnBarlines(source, jumps, targetTimeSignature, targetBeatsPerSourceBeat);
+        var jumpMarks = new Dictionary<ScoreDirection, ScoreJumpMark>(
+            jumps.Marks.SelectMany(mark => mark.Directions.Select(direction => KeyValuePair.Create(direction, mark))),
+            ReferenceEqualityComparer.Instance);
+        // A segno or coda sign on a barline goes with the jumps. In a score without them it only marks the place.
+        ScoreBarline WithoutLostJump(ScoreBarline barline) => keepsRepeats || jumps.Marks.Count == 0
+            ? barline
+            : barline with { Mark = null, MarkCount = plainBarline.MarkCount };
         for (int sourceIndex = 0; sourceIndex < source.Measures.Count; sourceIndex++)
         {
             ScoreMeasure measure = source.Measures[sourceIndex];
@@ -131,12 +140,12 @@ public static class ScoreTiming
 
             if (measure.LeftBarline is { } leftBarline)
             {
-                marks[startMeasure].LeftBarline = MapBarline(leftBarline, marks[startMeasure].LeftBarline, keepsRepeats);
+                marks[startMeasure].LeftBarline = MapBarline(WithoutLostJump(leftBarline), marks[startMeasure].LeftBarline, keepsRepeats);
             }
 
             if (measure.RightBarline is { } rightBarline)
             {
-                marks[endMeasure].RightBarline = MapBarline(rightBarline, marks[endMeasure].RightBarline, keepsRepeats);
+                marks[endMeasure].RightBarline = MapBarline(WithoutLostJump(rightBarline), marks[endMeasure].RightBarline, keepsRepeats);
             }
 
             foreach (ScoreDirection direction in measure.Directions ?? [])
@@ -145,6 +154,26 @@ public static class ScoreTiming
                     startBeats + direction.BeatOffset,
                     targetTimeSignature,
                     targetBeatsPerSourceBeat);
+                if (jumpMarks.TryGetValue(direction, out ScoreJumpMark? jumpMark))
+                {
+                    if (!keepsRepeats)
+                    {
+                        continue;
+                    }
+
+                    // It stays in the measure at its barline, which can start or end inside the source measure.
+                    (int boundary, _) = MapPosition(
+                        ScoreDerivation.GetMeasureStartBeats(source, jumpMark.Boundary),
+                        targetTimeSignature,
+                        targetBeatsPerSourceBeat);
+                    bool endsMeasure = jumpMark.EndsMeasure || boundary == targetMeasureCount;
+                    int jumpMeasure = endsMeasure ? boundary - 1 : boundary;
+                    directionOffset = directionMeasure == jumpMeasure ? directionOffset
+                        : endsMeasure && directionMeasure > jumpMeasure ? targetTimeSignature.Numerator
+                        : 0;
+                    directionMeasure = jumpMeasure;
+                }
+
                 marks[Math.Min(directionMeasure, targetMeasureCount - 1)].Directions.Add(
                     direction with { BeatOffset = directionOffset });
             }
@@ -164,6 +193,7 @@ public static class ScoreTiming
 
     private static bool DoRepeatsFallOnBarlines(
         Score source,
+        ScoreJumps jumps,
         TimeSignature targetTimeSignature,
         double targetBeatsPerSourceBeat)
     {
@@ -177,7 +207,8 @@ public static class ScoreTiming
             .Select((measure, index) =>
                 (!HasRepeatOrEnding(measure.LeftBarline) || IsOnBarline(index)) &&
                 (!HasRepeatOrEnding(measure.RightBarline) || IsOnBarline(index + 1)))
-            .All(isOnBarline => isOnBarline);
+            .All(isOnBarline => isOnBarline) &&
+            jumps.Marks.All(mark => IsOnBarline(mark.Boundary));
     }
 
     private static bool HasRepeatOrEnding(ScoreBarline? barline) =>
@@ -191,9 +222,10 @@ public static class ScoreTiming
     {
         if (!HasRepeatOrEnding(barline))
         {
-            return existing is not null && HasRepeatOrEnding(existing)
+            ScoreBarline merged = existing is not null && HasRepeatOrEnding(existing)
                 ? barline with { Repeat = existing.Repeat, RepeatTimes = existing.RepeatTimes, Ending = existing.Ending }
                 : barline;
+            return existing?.Mark is null ? merged : merged with { Mark = existing.Mark, MarkCount = existing.MarkCount };
         }
 
         if (keepsRepeats)

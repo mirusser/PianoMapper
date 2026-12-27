@@ -210,6 +210,11 @@ public sealed partial class MusicXmlScoreReader
         {
             WorkNumber = ReadWorkNumber(root),
         };
+        for (int incomplete = ScoreJumps.Find(score).IncompleteCount; incomplete > 0; incomplete--)
+        {
+            warnings.Add(JumpInstructionWarning);
+        }
+
         return new MusicXmlReadResult(score, warnings.ToList());
     }
 
@@ -375,9 +380,15 @@ public sealed partial class MusicXmlScoreReader
         return perMinuteValue * unitQuarterNotes.Value * (2.0 - (1.0 / Math.Pow(2.0, dots)));
     }
 
-    private static double? ParseSound(XElement sound, PartState state, MusicXmlImportWarnings warnings)
+    private static double? ParseSound(
+        XElement sound,
+        PartState state,
+        MeasureBuilder measure,
+        double beatOffset,
+        Staff staff,
+        MusicXmlImportWarnings warnings)
     {
-        ReadJumpAttributes(sound, state, warnings);
+        ReadJumpAttributes(sound, state, measure, beatOffset, staff, warnings);
         foreach (var attribute in sound.Attributes())
         {
             if (SoundPlaybackHintAttributes.Contains(attribute.Name.LocalName))

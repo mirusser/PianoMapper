@@ -137,6 +137,82 @@ public sealed class ScorePlayOrderTests
         Assert.Equal(Expand(string.Join(' ', Enumerable.Repeat("1-2", 15)) + " 1 3-4"), order);
     }
 
+    // "$" is a segno and "@" a coda sign over the next measure, "{...}" are words at the end of the last one.
+    [Theory]
+    [InlineData("m m{Fine} m m{D.C. al Fine}", "1-4 1-2")]
+    [InlineData("m $m m{Fine} m{D.S. al Fine}", "1-4 2-3")]
+    [InlineData("m m{To Coda} m m{D.C. al Coda} @m m", "1-4 1-2 5-6")]
+    [InlineData("m $m m{To Coda} m{D.S. al Coda} @m m", "1-4 2-3 5-6")]
+    [InlineData("m m m{D.C.}", "1-3 1-3")] // nothing to stop at: to the end once more
+    [InlineData("m $m m{D.S.}", "1-3 2-3")]
+    [InlineData("m m{D.C.} m", "1-2 1-3")] // taken the first time only
+    [InlineData("$m m $m m{D.S.} m", "1-4 3-5")] // back to the nearest segno
+    [InlineData("m m{Fine} m m{D.C. al Fine} m m", "1-4 1-2")] // what follows the jump is not reached
+    // A jump that names no end stops at whichever it meets first.
+    [InlineData("m m{Fine} m{D.C.}", "1-3 1-2")]
+    [InlineData("m{To Coda} m{Fine} m{D.C.} @m", "1-3 1 4")]
+    // One that names its end passes the other.
+    [InlineData("m{Fine} m{To Coda} m{D.C. al Coda} @m", "1-3 1-2 4")]
+    [InlineData("m{To Coda} m{Fine} m{D.C. al Fine} @m", "1-3 1-2")]
+    [InlineData("m{To Coda} m m{D.C.} m m{D.C. al Coda} @m", "1-3 1-5 1 6")] // the To Coda belongs to the second D.C.
+    // Several jumps and codas.
+    [InlineData("m $m{To Coda} m{D.C. al Coda} @m m{D.S. al Fine}", "1-3 1-2 4-5 2-5")]
+    [InlineData("m m{To Coda} m{D.C. al Coda} @m{Fine} m", "1-3 1-2 4")]
+    [InlineData("m{To Coda} m{To Coda} m{D.C. al Coda} @m m{D.C. al Coda} @m", "1-3 1 4-5 1-2 6")]
+    // Two coda signs without "To Coda": the first is where to leave, wherever at its barline it stands.
+    [InlineData("m m{𝄌} m m{D.C. al Coda} @m m", "1-4 1-2 5-6")]
+    [InlineData("m m @m m{D.C. al Coda} @m m", "1-4 1-2 5-6")]
+    // Marks that lead nowhere.
+    [InlineData("m{Fine}", "1")]
+    [InlineData("$m m{To Coda} m @m m", "1-5")]
+    [InlineData("m m{D.S. al Fine} m", "1-3")]
+    [InlineData("m{D.S.} $m", "1-2")]
+    [InlineData("m m m{D.C. al Fine}", "1-3 1-3")]
+    [InlineData("m m{To Coda} m{D.C. al Coda} m", "1-3 1-4")]
+    [InlineData("m m m{D.C. al Coda} @m", "1-3 1-4")]
+    public void Create_Jumps_GoesBackAndStopsWhereTheySay(string notation, string expected) =>
+        Assert.Equal(Expand(expected), PlayWhole(RepeatTestScores.Parse(notation)));
+
+    // After a D.C. or D.S. repeats are not taken again and the last ending is played.
+    [Theory]
+    [InlineData("|:m m:| m{D.C.}", "1-2 1-3 1-3")]
+    [InlineData("|:m m:|{Fine} |:m m:|{D.C. al Fine}", "1-2 1-2 3-4 3-4 1-2")] // minuet and trio
+    [InlineData("|:m m:|{Fine} |:m m:|{D.C. al Fine con repetizione}", "1-2 1-2 3-4 3-4 1-2 1-2")]
+    [InlineData("|:m m:| m{D.C. con rep.}", "1-2 1-3 1-2 1-3")]
+    [InlineData("|:m m [1 m:|] [2 m{Fine}] m m{D.C. al Fine}", "1-3 1-2 4-6 1-2 4")]
+    [InlineData("|:m [1 m:|] [2 m:|] m{D.C.}", "1-2 1 3-4 1 3-4")]
+    [InlineData("|:m [1 m:|] m{D.C.}", "1-2 1 3 1 3")]
+    [InlineData("|:m $m [1 m:|] [2 m] m{D.S.}", "1-3 1-2 4-5 2 4-5")] // the segno is inside the repeated section
+    [InlineData("|:m $[1 m m:|] [2 m] m{D.S.}", "1-3 1 4-5 2-5")] // or inside an ending
+    [InlineData("m m{To Coda} m{D.C. al Coda} @|:m m:| m", "1-3 1-2 4-5 4-6")] // the coda's own repeats are new
+    // An ending that holds the mark the jump leads to is the one it takes.
+    [InlineData("|:m [1 m{To Coda}:|] [2 m] m{D.C. al Coda} @m", "1-2 1 3-4 1-2 5")]
+    // A D.C. can close a first ending, with the repeat sign or in its place.
+    [InlineData("|:m [1 m{D.C.}:|] [2 m] m", "1-2 1 3-4")]
+    [InlineData("m m [1 m{D.C. al Fine}] [2 m{Fine}] m", "1-3 1-2 4")]
+    public void Create_JumpsWithRepeats_TakesTheRepeatsOnce(string notation, string expected) =>
+        Assert.Equal(Expand(expected), PlayWhole(RepeatTestScores.Parse(notation)));
+
+    // As for a repeated section, everything a jump needs has to be selected.
+    [Theory]
+    [InlineData("m m{Fine} m m{D.C. al Fine} m", 1, 4, "1-4 1-2")]
+    [InlineData("m m{Fine} m m{D.C. al Fine} m", 2, 5, "2-5")]
+    [InlineData("m m{Fine} m m{D.C. al Fine} m", 1, 3, "1-3")]
+    [InlineData("m $m m{To Coda} m{D.S. al Coda} @m m", 2, 5, "2-4 2-3 5")]
+    [InlineData("m $m m{To Coda} m{D.S. al Coda} @m m", 2, 4, "2-4")]
+    [InlineData("m $m m{To Coda} m{D.S. al Coda} @m m", 3, 6, "3-6")]
+    public void Create_SelectedMeasures_FollowsOnlyWholeJumps(string notation, int first, int last, string expected) =>
+        Assert.Equal(Expand(expected), Play(RepeatTestScores.Parse(notation), first, last));
+
+    [Fact]
+    public void Create_ManyJumps_AreCapped()
+    {
+        string notation = string.Concat(Enumerable.Repeat("m{D.C.} ", 20));
+
+        // Every followed jump plays one measure more than the one before it; the last leg goes on to the end.
+        Assert.Equal(Enumerable.Range(1, 16).Sum() + 20, PlayWhole(RepeatTestScores.Parse(notation)).Count);
+    }
+
     private static IReadOnlyList<int> PlayWhole(Score score) => Play(score, 1, score.Measures.Count);
 
     // Measure numbers count from 1, as printed.

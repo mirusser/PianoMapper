@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace PianoMapper.Music;
 
-// <barline> content (repeats, voltas, styles, fermatas, segno and coda signs) and the jump targets of <sound>.
+// <barline> content (repeats, voltas, styles, fermatas, segno and coda signs) and the jumps of <sound>.
 public sealed partial class MusicXmlScoreReader
 {
     private const string BarStyleWarning = "bar-style";
@@ -11,6 +11,8 @@ public sealed partial class MusicXmlScoreReader
     private const string JumpInstructionWarning = "jump instruction";
     private const string BarlineElementName = "barline";
     private const string EndingElementName = "ending";
+    private const string SegnoElementName = "segno";
+    private const string CodaElementName = "coda";
 
     private static void ParseBarline(XElement barline, MeasureBuilder measure, MusicXmlImportWarnings warnings)
     {
@@ -75,9 +77,9 @@ public sealed partial class MusicXmlScoreReader
                 case FermataElementName:
                     fermata ??= ParseFermataElement(element);
                     break;
-                case "segno":
-                case "coda":
-                    var elementMark = name == "segno" ? ScoreBarlineMark.Segno : ScoreBarlineMark.Coda;
+                case SegnoElementName:
+                case CodaElementName:
+                    var elementMark = name == SegnoElementName ? ScoreBarlineMark.Segno : ScoreBarlineMark.Coda;
                     if (mark is { } existingMark && existingMark != elementMark)
                     {
                         throw new InvalidDataException(
@@ -155,27 +157,47 @@ public sealed partial class MusicXmlScoreReader
                 added.Mark ?? existing.Mark,
                 added.Mark is null ? existing.MarkCount : added.MarkCount);
 
-    // <sound> names the targets of jumps and the jumps themselves. These jumps are not followed, so they are reported;
-    // a jump to a target the file never defines is a malformed file.
-    private static void ReadJumpAttributes(XElement sound, PartState state, MusicXmlImportWarnings warnings)
+    // <sound> names the targets of jumps and the jumps themselves. A jump to a target the file never defines is a malformed
+    // file; a forward repeat that is not printed is reported, because only printed ones are followed.
+    private static void ReadJumpAttributes(
+        XElement sound,
+        PartState state,
+        MeasureBuilder measure,
+        double beatOffset,
+        Staff staff,
+        MusicXmlImportWarnings warnings)
     {
+        void Add(ScoreDirectionKind kind, string name = "") =>
+            measure.Directions.Add(new ScoreDirection(kind, beatOffset, staff, name));
+
         foreach (var attribute in sound.Attributes())
         {
             string value = attribute.Value;
             switch (attribute.Name.LocalName)
             {
-                case "segno" or "coda":
-                    state.JumpTargets.Add((attribute.Name.LocalName, value));
+                case SegnoElementName:
+                    state.JumpTargets.Add((SegnoElementName, value));
+                    Add(ScoreDirectionKind.PlaybackSegno, value);
+                    break;
+                case CodaElementName:
+                    state.JumpTargets.Add((CodaElementName, value));
+                    Add(ScoreDirectionKind.PlaybackCoda, value);
                     break;
                 case "dalsegno":
-                    state.JumpReferences.Add(("segno", value));
-                    warnings.Add(JumpInstructionWarning);
+                    state.JumpReferences.Add((SegnoElementName, value));
+                    Add(ScoreDirectionKind.PlaybackDalSegno, value);
                     break;
                 case "tocoda":
-                    state.JumpReferences.Add(("coda", value));
-                    warnings.Add(JumpInstructionWarning);
+                    state.JumpReferences.Add((CodaElementName, value));
+                    Add(ScoreDirectionKind.PlaybackToCoda, value);
                     break;
-                case "dacapo" or "fine" or "forward-repeat":
+                case "dacapo" when value != "no":
+                    Add(ScoreDirectionKind.PlaybackDaCapo);
+                    break;
+                case "fine" when value != "no":
+                    Add(ScoreDirectionKind.PlaybackFine);
+                    break;
+                case "forward-repeat":
                     warnings.Add(JumpInstructionWarning);
                     break;
             }
@@ -188,7 +210,7 @@ public sealed partial class MusicXmlScoreReader
         {
             if (!state.JumpTargets.Contains((kind, id)))
             {
-                string jump = kind == "segno" ? "dalsegno" : "tocoda";
+                string jump = kind == SegnoElementName ? "dalsegno" : "tocoda";
                 throw new InvalidDataException(
                     $"MusicXML <sound {jump}=\"{id}\"> jumps to a <sound {kind}=\"{id}\"> that the score does not contain.");
             }

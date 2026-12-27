@@ -67,7 +67,7 @@ public sealed partial class MusicXmlScoreReader
             }
         }
 
-        if (((sound is null ? null : ParseSound(sound, state, warnings)) ?? metronomeTempo) is { } tempo)
+        if (((sound is null ? null : ParseSound(sound, state, measure, beatOffset, staff, warnings)) ?? metronomeTempo) is { } tempo)
         {
             ApplyTempo(tempo, state, measure, warnings, beatOffset, staff, firstDirectionIndex);
         }
@@ -149,10 +149,10 @@ public sealed partial class MusicXmlScoreReader
                 }
 
                 break;
-            case "segno":
+            case SegnoElementName:
                 Add(ScoreDirectionKind.Segno);
                 break;
-            case "coda":
+            case CodaElementName:
                 Add(ScoreDirectionKind.Coda);
                 break;
             default:

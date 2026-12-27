@@ -375,6 +375,12 @@ public sealed class MusicXmlScoreWriterTests
                         new ScoreDirection(ScoreDirectionKind.Metronome, 0, Staff.Treble, "\U0001D158\U0001D165\U0001D16E. = 66"),
                         new ScoreDirection(ScoreDirectionKind.Metronome, 0, Staff.Treble, "\U0001D157\U0001D165 = \U0001D158\U0001D165"),
                         new ScoreDirection(ScoreDirectionKind.ChordSymbol, 0, Staff.Treble, "C"),
+                        new ScoreDirection(ScoreDirectionKind.PlaybackSegno, 0, Staff.Treble, "s1"),
+                        new ScoreDirection(ScoreDirectionKind.PlaybackCoda, 2, Staff.Treble, "c1"),
+                        new ScoreDirection(ScoreDirectionKind.PlaybackFine, 2, Staff.Treble),
+                        new ScoreDirection(ScoreDirectionKind.PlaybackToCoda, 3, Staff.Treble, "c1"),
+                        new ScoreDirection(ScoreDirectionKind.PlaybackDalSegno, 3, Staff.Treble, "s1"),
+                        new ScoreDirection(ScoreDirectionKind.PlaybackDaCapo, 3, Staff.Treble),
                     ]),
                 new ScoreMeasure(
                     [Note(NoteLetter.C, 5, dottedHalf, 3, 0)],

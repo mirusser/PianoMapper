@@ -64,7 +64,7 @@ public sealed class ScorePerformance
 
     /// <summary>
     /// The performance of the measures <paramref name="firstMeasure"/> to <paramref name="lastMeasure"/> of
-    /// <paramref name="loadedScore"/>, following its repeats and endings (see <see cref="ScorePlayOrder"/>).
+    /// <paramref name="loadedScore"/>, following its repeats, endings and jumps (see <see cref="ScorePlayOrder"/>).
     /// </summary>
     /// <param name="selectedScore">Those measures as a score of their own, as they are shown.</param>
     public static ScorePerformance Create(Score loadedScore, Score selectedScore, int firstMeasure, int lastMeasure)

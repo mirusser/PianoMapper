@@ -23,4 +23,14 @@ public enum ScoreDirectionKind
     ChordSymbol,
     /// <summary>A playback tempo change without a printed metronome mark.</summary>
     PlaybackTempo,
+    /// <summary>
+    /// A jump or its target as MusicXML's &lt;sound&gt; gives it, without anything printed; <see cref="ScoreDirection.Text"/>
+    /// is the name that pairs the two.
+    /// </summary>
+    PlaybackDaCapo,
+    PlaybackDalSegno,
+    PlaybackToCoda,
+    PlaybackFine,
+    PlaybackSegno,
+    PlaybackCoda,
 }

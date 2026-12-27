@@ -61,6 +61,25 @@ public sealed class ScorePageVisitsTests
         Assert.Equal(11, GetActiveFirstMeasure(Assert.Single(states)));
     }
 
+    // Forward over pages that are skipped, and back to a page long gone.
+    [Fact]
+    public void GetState_DalSegnoAlCoda_ShowsTheSegnosAndTheCodasPageBeforeTheirJump()
+    {
+        ScorePerformance performance = CreatePerformance(
+            RepeatTestScores.Parse("m m $m m{To Coda} m m m m m m{D.S. al Coda} @m m"));
+        var visits = new ScorePageVisits(performance, visibleMeasureCount: 2);
+
+        (int? Active, int? Next)[] pages =
+        [
+            .. Enumerable.Range(0, performance.WrittenMeasures.Count)
+                .Select(played => visits.GetState(played * BeatsPerMeasure))
+                .Select(state => (GetActiveFirstMeasure(state), state.IsOtherRowNext ? GetOtherFirstMeasure(state) : null))
+                .Distinct(),
+        ];
+
+        Assert.Equal([(1, 3), (3, 5), (5, 7), (7, 9), (9, 3), (3, 11), (11, null)], pages);
+    }
+
     [Theory]
     [MemberData(nameof(VisibleMeasureCounts))]
     public void GetState_ReferenceStructure_ShowsThePlayedMeasureAndThePagePlayedNext(int visibleMeasureCount)

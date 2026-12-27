@@ -15,6 +15,8 @@ internal static class GrandStaffDirectionBuilder
     private const double NarrowBreakOpening = 0.4;
     private const double WideBreakOpening = 0.6;
 
+    private const double BeatComparisonTolerance = 1e-9;
+
     internal static bool IsVisible(ScoreDirectionMark mark, int firstMeasureIndex, int lastMeasureIndexExclusive) =>
         mark.Start.MeasureIndex < lastMeasureIndexExclusive &&
         (mark.Start.MeasureIndex >= firstMeasureIndex || mark.End?.CompareTo((firstMeasureIndex, 0)) > 0);
@@ -39,14 +41,15 @@ internal static class GrandStaffDirectionBuilder
         foreach (ScoreDirectionMark mark in visibleMarks)
         {
             bool startsHere = mark.Start.MeasureIndex >= firstMeasureIndex;
-            double x = startsHere
-                ? measureLayouts[mark.Start.MeasureIndex].GetHeadX(mark.Start.Beat)
-                : measureLayouts[firstMeasureIndex].StartX;
+            ScoreNotationMeasureLayout layout = measureLayouts[startsHere ? mark.Start.MeasureIndex : firstMeasureIndex];
+            bool isOnBarline = mark.EndsMeasure ||
+                (mark.IsJumpTarget && mark.Start.Beat >= layout.LengthInBeats - BeatComparisonTolerance);
+            double x = !startsHere ? layout.StartX : isOnBarline ? layout.EndX : layout.GetHeadX(mark.Start.Beat);
             double y = getLaneY(mark.Lane);
             if (mark.Kind != GrandStaffDirectionKind.Hairpin)
             {
                 directions.Add(new GrandStaffDirection(
-                    mark.Kind, startsHere ? mark.Text : ScoreDirectionMark.HeldPedal, x, y));
+                    mark.Kind, startsHere ? mark.Text : ScoreDirectionMark.HeldPedal, x, y, mark.EndsMeasure));
                 continue;
             }
 
@@ -66,9 +69,9 @@ internal static class GrandStaffDirectionBuilder
                 mark.Text,
                 x,
                 y,
-                endX,
-                mark.IsDiminuendo ? 1 - startOpening : startOpening,
-                mark.IsDiminuendo ? 1 - endOpening : endOpening));
+                EndX: endX,
+                StartOpening: mark.IsDiminuendo ? 1 - startOpening : startOpening,
+                EndOpening: mark.IsDiminuendo ? 1 - endOpening : endOpening));
         }
 
         return directions;

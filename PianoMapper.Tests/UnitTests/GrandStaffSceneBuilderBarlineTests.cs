@@ -201,7 +201,6 @@ public sealed partial class GrandStaffSceneBuilderTests
         { new ScoreBarline(ScoreBarlineStyle.Double), new ScoreBarline(ScoreBarlineStyle.Double) },
         { new ScoreBarline(ScoreBarlineStyle.Final), new ScoreBarline(ScoreBarlineStyle.Final) },
         { new ScoreBarline(Fermata: ScoreFermata.Upright), new ScoreBarline(Fermata: ScoreFermata.Upright) },
-        { new ScoreBarline(Mark: ScoreBarlineMark.Segno), new ScoreBarline(Mark: ScoreBarlineMark.Coda) },
         // A repeat on the wrong side of its measure is not one a reader of the score would see.
         { backwardRepeat, forwardRepeat },
     };

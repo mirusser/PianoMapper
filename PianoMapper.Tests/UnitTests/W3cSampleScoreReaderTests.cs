@@ -94,7 +94,7 @@ public sealed partial class W3cSampleScoreReaderTests
         ["parts-groups.invalid.musicxml"] = Fails<NotSupportedException>("<staves>"),
 
         // Fourteen whole-measure rests carrying every repeat construct: forward/backward repeats with counts, voltas,
-        // segno, coda and to-coda marks, D.C. / D.S. / Fine. The jumps are reported because playback is linear.
+        // segno, coda and to-coda marks, D.C. / D.S. / Fine.
         ["repeats-jumps.musicxml"] = Imports(result =>
         {
             Assert.Equal(14, result.Score.Measures.Count);
@@ -114,7 +114,15 @@ public sealed partial class W3cSampleScoreReaderTests
             Assert.Equal(5, endings.Count(ending => ending.Type == ScoreEndingType.Start));
             Assert.Equal(4, endings.Count(ending => ending.Type == ScoreEndingType.Stop));
             Assert.Equal(1, endings.Count(ending => ending.Type == ScoreEndingType.Discontinue));
-            Assert.Equal(4, WarningCount(result, "jump instruction"));
+            Assert.Equal(0, WarningCount(result, "jump instruction"));
+            // The To Coda stands in the first ending, so that is the ending the D.C. takes. Endings numbered 1, 3, 5, 7 and
+            // 2, 4, 6 are played once each, because their numbers are not in order.
+            Assert.Equal(
+                [
+                    1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 5, 6, 3, 5, 6, 3, 5, 6, 3, 5, 6, 7, 8, 9, 8, 10, 8, 11, 12,
+                    1, 2, 3, 4, 13, 14, 7, 8,
+                ],
+                ScorePlayOrder.Create(result.Score, 0, 13).Select(measure => measure + 1));
         }),
 
         // W3C's invalid variant: a barline holding a segno together with a coda, and a D.S. to a segno that is not

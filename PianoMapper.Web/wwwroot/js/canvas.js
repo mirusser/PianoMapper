@@ -358,7 +358,10 @@ const directionSignPattern = /([𝆮𝆯𝄋𝄌])/u;
 // The words of a dynamic that are all letters with an outline: the "p" of "subito p".
 const dynamicLettersPattern = new RegExp(`(?<!\\S)([${Object.keys(dynamicLetters).join("")}]+)(?!\\S)`, "u");
 const directionTextOutdentInStaffSpaces = 0.6;
+// A space between words is about as wide as the first gap, so "D.S. al Coda" would read as one phrase with the coda sign of
+// the next measure. The second one, four such spaces, goes between what ends a measure and whatever follows it.
 const directionGapInStaffSpaces = 0.5;
+const directionMeasureGapInStaffSpaces = 2;
 const directionBoxPaddingInStaffSpaces = 0.3;
 const hairpinOpeningInStaffSpaces = 1.2;
 const grandStaffBraceGapPixels = 5;
@@ -3791,11 +3794,14 @@ function drawDynamicLetters(context, letters, left, baselineY, staffSpace) {
 }
 
 /**
- * Where the texts of one lane go, left to right: each at its onset, pushed on just far enough to clear the one before it,
- * and back again where that would run past the end of the staff. A dynamic also stands clear of a barline beside its onset.
+ * Where the texts of one lane go, left to right: each at its onset, or up to its barline for a jump, which moves back into
+ * its measure to stand well clear of what the next one starts with. They are pushed on just far enough to clear the one
+ * before, and back again where that would run past the end of the staff. A dynamic also stands clear of a barline beside its
+ * onset.
  */
 function placeDirectionTexts(context, lane, barlines, y, width, staffSpace) {
-    const gap = staffSpace * directionGapInStaffSpaces;
+    const getGapAfter = ({ direction }) =>
+        staffSpace * (direction.endsAtX ? directionMeasureGapInStaffSpaces : directionGapInStaffSpaces);
     context.textBaseline = "alphabetic";
     const texts = lane
         .filter(direction => direction.kind !== directionKinds.hairpin)
@@ -3814,24 +3820,40 @@ function placeDirectionTexts(context, lane, barlines, y, width, staffSpace) {
                 direction,
                 parts,
                 width: textWidth,
-                left: x + barlineOffset - (isCentered ? textWidth / 2 : staffSpace * directionTextOutdentInStaffSpaces),
+                left: direction.endsAtX
+                    ? x - textWidth
+                    : x + barlineOffset - (isCentered ? textWidth / 2 : staffSpace * directionTextOutdentInStaffSpaces),
             };
         })
-        // At one onset the dynamic keeps its place, and the words follow it ("p dolce").
+        // At one onset the dynamic keeps its place, and the words follow it ("p dolce"). A sign on a barline follows the words
+        // that end there.
         .sort((first, second) => (first.direction.x - second.direction.x) ||
+            Boolean(second.direction.endsAtX) - Boolean(first.direction.endsAtX) ||
             (second.direction.kind === directionKinds.dynamics) - (first.direction.kind === directionKinds.dynamics));
-    let previousRight = -Infinity;
-    for (const text of texts) {
-        text.left = Math.max(text.left, previousRight + gap);
-        previousRight = text.left + text.width;
+    const moveBack = isMovable => {
+        let nextLeft = Infinity;
+        for (const text of texts.toReversed()) {
+            if (isMovable(text)) {
+                const limit = Math.min(mapX(scoreCursorX1, width), nextLeft - getGapAfter(text));
+                text.left = Math.min(text.left, limit - text.width);
+            }
+
+            nextLeft = text.left;
+        }
+    };
+    moveBack(({ direction }) => direction.endsAtX);
+    for (const [index, text] of texts.entries()) {
+        const previous = texts[index - 1];
+        if (previous) {
+            const start = previous.left + previous.width;
+            // A jump stands as clear of what comes before it as its barline leaves room for.
+            const roomBefore = text.direction.endsAtX ? mapX(text.direction.x, width) - text.width - start : 0;
+            const gap = Math.max(getGapAfter(previous), Math.min(roomBefore, staffSpace * directionMeasureGapInStaffSpaces));
+            text.left = Math.max(text.left, start + gap);
+        }
     }
 
-    let limit = mapX(scoreCursorX1, width);
-    for (const text of texts.toReversed()) {
-        text.left = Math.min(text.left, limit - text.width);
-        limit = text.left - gap;
-    }
-
+    moveBack(() => true);
     return texts;
 }
 

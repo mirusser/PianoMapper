@@ -121,6 +121,31 @@ public sealed class ScorePerformanceTests
         Assert.Equal([1, null, 1, null], played.Measures.Select(measure => measure.LengthInBeats));
     }
 
+    // Played measures 1-4, 2-3 and 5-6: back to the segno, on to the coda.
+    [Theory]
+    [InlineData(15.5, 15.5)]
+    [InlineData(16, 4)] // the segno
+    [InlineData(23.5, 11.5)]
+    [InlineData(24, 16)] // the coda, over the measure with the D.S.
+    [InlineData(32, 24)] // the end, and past it
+    public void ToWrittenBeats_DalSegnoAlCoda_FollowsTheJumps(double playedBeats, double expected)
+    {
+        ScorePerformance performance = Create(RepeatTestScores.Parse("m $m m{To Coda} m{D.S. al Coda} @m m"));
+
+        Assert.Equal([0, 1, 2, 3, 1, 2, 4, 5], performance.WrittenMeasures);
+        Assert.Equal(expected, performance.ToWrittenBeats(playedBeats));
+    }
+
+    [Fact]
+    public void ToWrittenBeats_DaCapoAlFine_LeavesTheNotationAtTheFine()
+    {
+        ScorePerformance performance = Create(RepeatTestScores.Parse("m m{Fine} m m{D.C. al Fine}"));
+
+        Assert.Equal([0, 1, 2, 3, 0, 1], performance.WrittenMeasures);
+        Assert.Equal(7.5, performance.ToWrittenBeats(23.5));
+        Assert.Equal(16, performance.ToWrittenBeats(24));
+    }
+
     /// <summary>A measure states its meter only where it changes, and a repeat can go back to before the change.</summary>
     [Fact]
     public void Create_RepeatAcrossAMeterChange_PlaysEveryMeasureInItsWrittenMeter()

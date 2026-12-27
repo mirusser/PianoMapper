@@ -384,6 +384,8 @@ public sealed class ScoreDocumentSerializerTests
             new(ScoreDirectionKind.Dynamics, 1.5, Staff.Bass, "mf", IsBelow: true),
             new(ScoreDirectionKind.CrescendoStart, 0, Staff.Treble, IsBelow: true, Number: 2),
             new(ScoreDirectionKind.ChordSymbol, 2, Staff.Treble, "Cmaj7/E"),
+            new(ScoreDirectionKind.Words, 4, Staff.Treble, "D.S. al Fine"),
+            new(ScoreDirectionKind.PlaybackDalSegno, 4, Staff.Treble, "s1"),
         ];
         var expected = new Score(
             "Directions",

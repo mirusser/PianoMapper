@@ -20,6 +20,15 @@ internal sealed record ScoreDirectionMark(
 
     internal static string HeldPedal => $"({PedalDown})";
 
+    /// <summary>Whether its words are a jump, which is taken at the end of the measure, or a Fine.</summary>
+    internal bool EndsMeasure =>
+        JumpKind is ScoreJumpKind.DaCapo or ScoreJumpKind.DalSegno or ScoreJumpKind.ToCoda or ScoreJumpKind.Fine;
+
+    /// <summary>Whether it is a segno or a coda, where a jump goes on.</summary>
+    internal bool IsJumpTarget => JumpKind is ScoreJumpKind.Segno or ScoreJumpKind.Coda;
+
+    private ScoreJumpKind? JumpKind => ScoreJumpInstruction.Read(Text)?.Kind;
+
     internal static IReadOnlyList<ScoreDirectionMark> Find(Score score)
     {
         var marks = new List<ScoreDirectionMark>();
@@ -27,7 +36,13 @@ internal sealed record ScoreDirectionMark(
         int? openPedalIndex = null;
         for (int measureIndex = 0; measureIndex < score.Measures.Count; measureIndex++)
         {
-            foreach (ScoreDirection direction in (score.Measures[measureIndex].Directions ?? []).OrderBy(item => item.BeatOffset))
+            ScoreMeasure measure = score.Measures[measureIndex];
+            if (ReadBarlineSign(measure.LeftBarline, (measureIndex, 0)) is { } openingSign)
+            {
+                AddText(marks, openingSign);
+            }
+
+            foreach (ScoreDirection direction in (measure.Directions ?? []).OrderBy(item => item.BeatOffset))
             {
                 (int, double) at = (measureIndex, direction.BeatOffset);
                 ScoreDirectionLane lane = GetLane(direction);
@@ -43,10 +58,10 @@ internal sealed record ScoreDirectionMark(
                         AddText(marks, new(GrandStaffDirectionKind.Text, lane, at, direction.Text));
                         break;
                     case ScoreDirectionKind.Segno:
-                        AddText(marks, new(GrandStaffDirectionKind.Text, lane, at, "𝄋"));
+                        AddText(marks, new(GrandStaffDirectionKind.Text, lane, at, ScoreJumpInstruction.SegnoSign));
                         break;
                     case ScoreDirectionKind.Coda:
-                        AddText(marks, new(GrandStaffDirectionKind.Text, lane, at, "𝄌"));
+                        AddText(marks, new(GrandStaffDirectionKind.Text, lane, at, ScoreJumpInstruction.CodaSign));
                         break;
                     case ScoreDirectionKind.Rehearsal:
                         AddText(marks, new(GrandStaffDirectionKind.BoxedText, lane, at, direction.Text));
@@ -80,30 +95,68 @@ internal sealed record ScoreDirectionMark(
                             _ => PedalUp + PedalDown,
                         }));
                         break;
-                    case ScoreDirectionKind.PlaybackTempo:
+                    case ScoreDirectionKind.PlaybackTempo or ScoreDirectionKind.PlaybackDaCapo or
+                        ScoreDirectionKind.PlaybackDalSegno or ScoreDirectionKind.PlaybackToCoda or
+                        ScoreDirectionKind.PlaybackFine or ScoreDirectionKind.PlaybackSegno or ScoreDirectionKind.PlaybackCoda:
                         break;
                     default:
                         throw new ArgumentOutOfRangeException(nameof(score), direction.Kind, null);
                 }
+            }
+
+            (int, double) end = (measureIndex, measure.LengthInBeats ?? score.TimeSignature.Numerator);
+            if (ReadBarlineSign(measure.RightBarline, end) is { } closingSign)
+            {
+                AddClosingSign(marks, closingSign);
             }
         }
 
         return marks;
     }
 
-    // "Allegro" and its metronome mark read as one line of text, and both staves' "f" at one moment is one dynamic.
+    private static ScoreDirectionMark? ReadBarlineSign(ScoreBarline? barline, (int, double) at) => barline?.Mark is { } sign
+        ? new(
+            GrandStaffDirectionKind.Text,
+            ScoreDirectionLane.AboveStaves,
+            at,
+            sign == ScoreBarlineMark.Segno ? ScoreJumpInstruction.SegnoSign : ScoreJumpInstruction.CodaSign)
+        : null;
+
+    // As in ScoreJumps, a sign on the right barline is what the next measure starts with, except that "To Coda" takes a coda.
+    private static void AddClosingSign(List<ScoreDirectionMark> marks, ScoreDirectionMark sign)
+    {
+        int toCodaIndex = marks.FindIndex(mark =>
+            sign.JumpKind == ScoreJumpKind.Coda && mark.JumpKind == ScoreJumpKind.ToCoda &&
+            mark.Lane == sign.Lane && mark.Start.MeasureIndex == sign.Start.MeasureIndex);
+        if (toCodaIndex < 0)
+        {
+            marks.Add(sign);
+        }
+        else
+        {
+            marks[toCodaIndex] = marks[toCodaIndex].Append(sign.Text);
+        }
+    }
+
+    // "Allegro" and its metronome mark read as one line of text, and both staves' "f" at one moment is one dynamic. A jump
+    // belongs to the end of the measure, so only its own parts join it: "D.C. al" and "Fine", or "To Coda" and its sign.
     private static void AddText(List<ScoreDirectionMark> marks, ScoreDirectionMark mark)
     {
-        int index = marks.FindIndex(item => item.Kind == mark.Kind && item.Lane == mark.Lane && item.Start == mark.Start);
+        int index = marks.FindIndex(item =>
+            item.Kind == mark.Kind && item.Lane == mark.Lane && item.Start == mark.Start &&
+            (item.Append(mark.Text).EndsMeasure || !(item.EndsMeasure || mark.EndsMeasure)));
         if (index < 0)
         {
             marks.Add(mark);
         }
-        else if (!marks[index].Text.Split(' ').Contains(mark.Text))
+        else
         {
-            marks[index] = marks[index] with { Text = $"{marks[index].Text} {mark.Text}" };
+            marks[index] = marks[index].Append(mark.Text);
         }
     }
+
+    private ScoreDirectionMark Append(string text) =>
+        Text.Split(' ').Contains(text) ? this : this with { Text = $"{Text} {text}" };
 
     private static ScoreDirectionLane GetLane(ScoreDirection direction) => direction switch
     {

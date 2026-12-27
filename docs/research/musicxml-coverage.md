@@ -103,7 +103,7 @@ All of these are accepted and dropped before the scene is built, so nothing can 
 
 - `<direction-type>` content: `words` (tempo and expression text), `dynamics`, `wedge` (hairpins), `pedal`, `metronome`, `rehearsal`, `segno`/`coda`. Only `octave-shift` is used.
 - `<lyric>`, `<dynamics>` inside `<notations>`, and `<print>` layout hints.
-- Repeat barlines: accepted (probe B01) but not drawn, and playback is linear (`README.md:145`). **Update 2026-11-29:** repeat signs and volta (`<ending>`) brackets are imported and drawn (`GrandStaffBarlineSigns.cs`, `ScoreEndingBracket.cs`); browser playback, practice and note checking can follow them (`ScorePerformance.cs`). The other barline styles, barline fermatas, segno and coda signs are stored but not drawn; jump instructions are not followed.
+- Repeat barlines: accepted (probe B01) but not drawn, and playback is linear (`README.md:145`). **Update 2026-11-29:** repeat signs and volta (`<ending>`) brackets are imported and drawn (`GrandStaffBarlineSigns.cs`, `ScoreEndingBracket.cs`); browser playback, practice and note checking can follow them (`ScorePerformance.cs`). The other barline styles and barline fermatas are stored but not drawn. **Update 2026-12-27:** segno and coda signs on a barline are drawn, and D.C., D.S., To Coda, coda and Fine are stored and followed, from `<sound>` and from the printed marks (`ScoreJumps.cs`, `ScorePlayOrder.cs`). `<sound forward-repeat>` is still only reported.
 - In imported scores: **rests and ties** (`Piano.razor:2848-2851`, `README.md:153`). Voice numbers are not stored either; voices are inferred from `<chord/>` and onset (`docs/plans/chord-voice-identity-and-spacing.md`).
 
 ### 4. Renderer approximations (drawn, but not as engraved)

@@ -3,18 +3,26 @@ using System.Globalization;
 namespace PianoMapper.Music;
 
 /// <summary>
-/// The order a score's measures are played in when its repeat signs and endings are followed. The signs decide the structure
-/// and the ending numbers only refine it, because numbers are what recognition gets wrong.
+/// The order a score's measures are played in when its repeat signs, endings and jumps (<see cref="ScoreJumps"/>) are followed.
+/// The signs decide the structure and the ending numbers only refine it, because numbers are what recognition gets wrong.
 /// </summary>
 public static class ScorePlayOrder
 {
     /// <summary>How often a section is played at most, so a file cannot ask for a million passes.</summary>
     public const int MaximumPassCount = 16;
 
+    /// <summary>How many D.C. and D.S. are followed at most.</summary>
+    public const int MaximumJumpCount = 16;
+
     /// <summary>
     /// The written measure indexes from <paramref name="firstMeasure"/> to <paramref name="lastMeasure"/> in the order they are
-    /// played. A section repeats only when all of it, up to its last backward repeat, is in that range.
+    /// played. A section repeats only when all of it, up to its last backward repeat, is in that range, and a D.C. or D.S. is
+    /// followed only when it, the measure it goes back to and the coda it leads to are.
     /// </summary>
+    /// <remarks>
+    /// Each D.C. and D.S. is taken once, after the repeats of the measure it stands in. The music it goes back to is then played
+    /// without its repeats, as on their last pass, unless the words ask for them; the coda is new, so its repeats count.
+    /// </remarks>
     public static IReadOnlyList<int> Create(Score score, int firstMeasure, int lastMeasure)
     {
         ArgumentNullException.ThrowIfNull(score);
@@ -22,27 +30,152 @@ public static class ScorePlayOrder
         ArgumentOutOfRangeException.ThrowIfLessThan(lastMeasure, firstMeasure);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lastMeasure, score.Measures.Count);
 
+        Section[] sections =
+        [
+            .. FindSections(score).Where(section => section.First >= firstMeasure && section.Last <= lastMeasure),
+        ];
+        bool IsSelected(int measure) => measure >= firstMeasure && measure <= lastMeasure;
+        ScoreJumps jumps = ScoreJumps.Find(score);
+        Dictionary<int, int> openToCodas = jumps.CodasByToCoda.Where(pair => IsSelected(pair.Key)).ToDictionary();
+        bool areCodasSelected = openToCodas.Values.All(IsSelected);
+        List<ScoreJump> waiting =
+        [
+            .. jumps.Returns
+                .Where(jump => IsSelected(jump.Measure) && IsSelected(jump.Target) && (!jump.GoesToCoda || areCodasSelected))
+                .Take(MaximumJumpCount),
+        ];
         var order = new List<int>(lastMeasure - firstMeasure + 1);
-        int next = firstMeasure;
-        foreach (Section section in FindSections(score))
+        List<int> leg = CreateLeg(sections, firstMeasure, lastMeasure, takesRepeats: true, isStop: _ => false);
+        ScoreJump? jump = null;
+        bool isInCoda = false;
+        var closedEnding = new HashSet<int>();
+        while (AddLeg() is { } start)
         {
-            if (section.First < firstMeasure || section.Last > lastMeasure)
+            leg = CreateLeg(
+                sections,
+                start,
+                lastMeasure,
+                takesRepeats: isInCoda || jump!.TakesRepeats,
+                isStop: measure => EndsAt(measure) || LeavesAt(measure));
+            leg.RemoveAll(closedEnding.Contains);
+        }
+
+        return order;
+
+        bool EndsAt(int measure) => jump is not null && (isInCoda || jump.GoesToFine) && jumps.Fines.Contains(measure);
+
+        bool LeavesAt(int measure) => jump is { GoesToCoda: true } && !isInCoda && openToCodas.ContainsKey(measure);
+
+        // Plays the leg up to the first mark that acts on it. Returns where that leads, or null at the end of the piece.
+        int? AddLeg()
+        {
+            var lastVisits = new Dictionary<int, int>();
+            for (int index = 0; index < leg.Count; index++)
             {
-                continue;
+                lastVisits[leg[index]] = index;
             }
 
-            AddMeasures(order, next, section.First - 1);
-            AddPasses(order, section);
+            for (int index = 0; index < leg.Count; index++)
+            {
+                int measure = leg[index];
+                order.Add(measure);
+                if (lastVisits[measure] != index)
+                {
+                    continue;
+                }
+
+                if (EndsAt(measure))
+                {
+                    return null;
+                }
+
+                if (LeavesAt(measure))
+                {
+                    isInCoda = true;
+                    openToCodas.Remove(measure, out int coda);
+                    return coda;
+                }
+
+                if (waiting.Find(candidate => candidate.Measure == measure) is { } found)
+                {
+                    waiting.Remove(found);
+                    jump = found;
+                    isInCoda = false;
+                    closedEnding.UnionWith(GetEndingClosedBy(score, measure));
+                    return found.Target;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The measures of the ending that a D.C. or D.S. at its end closes, when another ending follows it: the next time that
+    /// other one is played, as after a repeat sign.
+    /// </summary>
+    private static IEnumerable<int> GetEndingClosedBy(Score score, int measure)
+    {
+        IReadOnlyList<ScoreEndingBracket> brackets = ScoreEndingBracket.Find(score);
+        return brackets.FirstOrDefault(bracket => bracket.LastMeasure == measure) is { } ending &&
+            brackets.Any(bracket => bracket.FirstMeasure == measure + 1)
+                ? Enumerable.Range(ending.FirstMeasure, ending.LastMeasure - ending.FirstMeasure + 1)
+                : [];
+    }
+
+    /// <summary>The measures from <paramref name="start"/> on, as if nothing jumped.</summary>
+    /// <param name="isStop">Whether a mark that is looked for ends a measure.</param>
+    private static List<int> CreateLeg(
+        IReadOnlyList<Section> sections,
+        int start,
+        int lastMeasure,
+        bool takesRepeats,
+        Func<int, bool> isStop)
+    {
+        var leg = new List<int>();
+        int next = start;
+        foreach (Section section in sections.Where(section => section.Last >= start))
+        {
+            AddMeasures(leg, next, section.First - 1);
+            if (takesRepeats && section.First >= start)
+            {
+                AddPasses(leg, section);
+            }
+            else
+            {
+                AddLastPass(leg, section, Math.Max(start, section.First), isStop);
+            }
+
             next = section.Last + 1;
         }
 
-        AddMeasures(order, next, lastMeasure);
-        return order;
+        AddMeasures(leg, next, lastMeasure);
+        return leg;
     }
+
+    /// <summary>
+    /// A section once, from <paramref name="start"/> on: with the ending that start or a mark that is looked for lies in, else
+    /// with the last one.
+    /// </summary>
+    private static void AddLastPass(List<int> order, Section section, int start, Func<int, bool> isStop)
+    {
+        AddMeasures(order, start, GetBodyLast(section));
+        Ending? ending = section.Endings.FirstOrDefault(candidate => candidate.First <= start && start <= candidate.Last) ??
+            section.Endings.FirstOrDefault(candidate => candidate.Last <= section.Last &&
+                Enumerable.Range(candidate.First, candidate.Last - candidate.First + 1).Any(isStop)) ??
+            GetEnding(section, section.PassCount);
+        if (ending is not null)
+        {
+            AddMeasures(order, Math.Max(start, ending.First), ending.Last);
+        }
+    }
+
+    private static int GetBodyLast(Section section) =>
+        section.Endings.Count == 0 ? section.Last : section.Endings[0].First - 1;
 
     private static void AddPasses(List<int> order, Section section)
     {
-        int bodyLast = section.Endings.Count == 0 ? section.Last : section.Endings[0].First - 1;
+        int bodyLast = GetBodyLast(section);
         for (int pass = 1; pass <= section.PassCount; pass++)
         {
             AddMeasures(order, section.First, bodyLast);

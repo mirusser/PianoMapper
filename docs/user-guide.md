@@ -119,13 +119,24 @@ Playback strikes grace notes just before their main note, which stays on its bea
 
 Time-signature changes at measure boundaries preserve the written bar lengths. Numeric tempo changes and recognized tempo words are retained in the score and its MusicXML export, with warnings that practice still uses the opening tempo, and that its count-in uses the opening meter. **Play with click** and a metronome started during timed practice follow the written meters, with beat 1 on the bar lines after a pickup too. Import fails with a readable error on more than two staves in total, cue notes, mid-measure meter changes, stem values `none`/`double`, and other musical content it can't represent. It reports presentation and practice limitations as warnings.
 
-### Repeats and endings
+### Repeats, endings and jumps
 
-PianoMapper draws repeat signs and ending brackets as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Follow repeat signs** to play the selected range straight through.
+PianoMapper draws repeat signs, ending brackets, segno and coda signs, and words such as "D.C. al Fine" as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Follow repeats and jumps** to play the selected range straight through.
 
-- PianoMapper follows a repeated section only when its start and last backward repeat are inside the selected range.
-- Segno, coda, D.C., D.S., and Fine jumps are not followed.
-- If you pick another meter, repeats and endings stay only when every one of them still lands on a barline. Otherwise none is drawn or followed, and saving keeps the score in its own meter so you lose none.
+| Mark | What PianoMapper does |
+|---|---|
+| D.C., Da Capo | Goes back to the beginning. |
+| D.S., Dal Segno | Goes back to the nearest segno sign before it, or to the one the file names. |
+| al Fine | On the way back, ends at the Fine. |
+| al Coda | On the way back, leaves at To Coda and goes on at the coda sign. |
+
+- Each D.C. and D.S. is taken once, after the repeats of its measure. One without "al Fine" or "al Coda" takes the first Fine or To Coda it meets, unless that belongs to another jump, and otherwise goes on to the end of the piece.
+- After a D.C. or D.S., repeats are not taken again and the last ending is played. "Con repetizione" or "with repeats" after the words takes them again. The coda's own repeats always count.
+- D.C., D.S., To Coda and Fine act at the end of the measure they stand in, wherever in it they are printed, and their words are drawn up to its barline, or a little before it when the next measure starts with a mark of its own, such as a coda sign. Segno and coda signs stand for the start of their measure. A Fine in the middle of a measure therefore plays that measure to its end.
+- The wording has to be a standard one. A longer sentence, such as "Menuetto D.C.", is drawn but followed only when the file also marks the jump for playback. A jump that names a missing segno, Fine or coda is listed as "jump instruction" under **Simplified on import**. A D.S. without a segno is not taken; without the Fine or coda the piece goes on to its end.
+- PianoMapper follows a repeated section only when its start and last backward repeat are inside the selected range, and a D.C. or D.S. only when it, the measure it goes back to and its coda are.
+- If you pick another meter, repeats, endings and jumps stay only when every one of them still lands on a barline. Otherwise none is drawn or followed, and saving keeps the score in its own meter so you lose none.
+- Scores you saved earlier are followed too, by their printed signs and words. Import the file again if its jumps are marked for playback only.
 
 ### Practicing a score
 
@@ -147,7 +158,7 @@ How long you hold a key is judged the same in both kinds of practice, and in the
 - **Pitch only** note checking starts at once and waits for the right notes without judging timing.
 - **Pitch + hold with cursor** checks pitch, order, and release duration. The red cursor moves at the selected BPM and waits at each onset until you play the note or chord. You can play the next prompt early or take extra time to find the keys. Each hold is measured from the moment you press its key.
 - **Repeat passage when correct** jumps back to the start once every checked note is right. Timed practice repeats after a run with no errors.
-- **Play other staff in timed practice** appears when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, and endings, with the selected sound (**This device** or **MIDI piano**). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. When enabled, **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the MIDI piano a quieter setting sends softer notes.
+- **Play other staff in timed practice** appears when **Practice staff** is Treble or Bass. From beat 1, after the count-in, the app plays the staff you are not practicing in time with the run: same tempo, measures, repeats, endings, and jumps, with the selected sound (**This device** or **MIDI piano**). The click stops after the count-in, so the other staff keeps the beat. Only your staff is graded, and the on-screen keyboard lights only your keys and the next-key hints. Abort stops it; a retry or a repeat starts it again from the top. Note checking never plays it. When enabled, **Other staff volume** (Quiet, Medium, or Full; Medium at first) sets how loud it plays; on the MIDI piano a quieter setting sends softer notes.
 - When a timed run has finished, pressing any key on your MIDI piano starts it again, as **T** does. That key is neither played nor graded.
 - During timed practice each key you press draws a see-through bar at its pitch, from when you pressed it to when you let go, on the same time axis as the beat lines. A held key's bar grows with the cursor. Timed practice always shows the note length bars, whatever **Note lengths** is set to. Compare the solid edges with the written note's length bar, not its head: heads are not on the time axis, so a key pressed right on beat 1 starts at the barline, left of its head. A key played for a written note is blue and sits at that note's height. Any other key is red and sits at its own pitch, with red ledger lines when it is off the staff. When its line or space alone would read as another pitch, a sharp, flat, or natural sign stands before the press. The bars stay after the run until you start again or abort.
 

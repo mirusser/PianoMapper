@@ -3464,6 +3464,80 @@ test("a segno or coda in a line of words is drawn from its outline, in its place
     assert.ok(segno.bottom - segno.top <= 2.2 * signStaffSpace, "it stays inside its lane");
 });
 
+test("a jump's words end at their barline, and give way to what stands before them", () => {
+    const context = renderDirections([
+        { kind: 0, text: "Fine", x: -0.2, endsAtX: true },
+        { kind: 0, text: "molto espressivo", x: 0.2 },
+        { kind: 0, text: "D.C. al Fine", x: 0.5, endsAtX: true },
+    ]);
+
+    const [fine, words, daCapo] = context.fillTextCalls.map(textExtent);
+    assertClose(fine.right, signPixelX(-0.2), "the words end at the barline");
+    assertClose(words.left, signPixelX(0.2) - (0.6 * signStaffSpace), "other words start at their head");
+    assert.ok(daCapo.left >= words.right + (0.4 * signStaffSpace), "the jump moves off the words before it");
+});
+
+// The barline is at 0.5 and the next measure's first head just after it.
+const nextMeasureX = 0.51;
+const signExtent = context => inkOf(context.filledPolygonCalls.at(-1));
+for (const [words, sign] of [["D.S. al Coda", "𝄌"], ["D.C. al Coda", "𝄌"], ["To Coda", "𝄋"], ["Fine", "𝄋"]]) {
+    test(`"${words}" makes room for the ${sign} of the next measure in its own measure`, () => {
+        const alone = signExtent(renderDirections([{ kind: 0, text: sign, x: nextMeasureX }]));
+        const context = renderDirections([
+            { kind: 0, text: words, x: 0.5, endsAtX: true },
+            { kind: 0, text: sign, x: nextMeasureX },
+        ]);
+
+        assertClose(signExtent(context).left, alone.left, "the sign keeps its place over the measure's first beat");
+        const text = textExtent(context.fillTextCalls[0]);
+        assertClose(alone.left - text.right, 2 * signStaffSpace, "far more than the space between two words");
+        assert.ok(text.right < signPixelX(0.5), "the words stay before the barline");
+    });
+}
+
+test("in a measure too narrow for that, the words stay clear of what stands before them and the sign gives way", () => {
+    const context = renderDirections([
+        { kind: 0, text: "Allegro", x: 0.36 },
+        { kind: 0, text: "D.S. al Coda", x: 0.5, endsAtX: true },
+        { kind: 0, text: "𝄌", x: nextMeasureX },
+    ]);
+
+    const [tempo, words] = context.fillTextCalls.map(textExtent);
+    assertClose(tempo.left, signPixelX(0.36) - (0.6 * signStaffSpace), "the tempo keeps its place");
+    assertClose(words.left - tempo.right, 0.5 * signStaffSpace, "the words follow the tempo");
+    assertClose(signExtent(context).left - words.right, 2 * signStaffSpace, "the sign still stands well clear of the words");
+});
+
+test("words that can stay clear of both neighbours before their barline do, and the sign gives way", () => {
+    const render = (...others) => {
+        const context = renderDirections([
+            ...others, { kind: 0, text: "Fine", x: 0.5, endsAtX: true }, { kind: 0, text: "𝄋", x: nextMeasureX },
+        ]);
+        return { words: context.fillTextCalls.map(textExtent), sign: signExtent(context) };
+    };
+    // Its head stands so that the tempo leaves the word and 2.5 staff spaces before the barline.
+    const [fine] = render().words;
+    const tempoWidth = textExtent(renderDirections([{ kind: 0, text: "Lento", x: 0 }]).fillTextCalls[0]);
+    const tempoLeft = signPixelX(0.5) - (2.5 * signStaffSpace) - (fine.right - fine.left) - (tempoWidth.right - tempoWidth.left);
+    const { words: [tempo, words], sign } = render({ kind: 0, text: "Lento", x: ((tempoLeft + (0.6 * signStaffSpace) - 18) / 446) - 1 });
+
+    assertClose(tempo.left, tempoLeft, "the tempo is where the test wants it");
+    assertClose(words.left - tempo.right, 2 * signStaffSpace, "clear of the tempo");
+    assertClose(sign.left - words.right, 2 * signStaffSpace, "clear of the sign");
+    assert.ok(words.right < signPixelX(0.5), "before the barline");
+});
+
+test("a sign on the barline itself follows the words that end there", () => {
+    const context = renderDirections([
+        { kind: 0, text: "𝄋", x: 0.5 },
+        { kind: 0, text: "Fine", x: 0.5, endsAtX: true },
+    ]);
+
+    const segno = signExtent(context);
+    assertClose(segno.left, signPixelX(0.5) - (0.6 * signStaffSpace), "the sign stands over the barline");
+    assertClose(segno.left - textExtent(context.fillTextCalls[0]).right, 2 * signStaffSpace, "the words stand before it");
+});
+
 test("direction marks of one lane move apart where they would overlap, and stay on the staff", () => {
     const context = renderDirections([
         { kind: 1, text: "dolce", x: 0 },

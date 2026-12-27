@@ -9,13 +9,16 @@ internal static class RepeatTestScores
 
     /// <summary>
     /// A score written as signs: "m" is a measure, "|:" and ":|" are its repeat signs (":|x3" plays three times), "[1,2" starts
-    /// an ending with those numbers and "]" ends it. Every measure has four quarter notes on its own pitch.
+    /// an ending with those numbers and "]" ends it. "$" and "@" put a segno and a coda sign over the start of the next measure,
+    /// and "{D.C. al Fine}" prints those words at the end of the last one ("{𝄌}" and "{𝄋}" a sign).
+    /// Every measure has four quarter notes on its own pitch.
     /// </summary>
     internal static Score Parse(string notation)
     {
         var measures = new List<ScoreMeasure>();
         var left = new ScoreBarline();
         string openNumbers = string.Empty;
+        ScoreDirection? openSign = null;
 
         void EditLastRight(Func<ScoreBarline, ScoreBarline> edit) =>
             measures[^1] = measures[^1] with { RightBarline = edit(measures[^1].RightBarline ?? new ScoreBarline()) };
@@ -29,9 +32,26 @@ internal static class RepeatTestScores
                     index++;
                     break;
                 case 'm':
-                    measures.Add(CreateMeasure(measures.Count, left == new ScoreBarline() ? null : left));
+                    measures.Add(CreateMeasure(measures.Count, left == new ScoreBarline() ? null : left) with
+                    {
+                        Directions = openSign is null ? null : [openSign],
+                    });
                     left = new ScoreBarline();
+                    openSign = null;
                     index++;
+                    break;
+                case '$' or '@':
+                    openSign = new ScoreDirection(
+                        rest[0] == '$' ? ScoreDirectionKind.Segno : ScoreDirectionKind.Coda, 0, Staff.Treble);
+                    index++;
+                    break;
+                case '{':
+                    string words = rest[1..rest.IndexOf('}')];
+                    measures[^1] = measures[^1] with
+                    {
+                        Directions = [.. measures[^1].Directions ?? [], CreateEndMark(words)],
+                    };
+                    index += words.Length + 2;
                     break;
                 case '|' when rest.StartsWith("|:", StringComparison.Ordinal):
                     left = left with { Repeat = ScoreRepeatDirection.Forward };
@@ -113,6 +133,13 @@ internal static class RepeatTestScores
 
     internal static Score CreateScore(IReadOnlyList<ScoreMeasure> measures) =>
         new("repeats", new TimeSignature(BeatsPerMeasure, new NoteValue(4)), new Tempo(120), 0, measures);
+
+    private static ScoreDirection CreateEndMark(string words) => words switch
+    {
+        "𝄋" => new ScoreDirection(ScoreDirectionKind.Segno, BeatsPerMeasure, Staff.Treble),
+        "𝄌" => new ScoreDirection(ScoreDirectionKind.Coda, BeatsPerMeasure, Staff.Treble),
+        _ => new ScoreDirection(ScoreDirectionKind.Words, BeatsPerMeasure, Staff.Treble, words),
+    };
 
     private static ScoreMeasure CreateMeasure(int index, ScoreBarline? left) =>
         new(

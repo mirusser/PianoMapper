@@ -124,11 +124,11 @@ public sealed partial class MusicXmlScoreReader
                     ParseAttributes(element, state, measure, warnings);
                     break;
                 case SoundElementName:
-                    if (ParseSound(element, state, warnings) is { } soundTempo)
+                    int offset = FindChild(element, "offset") is { } soundOffset ? ParseInt(soundOffset, "offset") : 0;
+                    double soundBeat = GetDirectionBeatOffset(measure, state, offset);
+                    if (ParseSound(element, state, measure, soundBeat, Staff.Treble, warnings) is { } soundTempo)
                     {
-                        int offset = FindChild(element, "offset") is { } soundOffset ? ParseInt(soundOffset, "offset") : 0;
-                        ApplyTempo(soundTempo, state, measure, warnings, GetDirectionBeatOffset(measure, state, offset),
-                            Staff.Treble, measure.Directions.Count);
+                        ApplyTempo(soundTempo, state, measure, warnings, soundBeat, Staff.Treble, measure.Directions.Count);
                     }
 
                     break;

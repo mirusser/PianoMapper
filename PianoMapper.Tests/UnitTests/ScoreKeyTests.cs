@@ -55,6 +55,21 @@ public sealed class ScoreKeyTests
         Assert.Equal("A minor", ScoreKey.FindName(score));
     }
 
+    /// <summary>A minuet's trio is often in another key, and the piece ends where the minuet does.</summary>
+    [Fact]
+    public void FindName_EndsAtAFine_NamesTheKeyThere()
+    {
+        Score score = CreateScore(0, finalBarline, Note("A2", 0, 1));
+        ScoreMeasure minuet = new([Note("C3", 0, 1)], [], Directions: [new(ScoreDirectionKind.Words, 4, Staff.Treble, "Fine")]);
+        ScoreMeasure trio = score.Measures[1] with
+        {
+            Directions = [new ScoreDirection(ScoreDirectionKind.Words, 4, Staff.Treble, "D.C. al Fine")],
+        };
+
+        Assert.Equal("A minor", ScoreKey.FindName(score));
+        Assert.Equal("C major", ScoreKey.FindName(score with { Measures = [minuet, trio] }));
+    }
+
     [Fact]
     public void FindName_NoNotes_HasNoName()
     {

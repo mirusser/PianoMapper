@@ -402,6 +402,105 @@ public sealed class ScoreTimingTests
         Assert.Same(shown, ScoreTiming.GetScoreToSave(source, shown));
     }
 
+    // D.S. al Coda over measures that all start on a barline of the other meter too.
+    private const string EvenJumps = "m m $m m{To Coda} m m{D.S. al Coda} @m m";
+
+    [Theory]
+    [InlineData(2)] // every measure becomes two
+    [InlineData(8)] // every two become one
+    public void Apply_EveryJumpLandsOnABarline_PlaysTheSameNotes(int numerator)
+    {
+        Score source = RepeatTestScores.Parse(EvenJumps);
+
+        Score result = ScoreTiming.Apply(source, new TimeSignature(numerator, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal(10 * RepeatTestScores.BeatsPerMeasure, GetPlayedPitches(source).Length);
+        Assert.Equal(GetPlayedPitches(source), GetPlayedPitches(result));
+        Assert.Same(result, ScoreTiming.GetScoreToSave(source, result));
+    }
+
+    // Words inside a measure act at its end, and still do when that measure becomes two or a part of one.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    public void Apply_JumpWordsInsideAMeasure_StayInTheMeasureTheyEnd(int numerator)
+    {
+        Score source = RepeatTestScores.Parse(EvenJumps);
+        source = source with
+        {
+            Measures =
+            [
+                .. source.Measures.Select(measure => measure with
+                {
+                    Directions = measure.Directions?.Select(direction => direction with { BeatOffset = 1 }).ToArray(),
+                }),
+            ],
+        };
+
+        Score result = ScoreTiming.Apply(source, new TimeSignature(numerator, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal(GetPlayedPitches(source), GetPlayedPitches(result));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    public void Apply_SegnoAndCodaOnBarlinesOfTheOtherMeter_StayOnThem(int numerator)
+    {
+        ScoreMeasure[] measures = [.. RepeatTestScores.Parse("m m m m m m{D.S. al Coda} m m").Measures];
+        measures[2] = measures[2] with { LeftBarline = new ScoreBarline(Mark: ScoreBarlineMark.Segno) };
+        measures[3] = measures[3] with
+        {
+            LeftBarline = new ScoreBarline(ScoreBarlineStyle.Double),
+            RightBarline = new ScoreBarline(Mark: ScoreBarlineMark.Coda),
+        };
+        measures[6] = measures[6] with { LeftBarline = new ScoreBarline(Mark: ScoreBarlineMark.Coda) };
+        Score source = RepeatTestScores.CreateScore(measures);
+
+        Score result = ScoreTiming.Apply(source, new TimeSignature(numerator, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal(10 * RepeatTestScores.BeatsPerMeasure, GetPlayedPitches(source).Length);
+        Assert.Equal(GetPlayedPitches(source), GetPlayedPitches(result));
+    }
+
+    // As for repeats: a jump off its barline would lead somewhere else, so none is shown or followed, and saving keeps them.
+    [Theory]
+    [InlineData(EvenJumps, 3)]
+    [InlineData("m m m $m m{D.S.} m", 8)] // the segno would land inside a measure
+    [InlineData("m m m m m{Fine} m{D.C. al Fine}", 8)] // or the Fine
+    [InlineData("m |:m m:| m m m{D.C.}", 8)] // or a repeat sign
+    [InlineData("|:m m:| m{Fine} m{D.C. al Fine}", 8)] // which goes with the jumps
+    public void Apply_AJumpOrRepeatLandsInsideAMeasure_DropsThemAll(string notation, int numerator)
+    {
+        Score source = RepeatTestScores.Parse(notation);
+
+        Score result = ScoreTiming.Apply(source, new TimeSignature(numerator, new NoteValue(4)), new Tempo(120));
+
+        Assert.All(result.Measures, measure => Assert.Null(measure.Directions));
+        Assert.Equal(
+            Enumerable.Range(0, result.Measures.Count),
+            ScorePlayOrder.Create(result, 0, result.Measures.Count - 1));
+        Assert.Same(source.Measures, ScoreTiming.GetScoreToSave(source, result).Measures);
+    }
+
+    [Fact]
+    public void Apply_JumpWordsThatLeadNowhere_StayAsWords()
+    {
+        Score source = RepeatTestScores.Parse("m m m{Fine}");
+
+        Score result = ScoreTiming.Apply(source, new TimeSignature(8, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal("Fine", Assert.Single(result.Measures[1].Directions!).Text);
+        Assert.Same(result, ScoreTiming.GetScoreToSave(source, result));
+    }
+
+    private static Pitch[] GetPlayedPitches(Score score) =>
+    [
+        .. ScorePerformance.Create(score, score, 0, score.Measures.Count - 1).Played.Measures
+            .SelectMany(measure => measure.Notes)
+            .Select(note => note.Pitch),
+    ];
+
     [Fact]
     public void Apply_ChangedBeatCount_MovesDirectionsToTheirMusicalPosition()
     {

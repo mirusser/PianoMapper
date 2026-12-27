@@ -20,8 +20,17 @@ public static class ScoreKey
     public static string? FindName(Score score)
     {
         ArgumentNullException.ThrowIfNull(score);
-        if (score.Measures.LastOrDefault() is not { Notes.Count: > 0 } last ||
-            last.RightBarline is not ({ Style: ScoreBarlineStyle.Final } or { Repeat: ScoreRepeatDirection.Backward }))
+        if (score.Measures.Count == 0)
+        {
+            return null;
+        }
+
+        // A piece that goes back and stops at its Fine ends there, and not with what is printed last.
+        int lastIndex = ScorePlayOrder.Create(score, 0, score.Measures.Count - 1)[^1];
+        ScoreMeasure last = score.Measures[lastIndex];
+        if (last.Notes.Count == 0 ||
+            (lastIndex == score.Measures.Count - 1 &&
+            last.RightBarline is not ({ Style: ScoreBarlineStyle.Final } or { Repeat: ScoreRepeatDirection.Backward })))
         {
             return null;
         }

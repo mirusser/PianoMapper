@@ -14,7 +14,7 @@ PianoMapper is a local-first piano practice studio for learning to read sheet mu
 - **Note reading.** Practice treble, bass or grand staff with ranges, ledger lines, key signatures, accidentals and chord inversions. The guided path recommends the next level from your practice history, and you can drill your weak notes.
 - **Scales and chords.** Play major and natural, harmonic and melodic minor scales with fingering, one or both hands, in similar or contrary motion. Work on triads, their inversions and chord progressions in different keys.
 - **Practice feedback.** Choose **Pitch only**, **Rhythm only** (note reading), **Pitch + rhythm**, **Pitch + hold**, or **Pitch + hold + rhythm**. **Wait for me** advances when you answer each prompt. In rhythm-graded modes, **Play along** follows the clock and records missed and extra notes. Use the timing gauge, review your results and retry difficult notes.
-- **Score practice.** Play selected measures with a tempo cursor, repeats and endings, or check notes at your own pace with **Pitch + hold with cursor**. Practice either staff while the app accompanies you with the other in timed practice.
+- **Score practice.** Play selected measures with a tempo cursor, following repeats, endings and D.C., D.S., coda and Fine jumps, or check notes at your own pace with **Pitch + hold with cursor**. Practice either staff while the app accompanies you with the other in timed practice.
 - **Fingering.** Edit and lock fingerings, then regenerate suggestions for the remaining notes using your hand's reach profile.
 - **Input and sound.** Play by MIDI, mouse, touch or computer keys (show **Free play** from the ☰ menu to enable them). Use the built-in piano sounds or compatible Roland MIDI piano output, and a metronome with tap tempo.
 
@@ -111,7 +111,7 @@ dotnet build PianoMapper.slnx --configuration Release
 > - Clef changes and trill lines are omitted from the drawing and listed under **Simplified on import**. Notes after a clef change keep their pitch on the treble and bass staves, with ledger lines where needed.
 > - [Image and PDF import](docs/user-guide.md#image-and-pdf-import) screens for printed piano music on every page. The filter can miss unsuitable content or reject valid scores. Recognition is approximate. Check pitches, rhythm and fingering against the original before practicing.
 > - [AI review](docs/ai-image-review.md) is experimental and off by default. It requires HTTPS, server configuration and your own OpenRouter key. Opting in for an import sends screened page images and recognized MusicXML to OpenRouter and may incur charges.
-> - Playback ignores segno, coda, D.C., D.S. and Fine jumps.
+> - [D.C., D.S., coda and Fine jumps](docs/user-guide.md#repeats-endings-and-jumps) are taken at barlines only and need standard wording, such as "D.S. al Coda".
 > - Timed exercises currently grade without audio output latency compensation, and sustain pedal input is ignored.
 > - Each browser profile and site address has its own score library and progress. There are no accounts. Export backups in **Device storage** before clearing browser data or moving to another device.
 

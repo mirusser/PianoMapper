@@ -233,7 +233,7 @@ try {
     await type("Staff", "Measures per page", 3);
     await choose("Loaded score", "Playback staff", /^Treble/);
     await tick("Loaded score", "Play with click");
-    await tick("Loaded score", "Follow repeat signs");
+    await tick("Loaded score", "Follow repeats and jumps");
     await choose("Loaded score", "Note checking", /^Pitch \+ hold with cursor/);
     await choose("Loaded score", "Practice staff", /^Bass/);
     await tick("Loaded score", "Play other staff");

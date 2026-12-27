@@ -542,4 +542,4 @@ The synth scheduling task stays inside the 50 ms lead; first audible sound and o
 
 ## Out of scope
 
-Segno, coda, D.C., D.S. and Fine (D6); other barline styles and barline fermatas (D9); repeats on the desktop client; printing measure numbers; a "Pass 2 of 2" indicator; fixing the missing test fixture and the Previous/Next snap-back during note checking (both known and reported).
+Segno, coda, D.C., D.S. and Fine (D6; followed since 2026-12-27, see the [user guide](../user-guide.md#repeats-endings-and-jumps)); other barline styles and barline fermatas (D9); repeats on the desktop client; printing measure numbers; a "Pass 2 of 2" indicator; fixing the missing test fixture and the Previous/Next snap-back during note checking (both known and reported).

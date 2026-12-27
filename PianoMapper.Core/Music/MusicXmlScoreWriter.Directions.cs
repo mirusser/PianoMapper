@@ -40,9 +40,20 @@ public sealed partial class MusicXmlScoreWriter
             state.CurrentQuarterNotesPerMinute = tempo;
         }
 
-        if (direction.Kind == ScoreDirectionKind.PlaybackTempo)
+        XAttribute? playback = direction.Kind switch
         {
-            var sound = new XElement("sound", new XAttribute("tempo", Format(state.CurrentQuarterNotesPerMinute)));
+            ScoreDirectionKind.PlaybackTempo => new XAttribute("tempo", Format(state.CurrentQuarterNotesPerMinute)),
+            ScoreDirectionKind.PlaybackDaCapo => new XAttribute("dacapo", "yes"),
+            ScoreDirectionKind.PlaybackDalSegno => new XAttribute("dalsegno", direction.Text),
+            ScoreDirectionKind.PlaybackToCoda => new XAttribute("tocoda", direction.Text),
+            ScoreDirectionKind.PlaybackFine => new XAttribute("fine", "yes"),
+            ScoreDirectionKind.PlaybackSegno => new XAttribute("segno", direction.Text),
+            ScoreDirectionKind.PlaybackCoda => new XAttribute("coda", direction.Text),
+            _ => null,
+        };
+        if (playback is not null)
+        {
+            var sound = new XElement("sound", playback);
             AddOffset(sound, direction.BeatOffset, state);
             return sound;
         }

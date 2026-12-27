@@ -249,12 +249,157 @@ public sealed partial class GrandStaffSceneBuilderTests
             Assert.True(direction.Y - HalfLane(scene) >= chordY + HalfLane(scene)));
     }
 
+    // A jump is taken at the end of its measure, so its words end at that barline, wherever in the measure they were written.
+    [Theory]
+    [InlineData("Fine", 4)]
+    [InlineData("Fine", 2)]
+    [InlineData("To Coda", 4)]
+    [InlineData("D.C. al Fine", 4)]
+    [InlineData("D.S.", 3)]
+    public void BuildScore_JumpWords_EndAtTheirMeasuresBarline(string words, double beat)
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, new ScoreDirection(ScoreDirectionKind.Words, beat, Staff.Treble, words)),
+            DirectionMeasure(1));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        GrandStaffDirection direction = Assert.Single(scene.Directions);
+        Assert.True(direction.EndsAtX);
+        Assert.Equal(GrandStaffLayout.GetScoreBarlineXs(score, 0, 2)[1], direction.X, precision: 6);
+    }
+
     [Fact]
-    public void BuildScore_OnlyAPlaybackTempo_LooksLikeNoDirectionAtAll()
+    public void BuildScore_ToCodaWithItsSign_EndsAtTheBarlineAsOneText()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            new ScoreDirection(ScoreDirectionKind.Words, 4, Staff.Treble, "To Coda"),
+            new ScoreDirection(ScoreDirectionKind.Coda, 4, Staff.Treble)));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.Equal(("To Coda 𝄌", true), (Assert.Single(scene.Directions).Text, scene.Directions[0].EndsAtX));
+    }
+
+    [Fact]
+    public void BuildScore_OtherWordsAndSigns_StartAtTheirOnset()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            new ScoreDirection(ScoreDirectionKind.Segno, 0, Staff.Treble),
+            new ScoreDirection(ScoreDirectionKind.Words, 2, Staff.Treble, "rit."),
+            new ScoreDirection(ScoreDirectionKind.Words, 3, Staff.Treble, "Coda")));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.Equal(3, scene.Directions.Count);
+        Assert.All(scene.Directions, direction => Assert.False(direction.EndsAtX));
+        Assert.Equal([HeadX(scene, 0, 0), HeadX(scene, 0, 2), HeadX(scene, 0, 3)], scene.Directions.Select(direction => direction.X));
+    }
+
+    // They are followed, so they are drawn, whether the file gives them a place or puts them on a barline.
+    [Fact]
+    public void BuildScore_SegnoAndCodaOnBarlines_AreDrawnOverThem()
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0) with { LeftBarline = new ScoreBarline(Mark: ScoreBarlineMark.Segno) },
+            DirectionMeasure(1) with { RightBarline = new ScoreBarline(Mark: ScoreBarlineMark.Coda) });
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        Assert.Equal(["𝄋", "𝄌"], scene.Directions.Select(direction => direction.Text));
+        Assert.Equal(HeadX(scene, 0, 0), scene.Directions[0].X);
+        Assert.True(scene.Directions[1].X > HeadX(scene, 1, 3));
+    }
+
+    // Such a sign is what the next measure starts with, as it is for playback, and not the end of the words before it.
+    [Theory]
+    [InlineData("D.S. al Coda", 4, ScoreBarlineMark.Coda, "𝄌")]
+    [InlineData("D.C. al Fine", 3, ScoreBarlineMark.Segno, "𝄋")]
+    [InlineData("Fine", 4, ScoreBarlineMark.Segno, "𝄋")]
+    public void BuildScore_SignOnTheBarlineThatJumpWordsEndAt_FollowsThemAsAMarkOfItsOwn(
+        string words,
+        double beat,
+        ScoreBarlineMark barlineMark,
+        string sign)
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, new ScoreDirection(ScoreDirectionKind.Words, beat, Staff.Treble, words)) with
+            {
+                RightBarline = new ScoreBarline(Mark: barlineMark),
+            },
+            DirectionMeasure(1));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        Assert.Equal([(words, true), (sign, false)], scene.Directions.Select(direction => (direction.Text, direction.EndsAtX)));
+        Assert.Equal(scene.Directions[0].X, scene.Directions[1].X);
+    }
+
+    [Fact]
+    public void BuildScore_SignWrittenAfterTheLastNote_StandsOnTheBarlineAfterTheJumpWords()
+    {
+        var score = DirectionScore(
+            DirectionMeasure(
+                0,
+                new ScoreDirection(ScoreDirectionKind.Words, 3, Staff.Treble, "D.S. al Coda"),
+                new ScoreDirection(ScoreDirectionKind.Coda, 4, Staff.Treble)),
+            DirectionMeasure(1));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        double barlineX = GrandStaffLayout.GetScoreBarlineXs(score, 0, 2)[1];
+        Assert.Equal(["D.S. al Coda", "𝄌"], scene.Directions.Select(direction => direction.Text));
+        Assert.All(scene.Directions, direction => Assert.Equal(barlineX, direction.X, precision: 6));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(3)]
+    public void BuildScore_CodaOnTheBarlineOfAToCoda_IsPartOfItsWords(double beat)
+    {
+        var score = DirectionScore(
+            DirectionMeasure(0, new ScoreDirection(ScoreDirectionKind.Words, beat, Staff.Treble, "To Coda")) with
+            {
+                RightBarline = new ScoreBarline(Mark: ScoreBarlineMark.Coda),
+            },
+            DirectionMeasure(1));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0, visibleMeasureCount: 2);
+
+        Assert.Equal(("To Coda 𝄌", true), (Assert.Single(scene.Directions).Text, scene.Directions[0].EndsAtX));
+    }
+
+    // Written at the first beat like the tempo, the jump still ends its measure.
+    [Fact]
+    public void BuildScore_JumpWordsAtTheOnsetOfOtherWords_AreAMarkOfTheirOwn()
+    {
+        var score = DirectionScore(DirectionMeasure(
+            0,
+            new ScoreDirection(ScoreDirectionKind.Words, 0, Staff.Treble, "Allegro"),
+            new ScoreDirection(ScoreDirectionKind.Words, 0, Staff.Treble, "D.S. al Coda"),
+            new ScoreDirection(ScoreDirectionKind.Metronome, 0, Staff.Treble, "𝅘𝅥 = 120")));
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, firstVisibleMeasure: 0);
+
+        Assert.Equal(
+            [("Allegro 𝅘𝅥 = 120", false), ("D.S. al Coda", true)],
+            scene.Directions.Select(direction => (direction.Text, direction.EndsAtX)));
+    }
+
+    [Theory]
+    [InlineData(ScoreDirectionKind.PlaybackTempo)]
+    [InlineData(ScoreDirectionKind.PlaybackDaCapo)]
+    [InlineData(ScoreDirectionKind.PlaybackDalSegno)]
+    [InlineData(ScoreDirectionKind.PlaybackToCoda)]
+    [InlineData(ScoreDirectionKind.PlaybackFine)]
+    [InlineData(ScoreDirectionKind.PlaybackSegno)]
+    [InlineData(ScoreDirectionKind.PlaybackCoda)]
+    public void BuildScore_OnlyForPlayback_LooksLikeNoDirectionAtAll(ScoreDirectionKind kind)
     {
         var with = GrandStaffSceneBuilder.BuildScore(
-            DirectionScore(DirectionMeasure(0, new ScoreDirection(
-                ScoreDirectionKind.PlaybackTempo, 0, Staff.Treble, QuarterNotesPerMinute: 90))),
+            DirectionScore(DirectionMeasure(0, new ScoreDirection(kind, 0, Staff.Treble, "s1", QuarterNotesPerMinute: 90))),
             firstVisibleMeasure: 0);
         var without = GrandStaffSceneBuilder.BuildScore(DirectionScore(DirectionMeasure(0)), firstVisibleMeasure: 0);
 
