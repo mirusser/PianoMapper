@@ -1308,6 +1308,27 @@ test("live feedback samples the clock on the next frame and never waits on a hid
     }
 });
 
+test("live feedback lets the frame with the pressed piano key be painted before the staff is drawn", async () => {
+    const harness = await createScoreCursorHarness(1);
+    try {
+        let time;
+        const pending = nextLiveFrameTime(true).then(value => { time = value; });
+        harness.animationFrames.shift().callback();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(time, undefined, "Work in the frame itself would hold the key's paint back.");
+
+        await pending;
+        assert.equal(time, 1);
+
+        document.hidden = true;
+        assert.equal(await nextLiveFrameTime(true), 1);
+        assert.equal(harness.animationFrames.length, 0);
+    } finally {
+        await harness.dispose();
+    }
+});
+
 test("live grand-staff cursor moves the overlay without repainting the canvas", async () => {
     const harness = await createScoreCursorHarness(1);
     const cursorOverlay = { style: {} };

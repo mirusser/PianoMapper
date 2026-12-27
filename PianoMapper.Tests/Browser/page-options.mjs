@@ -153,6 +153,7 @@ try {
     await settled();
     await choose("Piano", "Show note names", /^C notes with octaves/);
     await tick("Piano", /^\s*Highlight next keys\s*$/);
+    await tick("Piano", /^\s*Color keys by note\s*$/);
     await tick("Free play", "Play notes with the keyboard");
     await type("Timing", "Beats per measure", 7);
     await choose("Timing", "One beat is a", /^Eighth note/);

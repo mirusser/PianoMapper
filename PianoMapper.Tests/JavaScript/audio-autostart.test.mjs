@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { dispose, initialize, startWithoutUserGesture } from "../../PianoMapper.Web/wwwroot/js/audio.js";
+import { createFakeAudioBuffer } from "./fake-audio-buffer.mjs";
 
 test("audio starts with the page where the browser allows it, and nobody is told to click", async () => {
     await withBrowser({ isAllowed: true }, async ({ contexts, page, press }) => {
@@ -160,7 +161,7 @@ async function withBrowser({ isAllowed, hasWebAudio = true, navigator = {} }, bo
 
         decodeAudioData() {
             this.decodedSampleCount++;
-            return Promise.resolve({});
+            return Promise.resolve(createFakeAudioBuffer());
         }
 
         allow() {

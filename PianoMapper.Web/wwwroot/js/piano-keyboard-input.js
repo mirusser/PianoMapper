@@ -1,5 +1,6 @@
 import { toAudioTime } from "./audio-clock.js";
 import { attach as attachKeyboardView } from "./piano-keyboard-view.js";
+import { darkPitchClassColors, lightPitchClassColors } from "./pitch-class-colors.js";
 
 export { showKeys } from "./piano-keyboard-view.js";
 
@@ -73,10 +74,11 @@ function updateKeyClasses(keys, previous, current, className) {
 
 export function attach(container, dotNetReference) {
     dispose();
+    setKeyColors(container);
 
     const pointerDown = event => {
         const keyElement = event.target.closest("[data-pitch]");
-        if (!keyElement) {
+        if (!keyElement || event.button !== 0) {
             return;
         }
 
@@ -89,14 +91,21 @@ export function attach(container, dotNetReference) {
             return;
         }
 
-        const keyElement = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-pitch]");
-        const current = activePointers.get(event.pointerId);
-        if (!keyElement || keyElement === current.element) {
+        // The release was lost, to a dialog of the system for example.
+        if ((event.buttons & 1) === 0) {
+            pointerEnd(event);
             return;
         }
 
-        stopPointerNote(event.pointerId, dotNetReference, event.timeStamp);
-        startPointerNote(event.pointerId, keyElement, dotNetReference, event.timeStamp);
+        // One event holds every move since the last frame: in a fast slide the finger crossed several keys by then.
+        const moves = event.getCoalescedEvents?.() ?? [];
+        for (const move of moves.length > 0 ? moves : [event]) {
+            const keyElement = document.elementFromPoint(move.clientX, move.clientY)?.closest("[data-pitch]");
+            if (keyElement && keyElement !== activePointers.get(event.pointerId).element) {
+                stopPointerNote(event.pointerId, dotNetReference, move.timeStamp);
+                startPointerNote(event.pointerId, keyElement, dotNetReference, move.timeStamp);
+            }
+        }
     };
     const pointerEnd = event => stopPointerNote(event.pointerId, dotNetReference, event.timeStamp);
 
@@ -105,7 +114,16 @@ export function attach(container, dotNetReference) {
     container.addEventListener("pointerup", pointerEnd);
     container.addEventListener("pointercancel", pointerEnd);
     container.addEventListener("lostpointercapture", pointerEnd);
-    attachedKeyboard = { container, pointerDown, pointerMove, pointerEnd };
+    attachedKeyboard = { container, dotNetReference, pointerDown, pointerMove, pointerEnd };
+}
+
+// The stylesheet tints the keys with these while the learner has them on.
+function setKeyColors(container) {
+    for (const key of container.querySelectorAll("[data-midi]")) {
+        const colors = key.classList.contains("piano-key-black") ? darkPitchClassColors : lightPitchClassColors;
+        const [fill] = colors[Number(key.dataset.midi) % 12];
+        key.style.setProperty("--key-color", fill);
+    }
 }
 
 // navigations are the rows that name the keys in view: one in the card's heading and one under the keys.
@@ -119,13 +137,16 @@ export function dispose() {
         return;
     }
 
-    const { container, pointerDown, pointerMove, pointerEnd } = attachedKeyboard;
+    const { container, dotNetReference, pointerDown, pointerMove, pointerEnd } = attachedKeyboard;
     container.removeEventListener("pointerdown", pointerDown);
     container.removeEventListener("pointermove", pointerMove);
     container.removeEventListener("pointerup", pointerEnd);
     container.removeEventListener("pointercancel", pointerEnd);
     container.removeEventListener("lostpointercapture", pointerEnd);
-    activePointers.clear();
+    // The piano can be hidden while a finger still holds a key. Its release will not get here.
+    for (const pointerId of [...activePointers.keys()]) {
+        stopPointerNote(pointerId, dotNetReference, performance.now());
+    }
     attachedKeyboard = undefined;
     detachKeyboardView?.();
     detachKeyboardView = undefined;

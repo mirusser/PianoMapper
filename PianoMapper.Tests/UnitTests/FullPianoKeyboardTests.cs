@@ -164,6 +164,47 @@ public sealed class FullPianoKeyboardTests
     }
 
     [Fact]
+    public async Task Keyboard_KeyColorsTurnedOn_MarksThePianoAlsoWhileItsOptionsAreClosed()
+    {
+        var runtime = new RecordingJsRuntime();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? capturedHost = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => capturedHost = captured),
+            }));
+            var host = capturedHost!;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [true])!;
+            Assert.DoesNotContain("full-piano-keyboard-colored", root.ToHtmlString(), StringComparison.Ordinal);
+
+            host.ShowKeyColors = true;
+            host.Render();
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [false])!;
+            Assert.Contains("full-piano-keyboard-colored", root.ToHtmlString(), StringComparison.Ordinal);
+            typeof(FullPianoKeyboard).GetMethod("ToggleKeyOptions", flags)!.Invoke(host.Keyboard, null);
+            host.Render();
+            await (Task)typeof(FullPianoKeyboard).GetMethod("OnAfterRenderAsync", flags)!.Invoke(host.Keyboard, [false])!;
+            Assert.Matches("<input type=\"checkbox\" checked[^>]*>\\s*Color keys by note\\s*</label>", root.ToHtmlString());
+
+            host.ShowKeyColors = false;
+            host.Render();
+
+            string html = root.ToHtmlString();
+            Assert.DoesNotContain("full-piano-keyboard-colored", html, StringComparison.Ordinal);
+            Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*Color keys by note\\s*</label>", html);
+            Assert.DoesNotContain("<input type=\"checkbox\" checked", html, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task Keyboard_InteractiveNoteChanges_UpdateBrowserWithoutRenderingTheKeyTree()
     {
         var runtime = new RecordingJsRuntime();
@@ -406,6 +447,7 @@ public sealed class FullPianoKeyboardTests
         public HashSet<int> Active { get; } = [];
         public HashSet<int> Next { get; } = [];
         public bool ShowNextKeyHints { get; set; }
+        public bool ShowKeyColors { get; set; }
         public PianoKeyRange Shown { get; set; } = PianoKeyRange.MiddleC;
         public KeyLabelMode Labels { get; private set; }
         public FullPianoKeyboard? Keyboard { get; private set; }
@@ -427,7 +469,8 @@ public sealed class FullPianoKeyboardTests
                 6,
                 nameof(FullPianoKeyboard.KeyLabelsChanged),
                 EventCallback.Factory.Create<KeyLabelMode>(this, labels => Labels = labels));
-            builder.AddComponentReferenceCapture(7, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
+            builder.AddComponentParameter(7, nameof(FullPianoKeyboard.ShowKeyColors), ShowKeyColors);
+            builder.AddComponentReferenceCapture(8, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
             builder.CloseComponent();
         }
     }

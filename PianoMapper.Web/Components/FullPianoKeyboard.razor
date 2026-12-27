@@ -34,11 +34,17 @@
                            @onchange="args => ShowNextKeyHintsChanged.InvokeAsync(args.Value is true)" />
                     Highlight next keys
                 </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           checked="@ShowKeyColors"
+                           @onchange="args => ShowKeyColorsChanged.InvokeAsync(args.Value is true)" />
+                    Color keys by note
+                </label>
             </div>
         </div>
     }
     <div class="full-piano-keyboard-scroll">
-        <div class="full-piano-keyboard @(KeyLabels == KeyLabelMode.NamesWithOctaves ? "full-piano-keyboard-octave-labels" : KeyLabels == KeyLabelMode.Names ? "full-piano-keyboard-name-labels" : null)"
+        <div class="@KeyboardClass"
              @ref="keyboardSurface"
              role="group"
              aria-label="@KeyboardAriaLabel">
@@ -98,6 +104,7 @@
     private bool needsOptionsRender;
     private bool isKeyOptionsOpen;
     private bool lastShowNextKeyHints;
+    private bool lastShowKeyColors;
     private KeyLabelMode lastKeyLabels;
     private ElementReference keyboardSurface;
     private ElementReference navigationInHeading;
@@ -128,6 +135,13 @@
     [Parameter]
     public EventCallback<bool> ShowNextKeyHintsChanged { get; set; }
 
+    /// <summary>Tints each key with the color that its note has on the staff with note lengths on.</summary>
+    [Parameter]
+    public bool ShowKeyColors { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ShowKeyColorsChanged { get; set; }
+
     [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }
 
@@ -136,6 +150,13 @@
 
     [Parameter, EditorRequired]
     public EventCallback Hide { get; set; }
+
+    private string KeyboardClass => "full-piano-keyboard " + KeyLabels switch
+    {
+        KeyLabelMode.NamesWithOctaves => "full-piano-keyboard-octave-labels",
+        KeyLabelMode.Names => "full-piano-keyboard-name-labels",
+        _ => null,
+    } + (ShowKeyColors ? " full-piano-keyboard-colored" : null);
 
     private string KeyboardAriaLabel
     {
@@ -151,8 +172,10 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        needsOptionsRender |= (isKeyOptionsOpen && lastShowNextKeyHints != ShowNextKeyHints) || lastKeyLabels != KeyLabels;
+        needsOptionsRender |= (isKeyOptionsOpen && lastShowNextKeyHints != ShowNextKeyHints) ||
+            lastShowKeyColors != ShowKeyColors || lastKeyLabels != KeyLabels;
         lastShowNextKeyHints = ShowNextKeyHints;
+        lastShowKeyColors = ShowKeyColors;
         lastKeyLabels = KeyLabels;
         if (SetNotes(ActiveMidiNumbers, NextMidiNumbers))
         {

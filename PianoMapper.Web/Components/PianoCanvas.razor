@@ -65,6 +65,24 @@
                         <ActionIcon Kind="@(IsLightMode ? ActionIconKind.Sun : ActionIconKind.Moon)" />
                     </button>
                     @StaffViewOptions
+                    <div class="staff-theme-field" role="group" aria-label="Staff theme">
+                        <span>Staff theme</span>
+                        <div class="staff-theme-choices segmented-picker-options">
+                            <button type="button" aria-label="Light mode"
+                                    aria-pressed="@(IsLightMode ? "true" : "false")"
+                                    @onclick="() => IsLightModeChanged.InvokeAsync(true)">
+                                <ActionIcon Kind="ActionIconKind.Sun" />
+                                Light
+                            </button>
+                            <button type="button" aria-label="Dark mode"
+                                    aria-pressed="@(IsLightMode ? "false" : "true")"
+                                    @onclick="() => IsLightModeChanged.InvokeAsync(false)">
+                                <ActionIcon Kind="ActionIconKind.Moon" />
+                                Dark
+                            </button>
+                        </div>
+                    </div>
+                    @StaffViewFields
                 </div>
                 @StaffViewDetails
             </div>
@@ -153,6 +171,8 @@
                            KeyLabels="@KeyLabels"
                            KeyLabelsChanged="KeyLabelsChanged"
                            ShowNextKeyHintsChanged="ShowNextKeyHintsChanged"
+                           ShowKeyColors="@ShowKeyColors"
+                           ShowKeyColorsChanged="ShowKeyColorsChanged"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
                            Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
@@ -261,10 +281,12 @@
 
     internal bool IsKeyboardVisible => ShowsKeyboard;
 
-    internal bool IsLiveStaffReady => module is not null && !IsScoreView;
+    internal bool IsReady => module is not null;
+
+    internal bool IsLiveStaffReady => IsReady && !IsScoreView;
 
     internal async ValueTask<TimeSpan> NextLiveFrameTimeAsync() =>
-        TimeSpan.FromSeconds(await module!.InvokeModuleAsync<double>("nextLiveFrameTime"));
+        TimeSpan.FromSeconds(await module!.InvokeModuleAsync<double>("nextLiveFrameTime", ShowsKeyboard));
 
     // Both live rows are already mounted. A key changes only the drawings and cursor positions.
     internal Task UpdateLiveStaffAsync(LiveGrandStaffRenderState state)
@@ -377,6 +399,9 @@
     public RenderFragment? StaffViewOptions { get; set; }
 
     [Parameter]
+    public RenderFragment? StaffViewFields { get; set; }
+
+    [Parameter]
     public RenderFragment? StaffViewDetails { get; set; }
 
     [Parameter]
@@ -482,6 +507,12 @@
 
     [Parameter]
     public EventCallback<bool> ShowNextKeyHintsChanged { get; set; }
+
+    [Parameter]
+    public bool ShowKeyColors { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ShowKeyColorsChanged { get; set; }
 
     [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }

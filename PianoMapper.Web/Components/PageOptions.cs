@@ -36,6 +36,9 @@ internal sealed record PageOptions
 
     internal bool ShowNextKeys { get; init; }
 
+    /// <summary>The piano's keys in the colors of the note length bars.</summary>
+    internal bool ShowKeyColors { get; init; }
+
     /// <summary>The staff that playback of a score plays; null for both.</summary>
     internal Staff? PlaybackStaff { get; init; }
 

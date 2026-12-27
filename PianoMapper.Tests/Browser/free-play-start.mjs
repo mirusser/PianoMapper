@@ -30,6 +30,13 @@ const open = async (autoplayPolicy, [width, height, options]) => {
         const query = navigator.permissions.query.bind(navigator.permissions);
         navigator.permissions.query = permission =>
             permission.name === "midi" ? Promise.resolve({ state: "granted" }) : query(permission);
+        // The second resume attempt follows the autoplay timeout, even if the context stays suspended.
+        window.audioResumeAttempts = 0;
+        const resume = AudioContext.prototype.resume;
+        AudioContext.prototype.resume = function () {
+            window.audioResumeAttempts++;
+            return resume.call(this);
+        };
         window.shownNotices = [];
         new MutationObserver(() => {
             const text = document.querySelector(".status-chip [role=status]")?.textContent;
@@ -133,17 +140,24 @@ for (const size of sizes) {
 
     const refused = await open("document-user-activation-required", size);
     try {
-        await refused.waitUntil(hasNotice, `the page says that audio is off ${at}`);
-        assert.deepEqual(await refused.read(() => window.shownNotices), [refusal]);
-        // Not a gesture for the browser: audio stays off and the notice stays.
-        await refused.pressMidiKey(60);
-        assert.equal(await refused.read(isAudioOn), false, `A MIDI key does not start audio ${at}.`);
-        assert.equal(await refused.read(hasNotice), true);
+        await refused.waitUntil(() => window.audioResumeAttempts >= 2, `the browser refuses autoplay ${at}`);
+        await refused.page.waitForTimeout(500);
+        assert.equal(await refused.read(isAudioOn), false, `Audio waits for a gesture ${at}.`);
+        assert.deepEqual(await refused.read(() => window.shownNotices), [], `Startup stays quiet ${at}.`);
+
+        if (!size[2].hasTouch) {
+            // A physical MIDI key cannot unlock the browser: only then is the hint needed.
+            await refused.pressMidiKey(60);
+            await refused.waitUntil(hasNotice, `a MIDI key prompts the learner to unlock audio ${at}`);
+            assert.equal(await refused.read(isAudioOn), false, `A MIDI key does not start audio ${at}.`);
+            assert.deepEqual(await refused.read(() => window.shownNotices), [refusal]);
+        }
 
         await refused.press("[data-pitch=C4]");
         await refused.waitUntil(isAudioOn, `the first press on the piano starts audio ${at}`);
         await refused.page.waitForTimeout(400);
         assert.equal(await refused.read(hasNotice), false, `The notice goes once audio is on ${at}.`);
+        assert.deepEqual(await refused.read(() => window.shownNotices), size[2].hasTouch ? [] : [refusal], `Only MIDI needs a hint ${at}.`);
         assert.ok(await refused.read(readLine) > 0, `The key that starts audio is played too ${at}.`);
         assert.equal(await refused.read(isKeyDown), false, `That key is released ${at}.`);
         assert.deepEqual(refused.errors, []);

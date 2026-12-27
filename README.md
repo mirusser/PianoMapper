@@ -42,7 +42,7 @@ make
 
 The launcher starts PostgreSQL in Docker and sets up Audiveris and PDF screening tools when needed. Open <https://localhost:5443>. If the browser rejects the certificate, see [HTTPS setup](docs/make.md#https).
 
-1. If a message asks you to, click or tap anywhere to turn on audio.
+1. If your browser requires an interaction to start audio, your first click, tap or computer key press will turn it on.
 2. Optionally select the MIDI connection status next to **Audio** to play using a USB MIDI keyboard. Web MIDI requires a compatible browser and a secure context (HTTPS or localhost).
 3. Open **Ode to Joy (very easy)** under **Scores** and select **Play score** above the grand staff. You should see the playback cursor move across the grand staff and hear the score.
 

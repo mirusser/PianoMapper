@@ -23,6 +23,7 @@ import {
     stopMetronome,
     stopScore,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
+import { createFakeAudioBuffer } from "./fake-audio-buffer.mjs";
 
 // The metronome on the page is drawn only in the frames a test asks for.
 let drawFrame;
@@ -1041,7 +1042,7 @@ class FakeAudioContext {
     }
 
     decodeAudioData() {
-        return Promise.resolve({});
+        return Promise.resolve(createFakeAudioBuffer());
     }
 }
 

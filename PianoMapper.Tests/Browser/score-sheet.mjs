@@ -69,20 +69,36 @@ const modes = [["light", "255,255,255"], ["dark", "3,7,18"]];
 const toMode = async (page, mode) => {
     const disclosure = page.getByRole("button", { name: "Staff view", exact: true });
     await disclosure.click();
-    const toggle = page.locator("#grand-staff-view-options").getByRole("button", { name: "Light mode", exact: true });
-    await toggle.waitFor({ timeout: 5000 });
-    assert.equal((await toggle.innerText()).trim(), "", "The staff theme switch shows only an icon.");
-    assert.equal(await toggle.locator("svg").count(), 1);
-    const { width, height } = await toggle.boundingBox();
-    assert.ok(width >= 44 && height >= 44, "The theme switch has a touch-sized target.");
-    const pressed = String(mode === "light");
-    if (await toggle.getAttribute("aria-pressed") !== pressed) {
-        const icon = await toggle.locator("svg").innerHTML();
-        await toggle.click();
-        await page.waitForFunction(value => document.querySelector('#grand-staff-view-options button[aria-label="Light mode"]').getAttribute("aria-pressed") === value, pressed);
-        assert.notEqual(await toggle.locator("svg").innerHTML(), icon, "The icon changes with the theme.");
+    const options = page.locator("#grand-staff-view-options");
+    await options.waitFor();
+    const picker = options.getByRole("group", { name: "Staff theme", exact: true });
+    if (await picker.isVisible()) {
+        const name = mode === "light" ? "Light mode" : "Dark mode";
+        const choice = picker.getByRole("button", { name, exact: true });
+        for (const button of await picker.getByRole("button").all()) {
+            const { width, height } = await button.boundingBox();
+            assert.ok(width >= 44 && height >= 44, "Both theme choices have touch-sized targets.");
+            assert.equal(await button.locator("svg").count(), 1);
+        }
+        await choice.click();
+        await options.locator(`.staff-theme-field button[aria-label="${name}"][aria-pressed="true"]`).waitFor();
+        assert.equal(await picker.locator('button[aria-pressed="true"]').count(), 1);
+    } else {
+        const toggle = options.getByRole("button", { name: "Light mode", exact: true });
+        await toggle.waitFor({ timeout: 5000 });
+        assert.equal((await toggle.innerText()).trim(), "", "The desktop theme switch shows only an icon.");
+        assert.equal(await toggle.locator("svg").count(), 1);
+        const { width, height } = await toggle.boundingBox();
+        assert.ok(width >= 40 && Math.abs(width - height) < 0.5, "The desktop theme switch is a square control.");
+        const pressed = String(mode === "light");
+        if (await toggle.getAttribute("aria-pressed") !== pressed) {
+            const icon = await toggle.locator("svg").innerHTML();
+            await toggle.click();
+            await options.locator(`.staff-theme-toggle[aria-pressed="${pressed}"]`).waitFor();
+            assert.notEqual(await toggle.locator("svg").innerHTML(), icon, "The icon changes with the theme.");
+        }
+        assert.equal(await toggle.getAttribute("title"), mode === "light" ? "Switch to dark mode" : "Switch to light mode");
     }
-    assert.equal(await toggle.getAttribute("title"), mode === "light" ? "Switch to dark mode" : "Switch to light mode");
     assert.equal(await page.locator(".score-sheet-light").count(), mode === "light" ? 1 : 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "The staff view fits the window.");
     await disclosure.click();

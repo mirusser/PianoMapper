@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { darkPitchClassColors, lightPitchClassColors } from "../../PianoMapper.Web/wwwroot/js/pitch-class-colors.js";
+
 const stylesheetUrl = new URL("../../PianoMapper.Web/wwwroot/css/app.css", import.meta.url);
 const canvasScriptUrl = new URL("../../PianoMapper.Web/wwwroot/js/canvas.js", import.meta.url);
 const narrowWindow = "@media (max-width: 48rem)";
@@ -555,4 +557,57 @@ test("on a phone the whole sheet scrolls sideways in one piece", async () => {
 
     assert.match(declarationsOf(rules, ".piano-canvas-stack-score", phone), /overflow-x:\s*auto;/);
     assert.match(declarationsOf(rules, ".piano-canvas-stack-score > .score-sheet", phone), /min-width:\s*40rem;/);
+});
+
+// Browser/piano-keys.mjs presses, slides and taps the keys in a browser.
+test("a piano key takes no hover or press look of other buttons, and a pressed key's color wins over its own hover", async () => {
+    const rules = await readRules();
+    const hover = ".piano-key:hover:not(:disabled, .piano-key-active)";
+
+    assert.ok(declarationsOf(rules, "button:hover:not(:disabled, .piano-key)"));
+    assert.match(declarationsOf(rules, "button:active:not(:disabled, .piano-key)"), /transform:\s*translateY\(1px\);/);
+    // A finger leaves no pointer behind that could leave the key again, so on a touch screen a hover would stay.
+    assert.match(declarationsOf(rules, hover, "@media (hover: hover)"), /background:\s*#463264;/);
+    assert.deepEqual(rules
+        .filter(({ media, selectors }) => selectors.some(selector => /\.piano-key\S*:hover/.test(selector)) && media !== "@media (hover: hover)")
+        .map(rule => rule.selectors), []);
+});
+
+test("the keys' colors are a tint under their names, and next and pressed keys stand out from every one of them", async () => {
+    const rules = await readRules();
+    const toOklab = color => {
+        const [red, green, blue] = color.map(channel => channel / 255)
+            .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+        const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+        const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+        const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+        return [
+            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        ];
+    };
+    const distance = (first, second) => Math.hypot(...toOklab(first).map((value, index) => value - toOklab(second)[index]));
+
+    for (const { kind, palette, pitchClasses, label } of [
+        { kind: "white", palette: lightPitchClassColors, pitchClasses: [0, 2, 4, 5, 7, 9, 11], label: "#20172d" },
+        { kind: "black", palette: darkPitchClassColors, pitchClasses: [1, 3, 6, 8, 10], label: "#ffffff" },
+    ]) {
+        const key = declarationsOf(rules, `.piano-key-${kind}`);
+        assert.match(key, /background:\s*linear-gradient\(var\(--key-tint, transparent\) 0 0\),/, "Without the option there is no tint.");
+        const share = Number(declarationsOf(rules, `.full-piano-keyboard-colored .piano-key-${kind}`)
+            .match(/--key-tint:\s*color-mix\(in srgb, var\(--key-color\) (\d+)%, transparent\);/)[1]) / 100;
+        const face = toRgb(key.match(/(#\w+) (?:18|55)%/)[1]);
+        const state = name => declarationsOf(rules, `.piano-key-${kind}.piano-key-${name}`);
+        const [next, active] = ["next", "active"].map(name => [...state(name).match(/background:\s*linear-gradient\((.*)\);/)[1].matchAll(/#\w+/g)]);
+
+        for (const pitchClass of pitchClasses) {
+            const tint = toRgb(palette[pitchClass][0]).map((channel, index) => channel * share + face[index] * (1 - share));
+            const where = `${kind} key, pitch class ${pitchClass}`;
+            assert.ok(distance(tint, face) >= 0.05, `${where}: the color can be seen`);
+            assert.ok(distance(tint, toRgb(next.at(-1)[0])) >= 0.12, `${where}: next keys stand out`);
+            assert.ok(distance(tint, toRgb(active.at(1)[0])) >= 0.15, `${where}: pressed keys stand out`);
+            assert.ok(contrastRatio(tint, toRgb(label)) >= 4.5, `${where}: its name can be read`);
+        }
+    }
 });

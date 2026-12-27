@@ -56,7 +56,12 @@ let metronomeBeatCount = null;
 const autoplayTimeoutMilliseconds = 1000;
 const startTimeoutMilliseconds = 5000;
 const userGestureEvents = ["pointerdown", "pointerup", "keydown", "click"];
-const attackSeconds = 0.012;
+const synthAttackSeconds = 0.012;
+// A recording has its own attack. This only takes the edge off its start.
+const pianoAttackSeconds = 0.003;
+const audibleShareOfPeak = 0.02;
+const soundStartLeadSeconds = 0.002;
+const soundStartSearchSeconds = 0.1;
 const releaseSeconds = 0.08;
 const minimumEnvelopeGain = 0.0001;
 const fullVolume = 1;
@@ -719,7 +724,7 @@ function silenceExternalMidiNote(note) {
 }
 
 function createSynthNote(frequency, startTime, volume) {
-    const envelope = createNoteEnvelope(startTime, volume);
+    const envelope = createNoteEnvelope(startTime, volume, synthAttackSeconds);
     const oscillators = harmonics.map(harmonic => {
         const oscillator = audioContext.createOscillator();
         const harmonicGain = audioContext.createGain();
@@ -735,6 +740,7 @@ function createSynthNote(frequency, startTime, volume) {
     return {
         envelope,
         startTime,
+        attackSeconds: synthAttackSeconds,
         peakGain: volume,
         stop: stopTime => oscillators.forEach(({ oscillator }) => oscillator.stop(stopTime)),
         disconnect: () => {
@@ -747,27 +753,28 @@ function createSynthNote(frequency, startTime, volume) {
 }
 
 function createPianoNote(sample, startTime, volume) {
-    const buffer = pianoBuffers.get(sample.fileName);
-    if (!buffer) {
+    const recording = pianoBuffers.get(sample.fileName);
+    if (!recording) {
         throw new Error(`Piano sample ${sample.fileName} is not loaded.`);
     }
 
-    const envelope = createNoteEnvelope(startTime, volume);
+    const envelope = createNoteEnvelope(startTime, volume, pianoAttackSeconds);
     const source = audioContext.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = recording.buffer;
     source.playbackRate.setValueAtTime(sample.playbackRate, startTime);
     source.connect(envelope);
-    source.start(startTime);
+    source.start(startTime, recording.soundStartSeconds);
     return {
         envelope,
         startTime,
+        attackSeconds: pianoAttackSeconds,
         peakGain: volume,
         stop: stopTime => source.stop(stopTime),
         disconnect: () => source.disconnect(),
     };
 }
 
-function createNoteEnvelope(startTime, peakGain) {
+function createNoteEnvelope(startTime, peakGain, attackSeconds) {
     const envelope = audioContext.createGain();
     envelope.gain.setValueAtTime(minimumEnvelopeGain, startTime);
     envelope.gain.exponentialRampToValueAtTime(peakGain, startTime + attackSeconds);
@@ -1067,6 +1074,16 @@ function loadPianoSample(sample) {
     return load;
 }
 
+// The recordings start with up to 25 ms of near silence. A key played from the very start is heard that much late.
+function findSoundStart(buffer) {
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) =>
+        buffer.getChannelData(index).subarray(0, buffer.sampleRate * soundStartSearchSeconds));
+    const peak = channels.flatMap(samples => [...samples]).reduce((highest, value) => Math.max(highest, Math.abs(value)), 0);
+    const firstAudible = Math.min(...channels.map(samples =>
+        samples.findIndex(value => Math.abs(value) > peak * audibleShareOfPeak)));
+    return Math.max(0, firstAudible / buffer.sampleRate - soundStartLeadSeconds);
+}
+
 async function decodePianoSample(sample) {
     const context = audioContext;
     const encodedAudio = await downloadPianoSample(sample);
@@ -1076,12 +1093,12 @@ async function decodePianoSample(sample) {
         return;
     }
 
-    pianoBuffers.set(sample.fileName, buffer);
+    pianoBuffers.set(sample.fileName, { buffer, soundStartSeconds: findSoundStart(buffer) });
     pianoSampleDownloads.delete(sample.fileName);
 }
 
 function getEnvelopeGainAtTime(note, timeSeconds) {
-    const attackEndTime = note.startTime + attackSeconds;
+    const attackEndTime = note.startTime + note.attackSeconds;
     if (timeSeconds <= note.startTime) {
         return minimumEnvelopeGain;
     }
@@ -1090,6 +1107,6 @@ function getEnvelopeGainAtTime(note, timeSeconds) {
         return note.peakGain;
     }
 
-    const attackProgress = (timeSeconds - note.startTime) / attackSeconds;
+    const attackProgress = (timeSeconds - note.startTime) / note.attackSeconds;
     return minimumEnvelopeGain * Math.pow(note.peakGain / minimumEnvelopeGain, attackProgress);
 }

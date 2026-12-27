@@ -13,12 +13,32 @@ import {
     scheduleScoreAhead,
     stopScore,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
+import { createFakeAudioBuffer } from "./fake-audio-buffer.mjs";
 
 // Velocity 100 maps to piano sample layer 15 and velocity 20 to layer 1; initialize() preloads the default layer (10).
 const slowVelocity = 100;
 const slowLayerSuffix = "v15.mp3";
 const fastVelocity = 20;
 const releaseSeconds = 0.08;
+
+test("a key skips the near silence that its recording starts with, so it is not heard that much late", async () => {
+    await withPianoAudio(async ({ gains, sources }) => {
+        await noteOn("key", 440, 2, false);
+
+        // From 2 ms before the tone, faded in by the time it is there.
+        assert.deepEqual(sources[0].startTimes, [2]);
+        assertCloseTo(sources[0].offsets[0], 0.028);
+        assertCloseTo(gains.at(-1).ramps[0][1], 2.003);
+    }, { quietMilliseconds: 30 });
+});
+
+test("a recording that is loud from its first sample is played from there", async () => {
+    await withPianoAudio(async ({ sources }) => {
+        await noteOn("key", 440, 2, false);
+
+        assert.deepEqual(sources[0].offsets, [0]);
+    });
+});
 
 test("a tap released while its piano samples are still loading sounds as a short note and is released", async () => {
     await withPianoAudio(async ({ context, sources, holdLayer }) => {
@@ -414,7 +434,7 @@ function assertCloseTo(actual, expected) {
 // Runs the test body against a Web Audio fake that records every buffer source's start and stop times and every gain's
 // scheduled values, with a piano sample fetch that a test can hold back per velocity layer to model a layer that is not
 // loaded yet.
-async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
+async function withPianoAudio(body, { hasCancelAndHold = false, quietMilliseconds = 0 } = {}) {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
     const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
@@ -465,13 +485,15 @@ async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
         createBufferSource() {
             const source = {
                 startTimes: [],
+                offsets: [],
                 stopTimes: [],
                 rates: [],
                 playbackRate: { setValueAtTime(value) { source.rates.push(value); } },
                 connect() {},
                 disconnect() {},
-                start(when) {
+                start(when, offset) {
                     this.startTimes.push(when);
+                    this.offsets.push(offset);
                 },
                 stop(when) {
                     this.stopTimes.push(when);
@@ -487,7 +509,7 @@ async function withPianoAudio(body, { hasCancelAndHold = false } = {}) {
         }
 
         decodeAudioData() {
-            return Promise.resolve({});
+            return Promise.resolve(createFakeAudioBuffer(quietMilliseconds));
         }
     }
 

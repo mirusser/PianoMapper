@@ -81,6 +81,8 @@
                      KeyLabels="@keyLabels"
                      KeyLabelsChanged="value => keyLabels = value"
                      ShowNextKeyHintsChanged="SetShowNextKeyHintsAsync"
+                     ShowKeyColors="@showKeyColors"
+                     ShowKeyColorsChanged="value => showKeyColors = value"
                      PointerNoteOn="@pointerNoteOn"
                      PointerNoteOff="@pointerNoteOff"
                      ShowsKeyboard="@panelVisibility.IsVisible(PagePanel.PianoKeyboard)"
@@ -110,17 +112,14 @@
                            @onchange="SetShowNoteLabelsAsync" />
                     Note names
                 </label>
-                <label class="control-checkbox">
+                <label class="control-checkbox staff-view-simple-note-names">
                     <input type="checkbox"
                            checked="@simpleNoteLabels"
                            disabled="@(!showNoteLabels)"
                            @onchange="SetSimpleNoteLabelsAsync" />
                     Simple note names
                 </label>
-                <label class="control-checkbox">
-                    <input type="checkbox" checked="@showBeatLines" @onchange="SetShowBeatLines" />
-                    Beat lines
-                </label>
+                @StaffBeatLinesControl("staff-beat-lines-desktop")
                 <label class="control-checkbox">
                     <input type="checkbox"
                            checked="@showFingerings"
@@ -134,10 +133,13 @@
                            @onchange="SetShowLengthBarsAsync" />
                     Note lengths
                 </label>
+                @StaffBeatLinesControl("staff-beat-lines-mobile")
                 <label class="control-checkbox">
                     <input type="checkbox" checked="@showMetronome" @onchange="SetShowMetronome" />
                     Metronome
                 </label>
+            </StaffViewOptions>
+            <StaffViewFields>
                 @if (NotationScore is not null)
                 {
                     <label class="timing-field measures-per-page">
@@ -161,7 +163,7 @@
                     <span>Tempo</span>
                     @StaffTempoControl
                 </div>
-            </StaffViewOptions>
+            </StaffViewFields>
             <StaffViewDetails>
                 @if (IsSightReadingExerciseActive && showLengthBars)
                 {
@@ -842,7 +844,8 @@
     private ExercisePlayAlongController playAlongController = null!;
     private readonly AsyncTicker practiceTicker = new();
     private readonly AsyncTicker visualizationTicker = new();
-    private bool isLiveFramePending;
+    private bool isKeyFeedbackPending;
+    private bool isPageRefreshDue;
     private readonly EventCallback<BrowserPointerNoteOnEvent> pointerNoteOn;
     private readonly EventCallback<BrowserPointerNoteOffEvent> pointerNoteOff;
     private readonly LiveGrandStaffRenderMemo liveGrandStaffRenderMemo = new();
@@ -900,6 +903,7 @@
     private bool showLengthBars;
     private bool showMetronome = true;
     private bool showNextKeyHints;
+    private bool showKeyColors;
     private bool playScoreWithClick;
     private bool playRepeats = true;
     private double manualMetronomeVolume = 1;
@@ -996,6 +1000,13 @@
     };
 
     private bool CanChangeTempo => !IsSightReadingExerciseActive && !isTempoChanging;
+
+    // On phones Beat lines sits with the timing options, after the notation hints.
+    private RenderFragment<string> StaffBeatLinesControl => cssClass =>
+        @<label class="control-checkbox @cssClass">
+            <input type="checkbox" checked="@showBeatLines" @onchange="SetShowBeatLines" />
+            Beat lines
+        </label>;
 
     // One tempo in two places: beside the playback buttons and, on a phone, in Staff view instead.
     private RenderFragment StaffTempoControl =>
@@ -1501,6 +1512,7 @@
         Octave = keyboardState.CurrentOctave,
         KeyLabels = keyLabels,
         ShowNextKeys = showNextKeyHints,
+        ShowKeyColors = showKeyColors,
         PlaybackStaff = playbackStaff,
         PlayWithClick = playScoreWithClick,
         PlayRepeats = playRepeats,
@@ -1533,6 +1545,7 @@
         keyboardState.ChangeOctave(options.Octave, TimeSpan.Zero);
         keyLabels = options.KeyLabels;
         showNextKeyHints = options.ShowNextKeys;
+        showKeyColors = options.ShowKeyColors;
         playbackStaff = options.PlaybackStaff;
         playScoreWithClick = options.PlayWithClick;
         playRepeats = options.PlayRepeats;
@@ -1697,8 +1710,8 @@
     }
 
     /// <summary>
-    /// Tries to start audio as the page opens, and tells the learner only if the browser refuses. It then starts in their
-    /// first click, tap or key press (<see cref="HandleAudioAllowedAsync"/>).
+    /// Tries to start audio as the page opens. If the browser refuses, audio waits silently for the first click, tap or
+    /// key press (<see cref="HandleAudioAllowedAsync"/>).
     /// </summary>
     private async Task EnableAudioOnLoadAsync()
     {
@@ -1710,8 +1723,8 @@
             {
                 if (!IsAudioAllowed)
                 {
+                    // A MIDI key cannot start audio, so keep the hint for a learner who tries playing before a gesture.
                     audioOffMessage = AudioBlockedPrompt;
-                    ShowAudioNotice();
                 }
 
                 return;
@@ -4245,26 +4258,8 @@
                     await pianoCanvas.UpdateKeyboardAsync(activeKeyboardMidiNumbers, nextKeyboardMidiNumbers);
                 }
 
-                // Publish feedback before waiting for a cold sample. The live staff can share one
-                // frame across a chord, while score practice also updates the grade and controls.
-                if (IsSceneRefreshedByVisualizationTicker(visualizationTicker.IsRunning, NotationScore is not null)
-                    && pianoCanvas is { IsLiveStaffReady: true })
-                {
-                    if (Metronome.IsRunning && command.Kind == BrowserInputCommandKind.NoteOn)
-                    {
-                        await InvokeAsync(StateHasChanged);
-                    }
-
-                    await RequestLiveFrameAsync(pianoCanvas);
-                }
-                else
-                {
-                    TimeSpan feedbackTime = await AudioSession.GetCurrentTimeAsync();
-                    RefreshCanvasScene(feedbackTime);
-                    EnsureVisualizationRefresh();
-                    await InvokeAsync(StateHasChanged);
-                }
-
+                // Publish feedback before waiting for a cold sample.
+                await ShowKeyFeedbackAsync(command.Kind == BrowserInputCommandKind.NoteOn);
                 await noteTask;
                 if (hasPendingCompletion)
                 {
@@ -5196,28 +5191,51 @@
         visualizationTicker.Start(TickVisualizationAsync, CanvasRefreshInterval);
     }
 
-    private async Task RequestLiveFrameAsync(PianoCanvas canvas)
+    /// <summary>
+    /// Shows on the staff and the page what a key did, once the browser has painted the key itself. That takes longer than
+    /// a frame on a phone, and would hold up the key and the sound of the chord's other keys. Keys that come in before then
+    /// share one refresh.
+    /// </summary>
+    private async Task ShowKeyFeedbackAsync(bool isNoteOn)
     {
-        if (isLiveFramePending)
+        // The metronome's panel shows how the latest key met the click.
+        isPageRefreshDue |= isNoteOn && Metronome.IsRunning;
+        if (isKeyFeedbackPending)
         {
             return;
         }
 
         TimeSpan currentTime;
-        isLiveFramePending = true;
+        isKeyFeedbackPending = true;
         try
         {
-            currentTime = await canvas.NextLiveFrameTimeAsync();
+            currentTime = pianoCanvas is { IsReady: true }
+                ? await pianoCanvas.NextLiveFrameTimeAsync()
+                : await AudioSession.GetCurrentTimeAsync();
         }
         finally
         {
-            isLiveFramePending = false;
+            isKeyFeedbackPending = false;
         }
 
-        if (visualizationTicker.IsRunning && NotationScore is null && canvas.IsLiveStaffReady)
+        bool refreshesPage = isPageRefreshDue;
+        isPageRefreshDue = false;
+        if (IsSceneRefreshedByVisualizationTicker(visualizationTicker.IsRunning, NotationScore is not null) &&
+            pianoCanvas is { IsLiveStaffReady: true })
         {
-            await RefreshLiveStaffAsync(canvas, currentTime);
+            await RefreshLiveStaffAsync(pianoCanvas, currentTime);
+            if (!refreshesPage)
+            {
+                return;
+            }
         }
+        else
+        {
+            RefreshCanvasScene(currentTime);
+            EnsureVisualizationRefresh();
+        }
+
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task RefreshLiveStaffAsync(PianoCanvas canvas, TimeSpan currentTime)
@@ -5236,7 +5254,12 @@
         TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync(cancellationToken);
         if (NotationScore is null && pianoCanvas is { IsLiveStaffReady: true })
         {
-            await RefreshLiveStaffAsync(pianoCanvas, currentTime);
+            // A key that is about to be painted brings the staff up to date itself.
+            if (!isKeyFeedbackPending)
+            {
+                await RefreshLiveStaffAsync(pianoCanvas, currentTime);
+            }
+
             return true;
         }
 

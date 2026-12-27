@@ -49,6 +49,7 @@ internal static class PageOptionsSamples
         Octave = 6,
         KeyLabels = KeyLabelMode.CNotes,
         ShowNextKeys = true,
+        ShowKeyColors = true,
         PlaybackStaff = Staff.Treble,
         PlayWithClick = true,
         PlayRepeats = false,

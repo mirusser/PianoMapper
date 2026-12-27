@@ -70,6 +70,36 @@ public sealed class PianoInputLatencyTests
         }
     }
 
+    /// <summary>
+    /// Drawing the grade and the page takes longer than a frame on a phone. It would hold up the sound of the chord's later
+    /// keys, and the pressed keys on the piano.
+    /// </summary>
+    [Fact]
+    public async Task HandleMidiMessageAsync_ChordDuringNoteChecking_SoundsEveryKeyAndSharesOneRefreshAfterThePaint()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        var canvas = new PianoCanvas { ShowsKeyboard = true };
+        typeof(PianoCanvas).GetField("module", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(canvas, js);
+        SetField(page, "pianoCanvas", canvas);
+        SetField(page, "selectedScore", new Score("Test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+            [new ScoreMeasure([new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble)], [])]));
+
+        Task[] keys = [.. new[] { 60, 64, 67 }.Select(midi => page.HandleMidiMessageAsync(new BrowserMidiEvent
+        {
+            NoteId = $"midi:{midi}",
+            MidiNumber = midi,
+            IsNoteOn = true,
+            Velocity = 100,
+            EventAudioTimeSeconds = 1,
+        }))];
+
+        Assert.All(keys, key => Assert.False(key.IsCompleted));
+        Assert.Equal(3, js.StartedNotes);
+        Assert.Equal(1, js.RequestedFrames);
+        Assert.True(js.WaitedForPianoPaint);
+    }
+
     [Fact]
     public async Task HandleNoteOn_SlowAudioLoading_UpdatesScoreFeedbackBeforeAudioCompletes()
     {
@@ -150,9 +180,9 @@ public sealed class PianoInputLatencyTests
     }
 
     // The page's audio is on, and its keys never finish loading: only what a key does at once is looked at.
-    private static async Task<Piano> CreatePageWithAudioAsync()
+    private static async Task<Piano> CreatePageWithAudioAsync(DelayedAudioRuntime? js = null)
     {
-        var audio = new WebAudioSession(new DelayedAudioRuntime());
+        var audio = new WebAudioSession(js ?? new DelayedAudioRuntime());
         var page = new Piano();
         SetProperty(page, "AudioSession", audio);
         var metronome = new BrowserMetronome(audio);
@@ -186,6 +216,7 @@ public sealed class PianoInputLatencyTests
         public TaskCompletionSource<double> Frame { get; } = new();
         public List<GrandStaffScene> DrawnRows { get; } = [];
         public int RequestedFrames { get; private set; }
+        public bool WaitedForPianoPaint { get; private set; }
         public int StartedNotes { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
@@ -196,6 +227,7 @@ public sealed class PianoInputLatencyTests
             if (identifier == "nextLiveFrameTime")
             {
                 RequestedFrames++;
+                WaitedForPianoPaint = args is [true];
                 return new ValueTask<TValue>((Task<TValue>)(object)Frame.Task);
             }
 

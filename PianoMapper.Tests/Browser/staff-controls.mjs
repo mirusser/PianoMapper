@@ -691,7 +691,7 @@ const checkPiano = async page => {
             await checkPianoHeader(page, width, true);
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);
-            assert.equal(options.rows.flatMap(row => row.texts).length, 2);
+            assert.equal(options.rows.flatMap(row => row.texts).length, 3);
             assert.equal(await page.locator("#piano-key-options .dropdown-select-label").evaluate(label => label.scrollWidth > label.clientWidth),
                 false, `The chosen note names are not cut off ${at}.`);
         }
@@ -763,7 +763,7 @@ const checkRunButtons = async page => {
     const keyHint = keyOptions.getByRole("checkbox", { name: "Highlight next keys", exact: true });
     const nextKeys = page.locator(".piano-key-next");
     const checkKeyHint = async expected => {
-        assert.equal(await keyOptions.getByRole("checkbox").count(), 1);
+        assert.equal(await keyOptions.getByRole("checkbox", { name: /next keys/ }).count(), 1);
         assert.equal(await keyHint.isChecked(), expected);
         assert.equal(await keyHint.isEnabled(), true);
     };
@@ -1080,7 +1080,47 @@ const checkCardsOnComputer = async page => {
     await page.locator(".run-bar-grade", { hasText: "Correct" }).waitFor();
 };
 
-// Staff view on a phone: every row of tiles and fields is as wide as the panel, whatever the panel shows. The tempo is one of
+const checkStaffViewOnComputer = async page => {
+    await page.getByRole("button", { name: "Staff view", exact: true }).click({ timeout: 60000 });
+    const check = async ([width, height]) => {
+        await page.setViewportSize({ width, height });
+        assert.equal(await page.getByRole("group", { name: "Staff theme", exact: true }).count(), 0, "A computer keeps the compact theme button.");
+        const sizes = await page.locator("#grand-staff-view-options").evaluate(panel => {
+            const height = selector => panel.querySelector(selector)?.getBoundingClientRect().height;
+            const theme = panel.querySelector(".staff-theme-toggle").getBoundingClientRect();
+            const arrows = [...panel.querySelectorAll(".octave-stepper button")].map(button => {
+                const style = getComputedStyle(button);
+                return button.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+            });
+            const checkboxes = [...panel.querySelectorAll(".control-checkbox")].filter(tile => tile.checkVisibility()).map(tile => tile.textContent.trim());
+            return { theme: theme.height, themeWidth: theme.width, tile: height(".control-checkbox"),
+                octave: height(".octave-stepper"), arrows, checkboxes };
+        });
+        assert.deepEqual(sizes.checkboxes, ["Note names", "Simple note names", "Beat lines", "Fingering", "Note lengths", "Metronome"]);
+        assert.ok(Math.abs(sizes.theme - sizes.tile) < 0.5 && Math.abs(sizes.themeWidth - sizes.tile) < 0.5,
+            `The theme button matches the checkbox height at ${width} px: ${JSON.stringify(sizes)}.`);
+        if (sizes.octave !== undefined) {
+            assert.ok(Math.abs(sizes.octave - sizes.tile) < 0.5, `The octave field matches the checkbox height at ${width} px.`);
+            assert.ok(sizes.arrows.length === 2 && sizes.arrows.every(arrow => sizes.octave - arrow <= 4),
+                `The octave arrows fill the height of the field at ${width} px: ${JSON.stringify(sizes)}.`);
+        }
+    };
+    for (const size of desktop) {
+        await check(size);
+    }
+    const theme = page.getByRole("button", { name: "Light mode", exact: true });
+    const pressed = await theme.getAttribute("aria-pressed");
+    await theme.click();
+    await page.locator(`.staff-theme-toggle[aria-pressed="${pressed === "true" ? "false" : "true"}"]`).waitFor();
+    await check(desktop.at(-1));
+    await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+    await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    for (const size of desktop.filter(([width]) => width > 768)) {
+        await check(size);
+    }
+};
+
+// Staff view on a phone: every switch and field has a row of its own, whatever the panel shows. The tempo is one of
 // them there, and not beside the playback buttons.
 const checkStaffView = async state => {
     const context = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
@@ -1093,7 +1133,41 @@ const checkStaffView = async state => {
         await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
     }
 
-    const tempo = page.locator("#grand-staff-view-options").getByRole("spinbutton", { name: "Tempo (BPM)" });
+    const options = page.locator("#grand-staff-view-options");
+    await options.waitFor();
+    const theme = options.getByRole("group", { name: "Staff theme", exact: true });
+    assert.equal(await theme.count(), 1, "A phone has a labelled theme picker.");
+    const light = theme.getByRole("button", { name: "Light mode", exact: true });
+    const dark = theme.getByRole("button", { name: "Dark mode", exact: true });
+    await dark.click();
+    await page.locator(".score-sheet:not(.score-sheet-light)").waitFor();
+    assert.equal(await dark.getAttribute("aria-pressed"), "true");
+    assert.equal(await light.getAttribute("aria-pressed"), "false");
+
+    // Both presentations use the same theme and beat-line choices when the viewport changes.
+    const beatLines = options.getByRole("checkbox", { name: "Beat lines", exact: true });
+    const showedBeatLines = await beatLines.isChecked();
+    await beatLines.setChecked(!showedBeatLines);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    assert.equal(await options.getByRole("button", { name: "Light mode", exact: true }).getAttribute("aria-pressed"), "false");
+    assert.equal(await beatLines.isChecked(), !showedBeatLines);
+    await page.setViewportSize({ width: 360, height: 780 });
+    assert.equal(await dark.getAttribute("aria-pressed"), "true");
+    await beatLines.setChecked(showedBeatLines);
+
+    await light.click();
+    await page.locator(".score-sheet-light").waitFor();
+    assert.equal(await light.getAttribute("aria-pressed"), "true");
+    assert.equal(await dark.getAttribute("aria-pressed"), "false");
+
+    const names = options.getByRole("checkbox", { name: "Note names", exact: true });
+    const simpleNames = options.getByRole("checkbox", { name: "Simple note names", exact: true });
+    await names.uncheck();
+    assert.ok(await simpleNames.isDisabled(), "Simple note names depend on Note names.");
+    await names.check();
+    assert.ok(await simpleNames.isEnabled());
+
+    const tempo = options.getByRole("spinbutton", { name: "Tempo (BPM)" });
     const written = Number(await tempo.inputValue());
     for (const [step, expected] of [["Increase tempo", written + 1], ["Decrease tempo", written]]) {
         await page.locator("#grand-staff-view-options").getByRole("button", { name: step }).click();
@@ -1110,38 +1184,47 @@ const checkStaffView = async state => {
         assert.equal(await page.getByRole("spinbutton", { name: "Tempo (BPM)" }).and(page.locator(".visualization-panel input")).count(), 1,
             `A screen reader finds one tempo on the staff ${at}.`);
         const steps = await page.locator(".staff-view-tempo button").evaluateAll(buttons => buttons.map(button => [button.offsetWidth, button.offsetHeight]));
-        assert.ok(steps.length === 2 && steps.flat().every(size => size >= 40), `The tempo's buttons are easy to hit ${at}: ${steps}.`);
+        assert.ok(steps.length === 2 && steps.flat().every(size => size >= 44), `The tempo's buttons are easy to hit ${at}: ${steps}.`);
         if (width >= 640) {
             await checkHeaderOnItsSide(page, width);
         }
     }
 
-    for (const [width, height] of [...portrait, ...landscape.filter(([width]) => width <= 768)]) {
+    for (const [width, height] of [...portrait, ...landscape]) {
         await page.setViewportSize({ width, height });
-        const { rows, tiles, buttons, overflow } = await page.evaluate(() => {
+        const { rows, switches, themeButtons, buttons, overflow } = await page.evaluate(() => {
             const panel = document.querySelector("#grand-staff-view-options").getBoundingClientRect();
-            const tiles = [...document.querySelectorAll("#grand-staff-view-options .control-checkbox")].map(tile => tile.offsetHeight);
-            const rows = [...document.querySelectorAll("#grand-staff-view-options .view-option-controls")].flatMap(controls => {
-                const parts = [...controls.children].map(part => part.getBoundingClientRect());
-                return [...new Set(parts.map(part => Math.round(part.bottom)))]
-                    .map(bottom => parts.filter(part => Math.round(part.bottom) === bottom))
-                    .map(row => [Math.min(...row.map(part => part.left)) - panel.left, panel.right - Math.max(...row.map(part => part.right))]);
+            const parts = [...document.querySelector(".staff-view-options").children].filter(part => part.checkVisibility());
+            const rows = parts.map(part => {
+                const { left, right, top, bottom } = part.getBoundingClientRect();
+                return { left: left - panel.left, right: panel.right - right, top, bottom };
             });
+            const switches = parts.filter(part => part.classList.contains("control-checkbox")).map(part => {
+                const box = part.getBoundingClientRect();
+                const input = part.querySelector("input").getBoundingClientRect();
+                return { text: part.textContent.trim(), height: box.height, switchWidth: input.width, right: box.right - input.right };
+            });
+            const themeButtons = [...document.querySelectorAll(".staff-theme-field button")].map(button => [button.offsetWidth, button.offsetHeight]);
             const buttons = [...document.querySelectorAll(".octave-controls button")].map(button => {
                 const { left, width, height } = button.getBoundingClientRect();
                 return { left, width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
             });
-            return { rows, tiles, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
+            return { rows, switches, themeButtons, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
-        assert.ok(rows.length >= 2 && rows.flat().every(gap => Math.abs(gap) < 1), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
-        assert.ok(width <= 320 || Math.max(...tiles) < 50, `Staff view's labels take one line ${at}: ${tiles}`);
+        assert.equal(rows.length, 9, `Every Staff view setting has its own row ${at}.`);
+        assert.ok(rows.every((row, i) => Math.abs(row.left) < 1 && Math.abs(row.right) < 1 &&
+            (i === 0 || row.top >= rows[i - 1].bottom - 0.5)), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
+        assert.deepEqual(switches.map(item => item.text), ["Note names", "Simple note names", "Fingering", "Note lengths", "Beat lines", "Metronome"]);
+        assert.ok(switches.every(item => item.height >= 44 && item.height < 50 && item.switchWidth >= 36 && item.right < 10),
+            `Every switch is at the right of a touch-sized row ${at}: ${JSON.stringify(switches)}`);
+        assert.ok(themeButtons.length === 2 && themeButtons.flat().every(size => size >= 44), `The theme choices are easy to hit ${at}.`);
         assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
         if (state === "free staff") {
             assert.deepEqual(buttons.map(({ name, title, text }) => [name, title, text]),
                 [["Octave down", "Octave down", ""], ["Octave up", "Octave up", ""]], `The octave buttons are icons with names ${at}.`);
-            assert.ok(buttons.every(button => button.width >= 40 && button.height >= 40), `The octave buttons are easy to hit ${at}.`);
+            assert.ok(buttons.every(button => button.width >= 44 && button.height >= 44), `The octave buttons are easy to hit ${at}.`);
             const [down, up] = buttons;
             assert.ok(up.left - (down.left + down.width) < 260, `The octave's two arrows stay close together ${at}: ${JSON.stringify(buttons)}`);
         }
@@ -1273,6 +1356,7 @@ const checkGrandStaffTransport = async () => {
 };
 
 try {
+    await inOnePage({ viewport: { width: 1280, height: 900 } }, checkStaffViewOnComputer);
     await checkGrandStaffTransport();
     await checkStaffView("free staff");
     await checkStaffView("loaded score");

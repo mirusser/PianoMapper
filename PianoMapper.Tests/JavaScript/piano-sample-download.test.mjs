@@ -9,6 +9,7 @@ import {
     setSoundSource,
     startPianoSampleDownload,
 } from "../../PianoMapper.Web/wwwroot/js/audio.js";
+import { createFakeAudioBuffer } from "./fake-audio-buffer.mjs";
 
 test("samples downloaded with the page let the piano be enabled and played at every velocity offline", async () => {
     await withSampleServer(async ({ server, sources }) => {
@@ -186,7 +187,7 @@ async function withSampleServer(body) {
         async decodeAudioData(bytes) {
             assert.ok(!decoded.has(bytes), "The bytes were already decoded, which detaches them.");
             decoded.add(bytes);
-            return {};
+            return createFakeAudioBuffer();
         }
     }
 

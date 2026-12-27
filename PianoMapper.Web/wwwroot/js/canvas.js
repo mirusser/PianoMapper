@@ -8,6 +8,7 @@ import {
     comfortableSize as comfortableNameSize, findFreeRow, findFreeRowAbove, getNameBox, readableSize as readableNameSize,
     spreadCrowdedNames,
 } from "./note-name-rows.js";
+import { darkPitchClassColors, lightPitchClassColors } from "./pitch-class-colors.js";
 
 const canvases = new Map();
 let scoreFrameTimestamp;
@@ -382,21 +383,7 @@ const darkGrandStaffPalette = {
     glissando: "#f472b6",
     glyph: "#f8fafc",
     ledgerLine: "#cbd5e1",
-    // [Fill, alternate fill, frame] by chromatic pitch class, starting at C.
-    lengthBarColors: [
-        ["#5e3136", "#4a1f25", "#d07d86"], // C
-        ["#6a3f30", "#562c1e", "#cf8166"], // C♯ / D♭
-        ["#583915", "#442701", "#c38b4e"], // D
-        ["#594a1d", "#463806", "#af9646"], // D♯ / E♭
-        ["#3d4519", "#2c3304", "#92a153"], // E
-        ["#234a2e", "#10381d", "#65ab77"], // F
-        ["#19574b", "#004439", "#41ad97"], // F♯ / G♭
-        ["#004a50", "#00383d", "#30abb5"], // G
-        ["#1d5268", "#043f54", "#48a4cb"], // G♯ / A♭
-        ["#264263", "#14304f", "#699cd7"], // A
-        ["#45476f", "#33355b", "#8c91d7"], // A♯ / B♭
-        ["#4e3559", "#3b2345", "#b184c4"], // B
-    ],
+    lengthBarColors: darkPitchClassColors,
     // Notes are drawn in the notation's own ink, as in light mode, so that only notes that mean something are colored.
     note: "#e2e8f0",
     // A playing note's length bar: this tint, by pitch class, is screened over the bar, which lightens it to the bar's
@@ -462,20 +449,7 @@ const lightGrandStaffPalette = {
     // The part that a released key was held for.
     heldLengthBarBlend: "multiply",
     heldLengthBarColor: "#c8c8c8",
-    lengthBarColors: [
-        ["#ffd1d5", "#edb7bc", "#9e505a"], // C
-        ["#ffc5b0", "#e4ab97", "#9e553b"], // C♯ / D♭
-        ["#fedab5", "#e4c09c", "#935e1d"], // D
-        ["#e5d39d", "#cbba84", "#81690e"], // D♯ / E♭
-        ["#dde8b9", "#c3cd9f", "#677424"], // E
-        ["#c4eecc", "#aad4b3", "#377d4c"], // F
-        ["#a0e5d3", "#87caba", "#007f6b"], // F♯ / G♭
-        ["#b0eef4", "#96d4d9", "#007d86"], // G
-        ["#a2defb", "#89c4e0", "#02769b"], // G♯ / A♭
-        ["#c4e5ff", "#abcaf0", "#3d6ea6"], // A
-        ["#cad0ff", "#b1b6e9", "#6064a7"], // A♯ / B♭
-        ["#f1d5ff", "#d7bce4", "#825895"], // B
-    ],
+    lengthBarColors: lightPitchClassColors,
     note: "#111827",
     octaveShift: "#111827",
     playedBar: "#0369a1",
@@ -670,9 +644,12 @@ export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencyS
     }
 }
 
-// Collect a chord's key changes up to the next paint without delaying any audio callbacks.
-export async function nextLiveFrameTime() {
-    if (!document.hidden) {
+// Collect a chord's key changes up to the next frame without delaying any audio callbacks. With the piano in view, its keys
+// are painted first: drawing the staff in the same frame would hold them back.
+export async function nextLiveFrameTime(showsPiano) {
+    if (showsPiano) {
+        await afterPaint();
+    } else if (!document.hidden) {
         await waitForFrame();
     }
     return getCurrentTime();
@@ -680,9 +657,21 @@ export async function nextLiveFrameTime() {
 
 // Yield through a paint so the visible rows can hand off the cursor before Blazor builds the next page.
 export async function afterScoreCursorFrame() {
+    await afterPaint();
+}
+
+// A message ends the wait and not a timer: for 100 ms after a finger lands, Chromium holds timers back.
+async function afterPaint() {
     if (!document.hidden) {
         await waitForFrame();
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise(resolve => {
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = () => {
+                port1.close();
+                resolve();
+            };
+            port2.postMessage(null);
+        });
     }
 }
 

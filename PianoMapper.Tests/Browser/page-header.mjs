@@ -12,13 +12,16 @@ const desktop = [1400, 900];
 const windows = [[320, 568, touch], phone, [640, 360, touch], [641, 360, touch], [764, 340, touch], [768, 700], [769, 700], desktop, [2560, 1300]];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
-const open = async ([width, height, options], mockMidi = false) => {
+const open = async ([width, height, options], midiPermission) => {
     const context = await browser.newContext({ ...options, viewport: { width, height }, ignoreHTTPSErrors: true });
-    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => "disallowed" }));
-    if (mockMidi) {
-        await context.addInitScript(() => {
+    await context.addInitScript(() => Object.defineProperty(navigator, "getAutoplayPolicy", { value: () => {
+        window.testAutoplayChecked = true;
+        return "disallowed";
+    } }));
+    if (midiPermission) {
+        await context.addInitScript(permission => {
             const query = navigator.permissions.query.bind(navigator.permissions);
-            navigator.permissions.query = descriptor => descriptor.name === "midi" ? Promise.resolve({ state: "prompt" }) : query(descriptor);
+            navigator.permissions.query = descriptor => descriptor.name === "midi" ? Promise.resolve({ state: permission }) : query(descriptor);
             const input = { id: "input", name: "Test MIDI input", state: "connected" };
             const output = { id: "output", name: "Roland Test Piano", state: "connected", clear() {}, send() {} };
             const access = { inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]) };
@@ -26,13 +29,21 @@ const open = async ([width, height, options], mockMidi = false) => {
             Object.defineProperty(navigator, "requestMIDIAccess", { value: () => window.testMidiDenied
                 ? Promise.reject(new Error("MIDI access denied for test"))
                 : Promise.resolve(access) });
-        });
+        }, midiPermission);
     }
     const page = await context.newPage();
     await page.goto(url);
-    await page.locator(".status-chip", { hasText: "Click or tap anywhere for audio." }).waitFor({ timeout: 60000 });
+    await page.waitForFunction(() => window.testAutoplayChecked, undefined, { timeout: 60000 });
     await page.locator(".saved-score-row").first().waitFor();
     return page;
+};
+
+const showMidiAudioHint = async page => {
+    await page.evaluate(() => {
+        const [input] = window.testMidiAccess.inputs.values();
+        input.onmidimessage({ data: new Uint8Array([0x90, 60, 80]), timeStamp: performance.now() });
+    });
+    await page.locator(".status-chip", { hasText: "Click or tap anywhere for audio." }).waitFor();
 };
 const boxes = page => page.evaluate(() => {
     const box = element => {
@@ -111,7 +122,8 @@ const checkNoticeLayout = async (page, width) => {
 const checkPlace = async size => {
     const [width, height] = size;
     const at = `at ${width} x ${height}`;
-    const page = await open(size);
+    const page = await open(size, "granted");
+    await showMidiAudioHint(page);
     await checkNoticeLayout(page, width);
     const withMessage = await page.locator(".visualization-panel").boundingBox();
     await page.locator(".status-chip-close").click();
@@ -143,7 +155,8 @@ const checkPlace = async size => {
 
 // The button keeps its whole face, and the message and the menu lie over the staff.
 const checkOverStaff = async size => {
-    const page = await open(size);
+    const page = await open(size, "granted");
+    await showMidiAudioHint(page);
     const at = `at ${size[0]} px`;
     const toggle = await page.locator(".panel-menu-toggle").boundingBox();
     const isOnTop = (selector, x, y) => page.evaluate(([selector, x, y]) => document.elementFromPoint(x, y)?.closest(selector) !== null, [selector, x, y]);
@@ -165,7 +178,7 @@ const checkOverStaff = async size => {
 
 // The compact header keeps connection, device details and source selection available on every screen.
 const checkAudioMenu = async size => {
-    const page = await open(size, true);
+    const page = await open(size, "prompt");
     const at = `at ${size[0]} px`;
     const audio = page.getByRole("button", { name: "Audio", exact: true });
     const popover = page.locator("#audio-controls-popover");
@@ -237,7 +250,7 @@ const checkAudioMenu = async size => {
 
 // A press on the message's × or on the staff while a timed run plays: the run goes on, because the play surface keeps the focus.
 const checkRunGoesOn = async size => {
-    const page = await open(size, true);
+    const page = await open(size, "prompt");
     const at = `at ${size[0]} px`;
     await page.getByRole("button", { name: /MIDI not connected.*Connect MIDI piano/ }).click();
     await page.getByRole("button", { name: /MIDI connected.*Reconnect MIDI piano/ }).waitFor();
