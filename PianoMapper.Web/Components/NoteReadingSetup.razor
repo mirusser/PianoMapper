@@ -184,14 +184,19 @@
     }
 
     /// <summary>What Start would start with this range, for its picture. The parts a picture does not show are left out.</summary>
-    private SightReadingExerciseOptions GetExercise(SightReadingPresetId range) => new(
-        Presentation.SelectedStaff,
-        range,
-        Presentation.PromptCountOption,
-        Presentation.Mode,
-        // Chords stay on one staff.
-        Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored && range != SightReadingPresetId.Chords,
-        Presentation.ChosenRhythmPreset);
+    private SightReadingExerciseOptions GetExercise(SightReadingPresetId range)
+    {
+        // Chords stay on one staff, but choosing another range restores the learner's hands-together choice.
+        bool isGrandStaff = Presentation.IsGrandStaff && !Presentation.IsPitchSetupIgnored && range != SightReadingPresetId.Chords;
+        return new SightReadingExerciseOptions(
+            Presentation.SelectedStaff,
+            range,
+            Presentation.PromptCountOption,
+            Presentation.Mode,
+            isGrandStaff,
+            Presentation.ChosenRhythmPreset,
+            IsHandsTogether: isGrandStaff && (Presentation.IsHandsTogether || Presentation.ChosenHandsTogether));
+    }
 
     private Task SelectStaffAsync(ChangeEventArgs eventArgs)
     {

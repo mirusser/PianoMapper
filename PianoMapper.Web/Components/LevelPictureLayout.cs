@@ -27,7 +27,7 @@ internal sealed class LevelPictureLayout
     private const double SpacingExponent = 0.6;
 
     /// <summary>The extra room, as a part of a quarter note's, after a flag, which hangs towards the next note.</summary>
-    private const double RoomAfterFlag = 0.25;
+    private const double RoomAfterFlag = 0.3;
 
     /// <summary>The part of the room that would follow the last note which is kept, so that it does not end the staff.</summary>
     private const double RoomAfterLastNote = 0.4;

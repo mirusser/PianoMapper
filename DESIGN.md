@@ -7,6 +7,7 @@ colors:
   cue-cyan: "#65e8f0"
   cue-cyan-live: "#22d3ee"
   cue-cyan-pale: "#86e8f3"
+  pressed-violet: "#8b5cf6"
   footlight-amber: "#fbc86d"
   footlight-amber-deep: "#f5a524"
   midnight-violet: "#100c21"
@@ -218,7 +219,7 @@ components:
 
 **Creative North Star: "Neon Night Session"**
 
-A late-night practice session in a dark violet room. The page itself is near-black violet (#100c21), lit from the top corners by two soft washes of magenta and cyan, which come back at the page's end, and everything on it sits on see-through violet panels with thin lilac borders. Light comes only from what is happening at the piano: the key under your finger glows cyan, the next key to play glows amber, a run's grades appear in their own colors on the staff, and the wordmark and chosen tab carry the magenta-to-cyan gradient that the room is lit by. Color is live feedback, not decoration.
+A late-night practice session in a dark violet room. The page itself is near-black violet (#100c21), lit from the top corners by two soft washes of magenta and cyan, which come back at the page's end, and everything on it sits on see-through violet panels with thin lilac borders. Light comes only from what is happening at the piano: the key under your finger glows violet, the next key to play glows amber, a run's grades appear in their own colors on the staff, and the wordmark and chosen tab carry the magenta-to-cyan gradient that the room is lit by. Color is live feedback, not decoration.
 
 The staff is the music on the stand. It spans almost the full width of the page, on white paper with near-black ink, or, if the learner picks it, on a darker well than the page. Ordinary notes are drawn in plain ink, so only the notes that mean something (pressed, playing, graded) are colored. The controls around it are dense and compact: small bold labels, boxed sections with cyan kicker headings, tiles and segmented switches. It reads like a well-labelled practice console in a dim room, made for a learner who glances away from the keys and needs to find their place at once.
 
@@ -242,8 +243,9 @@ A night palette: violet neutrals with a faint red-purple cast, three stage-light
 
 ### Secondary
 - **Cue Cyan** (#65e8f0): the uppercase kicker headings of section boxes (SESSION, NOTES, PLAYBACK).
-- **Cue Cyan Live** (#22d3ee): what the learner is pressing right now. It fills the active piano key with a glow, and draws the active note, played bars and live ties on the dark staff (#0369a1 on the light staff). It is also the piano keys' focus ring.
+- **Cue Cyan Live** (#22d3ee): what the learner is pressing right now, on the staff. It draws the active note, played bars and live ties on the dark staff (#0369a1 on the light staff). It is also the piano keys' focus ring.
 - **Cue Cyan Pale** (#86e8f3): the cyan end of the brand gradient.
+- **Pressed Violet** (#8b5cf6, from #ddd6fe at the top to #5b21b6 at the bottom): the piano key that sounds right now, white or black.
 
 ### Tertiary
 - **Footlight Amber** (#fbc86d): keyboard focus everywhere (a 3px outline) and the glow of a next-key hint on the piano.
@@ -310,7 +312,7 @@ Flat, with tonal layers. Depth comes from see-through violet fills over the lit 
 - **Popover** (`0 0.75rem 2rem rgb(0 0 0 / 45%)`): the panel menu and dropdown lists, which open in the top layer.
 - **Keyboard bed** (`inset 0 0 0 1px #65547e, 0 0.75rem 1.5rem rgb(0 0 0 / 24%)`): the 88-key piano's frame.
 - **Black key** (`0 0.35rem 0.3rem rgb(0 0 0 / 50%)`): black keys stand above the white keys.
-- **Active key glow** (`inset 0 0 1.1rem #fff, 0 0 0.85rem rgb(34 211 238 / 90%)`): a pressed white key.
+- **Active key glow** (`inset 0 0 0.55rem #fff, 0 0 0.9rem rgb(167 139 250 / 95%)`): a pressed key, white or black.
 - **Next key glow** (`inset 0 -0.7rem 0 #f5a524, 0 0 0.85rem rgb(251 200 109 / 85%)`): a next-key hint.
 - **Light-mode mark rim** (`0 0 0 2px #fff`): the color key's swatches when the staff is in light mode.
 
@@ -363,7 +365,7 @@ The labelled segmented picker matches the other input fields: its caption stands
 The Practice card's activity picker (note reading, scales, chords) is drawn as tabs, not as another row of options. They sit on a bottom hairline, unselected tabs are Muted Lilac, and the chosen tab is Riser Violet with a 3px gradient underline. The Progress card's path and chart choices use the labelled segmented picker.
 
 ### Dropdown select
-`DropdownSelect` replaces every native select. Closed, it looks like a filled field: Riser Violet with an Edge Violet border, 0.6rem corners, and a Spotlight Magenta Glow chevron. Open, its list is a popover like the panel menu (Curtain Violet, 0.75rem corners, popover shadow). Options are 0.45rem rounded rows; the current choice gets a magenta tick and a 22% magenta fill, and the option under the arrow keys gets a 2px amber outline. A muted hint can sit on a second line.
+`DropdownSelect` replaces every native select. Closed, it looks like a filled field: Riser Violet with an Edge Violet border, 0.6rem corners, and a Spotlight Magenta Glow chevron. Open, its list is a popover like the panel menu (Curtain Violet, 0.75rem corners, popover shadow). Options are 0.45rem rounded rows; the current choice gets a magenta tick and a 22% magenta fill, and the option under the arrow keys gets a 2px Spotlight Magenta Glow outline. A muted hint can sit on a second line.
 
 The Range list also has a picture beside each option (`OptionPicture`): the name and hint on the left, a `LevelPicture` on the right, in rows of about 5rem. Above 75rem it is 46rem wide with two columns, read down the left one first, so all ten ranges show at once. Below that it is one column, 24rem wide or, up to 32rem, as wide as its control. It takes the room under its control and scrolls when that is short; with hardly any room there it opens above.
 
@@ -410,7 +412,7 @@ On the guided paths each level has a picture of its own (`LevelPicture`), engrav
 Practice uses the same picture, always on white paper: in the Range list, and above Start for the exercise it would start, as wide as the Notes box and close to the button. Both show the range with the chosen staff, mode and rhythm, so the picture chosen in the list is the one that appears. These pictures have 5px more paper above and below, for ledger lines on a grand staff, and are never narrower than 148px. They all have one height, so a new picture never moves Start.
 
 ### Signature: the 88-key piano
-Keys are buttons on a near-black bed (#0b0819). White keys have a soft lilac-to-white side gradient; black keys are violet-black with a drop shadow. Pressed keys glow Cue Cyan Live, and next-key hints glow Footlight Amber with a solid amber lower edge. Hovering a key gives it a #463264 fill, a pink edge and a 1px lift, but never over the pressed color, and never on a touch screen, where it would stay on the key after a tap. **Color keys by note** (off by default) lays the fill of the note's length bar over the resting keys: the light palette at 50% on white keys, the dark one at 55% on black keys. Hovered, pressed and next keys replace that tint, so it never competes with them.
+Keys are buttons on a near-black bed (#0b0819). White keys have a soft lilac-to-white side gradient; black keys are violet-black with a drop shadow. Pressed keys, white and black alike, glow Pressed Violet with their names in white, also when they are the next key, and next-key hints glow Footlight Amber with a solid amber lower edge. Hovering a key gives it a #463264 fill, a pink edge and a 1px lift, but never over the pressed color, and never on a touch screen, where it would stay on the key after a tap. **Color keys by note** (off by default) lays the fill of the note's length bar over the resting keys: the light palette at 50% on white keys, the dark one at 55% on black keys. Hovered, pressed and next keys replace that tint, so it never competes with them.
 
 ### Signature: the timing gauge
 Printed on the score's sheet in the first row's label strip, without a box of its own, in the sheet's ink (0.75rem bold). It holds a 0.55rem track in 16% ink with a green on-time band, a 2px ink line for the beat, faded dots for earlier key presses, and a larger dot for the latest press, ringed in the paper's color. The latest dot and the words beside it have the verdict's color; on white paper early and late are #b05914, darker than the canvas's marks, because words need 4.5:1.

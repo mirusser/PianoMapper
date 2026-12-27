@@ -4,31 +4,39 @@ namespace PianoMapper.Music;
 
 public static partial class SightReadingExerciseComposer
 {
-    /// <summary>The diatonic steps from the lowest to the highest note of a triad in root position: two thirds.</summary>
-    private const int RootPositionSpan = 4;
-
     /// <summary>
-    /// A short sample of what an exercise with these options asks for, always the same one. For a mode that grades timing it
-    /// is one measure of the rhythm, on the lowest notes of the range or, for one octave, on its highest. At the learner's own
-    /// pace lengths and barlines mean nothing, so it is the notes themselves, low to high, as one row of quarter notes on each
-    /// staff.
+    /// A deterministic sample of the range and the way the hands play it. Timed modes show one measure of the rhythm,
+    /// choosing pitches that illustrate the range. At the learner's own pace the lengths and barlines do not matter, so
+    /// the sample shows the pitches or characteristic chords themselves.
     /// </summary>
     public static Score ComposeExample(SightReadingExerciseOptions options)
     {
         Score exercise = Compose(options, new Random(0));
-        Staff[] staves = options.IsGrandStaff ? [Staff.Treble, Staff.Bass] : [options.Staff];
-        Pitch[][][] promptsByStaff = staves.Select(staff => GetExamplePrompts(options, staff)).ToArray();
-        IReadOnlyList<RhythmEvent> rhythm = options.Mode.IsTimingGraded()
-            ? GetExampleRhythm(options)
-            : Enumerable.Repeat(new RhythmEvent(false, QuarterNote), promptsByStaff.Max(prompts => prompts.Length)).ToArray();
+        bool isGrandStaff = options.IsGrandStaff && options.PresetId != SightReadingPresetId.Chords;
+        bool alternatesHands = isGrandStaff && !options.IsHandsTogether;
+        Staff[] staves = isGrandStaff ? [Staff.Treble, Staff.Bass] : [options.Staff];
+        IReadOnlyList<RhythmEvent>? rhythm = options.Mode.IsTimingGraded() ? GetExampleRhythm(options) : null;
+        int? promptsPerStaff = rhythm?.Count / (alternatesHands ? 2 : 1);
+        Pitch[][][] promptsByStaff = staves.Select(staff => GetExamplePrompts(options, staff, promptsPerStaff)).ToArray();
+        rhythm ??= Enumerable.Repeat(
+            new RhythmEvent(false, QuarterNote),
+            promptsByStaff.Max(prompts => prompts.Length) * (alternatesHands ? 2 : 1)).ToArray();
 
         var notes = new List<ScoreNote>();
         double beatOffset = 0;
         for (int index = 0; index < rhythm.Count; index++)
         {
-            foreach ((Staff staff, Pitch[][] prompts) in staves.Zip(promptsByStaff))
+            for (int staffIndex = 0; staffIndex < staves.Length; staffIndex++)
             {
-                notes.AddRange(prompts[index % prompts.Length].Select(pitch => new ScoreNote(
+                if (alternatesHands && staffIndex != index % staves.Length)
+                {
+                    continue;
+                }
+
+                Staff staff = staves[staffIndex];
+                Pitch[][] prompts = promptsByStaff[staffIndex];
+                int promptIndex = alternatesHands ? index / staves.Length : index;
+                notes.AddRange(prompts[promptIndex % prompts.Length].Select(pitch => new ScoreNote(
                     pitch,
                     rhythm[index].Value,
                     MeasureIndex: 0,
@@ -45,35 +53,57 @@ public static partial class SightReadingExerciseComposer
     }
 
     /// <summary>
-    /// The notes, or chords, of the sample on one staff. At the learner's own pace a range that is about something shows just
-    /// that: the notes on ledger lines, the altered notes, or the three chords in root position.
+    /// The notes or chords of the sample on one staff. A range that introduces a particular reading skill shows the
+    /// ledger lines, altered notes or chord inversions that make it recognizable.
     /// </summary>
-    private static Pitch[][] GetExamplePrompts(SightReadingExerciseOptions options, Staff staff)
+    private static Pitch[][] GetExamplePrompts(SightReadingExerciseOptions options, Staff staff, int? timedPromptCount)
     {
         if (options.Mode == NoteReadingMode.RhythmOnly)
         {
             return [[GetCentreLinePitch(staff)]];
         }
 
-        bool isTimed = options.Mode.IsTimingGraded();
         if (options.PresetId == SightReadingPresetId.Chords)
         {
-            return BuildChordVoicings(staff)
-                .Where(chord => isTimed || chord[^1].DiatonicIndex - chord[0].DiatonicIndex == RootPositionSpan)
-                .ToArray();
+            Pitch[][] voicings = BuildChordVoicings(staff);
+            // I in root position, IV in first inversion and V in second inversion; a fourth beat revisits I in first inversion.
+            return timedPromptCount is null
+                ? [voicings[0], voicings[4], voicings[8]]
+                : [voicings[0], voicings[4], voicings[8], voicings[1]];
         }
 
         PresetPalette palette = BuildPresetPalette(staff, options.PresetId);
         IEnumerable<Pitch> pitches = options.PresetId switch
         {
-            SightReadingPresetId.LedgerLines when !isTimed =>
+            SightReadingPresetId.LedgerLines when timedPromptCount is int count => GetTimedLedgerPitches(palette, staff, count),
+            SightReadingPresetId.LedgerLines =>
                 palette.Pitches.Where(pitch => IsOnLine(pitch) && CountLedgerLines(pitch, staff) > 0),
-            SightReadingPresetId.Accidentals when !isTimed => palette.Pitches.Where(pitch => pitch.Alter != 0),
+            SightReadingPresetId.Accidentals when timedPromptCount is not null =>
+                // A plain G after the altered pitches can be read unambiguously in the same measure.
+                [.. palette.Pitches.Where(pitch => pitch.Alter != 0), new Pitch(NoteLetter.G, 0, GetStaffBaseOctave(staff))],
+            SightReadingPresetId.Accidentals => palette.Pitches.Where(pitch => pitch.Alter != 0),
             // From the bottom, one measure of it would be the five notes.
-            SightReadingPresetId.OneOctave when isTimed => palette.Pitches.Reverse(),
+            SightReadingPresetId.OneOctave when timedPromptCount is not null => palette.Pitches.Reverse(),
             _ => palette.Pitches,
         };
         return pitches.Select(pitch => new[] { pitch }).ToArray();
+    }
+
+    /// <summary>
+    /// Spreads a measure across the ledger-line range without exceeding its leap limit. With only two notes per hand
+    /// on the alternating grand staff, the treble shows its outer high ledger lines and the bass its outer low ones.
+    /// </summary>
+    private static IEnumerable<Pitch> GetTimedLedgerPitches(PresetPalette palette, Staff staff, int count)
+    {
+        if (count == 2)
+        {
+            IEnumerable<Pitch> ledgerPitches = palette.Pitches.Where(pitch => IsOnLine(pitch) && CountLedgerLines(pitch, staff) > 0);
+            return staff == Staff.Treble ? ledgerPitches.TakeLast(2) : ledgerPitches.Take(2);
+        }
+
+        int span = Math.Min(palette.Pitches.Count - 1, (count - 1) * palette.MaxDiatonicLeap);
+        int start = (palette.Pitches.Count - 1 - span) / 2;
+        return Enumerable.Range(0, count).Select(index => palette.Pitches[start + index * span / (count - 1)]);
     }
 
     /// <summary>Every line of either staff, ledger lines included, has an even diatonic index: G2 is 18 and E4 is 30.</summary>
@@ -81,7 +111,8 @@ public static partial class SightReadingExerciseComposer
 
     /// <summary>
     /// The measure of the rhythm that tells it best from the others: one that mixes note lengths, with as many notes as it can
-    /// have, or with the longest note when holding is graded. Rests and ties are left to the exercise.
+    /// have, or with the longest note when holding is graded. Ledger lines need enough notes to show both ends of the range.
+    /// Rests and ties are left to the exercise.
     /// </summary>
     private static IReadOnlyList<RhythmEvent> GetExampleRhythm(SightReadingExerciseOptions options)
     {
@@ -94,7 +125,9 @@ public static partial class SightReadingExerciseComposer
         bool isHoldGraded = options.Mode.GetGradedAxes().HasFlag(GradedAxes.Duration);
         return catalog.Patterns
             .Where(pattern => pattern.All(rhythmEvent => rhythmEvent is { IsRest: false, TiesToNext: false, IsTiedContinuation: false }))
-            .OrderByDescending(pattern => pattern.DistinctBy(rhythmEvent => rhythmEvent.Value).Count() > 1)
+            // Three notes allow a ledger-line sample to reach both sides of the staff within the leap limit.
+            .OrderByDescending(pattern => options.PresetId == SightReadingPresetId.LedgerLines && pattern.Count >= 3)
+            .ThenByDescending(pattern => pattern.DistinctBy(rhythmEvent => rhythmEvent.Value).Count() > 1)
             .ThenByDescending(pattern => isHoldGraded
                 ? pattern.Max(rhythmEvent => MusicalTime.GetBeats(rhythmEvent.Value, catalog.TimeSignature))
                 : 0)

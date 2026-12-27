@@ -37,7 +37,7 @@ public sealed class LevelPictureTests
     [InlineData(3, "28.5 26.5 24.5 22.5 20.5 50.5 48.5 46.5 44.5 42.5")]
     [InlineData(7, "32.5 32.5 32.5 32.5")]
     [InlineData(25, "56.5 50.5 14.5 8.5")]
-    [InlineData(31, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5")]
+    [InlineData(31, "50.5 44.5 38.5 35.5 29.5 20.5 47.5 38.5 32.5")]
     public async Task Head_SitsOnItsLineOrSpace(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -201,14 +201,26 @@ public sealed class LevelPictureTests
         Assert.Equal([0, 1, 1], prompts.Select(prompt => prompt.Elements("ellipse").Count()));
     }
 
-    /// <summary>The five-note and one-octave grand staves put both hands' notes under each other.</summary>
-    [Fact]
-    public async Task GrandStaff_AlignsTheNotesOfBothStaves()
+    /// <summary>Alternating hands have separate positions; simultaneous hands share each position.</summary>
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(22, true)]
+    public async Task GrandStaff_OnlyAlignsTheNotesOfBothStavesWhenHandsTogether(int level, bool together)
     {
-        string[] positions = Prompts(await RenderAsync(3)).Select(prompt => prompt.Attribute("x")!.Value).ToArray();
+        double[] positions = Prompts(await RenderAsync(level)).Select(prompt => Percent(prompt, "x")).ToArray();
 
-        Assert.Equal(positions[..5], positions[5..]);
-        Assert.Equal(5, positions.Distinct().Count());
+        Assert.Equal(together ? 5 : 10, positions.Distinct().Count());
+        double[] treble = positions[..5];
+        double[] bass = positions[5..];
+        if (together)
+        {
+            Assert.Equal(treble, bass);
+        }
+        else
+        {
+            Assert.All(treble.Zip(bass), pair => Assert.True(pair.First < pair.Second));
+            Assert.All(bass.Zip(treble.Skip(1)), pair => Assert.True(pair.First < pair.Second));
+        }
     }
 
     /// <summary>
@@ -238,15 +250,17 @@ public sealed class LevelPictureTests
                from mode in SightReadingLabels.LadderModes
                from staff in Enum.GetValues<Staff>()
                from isGrandStaff in new[] { false, true }
+               from handsTogether in new[] { false, true }
                where !isGrandStaff || (range != SightReadingPresetId.Chords && mode != NoteReadingMode.RhythmOnly)
+               where !handsTogether || isGrandStaff
                where mode != NoteReadingMode.RhythmOnly || range == SightReadingPresetId.FiveNote
-               select new SightReadingExerciseOptions(staff, range, 8, mode, isGrandStaff, rhythm),
+               select new SightReadingExerciseOptions(staff, range, 8, mode, isGrandStaff, rhythm, IsHandsTogether: handsTogether),
         ];
 
         Assert.NotEmpty(exercises);
         foreach (SightReadingExerciseOptions exercise in exercises)
         {
-            AssertNothingTouchesOrRunsOff(await RenderAsync(exercise), exercise.IsGrandStaff, ShortestStaffInPractice, Margin);
+            AssertNothingTouchesOrRunsOff(await RenderAsync(exercise), exercise.IsGrandStaff, ShortestStaffInPractice, Margin, exercise.ToString());
         }
     }
 
@@ -371,7 +385,7 @@ public sealed class LevelPictureTests
     private static readonly double HeadHalfWidth = Space * Math.Sqrt(
         Math.Pow(0.62 * Math.Cos(Math.PI / 8), 2) + Math.Pow(0.42 * Math.Sin(Math.PI / 8), 2));
 
-    private static void AssertNothingTouchesOrRunsOff(XElement picture, bool isGrandStaff, double shortestStaff, double margin)
+    private static void AssertNothingTouchesOrRunsOff(XElement picture, bool isGrandStaff, double shortestStaff, double margin, string? setup = null)
     {
         const double Air = 0.75;
         double signaturesEnd = Signatures(picture).Max(path => GetBox(path).Right);
@@ -383,7 +397,7 @@ public sealed class LevelPictureTests
             Assert.InRange(box.Top, 1 - margin, 63 + margin);
             Assert.InRange(box.Bottom, 1 - margin, 63 + margin);
         });
-        // The notes of the upper staff come first, and both staves have a note on every beat.
+        // The upper staff's prompts come first; both staves have the same number of prompts.
         foreach (XElement[] staff in prompts.Chunk(isGrandStaff ? prompts.Length / 2 : prompts.Length))
         {
             double end = signaturesEnd;
@@ -391,11 +405,11 @@ public sealed class LevelPictureTests
             {
                 double x = GetX(picture, prompt, shortestStaff);
                 Box[] boxes = prompt.Elements().Select(GetBox).ToArray();
-                Assert.True(x + boxes.Min(box => box.Left) >= end + Air, $"{x + boxes.Min(box => box.Left)} runs into {end}.");
+                Assert.True(x + boxes.Min(box => box.Left) >= end + Air, $"{x + boxes.Min(box => box.Left)} runs into {end}. {setup}");
                 end = x + boxes.Max(box => box.Right);
             }
 
-            Assert.True(end <= shortestStaff, $"{end} runs off the staff.");
+            Assert.True(end <= shortestStaff, $"{end} runs off the staff. {setup}");
         }
     }
 

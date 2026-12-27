@@ -12,14 +12,14 @@ public sealed class SightReadingExerciseExampleTests
     [Theory]
     [InlineData(1, "C4 D4 E4 F4 G4")]
     [InlineData(2, "C3 D3 E3 F3 G3")]
-    [InlineData(3, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3")]
+    [InlineData(3, "C4 C3 D4 D3 E4 E3 F4 F3 G4 G3")]
     [InlineData(4, "C4 D4 E4 F4 G4 A4 B4 C5")]
     [InlineData(5, "C3 D3 E3 F3 G3 A3 B3 C4")]
     [InlineData(12, "G4 A4 B4 C5 D5 E5 F#5 G5")]
     [InlineData(14, "F4 G4 A4 Bb4 C5 D5 E5 F5")]
     [InlineData(25, "A3 C4 A5 C6")]
-    [InlineData(31, "C4,E4,G4 F4,A4,C5 G4,B4,D5")]
-    [InlineData(6, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3 A4,A3 B4,B3 C5,C4")]
+    [InlineData(31, "C4,E4,G4 A4,C5,F5 D4,G4,B4")]
+    [InlineData(6, "C4 C3 D4 D3 E4 E3 F4 F3 G4 G3 A4 A3 B4 B3 C5 C4")]
     [InlineData(22, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3")]
     [InlineData(26, "C2 E2 C4 E4")]
     [InlineData(30, "C#3 Eb3 F#3 Bb3")]
@@ -69,6 +69,72 @@ public sealed class SightReadingExerciseExampleTests
             RhythmPreset: SightReadingRhythmPreset.Basic));
 
         Assert.Equal(expected, string.Join(' ', Assert.Single(example.Measures).Notes.Select(NameWithLength)));
+    }
+
+    [Theory]
+    [InlineData(Staff.Treble, SightReadingRhythmPreset.Fixed, "C#4 Eb4 F#4 Bb4")]
+    [InlineData(Staff.Treble, SightReadingRhythmPreset.Basic, "C#4 Eb4 F#4 Bb4 G4")]
+    [InlineData(Staff.Bass, SightReadingRhythmPreset.Basic, "C#3 Eb3 F#3 Bb3 G3")]
+    public void ComposeExample_TimedAccidentals_ShowsSharpsAndFlatsWithUnambiguousSpelling(
+        Staff staff, SightReadingRhythmPreset rhythm, string expected)
+    {
+        Score example = SightReadingExerciseComposer.ComposeExample(new SightReadingExerciseOptions(
+            staff, SightReadingPresetId.Accidentals, 8, NoteReadingMode.PitchAndRhythm, RhythmPreset: rhythm));
+
+        ScoreNote[] notes = Assert.Single(example.Measures).Notes.ToArray();
+        Assert.Equal(expected, string.Join(' ', notes.Select(note => note.Pitch)));
+        Assert.All(notes, note => Assert.Equal(SightReadingExerciseComposer.GetPrintedAccidental(note.Pitch, 0), note.Accidental));
+        Assert.All(notes.Zip(notes.Skip(1)), pair => Assert.InRange(
+            Math.Abs(pair.First.Pitch.DiatonicIndex - pair.Second.Pitch.DiatonicIndex), 1, 4));
+        Assert.All(notes.GroupBy(note => note.Pitch.Letter), group => Assert.Single(group.Select(note => note.Pitch.Alter).Distinct()));
+    }
+
+    [Theory]
+    [InlineData(Staff.Treble, NoteReadingMode.PitchAndRhythm, SightReadingRhythmPreset.Fixed, "A3 C6")]
+    [InlineData(Staff.Treble, NoteReadingMode.PitchHoldAndRhythm, SightReadingRhythmPreset.Basic, "B3 B5")]
+    [InlineData(Staff.Treble, NoteReadingMode.PitchHoldAndRhythm, SightReadingRhythmPreset.Extended, "B3 B5")]
+    [InlineData(Staff.Bass, NoteReadingMode.PitchAndRhythm, SightReadingRhythmPreset.TwoFour, "D2 D4")]
+    public void ComposeExample_TimedLedgerLines_ReachesBothEndsOfTheStaff(
+        Staff staff, NoteReadingMode mode, SightReadingRhythmPreset rhythm, string expectedEnds)
+    {
+        Score example = SightReadingExerciseComposer.ComposeExample(new SightReadingExerciseOptions(
+            staff, SightReadingPresetId.LedgerLines, 8, mode, RhythmPreset: rhythm));
+
+        ScoreNote[] notes = Assert.Single(example.Measures).Notes.ToArray();
+        Assert.Equal(expectedEnds, $"{notes[0].Pitch} {notes[^1].Pitch}");
+        Assert.All(notes.Zip(notes.Skip(1)), pair => Assert.InRange(
+            Math.Abs(pair.First.Pitch.DiatonicIndex - pair.Second.Pitch.DiatonicIndex), 1, 7));
+    }
+
+    [Theory]
+    [InlineData(false, NoteReadingMode.PitchAndOrder, "C4 C3 D4 D3 E4 E3 F4 F3 G4 G3")]
+    [InlineData(true, NoteReadingMode.PitchAndOrder, "C4,C3 D4,D3 E4,E3 F4,F3 G4,G3")]
+    [InlineData(false, NoteReadingMode.PitchAndRhythm, "C4 C3 D4 D3")]
+    [InlineData(true, NoteReadingMode.PitchAndRhythm, "C4,C3 D4,D3 E4,E3 F4,F3")]
+    public void ComposeExample_GrandStaff_ReflectsWhetherHandsPlayTogether(bool handsTogether, NoteReadingMode mode, string expected)
+    {
+        Score example = SightReadingExerciseComposer.ComposeExample(new SightReadingExerciseOptions(
+            Staff.Treble, SightReadingPresetId.FiveNote, 8, mode, IsGrandStaff: true, IsHandsTogether: handsTogether));
+
+        Assert.Equal(expected, string.Join(' ', GetPrompts(example).Select(Name)));
+    }
+
+    [Fact]
+    public void ComposeExample_AlternatingTimedLedgerLines_ShowsOuterLedgerLinesOnBothStaves()
+    {
+        Score example = SightReadingExerciseComposer.ComposeExample(new SightReadingExerciseOptions(
+            Staff.Treble, SightReadingPresetId.LedgerLines, 8, NoteReadingMode.PitchAndRhythm, IsGrandStaff: true));
+
+        Assert.Equal("A5 C2 C6 E2", string.Join(' ', GetPrompts(example).Select(Name)));
+    }
+
+    [Fact]
+    public void ComposeExample_TimedChords_ShowsAllThreeChordsAndBothInversions()
+    {
+        Score example = SightReadingExerciseComposer.ComposeExample(new SightReadingExerciseOptions(
+            Staff.Treble, SightReadingPresetId.Chords, 8, NoteReadingMode.PitchAndRhythm));
+
+        Assert.Equal("C4,E4,G4 A4,C5,F5 D4,G4,B4 E4,G4,C5", string.Join(' ', GetPrompts(example).Select(Name)));
     }
 
     [Theory]

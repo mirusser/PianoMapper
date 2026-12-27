@@ -8,8 +8,7 @@ assert.ok(url, "Set PIANOMAPPER_URL to a running PianoMapper, also the one that 
 const touchScreen = { isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const looks = {
     hovered: "rgb(70, 50, 100)",
-    pressedWhite: "rgb(34, 211, 238)",
-    pressedBlack: "rgb(139, 92, 246)",
+    pressed: "rgb(139, 92, 246)",
     nextWhite: "rgb(251, 200, 109)",
     nextBlack: "rgb(217, 119, 6)",
     plainWhite: "rgb(222, 209, 235)",
@@ -76,23 +75,23 @@ const checkNothingSounds = async (page, when) => {
 };
 
 const checkMouse = async page => {
-    for (const [first, second, pressed, plain] of [["C4", "D4", "pressedWhite", "plainWhite"], ["C#4", "D#4", "pressedBlack", "plainBlack"]]) {
+    for (const [first, second, plain] of [["C4", "D4", "plainWhite"], ["C#4", "D#4", "plainBlack"]]) {
         await moveTo(page, first);
         await checkLook(page, first, "hovered", "under the mouse");
         await page.mouse.down();
-        await checkLook(page, first, pressed, "as soon as it is pressed");
+        await checkLook(page, first, "pressed", "as soon as it is pressed");
         await moveTo(page, first, 2);
-        await checkLook(page, first, pressed, "while the mouse moves on it");
+        await checkLook(page, first, "pressed", "while the mouse moves on it");
         await moveTo(page, second);
         await checkLook(page, first, plain, "once the mouse has slid off it");
-        await checkLook(page, second, pressed, "once the mouse has slid onto it");
+        await checkLook(page, second, "pressed", "once the mouse has slid onto it");
         await page.mouse.up();
         await checkLook(page, second, "hovered", "after its release");
     }
 
     await moveTo(page, "E4");
     await page.evaluate(() => window.pressMidiKey(true, 64));
-    await checkLook(page, "E4", "pressedWhite", "played on a MIDI piano, also under the mouse");
+    await checkLook(page, "E4", "pressed", "played on a MIDI piano, also under the mouse");
     await page.evaluate(() => window.pressMidiKey(false, 64));
     await checkNothingSounds(page, "after the MIDI key");
 
@@ -117,7 +116,7 @@ const checkTouch = async (page, devTools) => {
     const c4 = await at(page, "C4");
     for (let tap = 0; tap < 2; tap++) {
         await touch("touchStart", c4);
-        await checkLook(page, "C4", "pressedWhite", "under a finger");
+        await checkLook(page, "C4", "pressed", "under a finger");
         await touch("touchEnd");
         await checkLook(page, "C4", "plainWhite", "after a tap");
     }
@@ -137,7 +136,7 @@ const checkTouch = async (page, devTools) => {
     assert.equal(await page.evaluate(() => window.startedNotes), 15, "A fast slide plays every white key on its way.");
 
     await touch("touchStart", c4);
-    await checkLook(page, "C4", "pressedWhite", "before the piano is hidden");
+    await checkLook(page, "C4", "pressed", "before the piano is hidden");
     await page.locator(".piano-keyboard-card .panel-hide-button").evaluate(button => button.click());
     await page.locator(".piano-keyboard-card").waitFor({ state: "detached" });
     await checkNothingSounds(page, "once the piano is hidden while a finger holds a key");
@@ -177,14 +176,18 @@ const checkKeyColors = async page => {
 
     // The other looks stay as they are without the colors.
     await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(true, note)));
-    await checkLook(page, "D4", "pressedWhite", "with the colors on");
-    await checkLook(page, "D#4", "pressedBlack", "with the colors on");
+    await checkLook(page, "D4", "pressed", "with the colors on");
+    await checkLook(page, "D#4", "pressed", "with the colors on");
     await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(false, note)));
     await page.locator(".piano-key").evaluateAll(keys => keys
         .filter(key => ["D4", "D#4"].includes(key.dataset.pitch))
         .forEach(key => key.classList.add("piano-key-next")));
     await checkLook(page, "D4", "nextWhite", "with the colors on");
     await checkLook(page, "D#4", "nextBlack", "with the colors on");
+    await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(true, note)));
+    await checkLook(page, "D4", "pressed", "as the next key");
+    await checkLook(page, "D#4", "pressed", "as the next key");
+    await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(false, note)));
     if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
         await moveTo(page, "F4");
         await checkLook(page, "F4", "hovered", "with the colors on");

@@ -36,6 +36,10 @@ public sealed class SightReadingExercisePanelTests
                 { setup with { PresetId = SightReadingPresetId.DMajor }, fiveNotes with { PresetId = SightReadingPresetId.DMajor } },
                 { setup with { SelectedStaff = Staff.Bass }, fiveNotes with { Staff = Staff.Bass } },
                 { setup with { IsGrandStaff = true }, fiveNotes with { IsGrandStaff = true } },
+                {
+                    setup with { IsGrandStaff = true, IsHandsTogether = true, IsHandsTogetherAvailable = true },
+                    fiveNotes with { IsGrandStaff = true, IsHandsTogether = true }
+                },
                 // Chords are read on one staff, also with the grand staff ticked.
                 {
                     setup with { IsGrandStaff = true, PresetId = SightReadingPresetId.Chords },
@@ -565,21 +569,24 @@ public sealed class SightReadingExercisePanelTests
     }
 
     /// <summary>
-    /// Also from chords, which lock the rhythm to quarter notes: any other range brings back the rhythm the learner chose.
+    /// Also from chords, which lock the rhythm and hands-together setting: the other ranges use the learner's choices.
     /// </summary>
     [Theory]
-    [InlineData(NoteReadingMode.PitchAndOrder, SightReadingPresetId.FiveNote)]
-    [InlineData(NoteReadingMode.PitchAndRhythm, SightReadingPresetId.Chords)]
+    [InlineData(NoteReadingMode.PitchAndOrder, SightReadingPresetId.FiveNote, false, false)]
+    [InlineData(NoteReadingMode.PitchAndRhythm, SightReadingPresetId.Chords, false, false)]
+    [InlineData(NoteReadingMode.PitchAndRhythm, SightReadingPresetId.Chords, true, true)]
     public async Task RangeList_Open_ShowsForEachRangeThePictureThatStandsAboveStartOnceItIsChosen(
-        NoteReadingMode mode,
-        SightReadingPresetId chosen)
+        NoteReadingMode mode, SightReadingPresetId chosen, bool grandStaff, bool handsTogether)
     {
         SightReadingExercisePresentation Choose(SightReadingPresetId range) => CreatePresentation() with
         {
             PresetId = range,
             Mode = mode,
+            IsGrandStaff = grandStaff,
+            IsHandsTogether = grandStaff && handsTogether && range != SightReadingPresetId.Chords,
+            ChosenHandsTogether = handsTogether,
             ChosenRhythmPreset = SightReadingRhythmPreset.Basic,
-            RhythmPreset = range == SightReadingPresetId.Chords ? SightReadingRhythmPreset.Fixed : SightReadingRhythmPreset.Basic,
+            RhythmPreset = grandStaff || range == SightReadingPresetId.Chords ? SightReadingRhythmPreset.Fixed : SightReadingRhythmPreset.Basic,
         };
 
         string html = await RenderAsync<PracticeExercisePanel>(
@@ -743,6 +750,7 @@ public sealed class SightReadingExercisePanelTests
         IsMotionAvailable = true,
         IsGrandStaff = false,
         IsHandsTogether = false,
+        ChosenHandsTogether = false,
         IsHandsTogetherAvailable = false,
         SelectedScale = ScaleCatalog.Scales[0],
         ScaleHands = ScaleHands.Right,

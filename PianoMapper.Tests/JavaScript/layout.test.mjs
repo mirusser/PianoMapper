@@ -138,6 +138,13 @@ test("the play surface's focus outline fits the page inset", async () => {
     assert.match(focus, /outline-offset:[^;]*var\(--page-inset\) - 3px/);
 });
 
+test("the active dropdown option uses the pink selection accent", async () => {
+    const option = declarationsOf(await readRules(), ".dropdown-select-option-active");
+
+    assert.match(option, /outline:\s*2px solid #ff7bd5;/);
+    assert.match(option, /outline-offset:\s*-2px;/);
+});
+
 // LevelPictureTests proves that nothing touches or runs off the paper on a staff of 118.8 px or more.
 test("a guided path picture gets no narrower than its notes allow", async () => {
     const stylesheet = await readFile(stylesheetUrl, "utf8");
@@ -265,16 +272,26 @@ test("measure navigation is compact on a computer and fills its row on a phone",
     assert.match(declarationsOf(rules, button, touchOrNarrow), /min-height:\s*2\.75rem;/);
 });
 
-// Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone every row of Staff view is as wide as the panel", async () => {
+test("in a narrow computer window the tiles of Staff view fill their rows", async () => {
     const rules = await readRules();
-    const tile = ".staff-view-options > :is(.control-checkbox, .timing-field)";
 
     assert.match(declarationsOf(rules, ".view-option-controls > :is(.control-checkbox, .timing-field)", narrowWindow), /flex:\s*1 1 auto;/);
-    assert.match(declarationsOf(rules, tile, narrowWindow), /flex-basis:\s*30%;/);
-    assert.match(declarationsOf(rules, tile, phone), /flex-basis:\s*40%;/);
+    assert.match(declarationsOf(rules, ".staff-view-options > :is(.control-checkbox, .timing-field)", narrowWindow), /flex-basis:\s*30%;/);
     assert.match(declarationsOf(rules, ".staff-view-options > .octave-controls", narrowWindow), /flex-basis:\s*100%;/);
     assert.match(declarationsOf(rules, ".octave-stepper", narrowWindow), /flex:\s*1;/);
+});
+
+// Browser/staff-controls.mjs measures these rows in a browser.
+test("on a phone Staff view is a list with a full-width row for every setting", async () => {
+    const rules = await readRules();
+    const onPhone = selector => declarationsOf(rules, selector, touchOrNarrow);
+    const field = onPhone(".staff-view-options > :is(.staff-theme-field, .octave-controls, .measures-per-page)");
+
+    assert.match(onPhone(".staff-view-options"), /grid-template-columns:\s*minmax\(0, 1fr\);/);
+    assert.match(onPhone(".staff-view-options > .control-checkbox"), /justify-content:\s*space-between;/);
+    assert.match(onPhone(".staff-view-options > .control-checkbox"), /min-height:\s*44px;/);
+    assert.match(field, /width:\s*100%;/);
+    assert.match(field, /margin:\s*0;/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
@@ -571,6 +588,18 @@ test("a piano key takes no hover or press look of other buttons, and a pressed k
     assert.deepEqual(rules
         .filter(({ media, selectors }) => selectors.some(selector => /\.piano-key\S*:hover/.test(selector)) && media !== "@media (hover: hover)")
         .map(rule => rule.selectors), []);
+});
+
+test("white and black keys share one pressed color, and the name on a pressed key can be read", async () => {
+    const rules = await readRules();
+    const [white, black] = ["white", "black"].map(kind =>
+        declarationsOf(rules, `.piano-key-${kind}.piano-key-active`).match(/background:\s*([^;]*);/)[1]);
+    const nameColor = declarationsOf(rules, ".piano-key-active .piano-key-label").match(/color:\s*(#\w+);/)?.[1];
+
+    assert.equal(white, black);
+    assert.match(white, /#8b5cf6/);
+    assert.ok(nameColor, "A pressed key's name has a color of its own.");
+    assert.ok(contrastRatio(toRgb(nameColor), toRgb(white.match(/#\w+/g).at(-1))) >= 4.5, "The name stands at the end of the gradient.");
 });
 
 test("the keys' colors are a tint under their names, and next and pressed keys stand out from every one of them", async () => {

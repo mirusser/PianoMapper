@@ -29,6 +29,9 @@ public sealed record SightReadingExercisePresentation
     /// <summary>Whether the next exercise plays both hands on every prompt (false where it cannot apply).</summary>
     public required bool IsHandsTogether { get; init; }
 
+    /// <summary>The learner's hands-together choice, also when the current range does not allow it.</summary>
+    public bool ChosenHandsTogether { get; init; }
+
     public required bool IsHandsTogetherAvailable { get; init; }
 
     /// <summary>The guided scale the Scale select shows.</summary>
