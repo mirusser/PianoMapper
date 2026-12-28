@@ -15,6 +15,8 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
     internal int ActiveNoteCount => activeNotes.Count;
 
+    internal IReadOnlyCollection<PerformedNote> ActiveNotes => activeNotes.Values;
+
     /// <summary>
     /// Starts a note for <paramref name="sourceNoteId"/>. A duplicate start for an ID that's already active is a
     /// no-op (<see cref="BrowserInputCommandKind.None"/>), not a retrigger — this is the same semantics
@@ -31,7 +33,7 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
             return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
         }
 
-        PerformedNote note = timeline.Start(pitch, eventTime);
+        PerformedNote note = timeline.Start(pitch, eventTime, velocity);
         activeNotes.Add(sourceNoteId, note);
         return new BrowserInputCommand(
             BrowserInputCommandKind.NoteOn,

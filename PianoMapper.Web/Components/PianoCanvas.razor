@@ -270,6 +270,7 @@
     private ElementReference spectrumCanvas;
     private FullPianoKeyboard? fullPianoKeyboard;
     private IJSObjectReference? module;
+    private readonly SemaphoreSlim renderGate = new(1, 1);
     private bool isStaffViewOpen;
     // The color key starts closed on every visit; it is opened to look a color up.
     private bool isColorKeyOpen;
@@ -600,14 +601,23 @@
 
     private async Task RenderCanvasSafelyAsync()
     {
+        // A live update can reuse measures sent by the preceding render. Keep that delivery
+        // ordered even when Blazor reenters an unfinished render callback.
+        await renderGate.WaitAsync();
         try
         {
             await RenderCanvasAsync();
         }
         catch (JSException exception)
         {
+            lastPushedScene = null;
+            lastPushedSecondaryScene = null;
             Logger.LogWarning(exception, "Could not render the piano canvas");
             firstSceneRendered.TrySetResult();
+        }
+        finally
+        {
+            renderGate.Release();
         }
     }
 
@@ -661,17 +671,19 @@
             IPianoCanvasScene scene = Scene;
             GrandStaffScoreOverlay? overlay = ScoreOverlay;
             ScoreCursorPlaybackState? cursor = ScoreCursor;
+            object sceneForRendering = GetSceneForRendering(scene, cursor, lastPushedScene);
             await module!.InvokeModuleVoidAsync(
                 "render",
                 canvas,
-                GetSceneForRendering(scene, cursor),
+                sceneForRendering,
                 ShowsWaveform,
                 ShowsFrequencySpectrum,
                 effectiveSelectedScoreNote,
                 IsLightMode,
                 overlay,
                 cursor,
-                ShowBeatLines);
+                ShowBeatLines,
+                (sceneForRendering as CanvasSceneJson)?.PackedScene);
             lastPushedScene = scene;
             lastPushedScoreOverlay = overlay;
             lastPushedScoreCursor = cursor;
@@ -770,17 +782,19 @@
             IPianoCanvasScene scene = SecondaryScene!;
             GrandStaffScoreOverlay? overlay = SecondaryScoreOverlay;
             ScoreCursorPlaybackState? cursor = SecondaryScoreCursor;
+            object sceneForRendering = GetSceneForRendering(scene, cursor, lastPushedSecondaryScene);
             await module!.InvokeModuleVoidAsync(
                 "render",
                 secondaryCanvas,
-                GetSceneForRendering(scene, cursor),
+                sceneForRendering,
                 false,
                 false,
                 effectiveSelectedScoreNote,
                 IsLightMode,
                 overlay,
                 cursor,
-                ShowBeatLines);
+                ShowBeatLines,
+                (sceneForRendering as CanvasSceneJson)?.PackedScene);
             lastPushedSecondaryScene = scene;
             lastPushedSecondaryScoreOverlay = overlay;
             lastPushedSecondaryScoreCursor = cursor;
@@ -814,10 +828,10 @@
             ? module!.InvokeModuleVoidAsync("stopScoreCursor", scoreCanvas)
             : module!.InvokeModuleVoidAsync("startScoreCursor", scoreCanvas, cursor);
 
-    private object GetSceneForRendering(IPianoCanvasScene scene, ScoreCursorPlaybackState? cursor) =>
+    private object GetSceneForRendering(IPianoCanvasScene scene, ScoreCursorPlaybackState? cursor, IPianoCanvasScene? previousScene) =>
         cursor is not null && preparedScorePageIndices.TryGetValue(scene, out int pageIndex)
             ? pageIndex
-            : new CanvasSceneJson((GrandStaffScene)scene);
+            : new CanvasSceneJson((GrandStaffScene)scene, previousScene as GrandStaffScene, PackLive: true);
 
     private Task SelectPrimaryScoreNoteAsync(MouseEventArgs eventArgs) =>
         SelectScoreNoteAsync(canvas, eventArgs);

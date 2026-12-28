@@ -158,3 +158,4 @@
 [piano] Don't let a hover or press look of buttons cover the color of a sounding piano key — a key that sounds has one color from press to release, and a hover shows only on free keys and only with a mouse. (cause: a pressed key was purple under the mouse and turned blue when the mouse moved)
 [piano] Don't give pressed white and black keys different colors — both are violet, from one rule in `app.css`. (cause: the user decided it when asked about the cyan white and violet black keys)
 [layout] Don't give the active dropdown option an amber outline — use Spotlight Magenta Glow (#ff7bd5) to match the app's selection styling. (cause: the Range list's amber outline did not fit the theme)
+[commit] Don't write long commit messages, optional bodies or double quotes inside them — give one short subject line with single quotes around names. (cause: the user dropped the body and swapped the quotes in the D.C./D.S. jumps commit)

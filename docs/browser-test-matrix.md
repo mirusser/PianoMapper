@@ -257,6 +257,16 @@ Both published worker manifests cached 87 required application entries and 120 M
 
 Sizes are sums of the required manifest files and their available compressed representations; actual transfer size depends on host compression and protocol overhead. Browser tests used disposable profiles with a test HTTPS certificate.
 
-The browser automation scripts are under `PianoMapper.Tests/Browser/`. Set `PLAYWRIGHT_MODULE` to an installed Playwright module if needed, `CHROMIUM_EXECUTABLE` to a matching browser, and `PIANOMAPPER_PUBLISHED_URL` to the disposable published deployment for `published-offline.mjs`. For `crash-bar.mjs`, `free-play-start.mjs`, `offline-audio.mjs`, `page-footer.mjs`, `page-header.mjs`, `page-options.mjs`, `panel-visibility.mjs`, `piano-keys.mjs`, `practice-grading.mjs`, `practice-messages.mjs`, `score-jumps.mjs`, `score-sheet.mjs`, `staff-controls.mjs` and `start-position.mjs`, set `PIANOMAPPER_URL` to any running PianoMapper, also the one that `make` starts. Prefer its `http://localhost` address: a freshly started Chromium sometimes drops requests to an HTTPS address with `ERR_CERT_VERIFIER_CHANGED`. `untrusted-certificate.mjs` starts its own server and needs `openssl`. Set `PIANOMAPPER_TEST_CERTIFICATE=1` only for an isolated test host using its own self-signed certificate. Run the scripts using Node.
+The browser automation scripts are under `PianoMapper.Tests/Browser/`. Set `PLAYWRIGHT_MODULE` to an installed Playwright module if needed, `CHROMIUM_EXECUTABLE` to a matching browser, and `PIANOMAPPER_PUBLISHED_URL` to the disposable published deployment for `published-offline.mjs`. For `crash-bar.mjs`, `free-play-density.mjs`, `free-play-start.mjs`, `offline-audio.mjs`, `page-footer.mjs`, `page-header.mjs`, `page-options.mjs`, `panel-visibility.mjs`, `piano-keys.mjs`, `practice-grading.mjs`, `practice-messages.mjs`, `score-jumps.mjs`, `score-sheet.mjs`, `staff-controls.mjs` and `start-position.mjs`, set `PIANOMAPPER_URL` to any running PianoMapper, also the one that `make` starts. Prefer its `http://localhost` address: a freshly started Chromium sometimes drops requests to an HTTPS address with `ERR_CERT_VERIFIER_CHANGED`. `untrusted-certificate.mjs` starts its own server and needs `openssl`. Set `PIANOMAPPER_TEST_CERTIFICATE=1` only for an isolated test host using its own self-signed certificate. Run the scripts using Node.
+
+### Free-play performance regression test
+
+Run the density benchmark after changes to the timeline, live staff, canvas or input path on a 60 Hz-capable test desktop with PianoMapper running.
+
+```bash
+PIANOMAPPER_URL=http://localhost:5080 node PianoMapper.Tests/Browser/free-play-density.mjs
+```
+
+It plays streams at 25, 50 and 100 notes per second at 120 BPM. The 100-notes-per-second stream runs for 30 seconds to fill both rows and cross subsequent row boundaries. The test fails if the 95th-percentile frame or cursor interval exceeds 20 ms, if the steady-state frame interval exceeds that budget, or if more than 1% of frames exceed 50 ms. It also checks every note-on, releases, and cached-versus-fresh canvas pixels. Set `PIANOMAPPER_PERFORMANCE_REPORT_ONLY=1` when profiling a slower device to report timings without the desktop frame-budget assertions.
 
 Release verification remains pending for the real platforms listed above. All 171 integration tests passed with the local PDF renderer enabled. Paid live AI evaluation was disabled.

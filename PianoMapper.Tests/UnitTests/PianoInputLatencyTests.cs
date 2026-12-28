@@ -16,6 +16,40 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class PianoInputLatencyTests
 {
+    [Theory]
+    [InlineData(4, 120)]
+    [InlineData(12, 30)]
+    public async Task FreePlay_DensePassage_KeepsNotesUntilTheirRowLeavesTheStaff(int meter, int bpm)
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        var clock = (FreePlayClock)GetField(page, "freePlayClock");
+        var timeline = (NoteTimeline)GetField(page, "noteTimeline");
+        var input = (BrowserNoteInputState)GetField(page, "noteInputState");
+        var signature = new TimeSignature(meter, new NoteValue(4));
+        var tempo = new Tempo(bpm);
+        SetField(page, "displayTimeSignature", signature);
+        SetField(page, "displayTempo", tempo);
+        TimeSpan start = TimeSpan.FromSeconds(100);
+        clock.KeyPressed(start);
+        for (int index = 0; index < 72; index++)
+        {
+            TimeSpan onset = start + TimeSpan.FromMilliseconds(index * 20);
+            string id = $"midi:{index}";
+            input.StartNote(id, new Pitch(NoteLetter.C, 0, 4), onset, 80);
+            input.ReleaseNote(id, onset + TimeSpan.FromMilliseconds(10));
+        }
+
+        TimeSpan pageDuration = TimeSpan.FromSeconds(5 * meter * 60.0 / bpm);
+        TimeSpan beforeWrap = start + pageDuration * 2 - TimeSpan.FromMilliseconds(20);
+        IReadOnlyList<PerformedNote> visibleNotes = timeline.Snapshot(beforeWrap);
+        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair(
+            clock.PlaceOnStaff(visibleNotes), clock.GetStaffTime(beforeWrap), signature, tempo);
+        Assert.Equal(72, upper.Notes.Count);
+
+        TimeSpan afterWrap = start + pageDuration * 2 + TimeSpan.FromMilliseconds(20);
+        Assert.Empty(timeline.Snapshot(afterWrap));
+    }
+
     [Fact]
     public async Task HandleMidiMessageAsync_ChordWithPointerKey_PaintsBothHeadsOnOneFrameBeforeAudioLoads()
     {
@@ -67,6 +101,51 @@ public sealed class PianoInputLatencyTests
             await ticker.StopAsync();
             js.AudioReady.SetResult();
             await Task.WhenAll(first, second);
+        }
+    }
+
+    [Fact]
+    public async Task HandleMidiMessageAsync_DenseMixedInputBurst_SchedulesAllKeysBeforeDrawingOnce()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        var canvas = new PianoCanvas();
+        typeof(PianoCanvas).GetField("module", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(canvas, js);
+        SetField(page, "pianoCanvas", canvas);
+        var ticker = (AsyncTicker)GetField(page, "visualizationTicker");
+        var stopped = new TaskCompletionSource<bool>();
+        ticker.Start(_ => stopped.Task, TimeSpan.Zero);
+        var pointer = (EventCallback<BrowserPointerNoteOnEvent>)GetField(page, "pointerNoteOn");
+        var pending = new List<Task>();
+        for (int midi = 48; midi < 71; midi++)
+        {
+            pending.Add(page.HandleMidiMessageAsync(new BrowserMidiEvent
+            {
+                NoteId = $"midi:{midi}", MidiNumber = midi, IsNoteOn = true, Velocity = 100,
+                EventAudioTimeSeconds = 1,
+            }));
+        }
+        pending.Add(pointer.InvokeAsync(new BrowserPointerNoteOnEvent
+        {
+            PointerId = "1", Pitch = "C5", EventAudioTimeSeconds = 1,
+        }));
+
+        try
+        {
+            Assert.Equal(24, js.StartedNotes);
+            Assert.Equal(1, js.RequestedFrames);
+            Assert.Empty(js.DrawnRows);
+            js.Frame.SetResult(1);
+            Assert.All(pending, task => Assert.False(task.IsCompleted));
+            Assert.Equal(24, js.DrawnRows.Sum(row => row.Notes.Count));
+        }
+        finally
+        {
+            js.Frame.TrySetResult(1);
+            stopped.SetResult(false);
+            await ticker.StopAsync();
+            js.AudioReady.SetResult();
+            await Task.WhenAll(pending);
         }
     }
 

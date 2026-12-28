@@ -3091,13 +3091,17 @@ internal static class GrandStaffSceneBuilder
         Tempo tempo,
         bool showNoteLabels = true,
         bool growsActiveNotesInBrowser = false,
-        bool simpleNoteLabels = false)
+        bool simpleNoteLabels = false,
+        LiveGrandStaffMeasureCache? measureCache = null,
+        TimeSpan? origin = null)
     {
         int activePageIndex =
             GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo)
             / GrandStaffLayout.DefaultVisibleMeasureCount;
         // Unlike a score's pairing, the live pairing always fills both rows.
         var pair = ScoreGrandStaffWindowPair.FromLivePageIndex(activePageIndex);
+        measureCache?.PrepareRows(notes, currentTime, timeSignature, tempo,
+            pair.UpperFirstMeasure, pair.LowerFirstMeasure!.Value, origin);
         var upper = BuildLiveRow(
             notes,
             currentTime,
@@ -3106,7 +3110,9 @@ internal static class GrandStaffSceneBuilder
             pair.UpperFirstMeasure,
             showNoteLabels,
             growsActiveNotesInBrowser,
-            simpleNoteLabels);
+            simpleNoteLabels,
+            measureCache,
+            origin ?? TimeSpan.Zero);
         var lower = BuildLiveRow(
             notes,
             currentTime,
@@ -3115,7 +3121,9 @@ internal static class GrandStaffSceneBuilder
             pair.LowerFirstMeasure!.Value,
             showNoteLabels,
             growsActiveNotesInBrowser,
-            simpleNoteLabels);
+            simpleNoteLabels,
+            measureCache,
+            origin ?? TimeSpan.Zero);
         GrandStaffScene[] fitted = FitLiveRows(upper, lower);
         return (fitted[0], fitted[1]);
     }
@@ -3128,32 +3136,78 @@ internal static class GrandStaffSceneBuilder
         int firstVisibleMeasure,
         bool showNoteLabels,
         bool growsActiveNotesInBrowser = false,
-        bool simpleNoteLabels = false)
+        bool simpleNoteLabels = false,
+        LiveGrandStaffMeasureCache? measureCache = null,
+        TimeSpan origin = default)
     {
         var lines = CreateStaffLines();
         var glyphs = CreateClefGlyphs();
         AddTimeSignatureGlyphs(glyphs, timeSignature, symbol: null, TimeSignatureX);
         AddLiveMeasureGrid(lines, currentTime, timeSignature, tempo, firstVisibleMeasure);
 
+        if (measureCache is not null && growsActiveNotesInBrowser)
+        {
+            return measureCache.BuildRow(notes, currentTime, timeSignature, tempo, firstVisibleMeasure,
+                showNoteLabels, simpleNoteLabels, new GrandStaffScene(lines, glyphs, [], ShouldClipNotesAtClefs: true), origin);
+        }
+
+        LiveGrandStaffMeasure notation = BuildLiveMeasure(notes, currentTime, timeSignature, tempo,
+            firstVisibleMeasure, showNoteLabels, growsActiveNotesInBrowser, simpleNoteLabels, origin: origin);
+        GrandStaffScene scene = notation.Scene;
+        return scene with
+        {
+            Lines = [.. lines, .. scene.Lines],
+            Glyphs = [.. glyphs, .. scene.Glyphs],
+            Ties = BuildLiveTies([(notation, notes)], notes),
+        };
+    }
+
+    internal static LiveGrandStaffMeasure BuildLiveMeasure(
+        IReadOnlyList<PerformedNote> notes,
+        TimeSpan currentTime,
+        TimeSignature timeSignature,
+        Tempo tempo,
+        int firstVisibleMeasure,
+        bool showNoteLabels,
+        bool growsActiveNotesInBrowser,
+        bool simpleNoteLabels,
+        int? onlyMeasure = null,
+        TimeSpan origin = default,
+        LiveGrandStaffHeadCache? headCache = null,
+        int clockPhase = 0)
+    {
         // All the finished heads in this row compare against the same durations at this tempo.
         long[]? durationTicks = null;
         var heads = new List<GrandStaffLiveHead>(notes.Count);
-        foreach (var note in notes)
+        TimeSpan audioTime = origin + currentTime;
+        for (int inputIndex = 0; inputIndex < notes.Count; inputIndex++)
         {
-            TimeSpan endTime = note.ReleaseTime ?? currentTime;
+            PerformedNote note = notes[inputIndex];
+            if (headCache is not null && headCache.TryGetRaw(note, audioTime, clockPhase, inputIndex, out GrandStaffLiveHead? cachedHead))
+            {
+                if (cachedHead is { } cached)
+                {
+                    heads.Add(cached);
+                }
+                continue;
+            }
+            int firstHead = heads.Count;
+            TimeSpan startTime = note.StartTime - origin;
+            TimeSpan endTime = note.ReleaseTime is { } release ? release - origin : currentTime;
             var segments = GrandStaffLayout.GetLiveNoteSegmentLayouts(
                 note.Pitch,
-                note.StartTime,
+                startTime,
                 endTime,
                 firstVisibleMeasure,
                 timeSignature,
                 tempo);
-            // The input timestamp can be ahead of the latest audio block. Show the head in its
-            // own row immediately. The browser waits for the cursor to pass it to draw a tail.
-            if (growsActiveNotesInBrowser && note.ReleaseTime is null && currentTime <= note.StartTime &&
-                GrandStaffLayout.GetLiveFirstVisibleMeasure(note.StartTime, timeSignature, tempo) == firstVisibleMeasure)
+            // A key can arrive ahead of the audio clock, or be released in the same input tick.
+            // Its onset still belongs on the staff even without a duration segment.
+            if (segments.Count == 0 && startTime >= TimeSpan.Zero &&
+                (note.ReleaseTime is not null || growsActiveNotesInBrowser) &&
+                GrandStaffLayout.GetLiveFirstVisibleMeasure(startTime, timeSignature, tempo) == firstVisibleMeasure)
             {
-                double beat = MusicalTime.DurationToBeats(note.StartTime, tempo);
+                double beat = MusicalTime.DurationToBeats(startTime, tempo);
                 float x = GrandStaffLayout.MapAbsoluteBeatToScoreX(beat, timeSignature, firstVisibleMeasure);
                 segments = [new LiveNoteSegmentLayout(x, x, beat, beat, GrandStaffLayout.GetLivePosition(note.Pitch),
                     HasIncomingTie: false, HasOutgoingTie: false)];
@@ -3161,6 +3215,7 @@ internal static class GrandStaffSceneBuilder
 
             if (segments.Count == 0)
             {
+                headCache?.RememberRaw(note, audioTime, clockPhase, null);
                 continue;
             }
 
@@ -3171,6 +3226,11 @@ internal static class GrandStaffSceneBuilder
             {
                 LiveNoteSegmentLayout segment = segments[segmentIndex];
                 int measureIndex = (int)Math.Floor(segment.StartBeat / timeSignature.Numerator);
+                if (onlyMeasure is { } measure && measureIndex != measure)
+                {
+                    continue;
+                }
+
                 float measureStartX = GrandStaffLayout.MapScoreOnsetToX(
                     measureIndex,
                     beatOffset: 0,
@@ -3213,16 +3273,19 @@ internal static class GrandStaffSceneBuilder
                         8 => 1,
                         16 => 2,
                         _ => 0,
-                    }));
+                    }) { InputIndex = inputIndex });
             }
+            headCache?.RememberRaw(note, audioTime, clockPhase, heads.Count > firstHead ? heads[^1] : null);
         }
 
+        var lines = new List<GrandStaffLine>();
+        var glyphs = new List<GrandStaffGlyph>();
         GrandStaffLiveHead[] placedHeads = [.. heads];
         GrandStaffHeadShift[] headShifts = GrandStaffLiveChordPlacement.Place(placedHeads, tempo);
         var renderedNotes = new List<GrandStaffNote>(placedHeads.Length);
         var tieNoteheads = new List<GrandStaffTieNotehead>(placedHeads.Length);
         var accidentals = new List<(int GlyphIndex, GrandStaffTieNotehead Head, GrandStaffAccidentalPlacement.Sign Sign)>();
-        var tiedNotes = new List<(GrandStaffTieNotehead? Start, GrandStaffTieNotehead? End, double EdgeX, bool IsActive)>();
+        var tieHeads = new List<LiveGrandStaffTieHead>(placedHeads.Length);
         var staffHasVisibleNotes = new HashSet<Staff>();
         // Simple names leave out a note that the same measure has named before: the heads come in the order they were played.
         var namedInMeasure = new HashSet<(double MeasureStartX, Pitch Pitch)>();
@@ -3234,74 +3297,31 @@ internal static class GrandStaffSceneBuilder
             bool growsInBrowser = growsActiveNotesInBrowser && head.IsActive;
             bool isNamed = showNoteLabels &&
                 (!simpleNoteLabels || namedInMeasure.Add((head.MeasureStartX, head.Note.Pitch)));
-            renderedNotes.Add(new GrandStaffNote(
-                GetNoteLabel(head.Note.Pitch, simpleNoteLabels),
-                head.X,
-                head.Y,
-                growsInBrowser ? 0 : MusicalTime.BeatsToDuration(head.Segment.EndBeat - head.Segment.StartBeat, tempo).TotalSeconds,
-                IsActive: head.IsActive,
-                IsFilled: head.IsFilled,
-                HasStem: head.StemEndY is not null,
-                StemDirection: head.StemDirection,
-                HasDot: head.NoteValue?.Dots > 0,
-                FlagCount: head.FlagCount,
-                DurationEndX: head.IsActive && !growsInBrowser
-                    ? Math.Max(head.X, head.Segment.DurationEndX)
-                    : null,
-                StemEndY: head.StemEndY,
-                LabelY: isNamed ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
-                DurationGrowthLimitX: growsInBrowser ? head.MeasureEndX : null,
-                DotOffsetInHalfSpaces: head.NoteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0,
-                IsWhole: head.IsWhole));
-            lines.AddRange(position.LedgerLineYs.Select(
-                y => new GrandStaffLine(
-                    head.X - LedgerLineHalfWidth,
-                    GrandStaffLayout.SeparateStaffY(y, position.Staff),
-                    head.X + LedgerLineHalfWidth,
-                    GrandStaffLayout.SeparateStaffY(y, position.Staff),
-                    GrandStaffLineKind.Ledger,
-                    IsWholeNoteLedger: head.IsWhole)));
-            var notehead = new GrandStaffTieNotehead(
-                head.X,
-                head.Y,
-                head.ColumnX,
-                position.Staff,
-                head.StemDirection,
-                head.StemEndY,
-                head.IsWhole);
-            if (position.NeedsAccidental && !head.Segment.HasIncomingTie)
+            LiveGrandStaffEngravedHead engraved;
+            if (headCache is not null && headCache.TryGetEngraved(head, isNamed, out LiveGrandStaffEngravedHead? cachedInk))
             {
-                string accidental = GetAccidentalGlyph(head.Note.Pitch.Alter);
-                accidentals.Add((glyphs.Count, notehead, new(position.DiatonicPosition.DiatonicOffset, accidental)));
-                glyphs.Add(new GrandStaffGlyph(
-                    accidental,
-                    head.X,
-                    head.Y,
-                    GrandStaffGlyphKind.Accidental,
-                    GetAccidentalHeight(accidental, position.Staff),
-                    IsActive: head.IsActive,
-                    NoteX: head.X));
+                engraved = cachedInk!;
             }
-
-            bool isHeld = head.Note.ReleaseTime is null;
-            if (head.Segment.HasIncomingTie)
+            else
             {
-                bool hasPreviousHead = index > 0 && ReferenceEquals(placedHeads[index - 1].Note, head.Note);
-                tiedNotes.Add((hasPreviousHead ? tieNoteheads[^1] : null, notehead, GrandStaffLayout.ScoreX0, isHeld));
+                engraved = EngraveLiveHead(head, position, growsInBrowser, isNamed, simpleNoteLabels, tempo);
+                headCache?.RememberEngraved(head, isNamed, engraved);
+            }
+            renderedNotes.Add(engraved.Note);
+            lines.AddRange(engraved.LedgerLines);
+            GrandStaffTieNotehead notehead = engraved.TieHead;
+            if (engraved.Accidental is { } glyph && engraved.Sign is { } sign)
+            {
+                accidentals.Add((glyphs.Count, notehead, sign));
+                glyphs.Add(glyph);
             }
 
             tieNoteheads.Add(notehead);
-            bool isLastHead = index == placedHeads.Length - 1 || !ReferenceEquals(placedHeads[index + 1].Note, head.Note);
-            if (isLastHead && head.Segment.HasOutgoingTie)
-            {
-                tiedNotes.Add((notehead, null, GrandStaffLayout.ScoreX1, isHeld));
-            }
+            tieHeads.Add(new LiveGrandStaffTieHead(head.InputIndex, notehead,
+                head.Segment.HasIncomingTie, head.Segment.HasOutgoingTie));
         }
 
-        PlaceLiveAccidentals(glyphs, accidentals, tieNoteheads);
-        GrandStaffTie[] ties = tiedNotes
-            .Select(tied => GrandStaffTiePlacement.Create(tied.Start, tied.End, tied.EdgeX, tied.IsActive, tieNoteheads))
-            .ToArray();
+        PlaceLiveAccidentals(glyphs, accidentals, tieNoteheads, placedHeads, tempo);
 
         IReadOnlyList<GrandStaffBand> bands = showNoteLabels
             ? signatureStaves
@@ -3313,22 +3333,132 @@ internal static class GrandStaffSceneBuilder
                     GrandStaffLayout.GetStaffLabelY(staff) + GrandStaffLayout.AnnotationBandPadding))
                 .ToArray()
             : [];
-        return new GrandStaffScene(lines, glyphs, renderedNotes, ShouldClipNotesAtClefs: true)
+        return new LiveGrandStaffMeasure(new GrandStaffScene(lines, glyphs, renderedNotes, ShouldClipNotesAtClefs: true)
         {
-            Ties = ties,
             Bands = bands,
             HeadShifts = headShifts,
-        };
+        }, tieHeads);
+    }
+
+
+    private static LiveGrandStaffEngravedHead EngraveLiveHead(GrandStaffLiveHead head, StaffPlacement position,
+        bool growsInBrowser, bool isNamed, bool simpleNoteLabels, Tempo tempo)
+    {
+        var renderedNote = new GrandStaffNote(
+            GetNoteLabel(head.Note.Pitch, simpleNoteLabels),
+            head.X,
+            head.Y,
+            growsInBrowser ? 0 : MusicalTime.BeatsToDuration(head.Segment.EndBeat - head.Segment.StartBeat, tempo).TotalSeconds,
+            IsActive: head.IsActive,
+            IsFilled: head.IsFilled,
+            HasStem: head.StemEndY is not null,
+            StemDirection: head.StemDirection,
+            HasDot: head.NoteValue?.Dots > 0,
+            FlagCount: head.FlagCount,
+            DurationEndX: head.IsActive && !growsInBrowser
+                ? Math.Max(head.X, head.Segment.DurationEndX)
+                : null,
+            StemEndY: head.StemEndY,
+            LabelY: isNamed ? GrandStaffLayout.GetStaffLabelY(position.Staff) : null,
+            DurationGrowthLimitX: growsInBrowser ? head.MeasureEndX : null,
+            DotOffsetInHalfSpaces: head.NoteValue?.Dots > 0 && GrandStaffLayout.IsOnLine(position) ? 1 : 0,
+            IsWhole: head.IsWhole);
+        GrandStaffLine[] ledgers = position.LedgerLineYs.Select(
+            y => new GrandStaffLine(
+                head.X - LedgerLineHalfWidth,
+                GrandStaffLayout.SeparateStaffY(y, position.Staff),
+                head.X + LedgerLineHalfWidth,
+                GrandStaffLayout.SeparateStaffY(y, position.Staff),
+                GrandStaffLineKind.Ledger,
+                IsWholeNoteLedger: head.IsWhole)).ToArray();
+        var notehead = new GrandStaffTieNotehead(
+            head.X,
+            head.Y,
+            head.ColumnX,
+            position.Staff,
+            head.StemDirection,
+            head.StemEndY,
+            head.IsWhole);
+        GrandStaffGlyph? glyph = null;
+        GrandStaffAccidentalPlacement.Sign? sign = null;
+        if (position.NeedsAccidental && !head.Segment.HasIncomingTie)
+        {
+            string accidental = GetAccidentalGlyph(head.Note.Pitch.Alter);
+            sign = new GrandStaffAccidentalPlacement.Sign(position.DiatonicPosition.DiatonicOffset, accidental);
+            glyph = new GrandStaffGlyph(accidental, head.X, head.Y, GrandStaffGlyphKind.Accidental,
+                GetAccidentalHeight(accidental, position.Staff), IsActive: head.IsActive, NoteX: head.X);
+        }
+        return new LiveGrandStaffEngravedHead(renderedNote, ledgers, notehead, glyph, sign);
+    }
+
+    internal static GrandStaffTie[] BuildLiveTies(
+        IReadOnlyList<(LiveGrandStaffMeasure Measure, IReadOnlyList<PerformedNote> Notes)> measures,
+        IReadOnlyList<PerformedNote> notes)
+    {
+        var tiesByNote = new Dictionary<PerformedNote, List<(LiveGrandStaffTieHead Head, LiveGrandStaffMeasure Measure)>>(ReferenceEqualityComparer.Instance);
+        foreach (var (measure, measureNotes) in measures)
+        {
+            foreach (LiveGrandStaffTieHead head in measure.TiedHeads)
+            {
+                PerformedNote note = measureNotes[head.InputIndex];
+                if (!tiesByNote.TryGetValue(note, out var chain))
+                {
+                    chain = [];
+                    tiesByNote.Add(note, chain);
+                }
+                chain.Add((head, measure));
+            }
+        }
+
+        if (tiesByNote.Count == 0)
+        {
+            return [];
+        }
+
+        var ties = new List<GrandStaffTie>();
+        foreach (PerformedNote note in notes)
+        {
+            if (!tiesByNote.TryGetValue(note, out var chain))
+            {
+                continue;
+            }
+
+            GrandStaffTieNotehead? previous = null;
+            LiveGrandStaffMeasure? previousMeasure = null;
+            foreach (var (head, measure) in chain)
+            {
+                if (head.HasIncomingTie)
+                {
+                    GrandStaffTieNotehead[] neighbors = previous is not { } start || previousMeasure is null
+                        ? measure.GetNearbyHeads(head.Head)
+                        : ReferenceEquals(previousMeasure, measure)
+                            ? measure.GetNearbyHeads(start, head.Head)
+                            : [.. previousMeasure.GetNearbyHeads(start), .. measure.GetNearbyHeads(head.Head)];
+                    ties.Add(GrandStaffTiePlacement.Create(previous, head.Head, GrandStaffLayout.ScoreX0,
+                        note.ReleaseTime is null, neighbors));
+                }
+                previous = head.Head;
+                previousMeasure = measure;
+            }
+            if (chain[^1].Head.HasOutgoingTie && previous is { } last && previousMeasure is not null)
+            {
+                ties.Add(GrandStaffTiePlacement.Create(previous, null, GrandStaffLayout.ScoreX1,
+                    note.ReleaseTime is null, previousMeasure.GetNearbyHeads(last)));
+            }
+        }
+        return [.. ties];
     }
 
     /// <summary>
-    /// Moves the accidentals of a live row from their heads to their columns: those of keys pressed together, each at most as long
-    /// after the one before it as the notes of a tied chord, stand left of the leftmost of them.
+    /// Moves accidentals to the leftmost head of their sounding chord. A rapid run cannot extend
+    /// the chord indefinitely merely because each onset is close to the preceding one.
     /// </summary>
     private static void PlaceLiveAccidentals(
         List<GrandStaffGlyph> glyphs,
         IReadOnlyList<(int GlyphIndex, GrandStaffTieNotehead Head, GrandStaffAccidentalPlacement.Sign Sign)> accidentals,
-        IReadOnlyList<GrandStaffTieNotehead> noteheads)
+        IReadOnlyList<GrandStaffTieNotehead> noteheads,
+        IReadOnlyList<GrandStaffLiveHead> placedHeads,
+        Tempo tempo)
     {
         if (accidentals.Count == 0)
         {
@@ -3336,18 +3466,23 @@ internal static class GrandStaffSceneBuilder
         }
 
         var anchorXs = new Dictionary<(Staff Staff, double OnsetX), double>();
-        foreach (var staff in noteheads.GroupBy(head => head.Staff))
+        double spread = GrandStaffLiveChordPlacement.GetLongestSpreadInBeats(tempo);
+        foreach (var staff in Enumerable.Range(0, noteheads.Count).GroupBy(index => noteheads[index].Staff))
         {
-            var chord = new List<GrandStaffTieNotehead>();
-            foreach (GrandStaffTieNotehead head in staff.OrderBy(head => head.OnsetX))
+            var chord = new List<int>();
+            foreach (int index in staff.OrderBy(index => noteheads[index].OnsetX))
             {
-                if (chord.Count > 0 && head.OnsetX - chord[^1].OnsetX > GrandStaffTiePlacement.OnsetTolerance)
+                GrandStaffTieNotehead head = noteheads[index];
+                if (chord.Count > 0 &&
+                    (head.OnsetX - noteheads[chord[^1]].OnsetX > GrandStaffTiePlacement.OnsetTolerance ||
+                     (head.OnsetX != noteheads[chord[0]].OnsetX &&
+                         !GrandStaffLiveChordPlacement.IsPressedWith(placedHeads[chord[0]], placedHeads[index], spread))))
                 {
                     AddAnchor(chord);
                     chord.Clear();
                 }
 
-                chord.Add(head);
+                chord.Add(index);
             }
 
             AddAnchor(chord);
@@ -3366,11 +3501,12 @@ internal static class GrandStaffSceneBuilder
             }
         }
 
-        void AddAnchor(List<GrandStaffTieNotehead> chord)
+        void AddAnchor(List<int> chord)
         {
-            double anchorX = chord.Min(head => head.X);
-            foreach (GrandStaffTieNotehead head in chord)
+            double anchorX = chord.Min(index => noteheads[index].X);
+            foreach (int index in chord)
             {
+                GrandStaffTieNotehead head = noteheads[index];
                 anchorXs[(head.Staff, head.OnsetX)] = anchorX;
             }
         }
@@ -4660,21 +4796,33 @@ internal static class GrandStaffSceneBuilder
     internal static GrandStaffScene[] FitLiveRows(params IReadOnlyList<GrandStaffScene> rows)
     {
         GrandStaffVerticalFit fit = GrandStaffVerticalFit.CreateForLiveRows(rows);
-        return rows
-            .Select(scene => new GrandStaffScene(
-                scene.Lines.Select(line => line with { Y0 = fit.Map(line.Y0), Y1 = fit.Map(line.Y1) }).ToArray(),
-                scene.Glyphs.Select(glyph => glyph with
+        return rows.Select(scene => scene.LiveParts is not null
+            ? LiveGrandStaffMeasureCache.FitMeasure(scene, fit, FitLiveRow)
+            : FitLiveScene(scene, fit)).ToArray();
+    }
+
+    private static GrandStaffScene FitLiveRow(GrandStaffScene scene, GrandStaffVerticalFit fit)
+    {
+        LiveGrandStaffRowParts parts = scene.LiveParts!;
+        return new LiveGrandStaffRowParts(FitLiveScene(parts.Base, fit),
+            parts.Measures.Select(measure => LiveGrandStaffMeasureCache.FitMeasure(measure, fit, FitLiveScene)).ToArray()).Compose();
+    }
+
+    private static GrandStaffScene FitLiveScene(GrandStaffScene scene, GrandStaffVerticalFit fit) =>
+        new GrandStaffScene(
+            scene.Lines.Select(line => line with { Y0 = fit.Map(line.Y0), Y1 = fit.Map(line.Y1) }).ToArray(),
+            scene.Glyphs.Select(glyph => glyph with
                 {
                     Y = fit.Map(glyph.Y),
                     Height = glyph.Height * fit.Scale,
                 }).ToArray(),
-                scene.Notes.Select(note => note with
+            scene.Notes.Select(note => note with
                 {
                     Y = fit.Map(note.Y),
                     StemEndY = note.StemEndY.HasValue ? fit.Map(note.StemEndY.Value) : null,
                     LabelY = note.LabelY.HasValue ? fit.Map(note.LabelY.Value) : null,
                 }).ToArray(),
-                scene.ShouldClipNotesAtClefs)
+            scene.ShouldClipNotesAtClefs)
             {
                 Beams = scene.Beams.Select(beam => beam with { Y0 = fit.Map(beam.Y0), Y1 = fit.Map(beam.Y1) }).ToArray(),
                 Ties = scene.Ties.Select(tie => tie with { Y0 = fit.Map(tie.Y0), Y1 = fit.Map(tie.Y1) }).ToArray(),
@@ -4685,9 +4833,7 @@ internal static class GrandStaffSceneBuilder
                     .ToArray(),
                 HeadShifts = scene.HeadShifts,
                 VerticalFitScale = fit.Scale,
-            })
-            .ToArray();
-    }
+            };
 
     private static NoteValue GetNearestLiveNoteValue(TimeSpan duration, long[] durationTicks)
     {

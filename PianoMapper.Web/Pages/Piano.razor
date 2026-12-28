@@ -746,7 +746,7 @@
         new("3+2+2", "3 + 2 + 2", [3, 2, 2]),
     ];
 
-    private readonly NoteTimeline noteTimeline = new();
+    private readonly NoteTimeline noteTimeline;
     private readonly KeyboardPlaybackPulseTracker keyboardPlaybackPulseTracker = new();
     private readonly TempoFeedbackTracker tempoFeedbackTracker = new();
     private readonly TapTempoTracker manualTapTempoTracker = new();
@@ -849,6 +849,7 @@
     private readonly EventCallback<BrowserPointerNoteOnEvent> pointerNoteOn;
     private readonly EventCallback<BrowserPointerNoteOffEvent> pointerNoteOff;
     private readonly LiveGrandStaffRenderMemo liveGrandStaffRenderMemo = new();
+    private readonly LiveGrandStaffMeasureCache liveGrandStaffMeasureCache = new();
     private readonly FreePlayClock freePlayClock = new();
     private readonly AsyncTicker autoNextTicker = new();
     private int audioStatusVersion;
@@ -1376,6 +1377,9 @@
 
     public Piano()
     {
+        noteTimeline = new NoteTimeline(TimeProvider.System, currentTime => NotationScore is null
+            ? freePlayClock.GetVisibleStartTime(currentTime, displayTimeSignature, displayTempo)
+            : null);
         // These JS callbacks share MIDI's explicit feedback updates. A Blazor event receiver
         // would also rerender the whole page on dispatch and again when the audio task completes.
         pointerNoteOn = new(null, HandlePointerNoteOnAsync);
@@ -4662,7 +4666,7 @@
         LiveGrandStaffCursorState? previousSecondaryLiveGrandStaffCursorState = secondaryLiveGrandStaffCursorState;
         ScoreCursorPlaybackState? previousSecondaryScoreCursorState = secondaryScoreCursorState;
         IReadOnlyList<PerformedNote> liveNotes = noteTimeline.Snapshot(currentTime);
-        bool keyboardStateChanged = RefreshKeyboardState(currentTime, liveNotes);
+        bool keyboardStateChanged = RefreshKeyboardState(currentTime);
 
         bool HasCanvasRenderStateChanged() =>
             keyboardStateChanged ||
@@ -4689,11 +4693,12 @@
                     displayTempo,
                     showNoteLabels,
                     simpleNoteLabels,
-                    () => BuildLiveGrandStaffRenderState(freePlayClock.PlaceOnStaff(liveNotes), staffTime));
-                canvasScene = PreserveLiveGrandStaffSceneReference(canvasScene, liveRenderState.UpperScene);
-                secondaryCanvasScene = PreserveLiveGrandStaffSceneReference(
-                    secondaryCanvasScene,
-                    liveRenderState.LowerScene);
+                    () => BuildLiveGrandStaffRenderState(
+                        freePlayClock.StartTime.HasValue ? liveNotes : [],
+                        staffTime),
+                    isTimelineSnapshot: true);
+                canvasScene = liveRenderState.UpperScene;
+                secondaryCanvasScene = liveRenderState.LowerScene;
                 liveGrandStaffCursorState = liveRenderState.UpperCursor;
                 secondaryLiveGrandStaffCursorState = liveRenderState.LowerCursor;
             }
@@ -4917,7 +4922,9 @@
             displayTempo,
             showNoteLabels,
             growsActiveNotesInBrowser: true,
-            simpleNoteLabels: simpleNoteLabels);
+            simpleNoteLabels: simpleNoteLabels,
+            measureCache: liveGrandStaffMeasureCache,
+            origin: freePlayClock.StartTime ?? TimeSpan.Zero);
         var upperLiveRenderState = SeparateLiveGrandStaffCursor(
             upperLiveScene,
             staffTime,
@@ -4931,9 +4938,9 @@
             displayTempo,
             freePlayClock.StartTime);
         return new LiveGrandStaffRenderState(
-            upperLiveRenderState.Scene,
+            PreserveLiveGrandStaffSceneReference(canvasScene, upperLiveRenderState.Scene),
             upperLiveRenderState.Cursor,
-            lowerLiveRenderState.Scene,
+            PreserveLiveGrandStaffSceneReference(secondaryCanvasScene, lowerLiveRenderState.Scene),
             lowerLiveRenderState.Cursor);
     }
 
@@ -4954,8 +4961,16 @@
             return (scene, null);
         }
 
+        GrandStaffScene withoutCursor = scene.LiveParts is { } parts
+            ? scene with
+            {
+                Lines = scene.Lines.Where(line => line.Kind != GrandStaffLineKind.Cursor).ToArray(),
+                LiveParts = parts with { Base = parts.Base with
+                    { Lines = parts.Base.Lines.Where(line => line.Kind != GrandStaffLineKind.Cursor).ToArray() } },
+            }
+            : scene with { Lines = scene.Lines.Where(line => line.Kind != GrandStaffLineKind.Cursor).ToArray() };
         return (
-            scene with { Lines = scene.Lines.Where(line => line.Kind != GrandStaffLineKind.Cursor).ToArray() },
+            withoutCursor,
             new LiveGrandStaffCursorState(
                 tempo.BeatsPerMinute,
                 timeSignature.Numerator,
@@ -4974,7 +4989,11 @@
             : updated;
 
     private static bool LiveGrandStaffScenesEqual(GrandStaffScene left, GrandStaffScene right) =>
-        left.ShouldClipNotesAtClefs == right.ShouldClipNotesAtClefs &&
+        left.LiveParts is { } leftParts && right.LiveParts is { } rightParts
+            ? leftParts.Measures.SequenceEqual(rightParts.Measures, ReferenceEqualityComparer.Instance) &&
+                LiveGrandStaffScenesEqual(leftParts.Base, rightParts.Base)
+            : left.ShouldClipNotesAtClefs == right.ShouldClipNotesAtClefs &&
+        left.VerticalFitScale == right.VerticalFitScale &&
         left.Lines.SequenceEqual(right.Lines) &&
         left.Glyphs.SequenceEqual(right.Glyphs) &&
         left.Notes.SequenceEqual(right.Notes) &&
@@ -4982,7 +5001,8 @@
         left.Ties.SequenceEqual(right.Ties) &&
         left.Bands.SequenceEqual(right.Bands) &&
         left.Slurs.SequenceEqual(right.Slurs) &&
-        left.ArpeggioMarks.SequenceEqual(right.ArpeggioMarks);
+        left.ArpeggioMarks.SequenceEqual(right.ArpeggioMarks) &&
+        left.HeadShifts.SequenceEqual(right.HeadShifts);
 
     internal static bool ScoreOverlaysEqual(
         GrandStaffScoreOverlay? left,
@@ -5064,7 +5084,7 @@
                 : null;
     }
 
-    private bool RefreshKeyboardState(TimeSpan currentTime, IReadOnlyList<PerformedNote>? liveNotes = null)
+    private bool RefreshKeyboardState(TimeSpan currentTime)
     {
         if (scheduledKeyboardNotes.Count > 0 && scheduledKeyboardNotes.All(note => note.ReleaseTime <= currentTime))
         {
@@ -5072,7 +5092,7 @@
         }
 
         IReadOnlySet<int> updatedActiveKeyboardMidiNumbers = GetActiveKeyboardMidiNumbers(
-            liveNotes ?? noteTimeline.Snapshot(currentTime),
+            noteInputState.ActiveNotes,
             ScorePlaybackSession.GetStartedNotes(currentTime).Concat(scheduledKeyboardNotes),
             currentTime,
             testNoteIsActive ? TestPitch : null);

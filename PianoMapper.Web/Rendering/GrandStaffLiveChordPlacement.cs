@@ -16,23 +16,24 @@ internal static class GrandStaffLiveChordPlacement
     /// <summary>Places the chords among <paramref name="heads"/> and returns how canvas.js has to move their displaced heads.</summary>
     internal static GrandStaffHeadShift[] Place(GrandStaffLiveHead[] heads, Tempo tempo)
     {
-        List<int[]>? chords = null;
-        double longestSpreadInBeats = MusicalTime.DurationToBeats(longestSpread, tempo);
+        List<(int[] Chord, int[] Measure)>? chords = null;
+        double longestSpreadInBeats = GetLongestSpreadInBeats(tempo);
         foreach (var measure in Enumerable.Range(0, heads.Length).GroupBy(index => (heads[index].Staff, heads[index].MeasureStartX)))
         {
+            int[] measureHeads = [.. measure.OrderBy(index => heads[index].Segment.StartBeat)];
             var chord = new List<int>();
-            foreach (int index in measure.OrderBy(index => heads[index].Segment.StartBeat))
+            foreach (int index in measureHeads)
             {
                 if (chord.Count > 0 && !IsPressedWith(heads[chord[0]], heads[index], longestSpreadInBeats))
                 {
-                    AddIfItHasSeconds(chord);
+                    AddIfItHasSeconds(chord, measureHeads);
                     chord.Clear();
                 }
 
                 chord.Add(index);
             }
 
-            AddIfItHasSeconds(chord);
+            AddIfItHasSeconds(chord, measureHeads);
         }
 
         if (chords is null)
@@ -40,15 +41,18 @@ internal static class GrandStaffLiveChordPlacement
             return [];
         }
 
-        foreach (int[] chord in chords)
+        foreach (var (chord, measure) in chords)
         {
-            PlaceChord(heads, chord);
+            PlaceChord(heads, chord, measure);
         }
 
         var shifts = new Dictionary<double, GrandStaffHeadShift>();
-        foreach (int[] chord in chords)
+        foreach (var (chord, measure) in chords)
         {
             var (_, distanceInStaffSpaces) = GetSecondDisplacement(heads, chord);
+            GrandStaffLiveHead anchor = heads[chord[0]];
+            double leftLimit = GetNeighbourX(heads, measure, anchor, -1) ?? anchor.MeasureStartX;
+            double rightLimit = GetNeighbourX(heads, measure, anchor, 1) ?? anchor.MeasureEndX;
             foreach (GrandStaffLiveHead head in chord.Select(index => heads[index]).Where(head => head.X != head.ColumnX))
             {
                 int side = Math.Sign(head.X - head.ColumnX);
@@ -56,25 +60,27 @@ internal static class GrandStaffLiveChordPlacement
                     head.X,
                     head.ColumnX,
                     side * distanceInStaffSpaces,
-                    GetNeighbourX(heads, head, side) ?? (side < 0 ? head.MeasureStartX : head.MeasureEndX))
+                    side < 0 ? leftLimit : rightLimit)
                 {
-                    ColumnLimitX = GetNeighbourX(heads, head, -side) ?? (side < 0 ? head.MeasureEndX : head.MeasureStartX),
+                    ColumnLimitX = side < 0 ? rightLimit : leftLimit,
                 });
             }
         }
 
         return [.. shifts.Values];
 
-        void AddIfItHasSeconds(List<int> chord)
+        void AddIfItHasSeconds(List<int> chord, int[] measure)
         {
             if (chord.Count > 1 && GrandStaffSceneBuilder.FindDisplacedSeconds([.. GetOffsets(heads, chord)]).Contains(true))
             {
-                (chords ??= []).Add([.. chord]);
+                (chords ??= []).Add(([.. chord], measure));
             }
         }
     }
 
-    private static bool IsPressedWith(GrandStaffLiveHead first, GrandStaffLiveHead head, double longestSpreadInBeats) =>
+    internal static double GetLongestSpreadInBeats(Tempo tempo) => MusicalTime.DurationToBeats(longestSpread, tempo);
+
+    internal static bool IsPressedWith(GrandStaffLiveHead first, GrandStaffLiveHead head, double longestSpreadInBeats) =>
         head.Segment.StartBeat - first.Segment.StartBeat <= longestSpreadInBeats &&
         head.Note.StartTime < (first.Note.ReleaseTime ?? TimeSpan.MaxValue);
 
@@ -86,7 +92,7 @@ internal static class GrandStaffLiveChordPlacement
         GrandStaffSceneBuilder.GetSecondDisplacement(
             chord.Any(index => heads[index].IsWhole), chord.Any(index => !heads[index].IsFilled));
 
-    private static void PlaceChord(GrandStaffLiveHead[] heads, int[] chord)
+    private static void PlaceChord(GrandStaffLiveHead[] heads, int[] chord, int[] measure)
     {
         Staff staff = heads[chord[0]].Staff;
         StemDirection direction = GrandStaffSceneBuilder.GetChordStemDirection(
@@ -116,7 +122,7 @@ internal static class GrandStaffLiveChordPlacement
         }
 
         double requested = GetSecondDisplacement(heads, chord).X;
-        double displacement = GetNeighbourX(heads, heads[chord[0]], side) is { } neighbourX
+        double displacement = GetNeighbourX(heads, measure, heads[chord[0]], side) is { } neighbourX
             ? Math.Clamp(Math.Abs(neighbourX - columnX) - GrandStaffSceneBuilder.MinimumOnsetClearance, 0, requested)
             : requested;
 
@@ -138,19 +144,27 @@ internal static class GrandStaffLiveChordPlacement
     }
 
     // The nearest column in the measure on one side of a head's own.
-    private static double? GetNeighbourX(GrandStaffLiveHead[] heads, GrandStaffLiveHead head, int side)
+    private static double? GetNeighbourX(GrandStaffLiveHead[] heads, int[] measure, GrandStaffLiveHead head, int side)
     {
-        double? nearest = null;
-        foreach (GrandStaffLiveHead other in heads)
+        // Measure heads are ordered by onset. Collapsing a chord to its first column
+        // preserves that order, including multiple columns clamped to a measure edge.
+        int first = 0;
+        int end = measure.Length;
+        while (first < end)
         {
-            double distance = side * (other.ColumnX - head.ColumnX);
-            if (other.Staff == head.Staff && other.MeasureStartX == head.MeasureStartX && distance > 0 &&
-                (nearest is not { } x || distance < side * (x - head.ColumnX)))
+            int middle = first + (end - first) / 2;
+            double column = heads[measure[middle]].ColumnX;
+            if (column < head.ColumnX || (side > 0 && column == head.ColumnX))
             {
-                nearest = other.ColumnX;
+                first = middle + 1;
+            }
+            else
+            {
+                end = middle;
             }
         }
 
-        return nearest;
+        int neighbor = side > 0 ? first : first - 1;
+        return neighbor >= 0 && neighbor < measure.Length ? heads[measure[neighbor]].ColumnX : null;
     }
 }

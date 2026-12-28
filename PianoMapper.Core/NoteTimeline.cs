@@ -12,17 +12,31 @@ public sealed class NoteTimeline
     internal const double RetentionSeconds = 15.0;
 
     private readonly TimeProvider timeProvider;
+    private readonly Func<TimeSpan, TimeSpan?>? getAdditionalRetentionStart;
     private readonly long startTimestamp;
     private readonly List<PerformedNote> notes = [];
+    private readonly HashSet<PerformedNote> noteIdentities = new(ReferenceEqualityComparer.Instance);
     private readonly Lock notesLock = new();
+    private TimeSpan? earliestReleaseTime;
+    private IReadOnlyList<PerformedNote>? snapshot;
 
     public NoteTimeline() : this(TimeProvider.System)
     {
     }
 
-    public NoteTimeline(TimeProvider timeProvider)
+    public NoteTimeline(TimeProvider timeProvider) : this(timeProvider, null)
+    {
+    }
+
+    /// <param name="timeProvider">Clock for calls without explicit timestamps.</param>
+    /// <param name="getAdditionalRetentionStart">
+    /// Optional earliest time still needed by a consumer, such as the first visible staff measure.
+    /// This can extend the default rolling retention window.
+    /// </param>
+    public NoteTimeline(TimeProvider timeProvider, Func<TimeSpan, TimeSpan?>? getAdditionalRetentionStart)
     {
         this.timeProvider = timeProvider;
+        this.getAdditionalRetentionStart = getAdditionalRetentionStart;
         startTimestamp = timeProvider.GetTimestamp();
     }
 
@@ -30,17 +44,22 @@ public sealed class NoteTimeline
 
     public PerformedNote Start(Pitch pitch) => Start(pitch, Now);
 
-    public PerformedNote Start(Pitch pitch, TimeSpan startTime)
+    public PerformedNote Start(Pitch pitch, TimeSpan startTime) => Start(pitch, startTime, null);
+
+    public PerformedNote Start(Pitch pitch, TimeSpan startTime, int? velocity)
     {
         var note = new PerformedNote
         {
             Pitch = pitch,
             StartTime = startTime,
+            Velocity = velocity,
         };
 
         lock (notesLock)
         {
             notes.Add(note);
+            noteIdentities.Add(note);
+            snapshot = null;
             PruneExpiredLocked(startTime);
         }
 
@@ -51,21 +70,31 @@ public sealed class NoteTimeline
     {
         lock (notesLock)
         {
-            if (notes.Any(candidate => ReferenceEquals(candidate, note)))
+            if (noteIdentities.Contains(note))
             {
                 note.ReleaseTime = releaseTime;
+                if (earliestReleaseTime is null || releaseTime < earliestReleaseTime)
+                {
+                    earliestReleaseTime = releaseTime;
+                }
+
+                snapshot = null;
             }
         }
     }
 
     public IReadOnlyList<PerformedNote> Snapshot() => Snapshot(Now);
 
+    /// <summary>
+    /// Returns the notes in arrival order, reusing the collection until a start, release, removal or prune changes it.
+    /// Individual notes retain their identity and receive their release time through <see cref="Complete"/>.
+    /// </summary>
     public IReadOnlyList<PerformedNote> Snapshot(TimeSpan currentTime)
     {
         lock (notesLock)
         {
             PruneExpiredLocked(currentTime);
-            return notes.ToArray();
+            return snapshot ??= Array.AsReadOnly(notes.ToArray());
         }
     }
 
@@ -89,14 +118,55 @@ public sealed class NoteTimeline
         lock (notesLock)
         {
             var identities = new HashSet<PerformedNote>(notesToRemove, ReferenceEqualityComparer.Instance);
-            notes.RemoveAll(identities.Contains);
+            if (notes.RemoveAll(identities.Contains) > 0)
+            {
+                noteIdentities.ExceptWith(identities);
+                snapshot = null;
+            }
         }
     }
 
     private void PruneExpiredLocked(TimeSpan currentTime)
     {
-        notes.RemoveAll(note =>
-            note.ReleaseTime.HasValue &&
-            currentTime.TotalSeconds - note.ReleaseTime.Value.TotalSeconds > RetentionSeconds);
+        if (earliestReleaseTime is null)
+        {
+            return;
+        }
+
+        TimeSpan cutoff = currentTime - TimeSpan.FromSeconds(RetentionSeconds);
+        if (getAdditionalRetentionStart?.Invoke(currentTime) is { } additionalStart && additionalStart < cutoff)
+        {
+            cutoff = additionalStart;
+        }
+
+        if (earliestReleaseTime >= cutoff)
+        {
+            return;
+        }
+
+        earliestReleaseTime = null;
+        if (notes.RemoveAll(note =>
+            {
+                if (note.ReleaseTime is not { } releaseTime)
+                {
+                    return false;
+                }
+
+                if (releaseTime < cutoff)
+                {
+                    noteIdentities.Remove(note);
+                    return true;
+                }
+
+                if (earliestReleaseTime is null || releaseTime < earliestReleaseTime)
+                {
+                    earliestReleaseTime = releaseTime;
+                }
+
+                return false;
+            }) > 0)
+        {
+            snapshot = null;
+        }
     }
 }

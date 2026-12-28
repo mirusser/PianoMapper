@@ -611,7 +611,7 @@ export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadP
     }
 }
 
-export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay, scoreCursor, showBeatLines = true) {
+export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencySpectrumVisible, selectedScoreNoteAddress, isLightMode = false, overlay, scoreCursor, showBeatLines = true, packedLiveScene) {
     const state = canvases.get(canvas);
     if (!state) {
         throw new Error("Canvas is not initialized.");
@@ -620,7 +620,13 @@ export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencyS
     state.preparedScorePage = typeof sceneOrPageIndex === "number"
         ? state.preparedScorePages[sceneOrPageIndex]
         : undefined;
-    const scene = state.preparedScorePage?.scene ?? sceneOrPageIndex;
+    const incoming = sceneOrPageIndex?.livePacked
+        ? unpackLiveScene(packedLiveScene) : state.preparedScorePage?.scene ?? sceneOrPageIndex;
+    const scene = incoming?.liveMeasures ? assembleLiveScene(state, incoming) : incoming;
+    if (!incoming?.liveMeasures) {
+        state.liveMeasurePayloads = undefined;
+        state.liveLayerTiles = undefined;
+    }
     const isScorePageReplacement = state.scoreCursor && scoreCursor &&
         state.scoreCursor.firstVisibleMeasure !== scoreCursor.firstVisibleMeasure;
     state.scene = scene;
@@ -645,6 +651,91 @@ export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencyS
     } else {
         draw(state);
     }
+}
+
+// Matches LiveCanvasScenePacket.cs. Blazor transfers byte arrays directly, so the active
+// measure's numbers avoid decimal formatting, JSON property names and JSON parsing.
+export function unpackLiveScene(packet) {
+    const values = new Float64Array(packet.slice().buffer);
+    let offset = 0;
+    const read = () => values[offset++];
+    const optional = () => {
+        const value = read();
+        return Number.isNaN(value) ? null : value;
+    };
+    const text = () => {
+        const length = read();
+        const value = String.fromCharCode(...values.subarray(offset, offset + length));
+        offset += length;
+        return value;
+    };
+    const scene = () => {
+        const verticalFitScale = read();
+        const lineCount = read();
+        const glyphCount = read();
+        const noteCount = read();
+        const shiftCount = read();
+        const tieCount = read();
+        const bandCount = read();
+        const lines = Array.from({ length: lineCount }, () => ({
+            x0: read(), y0: read(), x1: read(), y1: read(), kind: read(), isWholeNoteLedger: read() === 1,
+        }));
+        const glyphs = Array.from({ length: glyphCount }, () => ({
+            text: text(), x: read(), y: read(), kind: read(), height: optional(), isActive: read() === 1,
+            verdict: optional(), dots: read(), noteX: optional(), anchorX: optional(), signatureX: optional(), roomEndX: optional(),
+        }));
+        const notes = Array.from({ length: noteCount }, () => {
+            const label = text();
+            const x = read(), y = read(), durationSeconds = read();
+            const flags = read();
+            return {
+                label, x, y, durationSeconds, isActive: Boolean(flags & 1), isFilled: Boolean(flags & 2),
+                hasStem: Boolean(flags & 4), hasDot: Boolean(flags & 8), isWhole: Boolean(flags & 16),
+                stemDirection: read(), flagCount: read(), durationEndX: optional(), stemEndY: optional(), labelY: optional(),
+                labelFontScale: read(), durationGrowthLimitX: optional(), dotAnchorX: optional(), dotLimitX: optional(),
+                dotOffsetInHalfSpaces: read(), verdict: optional(),
+            };
+        });
+        const headShifts = Array.from({ length: shiftCount }, () => ({
+            x: read(), columnX: read(), distanceInStaffSpaces: read(), limitX: read(), columnLimitX: optional(),
+        }));
+        const ties = Array.from({ length: tieCount }, () => ({
+            x0: read(), y0: read(), x1: read(), y1: read(), curveDirection: read(), isActive: read() === 1,
+            tipOffsetInStaffSpaces: read(), startInsetInStaffSpaces: read(), endInsetInStaffSpaces: read(),
+        }));
+        const bands = Array.from({ length: bandCount }, () => ({ x0: read(), y0: read(), x1: read(), y1: read() }));
+        return { kind: grandStaffSceneKind, shouldClipNotesAtClefs: true, verticalFitScale, lines, glyphs, notes, headShifts, ties, bands };
+    };
+    if (read() !== 1) {
+        throw new Error("Unsupported live staff packet version.");
+    }
+    const measureCount = read();
+    const liveBase = scene();
+    const liveMeasures = Array.from({ length: measureCount }, () => read() === 0 ? null : scene());
+    if (offset !== values.length) {
+        throw new Error("Invalid live staff packet length.");
+    }
+    return { liveBase, liveMeasures };
+}
+
+// Measure payloads stay in their original scene coordinates. The assembled drawing may move
+// chord heads at the current canvas size, so never mutate the reusable payloads themselves.
+function assembleLiveScene(state, { liveBase, liveMeasures }) {
+    const previous = state.liveMeasurePayloads ?? [];
+    const measures = liveMeasures.map((measure, index) => measure ?? previous[index]);
+    if (measures.some(measure => !measure)) {
+        throw new Error("A live measure is missing from the canvas cache.");
+    }
+    state.liveMeasurePayloads = measures;
+    const copy = items => (items ?? []).map(item => ({ ...item }));
+    return {
+        ...liveBase,
+        lines: [...copy(liveBase.lines), ...measures.flatMap(measure => copy(measure.lines))],
+        glyphs: [...copy(liveBase.glyphs), ...measures.flatMap(measure => copy(measure.glyphs))],
+        notes: measures.flatMap(measure => copy(measure.notes)),
+        headShifts: measures.flatMap(measure => copy(measure.headShifts)),
+        ties: copy(liveBase.ties),
+    };
 }
 
 // Collect a chord's key changes up to the next frame without delaying any audio callbacks. With the piano in view, its keys
@@ -1231,6 +1322,10 @@ function paintScoreLayer(layer, state, width, height, pixelRatio) {
     // Assigning even the same dimensions clears the bitmap and resets the entire drawing context.
     sizeCanvas(layer, width, height, pixelRatio);
     const context = layer.getContext("2d");
+    if (state.liveMeasurePayloads) {
+        paintLiveMeasureTiles(context, layer, state, width, height, pixelRatio);
+        return;
+    }
     context.clearRect(0, 0, layer.width, layer.height);
     context.save();
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -1238,10 +1333,115 @@ function paintScoreLayer(layer, state, width, height, pixelRatio) {
     context.restore();
 }
 
-function drawGrandStaff(context, state, width, height) {
+// Layout still sees the entire row, including notes on both sides of each barline. The
+// resolved geometry determines which pixel tiles need repainting, including any neighbor
+// whose labels, accidentals or ties changed when a new key was played.
+function paintLiveMeasureTiles(context, layer, state, width, height, pixelRatio) {
     const { scene } = state;
     const staffSpace = getCachedStaffSpace(state, height);
     placeShiftedHeads(scene, width, staffSpace);
+    ledgerLineCache.delete(scene);
+    const clefRight = Math.max(...scene.glyphs.filter(glyph => glyph.kind === clefGlyphKind).map(glyph =>
+        mapX(glyph.x, width) + (getSigns(glyph.text).width - clefLeftReachInStaffSpaces) * staffSpace));
+    const signaturePlaces = getSignaturePlaces(scene, clefRight, width, staffSpace);
+    const accidentalPlaces = getAccidentalPlaces(scene, width, height, staffSpace, signaturePlaces);
+    const textFits = getTextFits(context, scene, width, height, accidentalPlaces);
+    const layout = { staffSpace, signaturePlaces, accidentalPlaces, textFits };
+    const baseLines = scene.lines.filter(line => line.kind !== ledgerLineKind);
+    const baseGlyphs = scene.glyphs.filter(glyph => glyph.kind !== accidentalGlyphKind);
+    const baseKey = JSON.stringify([width, height, pixelRatio, state.isLightMode, state.showBeatLines, baseLines, baseGlyphs]);
+    const previousTiles = state.liveLayerTiles?.baseKey === baseKey ? state.liveLayerTiles.keys : [];
+    const count = defaultScoreCursorVisibleMeasureCount;
+    // Clip at backing-store pixel boundaries so staff rules have no antialiased seams.
+    const boundaries = [0];
+    for (let index = 1; index < count; index++) {
+        const x = mapX(scoreCursorX0 + (scoreCursorX1 - scoreCursorX0) * index / count, width);
+        boundaries.push(Math.round(x * pixelRatio) / pixelRatio);
+    }
+    boundaries.push(layer.width / pixelRatio);
+    const tiles = Array.from({ length: count }, (_, index) => ({
+        left: boundaries[index], right: boundaries[index + 1], notes: [], glyphs: [], lines: [], ties: [],
+    }));
+    const assign = (item, collection, left, right) => {
+        for (const tile of tiles) {
+            if (right >= tile.left && left <= tile.right) {
+                tile[collection].push(item);
+            }
+        }
+    };
+    for (const note of scene.notes) {
+        const x = mapX(note.x, width);
+        // Include stems, flags, dots, and a little antialiasing room around the head.
+        const reach = staffSpace * Math.max(4, noteFlagWidthInStaffSpaces + 2) + 2;
+        let left = x - reach;
+        let right = x + reach;
+        if (Number.isFinite(note.dotAnchorX)) {
+            right = Math.max(right, mapX(note.dotAnchorX, width) + reach);
+        }
+        if (Number.isFinite(note.durationEndX)) {
+            right = Math.max(right, mapX(note.durationEndX, width) + 2);
+        }
+        const fit = textFits.get(note);
+        if (Number.isFinite(note.labelY) && !fit?.isLabelHidden && note.label) {
+            const labelX = x + (fit?.labelOffset ?? 0);
+            const labelWidth = measureAnnotation(context, getNameFont(noteLabelFontSizePixels * getNameScale(note, fit)), note.label).width;
+            left = Math.min(left, labelX - labelWidth / 2 - 2);
+            right = Math.max(right, labelX + labelWidth / 2 + 2);
+        }
+        assign(note, "notes", left, right);
+    }
+    for (const glyph of scene.glyphs) {
+        if (glyph.kind === accidentalGlyphKind) {
+            const place = accidentalPlaces.get(glyph);
+            const x = mapX(glyph.x, width);
+            const reach = getSigns(glyph.text).width * staffSpace / 2;
+            assign(glyph, "glyphs", (place?.box.left ?? x - reach) - 2, (place?.box.right ?? x + reach) + 2);
+        }
+    }
+    for (const line of scene.lines) {
+        if (line.kind === ledgerLineKind) {
+            const x = mapX((line.x0 + line.x1) / 2, width);
+            assign(line, "lines", x - 2 * staffSpace - 2, x + 3 * staffSpace + 2);
+        }
+    }
+    for (const tie of scene.ties ?? []) {
+        const x0 = mapX(tie.x0, width);
+        const x1 = mapX(tie.x1, width);
+        assign(tie, "ties", Math.min(x0, x1) - 2, Math.max(x0, x1) + 2);
+    }
+
+    const keys = [];
+    context.save();
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    for (const [index, tile] of tiles.entries()) {
+        const key = JSON.stringify([tile.notes.map(note => [note, textFits.get(note)]),
+            tile.glyphs.map(glyph => [glyph, accidentalPlaces.get(glyph)]), tile.lines, tile.ties]);
+        keys.push(key);
+        if (previousTiles[index] === key) {
+            continue;
+        }
+
+        const tileScene = { ...scene, notes: tile.notes, glyphs: [...baseGlyphs, ...tile.glyphs],
+            lines: [...baseLines, ...tile.lines], ties: tile.ties };
+        context.save();
+        context.beginPath();
+        context.rect(tile.left, 0, tile.right - tile.left, layer.height / pixelRatio);
+        context.clip();
+        context.clearRect(tile.left, 0, tile.right - tile.left, layer.height / pixelRatio);
+        drawGrandStaff(context, { ...state, scene: tileScene }, width, height, layout);
+        context.restore();
+    }
+    context.restore();
+    state.liveLayerTiles = { baseKey, keys };
+}
+
+function drawGrandStaff(context, state, width, height, preparedLayout) {
+    const { scene } = state;
+    const staffSpace = preparedLayout?.staffSpace ?? getCachedStaffSpace(state, height);
+    if (!preparedLayout) {
+        placeShiftedHeads(scene, width, staffSpace);
+        ledgerLineCache.delete(scene);
+    }
     const palette = getGrandStaffPalette(state);
     if (palette.background) {
         context.fillStyle = palette.background;
@@ -1294,8 +1494,8 @@ function drawGrandStaff(context, state, width, height) {
         context.clip();
     }
 
-    const signaturePlaces = getSignaturePlaces(scene, clefRight, width, staffSpace);
-    const accidentalPlaces = getAccidentalPlaces(scene, width, height, staffSpace, signaturePlaces);
+    const signaturePlaces = preparedLayout?.signaturePlaces ?? getSignaturePlaces(scene, clefRight, width, staffSpace);
+    const accidentalPlaces = preparedLayout?.accidentalPlaces ?? getAccidentalPlaces(scene, width, height, staffSpace, signaturePlaces);
     for (const glyph of scene.glyphs) {
         if (glyph.kind !== clefGlyphKind) {
             const place = signaturePlaces.get(glyph) ?? accidentalPlaces.get(glyph);
@@ -1334,7 +1534,7 @@ function drawGrandStaff(context, state, width, height) {
 
     // Beams go over the stems and under every notehead: a middle note of a slanted group is not guaranteed to clear
     // the beam, and a head the beam runs through must still read as a head.
-    const textFits = getTextFits(context, scene, width, height);
+    const textFits = preparedLayout?.textFits ?? getTextFits(context, scene, width, height);
     for (const note of scene.notes) {
         if (!note.isActive) {
             drawNoteBody(context, note, width, height, staffSpace, undefined, textFits.get(note), palette);
@@ -1880,14 +2080,18 @@ function placeShiftedHeads(scene, width, staffSpace) {
     const headWidth = 2 * getHeadReach(filledNoteHead) * staffSpace / pixelsPerSceneX;
     const wantedDistance = shift =>
         ((Math.abs(shift.distanceInStaffSpaces) * staffSpace) - getRuledLineWidth(staffSpace)) / pixelsPerSceneX;
-    placeLiveColumns(scene, wantedDistance, headWidth, staffSpace / pixelsPerSceneX);
+    // Live chords can have hundreds of displaced heads in a single row. Index the mutable
+    // X coordinates once so that each move only visits the notation at that position.
+    const moveX = scene.shouldClipNotesAtClefs && scene.headShifts.length > 1
+        ? createSceneXIndex(scene) : (from, to) => moveSceneX(scene, from, to);
+    placeLiveColumns(scene, wantedDistance, headWidth, staffSpace / pixelsPerSceneX, moveX);
     for (const shift of scene.headShifts) {
         shift.sceneDistance ??= Math.abs(shift.x - shift.columnX);
         const room = Math.abs(shift.limitX - shift.columnX) - (shift.clearance ?? headWidth);
         const to = shift.columnX +
             (Math.sign(shift.distanceInStaffSpaces) * Math.min(wantedDistance(shift), Math.max(room, shift.sceneDistance)));
         if (Math.abs(to - shift.x) >= sameSceneX) {
-            moveSceneX(scene, shift.x, to);
+            moveX(shift.x, to);
             shift.x = to;
         }
     }
@@ -1895,7 +2099,7 @@ function placeShiftedHeads(scene, width, staffSpace) {
 
 // A chord played live stands where its keys were pressed, which can leave no room for a head on that side of its stem: the
 // first one of all stands right behind a barline. The whole chord then moves the other way, as far as the next head is off.
-function placeLiveColumns(scene, wantedDistance, headWidth, staffSpaceInSceneX) {
+function placeLiveColumns(scene, wantedDistance, headWidth, staffSpaceInSceneX, moveX) {
     const moves = new Map();
     for (const shift of scene.headShifts) {
         if (!Number.isFinite(shift.columnLimitX)) {
@@ -1914,14 +2118,66 @@ function placeLiveColumns(scene, wantedDistance, headWidth, staffSpaceInSceneX) 
         }
     }
 
+    const shiftsByColumn = Map.groupBy(scene.headShifts, shift => shift.sceneColumnX);
     for (const [sceneColumnX, { move, from }] of moves) {
-        moveSceneX(scene, from, sceneColumnX + move);
-        for (const shift of scene.headShifts) {
-            if (shift.sceneColumnX === sceneColumnX) {
-                shift.columnX = sceneColumnX + move;
-            }
+        moveX(from, sceneColumnX + move);
+        for (const shift of shiftsByColumn.get(sceneColumnX)) {
+            shift.columnX = sceneColumnX + move;
         }
     }
+}
+
+function createSceneXIndex(scene) {
+    const buckets = new Map();
+    const bucketAt = x => Math.floor(x / sameSceneX);
+    const add = entry => {
+        const key = bucketAt(entry.x);
+        if (!buckets.has(key)) {
+            buckets.set(key, new Set());
+        }
+        buckets.get(key).add(entry);
+    };
+    const register = (items, ...keys) => {
+        for (const item of items ?? []) {
+            for (const key of keys) {
+                if (Number.isFinite(item[key])) {
+                    add({ x: item[key], set: to => { item[key] = to; } });
+                }
+            }
+        }
+    };
+    register(scene.notes, "x", "dotAnchorX", "dotLimitX");
+    register(scene.glyphs, "x", "noteX", "anchorX");
+    register(scene.ties, "x0", "x1");
+    register(scene.slurs, "x0", "x1");
+    register(scene.beams, "x0", "x1");
+    register(scene.graceGroups, "anchorX");
+    for (const line of scene.lines) {
+        if (line.kind === ledgerLineKind) {
+            add({ x: (line.x0 + line.x1) / 2, set: (to, from) => {
+                line.x0 += to - from;
+                line.x1 += to - from;
+                return (line.x0 + line.x1) / 2;
+            } });
+        }
+    }
+
+    return (from, to) => {
+        const key = bucketAt(from);
+        const matches = [];
+        for (let nearby = key - 1; nearby <= key + 1; nearby++) {
+            for (const entry of buckets.get(nearby) ?? []) {
+                if (Math.abs(entry.x - from) < sameSceneX) {
+                    matches.push(entry);
+                }
+            }
+        }
+        for (const entry of matches) {
+            buckets.get(bucketAt(entry.x)).delete(entry);
+            entry.x = entry.set(to, from) ?? to;
+            add(entry);
+        }
+    };
 }
 
 function moveSceneX(scene, from, to) {
@@ -1948,19 +2204,57 @@ function moveSceneX(scene, from, to) {
     }
 }
 
-function drawLedgerLines(context, scene, width, height, staffSpace, palette = darkGrandStaffPalette) {
+const ledgerLineCache = new WeakMap();
+
+function getLedgerLines(scene, width, height, staffSpace) {
+    const cached = ledgerLineCache.get(scene);
+    if (cached?.width === width && cached.height === height && cached.staffSpace === staffSpace) {
+        return cached;
+    }
+
+    const halfWidth = staffSpace * ledgerLineWidthInStaffSpaces / 2;
+    const wholeNoteExtraWidth = 2 * staffSpace * wholeNoteHead.offsetX;
+    const lines = (scene.lines ?? []).filter(line => line.kind === ledgerLineKind).map(line => {
+        const centerX = mapX((line.x0 + line.x1) / 2, width);
+        return {
+            left: centerX - halfWidth,
+            right: centerX + halfWidth + (line.isWholeNoteLedger ? wholeNoteExtraWidth : 0),
+            y0: mapY(line.y0, height),
+            y1: mapY(line.y1, height),
+        };
+    }).sort((a, b) => a.left - b.left);
+    const geometry = { width, height, staffSpace, lines, maximumWidth: 2 * halfWidth + wholeNoteExtraWidth };
+    ledgerLineCache.set(scene, geometry);
+    return geometry;
+}
+
+function drawLedgerLines(context, scene, width, height, staffSpace, palette = darkGrandStaffPalette,
+    clipLeft = -Infinity, clipRight = Infinity) {
+    const { lines, maximumWidth } = getLedgerLines(scene, width, height, staffSpace);
+    const lineWidth = getRuledLineWidth(staffSpace);
+    const left = clipLeft - lineWidth;
+    const right = clipRight + lineWidth;
+    // The lines are sorted by left edge. Find the first one that could reach the changed strip.
+    let first = 0;
+    let end = lines.length;
+    while (first < end) {
+        const middle = Math.floor((first + end) / 2);
+        if (lines[middle].left < left - maximumWidth) {
+            first = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+
     let hasLedgerLines = false;
     context.strokeStyle = palette.ledgerLine;
-    context.lineWidth = getRuledLineWidth(staffSpace);
+    context.lineWidth = lineWidth;
     context.beginPath();
-    for (const line of scene.lines ?? []) {
-        if (line.kind === ledgerLineKind) {
-            const centerX = mapX((line.x0 + line.x1) / 2, width);
-            const halfWidth = staffSpace * ledgerLineWidthInStaffSpaces / 2;
-            // As far past the right side of a whole note's wider head as past its left side.
-            const extraWidth = line.isWholeNoteLedger ? 2 * staffSpace * wholeNoteHead.offsetX : 0;
-            context.moveTo(centerX - halfWidth, mapY(line.y0, height));
-            context.lineTo(centerX + halfWidth + extraWidth, mapY(line.y1, height));
+    for (let index = first; index < lines.length && lines[index].left <= right; index++) {
+        const line = lines[index];
+        if (line.right >= left) {
+            context.moveTo(line.left, line.y0);
+            context.lineTo(line.right, line.y1);
             hasLedgerLines = true;
         }
     }
@@ -2368,9 +2662,16 @@ function updateLiveDurations(state, clockX) {
     context.clip();
     context.fillStyle = palette.background ?? canvasBackground;
     context.fillRect(left, 0, right - left, height);
-    context.drawImage(state.scoreLayerCanvas, 0, 0, width, height);
+    // Copy only the affected pixels from the static layer, in its backing-store coordinates.
+    const sourceScale = state.scoreLayerCanvas.width / width;
+    const sourceLeft = left * sourceScale;
+    const sourceWidth = (right - left) * sourceScale;
+    if (sourceWidth > 0) {
+        context.drawImage(state.scoreLayerCanvas, sourceLeft, 0, sourceWidth, state.scoreLayerCanvas.height,
+            left, 0, right - left, height);
+    }
     drawGrowingLiveNoteDurations(context, state, width, height, clockX, palette);
-    drawLedgerLines(context, state.scene, width, height, getCachedStaffSpace(state, height), palette);
+    drawLedgerLines(context, state.scene, width, height, getCachedStaffSpace(state, height), palette, left, right);
     context.restore();
     state.drawnLiveDurationX = clockX;
 }
@@ -2701,14 +3002,14 @@ const annotationMetricsLimit = 1000;
  * isLabelHidden and isFingeringHidden when there is no room at all. dotLimit is the left edge of the accidental that a dot
  * gives way to. Only notes that need a fit get one.
  */
-function getTextFits(context, scene, width, height) {
+function getTextFits(context, scene, width, height, accidentalPlaces) {
     const cached = textFitCache.get(scene.notes);
     if (cached?.width === width && cached.height === height && cached.lines === scene.lines) {
         return cached.fits;
     }
 
     const fits = scene.shouldClipNotesAtClefs
-        ? getLiveLabelFits(context, scene, width, height)
+        ? getLiveLabelFits(context, scene, width, height, accidentalPlaces)
         : getScoreTextFits(context, scene, width, height);
     textFitCache.set(scene.notes, { width, height, lines: scene.lines, fits });
     return fits;
@@ -2716,7 +3017,7 @@ function getTextFits(context, scene, width, height) {
 
 // Live scenes have one label lane per staff and no score fingerings. Events from one
 // chord can be a few pixels apart. Stack them like score names without moving the heads.
-function getLiveLabelFits(context, scene, width, height) {
+function getLiveLabelFits(context, scene, width, height, accidentalPlaces) {
     const fits = new Map();
     const lanes = new Map();
     const columns = [];
@@ -2787,7 +3088,8 @@ function getLiveLabelFits(context, scene, width, height) {
         fits.set(note, { ...fits.get(note), labelOffset });
     }
 
-    const getObstacles = () => getNotationBoxes(context, scene, barlines, width, height);
+    let notationBoxes;
+    const getObstacles = () => notationBoxes ??= getNotationBoxes(context, scene, barlines, width, height, accidentalPlaces);
     spreadNames(context, scene, columns, fits, getObstacles, barlines, width, height);
     return fits;
 }
@@ -2902,7 +3204,13 @@ function getNameFont(size) {
 // moment and staff, from the top down.
 function spreadNames(context, scene, columns, fits, getObstacles, barlines, width, height) {
     context.save();
-    const lanes = Map.groupBy(columns, ([note]) => getNameLaneBottom(scene, note, height));
+    const laneBottoms = new Map();
+    const lanes = Map.groupBy(columns, ([note]) => {
+        if (!laneBottoms.has(note.labelY)) {
+            laneBottoms.set(note.labelY, getNameLaneBottom(scene, note, height));
+        }
+        return laneBottoms.get(note.labelY);
+    });
     for (const [bottom, laneColumns] of lanes) {
         const notes = new Map();
         const names = laneColumns
@@ -3038,9 +3346,9 @@ function getMarkBoxes(scene, width, height) {
 
 // The boxes of what a name or a fingering in a further row could run into: the notes with what belongs to them, and the marks
 // and texts around them.
-function getNotationBoxes(context, scene, barlines, width, height) {
+function getNotationBoxes(context, scene, barlines, width, height, accidentalPlaces) {
     const staffSpace = getStaffSpace(scene, height);
-    const boxes = [...getAccidentalPlaces(scene, width, height, staffSpace).values()].map(({ box }) => box);
+    const boxes = [...(accidentalPlaces ?? getAccidentalPlaces(scene, width, height, staffSpace)).values()].map(({ box }) => box);
     const add = (x0, x1, y0, y1, isThin = false) => boxes.push({
         left: Math.min(x0, x1), right: Math.max(x0, x1), top: Math.min(y0, y1), bottom: Math.max(y0, y1), isThin,
     });
@@ -4101,11 +4409,36 @@ function getAccidentalPlaces(scene, width, height, staffSpace, signaturePlaces =
         return places;
     }
 
-    const obstacles = getAccidentalObstacles(scene, signaturePlaces, width, height, staffSpace);
+    const obstacles = getAccidentalObstacles(scene, signaturePlaces, width, height, staffSpace)
+        .sort((a, b) => a.sceneX - b.sceneX);
+    const maximumOverhang = obstacles.reduce((maximum, obstacle) =>
+        Math.max(maximum, obstacle.right - mapX(obstacle.sceneX, width)), 0);
     for (const columns of getAccidentalGroups(accidentals, staffSpace)) {
         const { anchorX } = columns[0].glyph;
         const headX = mapX(anchorX, width);
-        const obstaclesBefore = obstacles.filter(({ sceneX }) => sceneX < anchorX);
+        // Even at their full size, signs can only reach a small distance to the left of their head.
+        // More distant obstacles cannot affect the gap or scale search.
+        const fullOffsets = getAccidentalOffsets(columns, accidentalGapInStaffSpaces, 1, staffSpace);
+        const reach = Math.max(...columns.map(({ signs }, index) =>
+            fullOffsets[index] + signs.width + accidentalGapInStaffSpaces)) * staffSpace;
+        let start = 0;
+        let end = obstacles.length;
+        while (start < end) {
+            const middle = Math.floor((start + end) / 2);
+            if (obstacles[middle].sceneX < anchorX) {
+                start = middle + 1;
+            } else {
+                end = middle;
+            }
+        }
+        const obstaclesBefore = [];
+        for (let index = start - 1; index >= 0; index--) {
+            const obstacle = obstacles[index];
+            if (mapX(obstacle.sceneX, width) + maximumOverhang < headX - reach) {
+                break;
+            }
+            obstaclesBefore.push(obstacle);
+        }
         const rooms = columns.map(({ signs, y }) => (headX - Math.max(...obstaclesBefore
             .filter(({ top, bottom }) => bottom > y + (signs.top * staffSpace) && top < y + (signs.bottom * staffSpace))
             .map(({ right }) => right))) / staffSpace);
@@ -4138,15 +4471,20 @@ function getAccidentalPlaces(scene, width, height, staffSpace, signaturePlaces =
 
 // The accidentals of each moment that are close enough in height to push each other aside, from the first column to the last.
 function getAccidentalGroups(accidentals, staffSpace) {
-    const groups = [];
-    for (const accidental of accidentals) {
-        const near = groups.filter(group => group.some(other =>
-            other.glyph.anchorX === accidental.glyph.anchorX && needOwnColumns(other, accidental, staffSpace)));
-        near.forEach(group => groups.splice(groups.indexOf(group), 1));
-        groups.push([...near.flat(), accidental]);
+    const result = [];
+    // Signs with different anchors cannot share a group. Only compare signs at the same onset.
+    for (const signs of Map.groupBy(accidentals, accidental => accidental.glyph.anchorX).values()) {
+        const groups = [];
+        for (const accidental of signs) {
+            const near = groups.filter(group => group.some(other => needOwnColumns(other, accidental, staffSpace)));
+            near.forEach(group => groups.splice(groups.indexOf(group), 1));
+            groups.push([...near.flat(), accidental]);
+        }
+
+        result.push(...groups.map(group => group.sort((first, second) => second.glyph.x - first.glyph.x)));
     }
 
-    return groups.map(group => group.sort((first, second) => second.glyph.x - first.glyph.x));
+    return result;
 }
 
 function needOwnColumns(first, second, staffSpace) {

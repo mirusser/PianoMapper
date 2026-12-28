@@ -143,6 +143,25 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
+    public void BuildLivePair_InstantaneousReleasedNotes_KeepTheirHeadsAtOnset()
+    {
+        // A fast pointer slide or a MIDI burst can report down/up in the same clock tick.
+        PerformedNote[] notes = [LiveRowsNote(NoteLetter.C, 1, 1), LiveRowsNote(NoteLetter.E, 1, 1)];
+
+        var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
+            notes, LiveRowsTime(2), LiveRowsSignature, LiveRowsTempo, growsActiveNotesInBrowser: true);
+
+        Assert.Empty(lower.Notes);
+        Assert.Equal(2, upper.Notes.Count);
+        Assert.All(upper.Notes, note =>
+        {
+            Assert.False(note.IsActive);
+            Assert.Equal(0, note.DurationSeconds);
+            Assert.Null(note.DurationGrowthLimitX);
+        });
+    }
+
+    [Fact]
     public void BuildLivePair_TailGrownByTheClock_HeldNoteKeepsItsOwnEndAndHasNoGrowthLimit()
     {
         PerformedNote held = LiveTailHeldNote(NoteLetter.C, startBeat: 1);

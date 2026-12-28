@@ -90,6 +90,21 @@ public sealed class NoteTimelineTests
     }
 
     [Fact]
+    public void Snapshot_ReusesUnchangedSnapshotAndReplacesItOnNoteRelease()
+    {
+        var timeline = new NoteTimeline(new FakeTimeProvider());
+        PerformedNote note = timeline.Start(C4, TimeSpan.Zero);
+        IReadOnlyList<PerformedNote> first = timeline.Snapshot(TimeSpan.Zero);
+
+        Assert.Same(first, timeline.Snapshot(TimeSpan.FromSeconds(1)));
+        timeline.Complete(note, TimeSpan.FromSeconds(2));
+        IReadOnlyList<PerformedNote> released = timeline.Snapshot(TimeSpan.FromSeconds(2));
+        Assert.NotSame(first, released);
+        Assert.Same(released, timeline.Snapshot(TimeSpan.FromSeconds(3)));
+        Assert.Empty(timeline.Snapshot(TimeSpan.FromSeconds(2 + NoteTimeline.RetentionSeconds + 1)));
+    }
+
+    [Fact]
     public void Snapshot_CompletedNoteOlderThanRetentionWindow_IsPruned()
     {
         var time = new FakeTimeProvider();

@@ -39,6 +39,7 @@ let waitingScoreAnchorSeconds;
 let scoreInterval;
 const scheduledMetronomeClicks = new Set();
 const schedulingDelaysMilliseconds = [];
+let totalSchedulingSamples = 0;
 const pianoBuffers = new Map();
 const pianoSampleLoads = new Map();
 const warmingPianoLayers = new Set();
@@ -217,6 +218,7 @@ export async function noteOn(
     }
 
     if (shouldMeasureLatency) {
+        totalSchedulingSamples++;
         schedulingDelaysMilliseconds.push(Math.max(0, performance.now() - toPageTime(startTimeSeconds)));
         if (schedulingDelaysMilliseconds.length > 500) {
             schedulingDelaysMilliseconds.shift();
@@ -807,13 +809,14 @@ export function clear(releaseTimeSeconds) {
 export function getSchedulingLatency() {
     const sorted = [...schedulingDelaysMilliseconds].sort((left, right) => left - right);
     if (sorted.length === 0) {
-        return { sampleCount: 0, medianMilliseconds: 0, p95Milliseconds: 0 };
+        return { sampleCount: 0, totalSampleCount: totalSchedulingSamples, medianMilliseconds: 0, p95Milliseconds: 0 };
     }
 
     const medianIndex = Math.floor((sorted.length - 1) * 0.5);
     const p95Index = Math.ceil(sorted.length * 0.95) - 1;
     return {
         sampleCount: sorted.length,
+        totalSampleCount: totalSchedulingSamples,
         medianMilliseconds: sorted[medianIndex],
         p95Milliseconds: sorted[p95Index],
     };

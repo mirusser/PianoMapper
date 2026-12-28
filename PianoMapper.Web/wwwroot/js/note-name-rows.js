@@ -126,7 +126,10 @@ function groupByMeasure(columns, crowded, barlines) {
     const measures = new Map();
     columns.forEach(([{ x }], index) => {
         const measure = barlines.filter(barline => barline.x < x).length;
-        measures.set(measure, [...(measures.get(measure) ?? []), index]);
+        if (!measures.has(measure)) {
+            measures.set(measure, []);
+        }
+        measures.get(measure).push(index);
     });
     return [...measures.values()].filter(indexes =>
         indexes.some(index => crowded[index]) || indexes.every(index => columns[index].every(name => name.isTight)));

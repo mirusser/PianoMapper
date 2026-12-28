@@ -35,4 +35,6 @@ public sealed record GrandStaffScene(
     /// normal on-screen staff-space size when ledger notes require a fitted scene.
     /// </summary>
     public double VerticalFitScale { get; init; } = 1;
+
+    internal LiveGrandStaffRowParts? LiveParts { get; init; }
 }

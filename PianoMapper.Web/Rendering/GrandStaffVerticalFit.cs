@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using PianoMapper.Music;
 using PianoMapper.Rendering;
 
@@ -16,6 +17,8 @@ namespace PianoMapper.Web.Rendering;
 /// </remarks>
 internal sealed class GrandStaffVerticalFit
 {
+    private static readonly ConditionalWeakTable<GrandStaffScene, InkExtrema> liveMeasureInk = new();
+
     // canvas.js maps scene Y -1..1 onto the canvas less 18 px at each end, so a canvas h px tall shows scene Y out to
     // 1 + 18 / ((h - 36) / 2): the taller the canvas the less of that margin can be used. .score-row-canvas is
     // clamp(15rem, 22vw, 19rem), at most 304 px. Measured on that canvas the limit holds on every shorter one too, where
@@ -134,7 +137,19 @@ internal sealed class GrandStaffVerticalFit
         var bottomEdges = new List<InkEdge>();
         foreach (GrandStaffScene row in rows)
         {
-            AddInkEdges(row, topEdges, bottomEdges);
+            if (row.LiveParts is not { } parts)
+            {
+                AddInkEdges(row, topEdges, bottomEdges);
+                continue;
+            }
+
+            AddInkEdges(parts.Base, topEdges, bottomEdges);
+            foreach (GrandStaffScene measure in parts.Measures)
+            {
+                InkExtrema ink = liveMeasureInk.GetValue(measure, GetInkExtrema);
+                topEdges.AddRange(ink.Tops);
+                bottomEdges.AddRange(ink.Bottoms);
+            }
         }
 
         GrandStaffVerticalFit fit = Create(
@@ -142,6 +157,18 @@ internal sealed class GrandStaffVerticalFit
             bottomEdges.Select(edge => edge with { Y = edge.Y - centerY }));
         return new GrandStaffVerticalFit(fit.Scale, fit.Map(-centerY));
     }
+
+    private static InkExtrema GetInkExtrema(GrandStaffScene scene)
+    {
+        var tops = new List<InkEdge>();
+        var bottoms = new List<InkEdge>();
+        AddInkEdges(scene, tops, bottoms);
+        return new InkExtrema(
+            tops.GroupBy(edge => edge.FixedPixels).Select(group => group.MaxBy(edge => edge.Y)).ToArray(),
+            bottoms.GroupBy(edge => edge.FixedPixels).Select(group => group.MinBy(edge => edge.Y)).ToArray());
+    }
+
+    private sealed record InkExtrema(IReadOnlyList<InkEdge> Tops, IReadOnlyList<InkEdge> Bottoms);
 
     private static void AddInkEdges(GrandStaffScene scene, List<InkEdge> topEdges, List<InkEdge> bottomEdges)
     {

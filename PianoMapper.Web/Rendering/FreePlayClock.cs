@@ -1,3 +1,6 @@
+using PianoMapper.Music;
+using PianoMapper.Rendering;
+
 namespace PianoMapper.Web.Rendering;
 
 /// <summary>
@@ -28,12 +31,27 @@ internal sealed class FreePlayClock
     internal TimeSpan GetStaffTime(TimeSpan audioTime) =>
         StartTime is { } startTime && audioTime > startTime ? audioTime - startTime : TimeSpan.Zero;
 
+    /// <summary>The start of the earliest page still displayed by either row, on the audio clock.</summary>
+    internal TimeSpan? GetVisibleStartTime(TimeSpan audioTime, TimeSignature timeSignature, Tempo tempo)
+    {
+        if (StartTime is not { } startTime)
+        {
+            return null;
+        }
+
+        int firstVisibleMeasure = GrandStaffLayout.GetLiveFirstVisibleMeasure(GetStaffTime(audioTime), timeSignature, tempo);
+        int earliestMeasure = Math.Max(0, firstVisibleMeasure - GrandStaffLayout.DefaultVisibleMeasureCount);
+        return startTime + MusicalTime.BeatsToDuration((double)earliestMeasure * timeSignature.Numerator, tempo);
+    }
+
     /// <summary>
     /// The notes played since the first key, on the staff's own time axis. The timeline also holds notes from before it,
-    /// such as those of an exercise that has just ended.
+    /// such as those of an exercise that has just ended. Notes ending before an optional visible start need no layout.
     /// </summary>
-    internal IReadOnlyList<PerformedNote> PlaceOnStaff(IReadOnlyList<PerformedNote> notes) =>
+    internal IReadOnlyList<PerformedNote> PlaceOnStaff(IReadOnlyList<PerformedNote> notes, TimeSpan? visibleStartTime = null) =>
         StartTime is { } startTime
-            ? [.. notes.Where(note => note.StartTime >= startTime).Select(note => note.RelativeTo(startTime))]
+            ? [.. notes.Where(note => note.StartTime >= startTime &&
+                (visibleStartTime is null || note.ReleaseTime is null || note.ReleaseTime >= visibleStartTime))
+                .Select(note => note.RelativeTo(startTime))]
             : [];
 }

@@ -27,6 +27,7 @@ internal sealed class LiveGrandStaffRenderMemo
     /// <param name="notes">The notes on the audio clock, as played.</param>
     /// <param name="startTime">Where the staff's own time axis starts on the audio clock (<see cref="FreePlayClock"/>).</param>
     /// <param name="currentTime">The time on the staff's axis.</param>
+    /// <param name="isTimelineSnapshot">The list is a versioned snapshot from NoteTimeline, whose identity changes on every note mutation.</param>
     internal LiveGrandStaffRenderState GetOrBuild(
         IReadOnlyList<PerformedNote> notes,
         TimeSpan? startTime,
@@ -35,13 +36,20 @@ internal sealed class LiveGrandStaffRenderMemo
         Tempo tempo,
         bool showNoteLabels,
         bool simpleNoteLabels,
-        Func<LiveGrandStaffRenderState> build)
+        Func<LiveGrandStaffRenderState> build,
+        bool isTimelineSnapshot = false)
     {
         ArgumentNullException.ThrowIfNull(notes);
         ArgumentNullException.ThrowIfNull(build);
 
         int firstVisibleMeasure = GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo);
-        int? heldNoteMeasure = notes.Any(note => note.ReleaseTime is null)
+        // NoteTimeline publishes a new snapshot object whenever a note changes. On idle ticks
+        // the same snapshot lets us skip even looking at the individual notes.
+        bool hasHeldNotes = isTimelineSnapshot && rememberedInputs is { } previous &&
+            ReferenceEquals(previous.TimelineSnapshot, notes)
+            ? previous.HasHeldNotes
+            : notes.Any(note => note.ReleaseTime is null);
+        int? heldNoteMeasure = hasHeldNotes
             ? GrandStaffLayout.GetLiveCurrentMeasure(currentTime, timeSignature, tempo)
             : null;
         if (rememberedInputs is { } remembered &&
@@ -63,7 +71,9 @@ internal sealed class LiveGrandStaffRenderMemo
         rememberedInputs = heldNoteMeasure is null ||
             MusicalTime.DurationToBeats(currentTime, tempo) % timeSignature.Numerator > SettledBeats
             ? new Inputs(
-                notes.Select(note => (note.Pitch, note.StartTime, note.ReleaseTime)).ToArray(),
+                isTimelineSnapshot ? notes : null,
+                isTimelineSnapshot ? [] : notes.Select(note => (note.Pitch, note.StartTime, note.ReleaseTime)).ToArray(),
+                hasHeldNotes,
                 startTime,
                 firstVisibleMeasure,
                 heldNoteMeasure,
@@ -77,7 +87,9 @@ internal sealed class LiveGrandStaffRenderMemo
     }
 
     private sealed class Inputs(
+        IReadOnlyList<PerformedNote>? timelineSnapshot,
         (Pitch Pitch, TimeSpan StartTime, TimeSpan? ReleaseTime)[] notes,
+        bool hasHeldNotes,
         TimeSpan? startTime,
         int firstVisibleMeasure,
         int? heldNoteMeasure,
@@ -86,6 +98,9 @@ internal sealed class LiveGrandStaffRenderMemo
         bool showNoteLabels,
         bool simpleNoteLabels)
     {
+        internal IReadOnlyList<PerformedNote>? TimelineSnapshot { get; } = timelineSnapshot;
+        internal bool HasHeldNotes { get; } = hasHeldNotes;
+
         internal bool Matches(
             IReadOnlyList<PerformedNote> otherNotes,
             TimeSpan? otherStartTime,
@@ -102,8 +117,17 @@ internal sealed class LiveGrandStaffRenderMemo
                 timeSignature != otherTimeSignature ||
                 tempo != otherTempo ||
                 showNoteLabels != otherShowNoteLabels ||
-                simpleNoteLabels != otherSimpleNoteLabels ||
-                notes.Length != otherNotes.Count)
+                simpleNoteLabels != otherSimpleNoteLabels)
+            {
+                return false;
+            }
+
+            if (TimelineSnapshot is not null)
+            {
+                return ReferenceEquals(TimelineSnapshot, otherNotes);
+            }
+
+            if (notes.Length != otherNotes.Count)
             {
                 return false;
             }

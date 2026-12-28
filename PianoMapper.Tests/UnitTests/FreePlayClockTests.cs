@@ -92,6 +92,22 @@ public sealed class FreePlayClockTests
     }
 
     [Fact]
+    public void PlaceOnStaff_VisibleStart_KeepsNotesSustainedAcrossTheBoundary()
+    {
+        var clock = new FreePlayClock();
+        clock.KeyPressed(AtSeconds(90));
+        PerformedNote crossing = Note(NoteLetter.E, 99, 101) with { Velocity = 92 };
+
+        IReadOnlyList<PerformedNote> notes = clock.PlaceOnStaff(
+            [Note(NoteLetter.C, 90, 91), crossing, Note(NoteLetter.G, 100)], AtSeconds(100));
+
+        Assert.Equal([NoteLetter.E, NoteLetter.G], notes.Select(note => note.Pitch.Letter));
+        Assert.Equal(AtSeconds(9), notes[0].StartTime);
+        Assert.Equal(AtSeconds(11), notes[0].ReleaseTime);
+        Assert.Equal(92, notes[0].Velocity);
+    }
+
+    [Fact]
     public void Reset_AfterPlaying_WaitsForTheNextKeyAgain()
     {
         PerformedNote earlier = Note(NoteLetter.C, 90, 90.5);

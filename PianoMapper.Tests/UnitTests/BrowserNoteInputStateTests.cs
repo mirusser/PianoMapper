@@ -5,6 +5,32 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class BrowserNoteInputStateTests
 {
+    [Fact]
+    public void StartNote_AndReleaseNote_AtOneHundredNotesPerSecond_RetainsExactPerformanceData()
+    {
+        var timeline = new NoteTimeline();
+        var state = new BrowserNoteInputState(timeline);
+        const int count = 1200;
+        for (int index = 0; index < count; index++)
+        {
+            string id = $"midi:{index % 12}";
+            TimeSpan onset = TimeSpan.FromMilliseconds(index * 10);
+            int velocity = 60 + index % 60;
+            state.StartNote(id, new Pitch(NoteLetter.C, 0, 4), onset, velocity);
+            state.ReleaseNote(id, onset + TimeSpan.FromMilliseconds(7));
+        }
+
+        IReadOnlyList<PerformedNote> recorded = timeline.Snapshot(TimeSpan.FromSeconds(12));
+        Assert.Equal(count, recorded.Count);
+        Assert.Equal(0, state.ActiveNoteCount);
+        for (int index = 0; index < count; index++)
+        {
+            Assert.Equal(TimeSpan.FromMilliseconds(index * 10), recorded[index].StartTime);
+            Assert.Equal(TimeSpan.FromMilliseconds(index * 10 + 7), recorded[index].ReleaseTime);
+            Assert.Equal(60 + index % 60, recorded[index].Velocity);
+        }
+    }
+
     private static readonly Pitch MiddleC = new(NoteLetter.C, 0, 4);
 
     [Fact]
@@ -19,6 +45,7 @@ public sealed class BrowserNoteInputStateTests
         Assert.Equal("pointer:1", command.NoteId);
         Assert.Equal(MiddleC, command.Pitch);
         Assert.Equal(90, command.Velocity);
+        Assert.Equal(90, Assert.Single(timeline.Snapshot(TimeSpan.FromSeconds(1))).Velocity);
         Assert.Equal(1, state.ActiveNoteCount);
     }
 

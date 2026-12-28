@@ -35,6 +35,7 @@ import {
     startScoreCursor,
     stopLiveGrandStaffCursor,
     stopScoreCursor,
+    unpackLiveScene,
     updateScoreOverlay,
     verdictColors,
     verdictMarks,
@@ -476,6 +477,58 @@ function createEditableScoreScene(notes) {
         bands: [],
     };
 }
+
+test("packed live geometry restores changed measures, optional coordinates and Unicode notation", () => {
+    const nan = NaN;
+    const text = value => [value.length, ...Array.from({ length: value.length }, (_, index) => value.charCodeAt(index))];
+    const packet = new Uint8Array(new Float64Array([
+        1, 2,
+        // Base: vertical fit, line, glyph, note, shift, tie and band counts.
+        0.9, 1, 1, 0, 0, 1, 1,
+        -1, 0.5, 1, 0.5, staffLineKind, 0,
+        ...text("𝄞"), -0.9, 0.5, 0, nan, 0, nan, 0, nan, nan, nan, nan,
+        -0.4, 0.2, -0.38, 0.2, 0, 1, 0.7, 0.2, 0.2,
+        -1, 0, 1, 0.1,
+        // First measure is retained, second is replaced.
+        0, 1, 0.9, 0, 1, 1, 1, 0, 0,
+        ...text("♯"), -0.1, 0.3, accidentalGlyphKind, 0.2, 1, nan, 0, 0, 0, nan, nan,
+        ...text("C#4"), 0, 0.3, 0.1, 1 | 2 | 4 | 8, 0, 2, nan, 0.5, -0.1, 1, 0.3, nan, nan, 1, nan,
+        0.016, 0, 1.15, 0.3, -0.2,
+    ]).buffer);
+    const decoded = unpackLiveScene(packet);
+    assert.equal(decoded.liveBase.glyphs[0].text, "𝄞");
+    assert.equal(decoded.liveBase.ties[0].isActive, true);
+    assert.equal(decoded.liveMeasures[0], null);
+    const measure = decoded.liveMeasures[1];
+    assert.equal(measure.glyphs[0].anchorX, 0);
+    assert.equal(measure.notes[0].label, "C#4");
+    assert.equal(measure.notes[0].durationGrowthLimitX, 0.3);
+    assert.equal(measure.notes[0].hasDot, true);
+    assert.equal(measure.notes[0].durationEndX, null);
+    assert.equal(measure.headShifts[0].columnLimitX, -0.2);
+});
+
+test("a live measure update redraws only the notation in its affected tile", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    const base = { ...createEditableScoreScene([]), shouldClipNotesAtClefs: true, verticalFitScale: 1 };
+    const note = x => ({ x, y: 0.2, isFilled: true, isActive: false });
+    const measures = [-0.57, -0.23, 0.11, 0.45, 0.79].map(x => ({ lines: [], glyphs: [], notes: [note(x)] }));
+    try {
+        render(canvas, { liveBase: base, liveMeasures: measures });
+        const layer = harness.scoreLayers.at(-1).context;
+        const headsBefore = layer.ellipseCalls.length;
+        render(canvas, { liveBase: base, liveMeasures: [null, null, null, null,
+            { ...measures[4], notes: [...measures[4].notes, note(0.82)] }] });
+        assert.equal(layer.ellipseCalls.length - headsBefore, 2, "the four unchanged measures keep their pixels");
+        canvas.clientWidth = 720;
+        const beforeResize = layer.ellipseCalls.length;
+        render(canvas, { liveBase: base, liveMeasures: [null, null, null, null, null] });
+        assert.equal(layer.ellipseCalls.length - beforeResize, 6, "all measures redraw at the new size");
+    } finally {
+        await harness.dispose();
+    }
+});
 
 test("the first replacement reuses its prepared bitmap on either score row", async () => {
     const harness = await createScoreCursorHarness(0);
@@ -1544,6 +1597,28 @@ test("a held chord repaints only the columns passed by the live cursor, includin
             assert.equal(left * window.devicePixelRatio, Math.floor(left * window.devicePixelRatio));
         }
         assert.ok(context.clipCalls >= 2);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a live tail frame visits only ledger lines intersecting the changed strip", async () => {
+    const harness = await createScoreCursorHarness(2);
+    const canvas = harness.createCanvas({ style: {} });
+    const { scene } = createHeldLiveNoteScene();
+    for (let index = 0; index < 500; index++) {
+        const x = mapAbsoluteBeatToScoreX(5 + index / 40, 4, 0);
+        scene.lines.push({ kind: ledgerLineKind, x0: x - 0.01, x1: x + 0.01, y0: 0.2, y1: 0.2 });
+    }
+    const nearX = mapAbsoluteBeatToScoreX(2, 4, 0);
+    scene.lines.push({ kind: ledgerLineKind, x0: nearX - 0.01, x1: nearX + 0.01, y0: 0.2, y1: 0.2 });
+    try {
+        render(canvas, scene);
+        startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
+        const before = canvas.context.lineSegments.length;
+        harness.audioContext.currentTime = 2.04;
+        harness.animationFrames.shift().callback();
+        assert.equal(canvas.context.lineSegments.length - before, 1);
     } finally {
         await harness.dispose();
     }
@@ -5321,6 +5396,28 @@ test("a live chord before a close note moves no farther than the room between th
     const [[lowerX]] = context.ellipseCalls;
 
     assertClose(lowerX, 18 + (324 / 2), "no room on either side");
+});
+
+test("multiple live chord shifts keep their ledger lines and dots attached across a resize", () => {
+    const scene = { kind: 0, glyphs: [], beams: [], shouldClipNotesAtClefs: true,
+        ...secondScene({ columnLimitX: -0.5, limitX: 0.3 }) };
+    const otherColumnX = 0.4;
+    scene.notes.push(...scene.notes.map(note => ({ ...note, x: note.x + otherColumnX,
+        dotAnchorX: Number.isFinite(note.dotAnchorX) ? note.dotAnchorX + otherColumnX : undefined })));
+    const ledger = scene.lines.find(line => line.kind === ledgerLineKind);
+    scene.lines.push({ ...ledger, x0: ledger.x0 + otherColumnX, x1: ledger.x1 + otherColumnX });
+    scene.headShifts.push({ ...scene.headShifts[0], x: 0.416, columnX: otherColumnX, columnLimitX: 0.3, limitX: 0.9 });
+
+    for (const [width, height] of [[360, 217], [928, 240], [360, 217]]) {
+        renderGrandStaffScene(scene, width, height);
+        for (const [index, shift] of scene.headShifts.entries()) {
+            const note = scene.notes[index * 2 + 1];
+            const ledgerLine = scene.lines.filter(line => line.kind === ledgerLineKind)[index];
+            assertClose(note.x, shift.x, "shifted head");
+            assertClose(note.dotAnchorX, note.x, "dot follows head");
+            assertClose((ledgerLine.x0 + ledgerLine.x1) / 2, note.x, "ledger follows head");
+        }
+    }
 });
 
 test("a head beside its column keeps its place on the staff when the canvas is resized", () => {

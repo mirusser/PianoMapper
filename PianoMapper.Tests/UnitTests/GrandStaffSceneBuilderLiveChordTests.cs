@@ -7,6 +7,22 @@ namespace PianoMapper.Tests.UnitTests;
 // Neighbouring notes of a chord played live: they stand on either side of one stem, as in scores.
 public sealed partial class GrandStaffSceneBuilderTests
 {
+    [Fact]
+    public void BuildLivePair_DenseAccidentalRun_KeepsAnchorsNearTheirOwnHeads()
+    {
+        // Sequential notes 10 ms apart can form an unbroken chain of nearby onsets. Their
+        // accidentals must not all end up beside the first note in the measure.
+        PerformedNote[] notes = [.. Enumerable.Range(0, 100).Select(index => PerformedNote.Completed(
+            new Pitch(index % 2 == 0 ? NoteLetter.F : NoteLetter.A, 1, 4),
+            TimeSpan.FromMilliseconds(index * 10), TimeSpan.FromMilliseconds(index * 10 + 5)))];
+        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair(notes, TimeSpan.FromSeconds(1.1));
+        GrandStaffGlyph[] signs = [.. upper.Glyphs.Where(glyph => glyph.Kind == GrandStaffGlyphKind.Accidental)];
+
+        Assert.Equal(100, signs.Length);
+        Assert.True(signs.Select(glyph => glyph.AnchorX).Distinct().Count() > 10);
+        Assert.InRange(signs[^1].NoteX!.Value - signs[^1].AnchorX!.Value, 0, GrandStaffTiePlacement.OnsetTolerance + 1e-6);
+    }
+
     private const double LiveSecondDistance = 1.15;
 
     private static PerformedNote LiveChordNote(

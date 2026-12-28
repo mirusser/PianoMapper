@@ -8,11 +8,14 @@ public sealed record PerformedNote
 
     public required TimeSpan StartTime { get; init; }
 
+    /// <summary>The original key-down velocity, when supplied by the input source.</summary>
+    public int? Velocity { get; init; }
+
     public TimeSpan? ReleaseTime { get; internal set; }
 
     /// <summary>
     /// A note that has already ended, such as one of a scheduled score's, made without a <see cref="NoteTimeline"/> to
-    /// complete it in: the timeline checks every note it holds on each one it completes, which is slow for a long score.
+    /// complete it in.
     /// </summary>
     public static PerformedNote Completed(Pitch pitch, TimeSpan startTime, TimeSpan releaseTime) =>
         new()

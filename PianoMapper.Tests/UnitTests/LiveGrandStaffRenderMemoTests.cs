@@ -183,6 +183,27 @@ public sealed class LiveGrandStaffRenderMemoTests
     }
 
     [Fact]
+    public void GetOrBuild_TimelineSnapshot_ReusesIdleStateAndInvalidatesOnRelease()
+    {
+        var timeline = new NoteTimeline();
+        var memo = new LiveGrandStaffRenderMemo();
+        var builder = new CountingBuilder();
+        PerformedNote note = timeline.Start(new Pitch(NoteLetter.C, 0, 4), AtSeconds(1));
+
+        LiveGrandStaffRenderState GetAt(double seconds) => memo.GetOrBuild(
+            timeline.Snapshot(AtSeconds(seconds)), TimeSpan.Zero, AtSeconds(seconds), FourFour, Bpm120,
+            showNoteLabels: true, simpleNoteLabels: false, builder.Build, isTimelineSnapshot: true);
+
+        var held = GetAt(1.1);
+        Assert.Same(held.UpperScene, GetAt(1.2).UpperScene);
+        timeline.Complete(note, AtSeconds(1.3));
+        var released = GetAt(1.3);
+        Assert.NotSame(held.UpperScene, released.UpperScene);
+        Assert.Same(released.UpperScene, GetAt(1.4).UpperScene);
+        Assert.Equal(2, builder.Builds);
+    }
+
+    [Fact]
     public void GetOrBuild_NewNote_Rebuilds()
     {
         var memo = new LiveGrandStaffRenderMemo();

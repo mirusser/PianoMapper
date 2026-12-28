@@ -29,6 +29,9 @@ internal readonly record struct GrandStaffLiveHead(
     /// <summary>The X of the chord that the head belongs to, which a displaced head stands beside.</summary>
     public double ColumnX { get; init; } = X;
 
+    /// <summary>The index of the input note in the collection from which this head was built.</summary>
+    public int InputIndex { get; init; }
+
     public Staff Staff => Segment.Position.Staff;
 
     public double Y => GrandStaffLayout.SeparateStaffY(Segment.Position.Y, Staff);
