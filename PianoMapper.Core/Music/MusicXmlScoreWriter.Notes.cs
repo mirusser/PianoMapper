@@ -38,7 +38,7 @@ public sealed partial class MusicXmlScoreWriter
 
     // Each event is written at its own onset: the cursor moves there with <forward> or <backup> first. The notes keep the
     // measure's order, and so do the rests, so the reader lists them as they were.
-    private static void WriteEvents(XElement measureElement, ScoreMeasure measure, PartState state)
+    private static void WriteEvents(XElement measureElement, ScoreMeasure measure, PartState state, bool isLastMeasure)
     {
         IReadOnlyList<MeasureEvent> events = GetEvents(measure, state);
         string[] voices = AssignVoices(events);
@@ -62,7 +62,7 @@ public sealed partial class MusicXmlScoreWriter
             for (int position = 0; position < measureEvent.Notes.Count; position++)
             {
                 ScoreNote note = measureEvent.Notes[position];
-                if (note.SoundingOctavesAboveNotated != state.ActiveOctaveShift)
+                if (note.SoundingOctavesAboveNotated != state.ActiveOctaveShifts.GetValueOrDefault(note.Staff))
                 {
                     ChangeOctaveShift(measureElement, note.SoundingOctavesAboveNotated, note.Staff, state);
                 }
@@ -72,6 +72,10 @@ public sealed partial class MusicXmlScoreWriter
 
             cursor += measureEvent.Duration;
             furthest = Math.Max(furthest, cursor);
+            foreach (ScoreNote note in measureEvent.Notes.Where(state.OctaveShiftEnds.Contains))
+            {
+                ChangeOctaveShift(measureElement, 0, note.Staff, state);
+            }
         }
 
         // What stands before the closing barline has no note after it.
@@ -87,6 +91,16 @@ public sealed partial class MusicXmlScoreWriter
         if (measure.LengthInBeats is not null && state.GetLengthInDivisions(measure) is var length && furthest < length)
         {
             MoveCursor(measureElement, ref cursor, length, TrebleFirstVoice.ToString(CultureInfo.InvariantCulture), Staff.Treble);
+        }
+
+        if (isLastMeasure && state.ActiveOctaveShifts.Count > 0)
+        {
+            MoveCursor(measureElement, ref cursor, Math.Max(furthest, state.GetLengthInDivisions(measure)),
+                TrebleFirstVoice.ToString(CultureInfo.InvariantCulture), Staff.Treble);
+            foreach (Staff staff in state.ActiveOctaveShifts.Keys.ToArray())
+            {
+                ChangeOctaveShift(measureElement, 0, staff, state);
+            }
         }
     }
 
@@ -107,7 +121,7 @@ public sealed partial class MusicXmlScoreWriter
 
     private static void WriteGraceNote(XElement measureElement, ScoreGraceNote note, string voice, PartState state)
     {
-        if (note.SoundingOctavesAboveNotated != state.ActiveOctaveShift)
+        if (note.SoundingOctavesAboveNotated != state.ActiveOctaveShifts.GetValueOrDefault(note.Staff))
         {
             ChangeOctaveShift(measureElement, note.SoundingOctavesAboveNotated, note.Staff, state);
         }
@@ -244,22 +258,19 @@ public sealed partial class MusicXmlScoreWriter
         cursor = target;
     }
 
-    // An octave shift lasts until it stops, whatever staff the notes after it are on, so it is stopped, and another one
-    // started, wherever the next note sounds in another octave. A change takes two directions: one shift in each.
+    // An octave shift belongs to its own staff; a change takes a stop and, when needed, a new start.
     private static void ChangeOctaveShift(XElement measureElement, int octaves, Staff staff, PartState state)
     {
-        if (state.ActiveOctaveShift != 0)
+        if (state.ActiveOctaveShifts.Remove(staff, out int previousOctaves))
         {
-            measureElement.Add(WriteOctaveShift("stop", state.ActiveOctaveShift, state.ActiveOctaveShiftStaff));
+            measureElement.Add(WriteOctaveShift("stop", previousOctaves, staff));
         }
 
         if (octaves != 0)
         {
             measureElement.Add(WriteOctaveShift(octaves > 0 ? "down" : "up", octaves, staff));
+            state.ActiveOctaveShifts.Add(staff, octaves);
         }
-
-        state.ActiveOctaveShift = octaves;
-        state.ActiveOctaveShiftStaff = staff;
     }
 
     private static XElement WriteOctaveShift(string type, int octaves, Staff staff) =>
@@ -271,6 +282,7 @@ public sealed partial class MusicXmlScoreWriter
                 new XElement(
                     "octave-shift",
                     new XAttribute(TypeAttributeName, type),
+                    new XAttribute(NumberAttributeName, GetStaffNumber(staff)),
                     new XAttribute("size", Math.Abs(octaves) switch
                     {
                         1 => "8",

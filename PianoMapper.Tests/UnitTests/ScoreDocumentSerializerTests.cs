@@ -63,7 +63,10 @@ public sealed class ScoreDocumentSerializerTests
                     LengthInBeats: 1.5),
                 new ScoreMeasure([], [], Directions: [new ScoreDirection(ScoreDirectionKind.Metronome, 0, Staff.Treble, "♩ = 90", QuarterNotesPerMinute: 90)],
                     TimeSignature: new TimeSignature(3, new NoteValue(4))),
-            ]);
+            ])
+        {
+            KeepsWrittenStaves = true,
+        };
 
         string json = ScoreDocumentSerializer.Serialize(expected);
         Score actual = ScoreDocumentSerializer.Deserialize(
@@ -75,6 +78,7 @@ public sealed class ScoreDocumentSerializerTests
         Assert.Equal(expected.TimeSignature, actual.TimeSignature);
         Assert.Equal(expected.Tempo, actual.Tempo);
         Assert.Equal(expected.KeyFifths, actual.KeyFifths);
+        Assert.True(actual.KeepsWrittenStaves);
         Assert.Equal(expected.Measures[0].Notes, actual.Measures[0].Notes);
         Assert.Equal(expected.Measures[0].Rests, actual.Measures[0].Rests);
         Assert.Equal(1.5, actual.Measures[0].LengthInBeats);
@@ -122,6 +126,7 @@ public sealed class ScoreDocumentSerializerTests
             json,
             ScoreDocumentSerializer.CurrentVersion);
 
+        Assert.False(score.KeepsWrittenStaves);
         var note = Assert.Single(Assert.Single(score.Measures).Notes);
         Assert.Null(note.Accidental);
         Assert.Null(note.Fermata);

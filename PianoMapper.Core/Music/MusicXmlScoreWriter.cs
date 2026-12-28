@@ -99,11 +99,7 @@ public sealed partial class MusicXmlScoreWriter
             element.Add(WriteDirection(direction, state));
         }
 
-        WriteEvents(element, measure, state);
-        if (index == state.Score.Measures.Count - 1 && state.ActiveOctaveShift != 0)
-        {
-            ChangeOctaveShift(element, 0, state.ActiveOctaveShiftStaff, state);
-        }
+        WriteEvents(element, measure, state, isLastMeasure: index == state.Score.Measures.Count - 1);
 
         if (measure.RightBarline is { } rightBarline)
         {
@@ -321,6 +317,7 @@ public sealed partial class MusicXmlScoreWriter
             QuarterNotesPerMinute = score.Tempo.BeatsPerMinute / MusicalTime.GetBeats(new NoteValue(4), score.TimeSignature);
             CurrentQuarterNotesPerMinute = QuarterNotesPerMinute;
             TieStops = FindTieStops();
+            OctaveShiftEnds = FindOctaveShiftEnds();
         }
 
         internal Score Score { get; }
@@ -335,14 +332,40 @@ public sealed partial class MusicXmlScoreWriter
 
         internal TimeSignature WrittenTimeSignature { get; set; }
 
-        /// <summary>The octaves the notes written so far sound above their written pitch; 0 outside an octave shift.</summary>
-        internal int ActiveOctaveShift { get; set; }
-
-        /// <summary>The staff the active octave shift was started on, where it is stopped too.</summary>
-        internal Staff ActiveOctaveShiftStaff { get; set; }
+        /// <summary>The active octave shift on each staff, independent of the other staff's notes.</summary>
+        internal Dictionary<Staff, int> ActiveOctaveShifts { get; } = [];
 
         /// <summary>The notes a tie from an earlier note ends on.</summary>
         internal HashSet<ScoreNote> TieStops { get; }
+
+        /// <summary>The last written note of each octave shift, so its stop stands before any following rest or backup.</summary>
+        internal HashSet<ScoreNote> OctaveShiftEnds { get; }
+
+        private HashSet<ScoreNote> FindOctaveShiftEnds()
+        {
+            var ends = new HashSet<ScoreNote>(ReferenceEqualityComparer.Instance);
+            foreach (var staffNotes in Score.Measures.SelectMany(measure => measure.Notes).GroupBy(note => note.Staff))
+            {
+                ScoreNote? previous = null;
+                foreach (ScoreNote note in staffNotes)
+                {
+                    if (previous is { SoundingOctavesAboveNotated: not 0 } &&
+                        previous.SoundingOctavesAboveNotated != note.SoundingOctavesAboveNotated)
+                    {
+                        ends.Add(previous);
+                    }
+
+                    previous = note;
+                }
+
+                if (previous is { SoundingOctavesAboveNotated: not 0 })
+                {
+                    ends.Add(previous);
+                }
+            }
+
+            return ends;
+        }
 
         internal int ToDivisions(double beats) =>
             (int)Math.Round(BeatsToQuarterNotes(beats, Score.TimeSignature) * Divisions, MidpointRounding.AwayFromZero);

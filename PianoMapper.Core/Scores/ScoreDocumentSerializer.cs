@@ -24,7 +24,8 @@ public static class ScoreDocumentSerializer
             score.KeyFifths,
             score.Measures.Select(ToDocument).ToArray(),
             score.WorkNumber,
-            score.TimeSymbol);
+            score.TimeSymbol,
+            score.KeepsWrittenStaves);
         return JsonSerializer.Serialize(document, JsonOptions);
     }
 
@@ -57,6 +58,7 @@ public static class ScoreDocumentSerializer
         {
             WorkNumber = document.WorkNumber,
             TimeSymbol = document.TimeSymbol,
+            KeepsWrittenStaves = document.KeepsWrittenStaves,
         };
     }
 
@@ -250,7 +252,8 @@ public static class ScoreDocumentSerializer
         int KeyFifths,
         IReadOnlyList<ScoreMeasureDocument> Measures,
         string? WorkNumber = null,
-        ScoreTimeSymbol? TimeSymbol = null);
+        ScoreTimeSymbol? TimeSymbol = null,
+        bool KeepsWrittenStaves = false);
 
     private sealed record ScoreMeasureDocument(
         IReadOnlyList<ScoreNoteDocument> Notes,

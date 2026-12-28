@@ -67,6 +67,55 @@ public sealed class MusicXmlScoreWriterTests
     public static TheoryData<string> FeatureScores() => new() { nameof(NoteMarks), nameof(DirectionsAndBarlines), nameof(Timing), nameof(GraceNotesAndTremolos) };
 
     [Fact]
+    public void Write_OctaveShiftOnTrebleOverTwoMeasures_StopsOnlyOnTreble()
+    {
+        Score score = new("Two-staff octave shift", FourFour, new Tempo(100), 0,
+            [
+                new ScoreMeasure(
+                    [
+                        Note(NoteLetter.C, 6, new NoteValue(1), 0, 0) with { SoundingOctavesAboveNotated = 1 },
+                        Note(NoteLetter.G, 2, new NoteValue(1), 0, 0, Staff.Bass),
+                    ], []),
+                new ScoreMeasure(
+                    [
+                        Note(NoteLetter.D, 6, new NoteValue(2), 1, 0) with { SoundingOctavesAboveNotated = 1 },
+                        Note(NoteLetter.E, 5, new NoteValue(2), 1, 2),
+                        Note(NoteLetter.C, 3, new NoteValue(1), 1, 0, Staff.Bass),
+                    ], []),
+            ]);
+
+        XElement[] directions = WrittenDocument(score).Descendants("direction")
+            .Where(direction => direction.Descendants("octave-shift").Any()).ToArray();
+
+        Assert.Equal(["down", "stop"], directions.Select(direction =>
+            (string?)direction.Descendants("octave-shift").Single().Attribute("type")));
+        Assert.All(directions, direction => Assert.Equal("1", direction.Element("staff")?.Value));
+        Assert.Equal(Describe(score), Describe(RoundTrip(score).Score));
+    }
+
+    [Fact]
+    public void Write_OctaveShiftEndsBeforeARestInNextMeasure_StopsAfterLastShiftedNote()
+    {
+        Score score = new("Octave shift ends before barline", FourFour, new Tempo(100), 0,
+            [
+                new ScoreMeasure(
+                    [
+                        Note(NoteLetter.C, 6, new NoteValue(1), 0, 0) with { SoundingOctavesAboveNotated = 1 },
+                        Note(NoteLetter.G, 2, new NoteValue(1), 0, 0, Staff.Bass),
+                    ], []),
+                new ScoreMeasure([Note(NoteLetter.E, 5, new NoteValue(2), 1, 2)],
+                    [new ScoreRest(new NoteValue(2), 1, 0, Staff.Treble)]),
+            ]);
+
+        XElement stop = Assert.Single(WrittenDocument(score).Descendants("octave-shift"),
+            shift => (string?)shift.Attribute("type") == "stop").Parent!.Parent!;
+        Assert.Equal("1", (string?)stop.Parent!.Attribute("number"));
+        Assert.Equal("note", stop.ElementsBeforeSelf().Last().Name.LocalName);
+        Assert.Equal("1", stop.ElementsBeforeSelf().Last().Element("staff")?.Value);
+        Assert.Equal(Describe(score), Describe(RoundTrip(score).Score));
+    }
+
+    [Fact]
     public void Write_OnsetWithRoundingNoise_ReadsBackOnTheIntendedBeat()
     {
         double almostThree = Math.BitDecrement(3.0);

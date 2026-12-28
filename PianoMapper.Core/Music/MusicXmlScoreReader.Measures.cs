@@ -44,9 +44,7 @@ public sealed partial class MusicXmlScoreReader
 
         internal bool TempoSpecified { get; set; }
 
-        internal int ActiveOctaveShiftOctaves { get; set; }
-
-        internal int ActiveOctaveShiftNumber { get; set; } = 1;
+        internal Dictionary<Staff, (int Octaves, int Number)> ActiveOctaveShifts { get; } = [];
 
         /// <summary>How many staves the part declares (<c>&lt;staves&gt;</c>); one unless it says otherwise.</summary>
         internal int StaveCount { get; set; } = 1;
@@ -161,7 +159,7 @@ public sealed partial class MusicXmlScoreReader
                                 graceElement,
                                 DivisionsToBeats(measure.CursorDivisions, state.Divisions, state.TimeSignature),
                                 staff,
-                                state.ActiveOctaveShiftOctaves,
+                                state.ActiveOctaveShifts.GetValueOrDefault(staff).Octaves,
                                 warnings) is { } graceNote)
                         {
                             measure.GraceNotes.Add(graceNote);
@@ -178,7 +176,7 @@ public sealed partial class MusicXmlScoreReader
                         staff,
                         IsInDrawnClef(staff, state),
                         state.TimeSignature,
-                        state.ActiveOctaveShiftOctaves,
+                        state.ActiveOctaveShifts.GetValueOrDefault(staff).Octaves,
                         ref measure.CursorDivisions,
                         ref measure.LastNoteOnsetDivisions,
                         measure.Notes,
@@ -332,35 +330,34 @@ public sealed partial class MusicXmlScoreReader
             return;
         }
 
+        Staff staff = ResolveStaff(direction, state);
         if (directive.IsStart)
         {
-            if (state.ActiveOctaveShiftOctaves != 0)
+            if (state.ActiveOctaveShifts.ContainsKey(staff))
             {
                 throw new NotSupportedException(
                     $"Unsupported MusicXML <{OctaveShiftElementName}>: " +
                     "overlapping octave shifts are not supported.");
             }
 
-            state.ActiveOctaveShiftOctaves = directive.Octaves;
-            state.ActiveOctaveShiftNumber = directive.Number;
+            state.ActiveOctaveShifts.Add(staff, (directive.Octaves, directive.Number));
             return;
         }
 
-        if (state.ActiveOctaveShiftOctaves == 0)
+        if (!state.ActiveOctaveShifts.TryGetValue(staff, out var activeShift))
         {
             throw new InvalidDataException(
                 $"Invalid MusicXML <{OctaveShiftElementName}>: stop has no active octave shift.");
         }
 
-        if (directive.Number != state.ActiveOctaveShiftNumber)
+        if (directive.Number != activeShift.Number)
         {
             throw new InvalidDataException(
                 $"Invalid MusicXML <{OctaveShiftElementName}>: stop number " +
-                $"'{directive.Number}' does not match active number '{state.ActiveOctaveShiftNumber}'.");
+                $"'{directive.Number}' does not match active number '{activeShift.Number}'.");
         }
 
-        state.ActiveOctaveShiftOctaves = 0;
-        state.ActiveOctaveShiftNumber = 1;
+        state.ActiveOctaveShifts.Remove(staff);
     }
 
     private static void ParseAttributes(

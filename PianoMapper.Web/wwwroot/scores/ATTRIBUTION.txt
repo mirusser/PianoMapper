@@ -20,8 +20,10 @@ Changed: the first repeat sign moved from the second ending to the first one.
 
 The School of Velocity, Op. 299, No. 1, Carl Czerny
 https://musescore.com/score/5982316
+Changed: corrected twelve bass notes' octave-shift display offsets and restored
+the source time symbol. Sounding pitches are as in the transcription.
 
 Etude in C minor, Op. 10, No. 12 (Revolutionary), Frederic Chopin
 https://musescore.com/score/5807005
 Changed: six notes in measures 1, 6, 25, 46, 60 and 81 corrected to match the
-first German edition (Kistner).
+first German edition (Kistner). Restored the source common-time symbol.

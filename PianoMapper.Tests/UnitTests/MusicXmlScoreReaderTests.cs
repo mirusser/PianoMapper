@@ -649,6 +649,39 @@ public sealed partial class MusicXmlScoreReaderTests
             note => Assert.Equal((new Pitch(NoteLetter.F, 0, 3), 0), (note.Pitch, note.SoundingOctavesAboveNotated)));
     }
 
+    [Fact]
+    public void Read_TrebleOctaveShiftAcrossMeasures_LeavesBassNotesInTheirWrittenOctave()
+    {
+        const string xml = """
+            <score-partwise version="4.0">
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1">
+                <measure number="1">
+                  <attributes><divisions>1</divisions><staves>2</staves></attributes>
+                  <direction><direction-type><octave-shift type="down" size="8"/></direction-type><staff>1</staff></direction>
+                  <note><pitch><step>C</step><octave>6</octave></pitch><duration>4</duration><type>whole</type><staff>1</staff></note>
+                  <backup><duration>4</duration></backup>
+                  <note><pitch><step>G</step><octave>2</octave></pitch><duration>4</duration><type>whole</type><staff>2</staff></note>
+                </measure>
+                <measure number="2">
+                  <note><pitch><step>D</step><octave>6</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note>
+                  <direction><direction-type><octave-shift type="stop" size="8"/></direction-type><staff>1</staff></direction>
+                  <note><pitch><step>E</step><octave>5</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note>
+                  <backup><duration>4</duration></backup>
+                  <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>whole</type><staff>2</staff></note>
+                </measure>
+              </part>
+            </score-partwise>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+
+        Score score = new MusicXmlScoreReader().Read(stream, "two-staff-shift.musicxml");
+
+        Assert.Equal([1, 0, 1, 0, 0], score.Measures.SelectMany(measure => measure.Notes)
+            .Select(note => note.SoundingOctavesAboveNotated));
+        Assert.Equal(new Pitch(NoteLetter.G, 0, 2), score.Measures[0].Notes[1].Pitch);
+    }
+
     [Theory]
     [InlineData("down", 15, 2, 6)]
     [InlineData("down", 22, 3, 7)]
