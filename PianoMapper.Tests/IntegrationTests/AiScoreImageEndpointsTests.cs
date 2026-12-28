@@ -694,6 +694,22 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(1, model.Count);
     }
 
+    [Fact]
+    public async Task ConvertWithAi_ScoreTooLargeToReview_SavesTheOriginalWithoutAskingTheModel()
+    {
+        var model = new FakeModel("ok");
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        using var host = CreateHost(factory, new FixtureConverter(), model, Options() with { MaximumXmlBytes = 1000 });
+        using var client = CreateClient(host);
+
+        ScoreImageAiResult result = await ImportAsync(client, Guid.NewGuid());
+
+        Assert.Equal(ScoreImageAiStatus.ImprovementFailed, result.Status);
+        Assert.NotNull(result.OriginalId);
+        Assert.Contains("too large for AI review", result.Summary, StringComparison.Ordinal);
+        Assert.Equal(0, model.Count);
+    }
+
     // Kept for copies of the app cached before the key moved to the learner.
     [Theory]
     [InlineData(true, "example/vision", true)]
@@ -1023,6 +1039,25 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Equal(DoubtfulConverter.Warnings, (await ImportAsync(client, Guid.NewGuid())).ImportWarnings);
     }
 
+    [Fact]
+    public async Task ConvertWithAi_ReviewInProgress_LetsOthersHaveTheRecognizer()
+    {
+        await using var factory = new PianoMapperServerFactory(await postgres.CreateDatabaseAsync());
+        var converter = new FixtureConverter();
+        using var model = new HeldReviews(new FakeModel("none"));
+        using var host = CreateHost(factory, converter, model);
+        using var client = CreateClient(host);
+        Task<ScoreImageAiResult> reviewed = ImportAsync(client, Guid.NewGuid());
+        await model.WaitForAsync(1);
+
+        Task<ScoreImageAiResult> next = ImportAsync(client, Guid.NewGuid());
+
+        await model.WaitForAsync(1);
+        Assert.Equal(2, converter.Count);
+        model.Release();
+        Assert.All(await Task.WhenAll(reviewed, next), result => Assert.Equal(ScoreImageAiStatus.NoChanges, result.Status));
+    }
+
     private static OpenRouterScoreReviewOptions Options(bool isEnabled = true) => new(
         isEnabled, "example/vision", new Uri(OpenRouterScoreReviewOptions.DefaultEndpoint), TimeSpan.FromSeconds(10));
 
@@ -1148,7 +1183,8 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
         internal static byte[] Read(string name) =>
             File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", name));
 
-        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken)
+        public Task<AudiverisReading> ConvertAsync(
+            Stream image, string sourceName, CancellationToken turn, CancellationToken cancellationToken)
         {
             Count++;
             return Task.FromResult(new AudiverisReading((byte[])archive.Clone(), string.Empty));
@@ -1165,7 +1201,8 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
             "clef not read on 1 staff (its notes may be wrong)",
         ];
 
-        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
+        public Task<AudiverisReading> ConvertAsync(
+            Stream image, string sourceName, CancellationToken turn, CancellationToken cancellationToken) =>
             Task.FromResult(new AudiverisReading(
                 RecognizedScore.CreateThreeFour(("1", 3), ("2", 4), ("4", 3), ("5", 2), ("6", 3)),
                 """
@@ -1178,14 +1215,44 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
     {
         internal const string Warning = "measures 2, 3, 5, 6, 9, 10, 12, 13, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31 may be misread";
 
-        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
+        public Task<AudiverisReading> ConvertAsync(
+            Stream image, string sourceName, CancellationToken turn, CancellationToken cancellationToken) =>
             Task.FromResult(RecognizedScore.ReadStored("Mozart_K331_1st-mov"));
     }
 
     private sealed class ThrowingConverter(Exception exception) : IImageScoreConverter
     {
-        public Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken) =>
+        public Task<AudiverisReading> ConvertAsync(
+            Stream image, string sourceName, CancellationToken turn, CancellationToken cancellationToken) =>
             Task.FromException<AudiverisReading>(exception);
+    }
+
+    /// <summary>Lets the test decide when the reviews go on.</summary>
+    private sealed class HeldReviews(HttpMessageHandler model) : DelegatingHandler(model)
+    {
+        private readonly SemaphoreSlim arrived = new(0);
+        private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal async Task WaitForAsync(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(30)), "No further review was requested.");
+            }
+        }
+
+        internal void Release() => released.SetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                arrived.Release();
+                await released.Task.WaitAsync(cancellationToken);
+            }
+
+            return await base.SendAsync(request, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -1409,7 +1476,8 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
 
         internal TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<AudiverisReading> ConvertAsync(Stream image, string sourceName, CancellationToken cancellationToken)
+        public async Task<AudiverisReading> ConvertAsync(
+            Stream image, string sourceName, CancellationToken turn, CancellationToken cancellationToken)
         {
             var completion = new TaskCompletionSource<AudiverisReading>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));

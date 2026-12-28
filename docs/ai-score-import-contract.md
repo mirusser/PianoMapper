@@ -93,6 +93,8 @@ The server rejects responses exceeding its byte and operation limits, and
 rejects text or image inputs exceeding their limits rather than truncating
 them. The byte limits are server settings that default to their maximum and may
 only be lowered: 10 MiB of image, 1 MiB of XML and 128 KiB of response JSON.
+A recognized score itself may take up to 10 MiB. One that is too large for the
+review, from about six dense pages on, is saved without it.
 The other limits are fixed by version 2: at most 128 operations, 32 unsupported
 changes, 32 notes in one removed tuplet, a 512-character summary, a
 256-character explanation per operation and description per unsupported change,

@@ -174,7 +174,7 @@ internal static class AiScoreImageEndpoints
 
     private static async Task<IResult> ImportAsync(HttpRequest request, OpenRouterScoreReviewOptions options,
         OpenRouterKeySealer sealer, RememberedOpenRouterKeys keys, OpenRouterScoreReviewClient reviewClient,
-        AiScoreImageImportService service, CancellationToken cancellationToken)
+        AiScoreImageImportService service, ImportLine line, CancellationToken cancellationToken)
     {
         if (CheckRequest(request, options) is { } refusal)
         {
@@ -204,7 +204,8 @@ internal static class AiScoreImageEndpoints
 
         try
         {
-            var upload = await ScoreUpload.ReadAsync(request, cancellationToken).ConfigureAwait(false);
+            using var place = line.Enter(request.HttpContext);
+            var upload = await place.ReceiveAsync(received => ScoreUpload.ReadAsync(request, received), cancellationToken).ConfigureAwait(false);
             OpenRouterKeyCheck check = await reviewClient.CheckKeyAsync(apiKey, cancellationToken).ConfigureAwait(false);
             if (CheckKey(check) is { } keyRefusal)
             {
@@ -216,7 +217,7 @@ internal static class AiScoreImageEndpoints
                 return Refuse(request, ScoreImageAiRefusal.KeyNeeded);
             }
 
-            var result = await service.ImportAsync(upload, importId, apiKey, cancellationToken)
+            var result = await service.ImportAsync(upload, importId, apiKey, place, cancellationToken)
                 .ConfigureAwait(false);
             return Results.Ok(result with { LimitRemaining = check.LimitRemaining });
         }

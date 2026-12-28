@@ -43,6 +43,15 @@ public sealed class AudiverisProcessRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_JavaOptions_ReachTheProcess()
+    {
+        var result = await new AudiverisProcessRunner().RunAsync(
+            new AudiverisCommand("/bin/sh", ["-c", "echo $_JAVA_OPTIONS"], "-Xmx1g"), TimeSpan.FromSeconds(10), CancellationToken.None);
+
+        Assert.Equal("-Xmx1g\n", result.StandardOutput);
+    }
+
+    [Fact]
     public async Task RunAsync_VerboseChild_DrainsBothPipesWithBoundedMemory()
     {
         var result = await new AudiverisProcessRunner().RunAsync(
@@ -54,6 +63,48 @@ public sealed class AudiverisProcessRunnerTests
         Assert.Equal(1024 * 1024, result.StandardError.Length);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_Stopped_EndsTheWholeProcessTree(bool isTimeout)
+    {
+        string directory = Directory.CreateTempSubdirectory("pianomapper-runner-").FullName;
+        try
+        {
+            string started = Path.Combine(directory, "started");
+            using var cancellation = new CancellationTokenSource();
+            // Like Audiveris, whose launcher does the work in a process of its own.
+            var command = new AudiverisCommand("/bin/sh", ["-c", $"sleep 1234 & echo $! >{started}.part; mv {started}.part {started}; wait"]);
+            var run = new AudiverisProcessRunner().RunAsync(
+                command, isTimeout ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(1), cancellation.Token);
+            while (!File.Exists(started))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            if (!isTimeout)
+            {
+                await cancellation.CancelAsync();
+            }
+
+            var exception = await Assert.ThrowsAnyAsync<Exception>(() => run);
+            Assert.Equal(isTimeout, exception is TimeoutException);
+            Assert.False(IsRunning((await File.ReadAllTextAsync(started)).Trim()));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_AlreadyCancelled_StartsNothing()
+    {
+        // Starting this program would fail in another way.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new AudiverisProcessRunner().RunAsync(
+            new AudiverisCommand("/missing/pianomapper-program", []), TimeSpan.FromSeconds(10), new CancellationToken(canceled: true)));
+    }
+
     // Audiveris writes its log, with the bars and clefs it could not read, to standard output.
     [Fact]
     public async Task RunAsync_ProcessWritesToBothStreams_ReturnsThemApart()
@@ -63,5 +114,18 @@ public sealed class AudiverisProcessRunnerTests
 
         Assert.Equal("log\n", result.StandardOutput);
         Assert.Equal("problem\n", result.StandardError);
+    }
+
+    // A process that has ended stays in the list as a zombie until its new parent notices.
+    private static bool IsRunning(string processId)
+    {
+        try
+        {
+            return !File.ReadAllText($"/proc/{processId}/stat").Contains(") Z ", StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 }

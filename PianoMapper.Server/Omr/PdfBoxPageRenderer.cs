@@ -36,6 +36,11 @@ internal sealed class PdfBoxPageRenderer(PdfRendererOptions options, IAudiverisP
                 throw new TimeoutException("PDF rendering timed out.", exception);
             }
 
+            if (result.HasRunOutOfMemory)
+            {
+                throw new ImportStoppedException(ImportLimit.Memory);
+            }
+
             if (result.ExitCode != 0)
             {
                 throw new PdfRendererException("PDF rendering failed.");

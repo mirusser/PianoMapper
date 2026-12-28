@@ -130,9 +130,25 @@ public sealed class MusicXmlArchiveTests
     }), "no valid score");
 
     [Fact]
-    public void Open_ScoreLargerThanTheXmlLimit_RejectsArchive() =>
-        AssertRejected(CreateArchive("score.xml", $"<score-partwise>{new string(' ', MusicXmlArchive.MaximumXmlBytes)}</score-partwise>"),
-            "no valid score");
+    public void Open_ScoreLargerThanTheLimit_RejectsArchive() =>
+        AssertRejected(CreateArchive("score.xml", $"<score-partwise>{new string(' ', MusicXmlArchive.MaximumArchiveBytes)}</score-partwise>"),
+            "invalid entry");
+
+    [Fact]
+    public void OpenAndSave_ScoreOfManyDensePages_KeepsEveryMeasure()
+    {
+        // Six dense pages already take more than 1 MiB. These are about 5 MiB.
+        const int measureCount = 5000;
+        string measure = "<measure>" + string.Concat(Enumerable.Repeat(
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>16th</type></note>", 9)) +
+            "</measure>";
+        string xml = $"<score-partwise><part id=\"P1\">{string.Concat(Enumerable.Repeat(measure, measureCount))}</part></score-partwise>";
+        Assert.InRange(xml.Length, 4 * 1024 * 1024, MusicXmlArchive.MaximumArchiveBytes);
+
+        byte[] saved = MusicXmlArchive.Open(CreateArchive("score.xml", xml)).Save();
+
+        Assert.Equal(measureCount, MusicXmlArchive.Open(saved).Score.Descendants("measure").Count());
+    }
 
     [Fact]
     public void Open_TimewiseScore_RejectsArchive() =>

@@ -215,6 +215,8 @@
                                      AiScoreLoaded="HandleAiScoreLoadedAsync"
                                      KeyRequested="() => savedScoreLibrary?.OpenOptions()"
                                      HasLoadedScore="@(loadedScore is not null)"
+                                     IsPlaying="IsRunInProgress"
+                                     ImportReady="HandleImportReadyAsync"
                                      ConfirmReplaceAsync="ConfirmScoreReplacesRunAsync" />
                 </SavedScoreLibrary>
 
@@ -2080,6 +2082,23 @@
     private Task<bool> ConfirmScoreReplacesRunAsync() => ConfirmRunLossAsync(
         RunLossQuestions.LoadScore,
         sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active);
+
+    // What a score that opens by itself would end. With auto-next, the next exercise is about to start.
+    private bool IsRunInProgress() =>
+        sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active ||
+        sightReadingExerciseCoordinator.AutoNextRemaining is not null ||
+        practiceCoordinator.IsActive ||
+        ScorePlaybackSession.IsActive;
+
+    private async Task HandleImportReadyAsync(string message)
+    {
+        AudioStatus = $"{message}. Open it in Scores.";
+        // AI review has saved its versions already.
+        if (savedScoreLibrary is not null)
+        {
+            await savedScoreLibrary.RefreshAsync();
+        }
+    }
 
     private async Task HandleAiScoreLoadedAsync(ScoreImportSelection selection)
     {

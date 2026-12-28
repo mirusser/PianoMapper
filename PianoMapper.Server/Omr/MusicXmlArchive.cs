@@ -11,9 +11,6 @@ internal sealed class MusicXmlArchive
     /// <summary>The largest archive read or written, compressed or expanded: no larger than the library stores.</summary>
     internal const int MaximumArchiveBytes = ScoreArtifactRepository.MaximumArtifactBytes;
 
-    /// <summary>The largest container or score XML document in an archive.</summary>
-    internal const int MaximumXmlBytes = 1024 * 1024;
-
     internal const int MaximumEntries = 32;
     private const string ContainerName = "META-INF/container.xml";
 
@@ -91,7 +88,7 @@ internal sealed class MusicXmlArchive
                 entries.Add(entry.FullName, contents);
             }
 
-            if (!entries.TryGetValue(ContainerName, out byte[]? containerBytes) || containerBytes.Length > MaximumXmlBytes)
+            if (!entries.TryGetValue(ContainerName, out byte[]? containerBytes))
             {
                 throw new InvalidDataException("The MusicXML archive has no valid container.");
             }
@@ -99,8 +96,7 @@ internal sealed class MusicXmlArchive
             XDocument container = ParseXml(containerBytes);
             var rootFiles = container.Descendants().Where(element => element.Name.LocalName == "rootfile").ToArray();
             string? scorePath = rootFiles.Length == 1 ? rootFiles[0].Attribute("full-path")?.Value : null;
-            if (scorePath is null || !IsSafePath(scorePath) || !entries.TryGetValue(scorePath, out byte[]? scoreBytes) ||
-                scoreBytes.Length > MaximumXmlBytes)
+            if (scorePath is null || !IsSafePath(scorePath) || !entries.TryGetValue(scorePath, out byte[]? scoreBytes))
             {
                 throw new InvalidDataException("The MusicXML archive has no valid score.");
             }
@@ -134,7 +130,7 @@ internal sealed class MusicXmlArchive
             Score.Save(writer);
         }
 
-        if (scoreStream.Length > MaximumXmlBytes)
+        if (scoreStream.Length > MaximumArchiveBytes)
         {
             throw new InvalidDataException("The MusicXML score exceeds its size limit.");
         }
@@ -193,7 +189,7 @@ internal sealed class MusicXmlArchive
         {
             DtdProcessing = DtdProcessing.Parse,
             XmlResolver = null,
-            MaxCharactersInDocument = MaximumXmlBytes,
+            MaxCharactersInDocument = MaximumArchiveBytes,
             MaxCharactersFromEntities = 1024,
         });
         var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);

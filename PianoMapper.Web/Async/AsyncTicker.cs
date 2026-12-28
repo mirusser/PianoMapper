@@ -50,21 +50,21 @@ internal sealed class AsyncTicker
         }
     }
 
+    /// <summary>Ends the run. Several events can ask for that at once, and each call returns when the run has ended.</summary>
     public async Task StopAsync()
     {
-        if (cancellation is null)
+        if (cancellation is not { } stopping || task is not { } running)
         {
             return;
         }
 
-        await cancellation.CancelAsync();
-        if (task is not null)
+        await stopping.CancelAsync();
+        await running;
+        if (cancellation == stopping)
         {
-            await task;
+            stopping.Dispose();
+            cancellation = null;
+            task = null;
         }
-
-        cancellation.Dispose();
-        cancellation = null;
-        task = null;
     }
 }

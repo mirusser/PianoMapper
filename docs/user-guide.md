@@ -103,7 +103,7 @@ With **MIDI piano** selected in **Audio**, the metronome click goes to the piano
 
 Drop a file on the box at the bottom of the **Scores** card, or click it (tap it on a phone) to choose one. A file dropped anywhere else on the page is ignored. The browser rejects files over 10 MiB before parsing or recognition.
 
-While a file is being imported, the box shows a spinner with the file's name, and the box and the settings for AI review can't be used. The result appears under them, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
+While a file is being imported, the box shows a spinner with the file's name, and the box and the settings for AI review can't be used. An image or PDF can take a while, so its box also has a **Cancel** button. [Keep practising meanwhile](#importing-while-others-do). The result appears under the box, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
 
 An imported score is on the staff but not in your library yet. The bar with **Save score** turns amber and says **Not saved yet** until you save it. After each save, the button shows a check mark for two seconds. An import with AI review saves its versions by itself.
 
@@ -199,6 +199,16 @@ Recognition is approximate. Check pitches, rhythm, and fingering before you rely
 - **Simplified on import** names the measures that still don't add up, the ones whose notes or rhythm the app repaired, and the ones that lack a note or accidental the page seems to print ("measures 4, 10 may be misread"). It also names any measure Audiveris lost or clef it couldn't read. Check those first. Measures where only pitches were corrected from the PDF aren't named. A measure that isn't named can still hold wrong notes, above all on a scan or photo, where nothing confirms the pitches.
 - A key change at the start of a line that only one staff has is taken as a misreading and removed, and the notes it changed get their pitch back.
 - Saved scores aren't read again. Import the PDF again to get a better reading.
+
+### Importing while others do
+
+The server reads one PDF and one image at a time. If others were faster, the box says **Waiting in line…** and how many are ahead of you. An image waits only for other images, and a PDF only for other PDFs. Everybody gets a turn: a visitor with several imports doesn't go before you with all of them. **Cancel** gives up your place. So does closing or reloading the page, or a phone that is locked for more than about two minutes.
+
+You can practise while you wait. If the import finishes during an exercise, a practice run or playback, the staff stays as it is. The message at the top and the **Scores** card say that the score is ready, and **Open score** opens it. It waits there until you close the page or the next import is ready, and only AI review saves it by itself. If you aren't playing, a finished import opens at once.
+
+One browser can import one score at a time. There is also a limit for everybody on the same internet connection, and one for the whole line. If you meet one, the app says so. Try again a few minutes later.
+
+On the hosted site, an import ends when reading the score takes more than five minutes or too much memory. The wait in the line doesn't count. The app then says so: import fewer pages at a time, or an image of part of a page.
 
 ### Alternate recognizer
 

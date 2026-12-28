@@ -1,5 +1,8 @@
+@implements IAsyncDisposable
 @inject ScoreFileImporter Importer
 @inject ISavedScoreStore SavedScores
+@inject IJSRuntime JS
+@inject TimeProvider Time
 @inject ILogger<ScoreFilePicker> Logger
 
 @* The key is set once and then left alone, so it is among the options of the Scores panel, away from the import it is for. *@
@@ -54,40 +57,48 @@
 <div class="score-file-picker">
     @* The file input fills the zone unseen, so a click anywhere opens the file chooser and a file dropped anywhere on it
        is read through the same OnChange. *@
-    <label class="score-drop-zone@(dragDepth > 0 ? " score-drop-zone-over" : null)"
-           @ondragenter="EnterDrag"
-           @ondragleave="LeaveDrag"
-           @ondrop="EndDrag">
-        <InputFile @key="inputGeneration"
-                   id="score-file"
-                   OnChange="SelectFileAsync"
-                   disabled="@isLoadingScore"
-                   accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
-                   aria-labelledby="@DropLineId"
-                   aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
-        <span class="score-drop-zone-prompt">
-            <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
-            </svg>
-            <span class="score-drop-zone-copy">
-                <strong id="@DropLineId">Import your score</strong>
-                <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
-            </span>
-        </span>
-        @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
-           from the start, so a screen reader announces what appears in it. *@
-        <span class="score-drop-zone-progress" role="status">
-            @if (isLoadingScore)
-            {
-                <span class="score-loading-spinner" aria-hidden="true"></span>
+    <div class="score-drop-area">
+        <label class="score-drop-zone@(dragDepth > 0 ? " score-drop-zone-over" : null)"
+               @ondragenter="EnterDrag"
+               @ondragleave="LeaveDrag"
+               @ondrop="EndDrag">
+            <InputFile @key="inputGeneration"
+                       id="score-file"
+                       OnChange="SelectFileAsync"
+                       disabled="@isLoadingScore"
+                       accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
+                       aria-labelledby="@DropLineId"
+                       aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
+            <span class="score-drop-zone-prompt">
+                <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
+                </svg>
                 <span class="score-drop-zone-copy">
-                    <strong>Importing score…</strong>
-                    <span class="control-note">@loadingNote</span>
+                    <strong id="@DropLineId">Import your score</strong>
+                    <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
                 </span>
-            }
-        </span>
-    </label>
+            </span>
+            @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
+               from the start, so a screen reader announces what appears in it. *@
+            <span class="score-drop-zone-progress" role="status">
+                @if (isLoadingScore)
+                {
+                    <span class="score-loading-spinner" aria-hidden="true"></span>
+                    <span class="score-drop-zone-copy">
+                        <strong>@(serverImport.Ahead is null ? "Importing score…" : "Waiting in line…")</strong>
+                        <span class="control-note">@(DescribePlace(serverImport.Ahead) ?? loadingNote)</span>
+                    </span>
+                }
+            </span>
+        </label>
+        @if (serverImport.CanCancel)
+        {
+            @* A press must not take the focus from the play surface: losing it stops a timed run. *@
+            <button class="button-quiet score-import-cancel" type="button" @onclick="serverImport.Cancel"
+                    @onmousedown:preventDefault>Cancel</button>
+        }
+    </div>
     @if (error is not null && refusal is null)
     {
         <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
@@ -142,7 +153,18 @@
         {
             <span class="control-note">@resultNote</span>
         }
+        @if (ready is not null)
+        {
+            <ActionIcon Kind="ActionIconKind.Check" />
+            <strong>@DescribeReady(ready.Selection)</strong>
+        }
     </div>
+    @if (ready is not null)
+    {
+        <div class="controls score-file-actions">
+            <button type="button" @onclick="OpenReadyAsync" disabled="@isLoadingScore">Open score</button>
+        </div>
+    }
 </div>
 @if (manualFixes.Count > 0)
 {
@@ -207,6 +229,9 @@
     };
 
     private AiScoreImportFlow aiImport = null!;
+    private ServerImport serverImport = null!;
+    // A finished import that would have ended what the learner is playing.
+    private FinishedImport? ready;
     private ConfirmDialog? forgetKeyDialog;
     private ElementReference keyField;
     // Set when Forget key removed the button that had focus: the key field that replaces it takes the focus.
@@ -251,7 +276,15 @@
     [Parameter]
     public bool HasLoadedScore { get; set; }
 
-    /// <summary>Asked before a file is read: false keeps what is on the staff (an exercise in progress, say).</summary>
+    /// <summary>Whether something runs that opening a score would end. A finished import then waits for the learner.</summary>
+    [Parameter]
+    public Func<bool>? IsPlaying { get; set; }
+
+    /// <summary>A finished import waits here, for a learner who looks elsewhere. It carries what to tell them.</summary>
+    [Parameter]
+    public EventCallback<string> ImportReady { get; set; }
+
+    /// <summary>Asked before a score opens: false keeps what is on the staff (an exercise in progress, say).</summary>
     [Parameter]
     public Func<Task<bool>>? ConfirmReplaceAsync { get; set; }
 
@@ -278,7 +311,23 @@
         }
     }
 
-    protected override void OnInitialized() => aiImport = new AiScoreImportFlow(Importer, SavedScores);
+    protected override void OnInitialized()
+    {
+        aiImport = new AiScoreImportFlow(Importer, SavedScores);
+        serverImport = new ServerImport(Importer, JS, Time, StateHasChanged);
+    }
+
+    public ValueTask DisposeAsync() => serverImport.DisposeAsync();
+
+    private static string? DescribePlace(int? ahead) => ahead switch
+    {
+        null => null,
+        0 => "You're next",
+        _ => $"{ahead} ahead of you",
+    };
+
+    private static string DescribeReady(ScoreImportSelection selection) =>
+        $"{(string.IsNullOrWhiteSpace(selection.Score.Title) ? "Your score" : selection.Score.Title)} is ready";
 
     private static string FormatUsd(decimal amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:0.00}");
 
@@ -304,7 +353,7 @@
         {
             // Only the kind of failure: nothing about the key reaches the log.
             Logger.LogWarning("Could not save the OpenRouter key ({ExceptionType})", exception.GetType().Name);
-            keyError = exception is AiImportRefusedException or InvalidDataException
+            keyError = exception is AiImportRefusedException or ImportUnavailableException or InvalidDataException
                 ? exception.Message
                 : "Could not reach the server to check the key. Try again.";
         }
@@ -447,7 +496,9 @@
             return;
         }
 
-        if (!await CanReplaceAsync())
+        // An import from the server takes a while and waits at the end, so it does not ask yet.
+        bool isRecognized = ScoreFileImporter.IsRecognizedFile(file.Name);
+        if (!isRecognized && !await CanReplaceAsync())
         {
             // A fresh input, so choosing the same file again asks again.
             inputGeneration++;
@@ -467,7 +518,7 @@
             await using var source = file.OpenReadStream(MaximumFileSizeBytes);
             using var buffer = new MemoryStream((int)file.Size);
             await source.CopyToAsync(buffer);
-            if (ScoreFileImporter.IsRecognizedFile(file.Name))
+            if (isRecognized)
             {
                 imageBytes = buffer.ToArray();
             }
@@ -477,13 +528,21 @@
             {
                 aiFile = imageBytes;
                 aiFileName = file.Name;
-                var outcome = await aiImport.ImportAsync(imageBytes, file.Name, activeKey?.SealedKey);
-                await ShowAsync(outcome);
-                if (outcome.HasFailed && aiImport.CanRetry && !outcome.IsRefused && ScoreFileImporter.IsImageFile(file.Name))
+                await serverImport.RunAsync(async (ticket, cancellationToken) =>
                 {
-                    failedImage = imageBytes;
-                    failedImageName = file.Name;
-                }
+                    var outcome = await aiImport.ImportAsync(imageBytes, file.Name, activeKey?.SealedKey, ticket, cancellationToken);
+                    await ShowAsync(outcome);
+                    if (outcome.HasFailed && aiImport.CanRetry && !outcome.IsRefused && ScoreFileImporter.IsImageFile(file.Name))
+                    {
+                        failedImage = imageBytes;
+                        failedImageName = file.Name;
+                    }
+                });
+            }
+            else if (isRecognized)
+            {
+                await serverImport.RunAsync(async (ticket, cancellationToken) =>
+                    await ShowAsync(await Importer.ReadAsync(buffer, file.Name, ticket, cancellationToken), buffer.ToArray()));
             }
             else
             {
@@ -494,7 +553,8 @@
         {
             Logger.LogWarning("Could not load a score ({ExceptionType})", exception.GetType().Name);
             error = ScoreImportFailure.Describe(exception);
-            if (exception is not ScoreUploadRejectedException && imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
+            if (exception is not (ScoreUploadRejectedException or ImportStoppedException or ImportUnavailableException) &&
+                imageBytes is not null && ScoreFileImporter.IsImageFile(file.Name))
             {
                 failedImage = imageBytes;
                 failedImageName = file.Name;
@@ -539,6 +599,12 @@
             manualFixes = [];
         }
 
+        if (id == ready?.Selection.SavedScoreId)
+        {
+            ShowManualFixes(ready);
+            ready = null;
+        }
+
         ClearImportMessage();
     }
 
@@ -568,7 +634,9 @@
 
     private async Task RetryAiImportAsync()
     {
-        if (!await CanReplaceAsync())
+        // A result that is only to be saved on this device opens at once.
+        bool isLocal = aiImport.HasReceivedResult;
+        if (isLocal && !await CanReplaceAsync())
         {
             return;
         }
@@ -576,7 +644,15 @@
         StartLoading(DescribeAiImport(aiImport.RetryFileKind));
         try
         {
-            await ShowAsync(await aiImport.RetryAsync(activeKey?.SealedKey));
+            if (isLocal)
+            {
+                await ShowAsync(await aiImport.RetryAsync(activeKey?.SealedKey));
+            }
+            else
+            {
+                await serverImport.RunAsync(async (ticket, cancellationToken) =>
+                    await ShowAsync(await aiImport.RetryAsync(activeKey?.SealedKey, ticket, cancellationToken)));
+            }
         }
         finally
         {
@@ -584,18 +660,66 @@
         }
     }
 
-    private async Task ShowAsync(MusicXmlReadResult imported, byte[] file)
+    private Task ShowAsync(MusicXmlReadResult imported, byte[] file) => OpenOrHoldAsync(new FinishedImport(
+        new ScoreImportSelection(imported.Score, null, Source: imported.SourceBytes ?? file),
+        ScoreImportStatus.DescribeSimplifications(imported.Warnings),
+        ManualFixes: [],
+        ScoreLoaded));
+
+    // The learner can go on playing while the server works, and a score that opens by itself would end that.
+    private async Task OpenOrHoldAsync(FinishedImport import)
     {
-        await ScoreLoaded.InvokeAsync(new ScoreImportSelection(imported.Score, null, Source: imported.SourceBytes ?? file));
-        result = ScoreImportStatus.Describe(imported.Score);
-        resultNote = ScoreImportStatus.DescribeSimplifications(imported.Warnings);
+        if (serverImport.IsRunning && IsPlaying?.Invoke() == true)
+        {
+            ready = import;
+            await ImportReady.InvokeAsync(DescribeReady(import.Selection));
+            return;
+        }
+
+        await import.Open.InvokeAsync(import.Selection);
+        result = ScoreImportStatus.Describe(import.Selection.Score);
+        resultNote = import.Note;
+        ShowManualFixes(import);
+    }
+
+    private void ShowManualFixes(FinishedImport import)
+    {
+        manualFixes = import.ManualFixes;
+        manualFixesScoreId = import.Selection.SavedScoreId ?? import.Selection.ReceivedIdentity?.ScoreId;
+    }
+
+    private async Task OpenReadyAsync()
+    {
+        if (ready is not { } import || !await CanReplaceAsync())
+        {
+            return;
+        }
+
+        ClearResult();
+        ready = null;
+        if (import.Selection.SavedScoreId is { } id)
+        {
+            try
+            {
+                // It may have been renamed or deleted in the list since.
+                var saved = await SavedScores.FindAsync(id);
+                import = import with { Selection = new ScoreImportSelection(saved.Score, saved.Id, saved.Revision) };
+            }
+            catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
+            {
+                error = "Could not open the imported score. It may have been deleted or the library may be unavailable.";
+                return;
+            }
+        }
+
+        await OpenOrHoldAsync(import);
     }
 
     private async Task ShowAsync(AiScoreImportOutcome outcome)
     {
         if (outcome.Selection is not null)
         {
-            await AiScoreLoaded.InvokeAsync(outcome.Selection);
+            await OpenOrHoldAsync(new FinishedImport(outcome.Selection, outcome.Status, outcome.ManualFixes, AiScoreLoaded));
         }
 
         if (!aiImport.CanRetry)
@@ -611,10 +735,10 @@
             // import without AI.
             error = outcome.Status;
         }
-        else
+        else if (outcome.Selection is null)
         {
-            result = outcome.Selection is null ? null : ScoreImportStatus.Describe(outcome.Selection.Score);
             resultNote = outcome.Status;
+            manualFixes = outcome.ManualFixes;
         }
 
         if (outcome.NeedsKey)
@@ -632,36 +756,41 @@
         {
             activeKey = activeKey with { LimitRemaining = outcome.LimitRemaining, CreditUnavailable = false };
         }
-
-        manualFixes = outcome.ManualFixes;
-        manualFixesScoreId = outcome.Selection?.SavedScoreId ?? outcome.Selection?.ReceivedIdentity?.ScoreId;
     }
 
     // Offered only after the server refused the AI import, so nothing was converted; the learner chooses it.
     private async Task ImportWithoutAiAsync()
     {
-        if (aiFile is null || aiFileName is null || !await CanReplaceAsync())
+        if (aiFile is null || aiFileName is null)
         {
             return;
         }
 
         byte[] file = aiFile;
         string name = aiFileName;
+        var refused = refusal;
         refusal = null;
         manualFixes = [];
         StartLoading(name);
         try
         {
             using var source = new MemoryStream(file, writable: false);
-            await ShowAsync(await Importer.ReadAsync(source, name), file);
-            aiImport.Reset();
-            aiFile = null;
+            if (await serverImport.RunAsync(async (ticket, cancellationToken) =>
+                await ShowAsync(await Importer.ReadAsync(source, name, ticket, cancellationToken), file)))
+            {
+                aiImport.Reset();
+                aiFile = null;
+            }
+            else
+            {
+                refusal = refused;
+            }
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
             Logger.LogWarning("Could not load a score ({ExceptionType})", exception.GetType().Name);
             error = ScoreImportFailure.Describe(exception);
-            if (exception is ScoreUploadRejectedException)
+            if (exception is ScoreUploadRejectedException or ImportStoppedException)
             {
                 aiFile = null;
                 aiImport.Reset();
@@ -704,7 +833,7 @@
     // The second attempt is only ever started by the learner, from the offer shown after the standard one failed.
     private async Task TryAlternateRecognizerAsync()
     {
-        if (failedImage is null || failedImageName is null || !await CanReplaceAsync())
+        if (failedImage is null || failedImageName is null)
         {
             return;
         }
@@ -717,7 +846,9 @@
         try
         {
             using var source = new MemoryStream(image, writable: false);
-            await ShowAsync(await Importer.ReadWithAlternateRecognizerAsync(source, imageName), image);
+            bool isDone = await serverImport.RunAsync(async (ticket, cancellationToken) =>
+                await ShowAsync(await Importer.ReadWithAlternateRecognizerAsync(source, imageName, ticket, cancellationToken), image));
+            failedImage = isDone ? null : image;
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {
@@ -729,4 +860,7 @@
             isLoadingScore = false;
         }
     }
+
+    private sealed record FinishedImport(
+        ScoreImportSelection Selection, string? Note, IReadOnlyList<string> ManualFixes, EventCallback<ScoreImportSelection> Open);
 }

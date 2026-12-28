@@ -64,6 +64,17 @@ public sealed class PdfBoxPageRendererTests
     }
 
     [Fact]
+    public async Task RenderAsync_PageNeedsTooMuchMemory_IsStoppedForThat()
+    {
+        var renderer = new PdfBoxPageRenderer(new PdfRendererOptions("java", "classpath", TimeSpan.FromSeconds(30)),
+            new FakeRunner(_ => new AudiverisProcessResult(1, "Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space")));
+
+        var exception = await Assert.ThrowsAsync<ImportStoppedException>(() => renderer.RenderAsync([1], CancellationToken.None));
+
+        Assert.Equal(ImportLimit.Memory, exception.Limit);
+    }
+
+    [Fact]
     public async Task RenderAsync_NotConfigured_ReportsUnavailable()
     {
         var renderer = new PdfBoxPageRenderer(new PdfRendererOptions(null, null, TimeSpan.FromSeconds(30)),

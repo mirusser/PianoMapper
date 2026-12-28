@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using PianoMapper.Scores;
 using PianoMapper.Server.Assets;
@@ -17,6 +16,12 @@ if (timeoutSeconds <= 0)
     throw new InvalidOperationException("Omr:TimeoutSeconds must be greater than zero.");
 }
 
+int? memoryLimitMegabytes = builder.Configuration.GetValue<int?>("Omr:MemoryLimitMegabytes");
+if (memoryLimitMegabytes < AudiverisOptions.MinimumMemoryLimitMegabytes)
+{
+    throw new InvalidOperationException($"Omr:MemoryLimitMegabytes must be at least {AudiverisOptions.MinimumMemoryLimitMegabytes}.");
+}
+
 // The alternate recognizer is optional and off until an executable is configured. A run takes minutes, hence the long default.
 string? oemerExecutable = builder.Configuration["Omr:OemerExecutable"];
 int oemerTimeoutSeconds = builder.Configuration.GetValue("Omr:OemerTimeoutSeconds", 600);
@@ -27,13 +32,16 @@ if (oemerTimeoutSeconds <= 0)
 
 builder.Services.AddSingleton(new AudiverisOptions(
     audiverisExecutable,
-    TimeSpan.FromSeconds(timeoutSeconds)));
+    TimeSpan.FromSeconds(timeoutSeconds),
+    memoryLimitMegabytes));
 builder.Services.AddSingleton(new OemerOptions(
     oemerExecutable,
     TimeSpan.FromSeconds(oemerTimeoutSeconds)));
 // Optional and off by default; validated only when enabled. See OpenRouterScoreReviewConfiguration.
 builder.Services.AddSingleton(OpenRouterScoreReviewConfiguration.Read(builder.Configuration));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(ScoreImportOptions.Read(builder.Configuration));
+builder.Services.AddSingleton<ImportLine>();
 builder.Services.AddHttpClient<OpenRouterScoreReviewClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
@@ -55,14 +63,10 @@ builder.Services.AddSingleton(services => new PostgresDatabase(
     services.GetRequiredService<ILogger<PostgresDatabase>>()));
 builder.Services.AddSingleton<ScoreArtifactRepository>();
 builder.Services.AddSingleton<RememberedOpenRouterKeys>();
+// Only used behind a proxy, which ASPNETCORE_FORWARDEDHEADERS_ENABLED=true turns on: see deploy/aws/server/Dockerfile.
+builder.Services.Configure<ForwardedHeadersOptions>(builder.Configuration.GetSection("ForwardedHeaders"));
 builder.Services.Configure<StaticFileOptions>(options =>
     options.OnPrepareResponse = context => StaticAssetCachePolicy.Apply(context.Context));
-
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddConcurrencyLimiter(ScoreImageEndpoints.ConcurrencyPolicy, limiter => limiter.PermitLimit = 2);
-});
 
 var app = builder.Build();
 
@@ -77,8 +81,8 @@ app.Use(async (context, next) =>
 });
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
+app.UseMiddleware<DelayedAnswerMiddleware>();
 app.UseRouting();
-app.UseRateLimiter();
 app.MapScoreImageEndpoints();
 
 app.MapFallbackToFile("index.html");

@@ -14,6 +14,11 @@ internal sealed class ScoreUpload(string name, string mediaType, byte[] bytes)
     internal string MediaType { get; } = mediaType;
     internal byte[] Bytes { get; } = bytes;
 
+    /// <summary>What the request says before its file is there. <see cref="ReadAsync"/> refuses a file that is something else.</summary>
+    internal static bool IsPdf(HttpRequest request) =>
+        MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType) &&
+        string.Equals(mediaType.MediaType, ScoreImageApi.PdfMediaType, StringComparison.OrdinalIgnoreCase);
+
     internal static async Task<ScoreUpload> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         var names = request.Headers[ScoreImageApi.SourceNameHeader];

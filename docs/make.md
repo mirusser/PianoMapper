@@ -73,6 +73,9 @@ Set them on the same line as `make`, for example `Omr__AudiverisExecutable=/opt/
 | `Omr__AudiverisExecutable` | Path to the Audiveris launcher. | `audiveris` on `PATH`, else `.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris` |
 | `TESSDATA_PREFIX` | Folder with the Tesseract language data (`eng.traineddata`) that Audiveris reads words with. Setting it skips the download. | `.tools/tessdata-4.1.0` |
 | `Omr__TimeoutSeconds` | Time limit on PDF rendering and on each Audiveris reading. Short PDFs may get up to three readings. | `180` |
+| `Omr__MemoryLimitMegabytes` | Java memory for each Audiveris reading, at least `512`. A PDF of up to five pages has two readings at once. | unset: up to 8 GB, as Audiveris is installed |
+| `ScoreImports__TimeLimitSeconds` | Time limit on a whole import, without its wait for a turn. | unset: no limit, because on your own computer nobody waits for a long PDF. The [hosted server](deployment.md#limits-on-imports) has one. |
+| `ScoreImports__UploadTimeLimitSeconds` | Time limit on sending the file. | `120` |
 | `Omr__JavaExecutable`, `Omr__PdfRendererClassPath` | Java and PDFBox for local PDF screening. PDF import requires both. | Set by `make` in step 6 |
 | `Omr__OemerExecutable` | Path to the optional alternate recognizer (oemer). Off when unset. See [Alternate image recognizer](#alternate-image-recognizer-oemer). | `.tools/oemer/venv/bin/oemer` when `scripts/install-oemer.sh` has created it, otherwise unset |
 | `Omr__OemerTimeoutSeconds` | How long one alternate-recognizer run may take before it is stopped. | `600` |
@@ -127,7 +130,7 @@ The script needs [`uv`](https://docs.astral.sh/uv/), which fetches Python 3.13 i
 
 ## Publishing by hand
 
-Publish the standalone PWA when MusicXML import is enough:
+To put the app online, follow [deployment](deployment.md). To do it by hand, publish the standalone PWA when MusicXML import is enough:
 
 ```bash
 dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release

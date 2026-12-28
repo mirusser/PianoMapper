@@ -168,6 +168,26 @@ public sealed class AiScoreImportFlowTests
     }
 
     [Fact]
+    public async Task ImportAsync_ServerStopsTheImport_SaysWhyAndOffersNoRetry()
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.GatewayTimeout) { Content = new StringContent("Import fewer pages.") };
+            response.Headers.Add(ScoreImageApi.ImportStoppedHeader, "true");
+            return response;
+        });
+        var flow = CreateFlow(server);
+
+        var outcome = await flow.ImportAsync(Image, "score.pdf", SealedKey);
+
+        Assert.True(outcome.HasFailed);
+        Assert.False(outcome.IsRefused);
+        Assert.Equal("Import fewer pages.", outcome.Status);
+        Assert.False(flow.CanRetry);
+    }
+
+    [Fact]
     public async Task ImportAsync_PdfFailure_OffersRetryWithoutAlternateRecognizer()
     {
         var server = new ServerFake();
@@ -369,6 +389,26 @@ public sealed class AiScoreImportFlowTests
         Assert.Contains(warning, retry.Status, StringComparison.Ordinal);
         Assert.Equal(originalId, flow.OriginalScoreId);
         Assert.Single(server.ImportIds);
+        Assert.False(flow.CanRetry);
+    }
+
+    [Fact]
+    public async Task ImportAsync_Cancelled_KeepsTheChoiceForTheNextImageAndOffersNoRetry()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var server = new ServerFake();
+        server.Imports.Enqueue(() =>
+        {
+            cancellation.Cancel();
+            throw new TaskCanceledException();
+        });
+        var flow = CreateFlow(server);
+        flow.IsRequested = true;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            flow.ImportAsync(Image, "photo.png", SealedKey, cancellationToken: cancellation.Token));
+
+        Assert.True(flow.IsRequested);
         Assert.False(flow.CanRetry);
     }
 

@@ -1,0 +1,59 @@
+# Tests every push to master and publishes the site to AWS and the server's image to ghcr.io, where the server at home
+# fetches it, as docs/deployment.md describes. Until the repository has the AWS_DEPLOY_ROLE_ARN variable, the job is skipped.
+name: Deploy
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+concurrency: deploy
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # The run proves to AWS who it is with a GitHub token, so no AWS key is stored here.
+
+jobs:
+  deploy:
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.101
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Test
+        run: |
+          dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+          node --test PianoMapper.Tests/JavaScript/*.test.mjs
+          python3 -m unittest scripts/tests/test_deploy_aws.py scripts/tests/test_deploy_home.py
+
+      - name: Build
+        run: ./scripts/publish-aot.sh
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Publish the server
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pianomapper-server:latest"
+          docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin <<<"${GITHUB_TOKEN}"
+          docker build --pull --tag "${image}" --file deploy/aws/server/Dockerfile \
+              PianoMapper.Server/bin/Release/net11.0/publish-aot
+          docker push "${image}"
+
+      - name: Publish the site
+        run: ./scripts/deploy-aws.sh upload

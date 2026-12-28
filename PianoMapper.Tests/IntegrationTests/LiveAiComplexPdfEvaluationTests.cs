@@ -54,7 +54,7 @@ public sealed class LiveAiComplexPdfEvaluationTests(ITestOutputHelper output)
             {
                 byte[] pdf = await File.ReadAllBytesAsync(path);
                 using var input = new MemoryStream(pdf, writable: false);
-                AudiverisReading reading = await converter.ConvertAsync(input, Path.GetFileName(path), CancellationToken.None);
+                AudiverisReading reading = await converter.ConvertAsync(input, Path.GetFileName(path), CancellationToken.None, CancellationToken.None);
                 await File.WriteAllBytesAsync(Path.Combine(caseDirectory, "recognized.mxl"), reading.CompressedMusicXml);
                 byte[] baseline = new AudiverisRhythmRepair(
                     new AudiverisMusicXmlNormalizer(), NullLogger<AudiverisRhythmRepair>.Instance).NormalizeAndRepair(reading, CancellationToken.None);

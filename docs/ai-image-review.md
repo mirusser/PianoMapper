@@ -29,11 +29,21 @@ Every AI import first checks that the server has AI review set up, that it can a
 | OpenRouter did not accept your key. Enter it again. | The key was revoked or mistyped. | Select **Enter key** and enter it again, then **Retry AI import**. |
 | Your OpenRouter key has no credit left. | Nothing is left of the key's limit or the account's credit. | Add credit or raise the limit at openrouter.ai, then **Retry AI import**. |
 | OpenRouter could not be reached to check your key. | OpenRouter didn't answer within 15 seconds. | **Retry AI import**. |
+| Image and PDF import is switched off right now. Import the score as MusicXML instead, or try again later. | The site is online, but [its server is off](deployment.md#the-server-at-home). | Ask whoever runs the site to start it, then **Retry AI import**. |
+| This browser is already importing a score. Wait until that import is done, or cancel it. | An import runs in another tab, or in one that crashed less than two minutes ago. | **Retry AI import** when it is done. |
+| Too many imports from your internet address are running or waiting. Try again when one is done. | People on the same network share [a limit](deployment.md#limits-on-imports). | **Retry AI import** in a few minutes. |
+| Too many people are waiting for an import. Try again in a few minutes. | The line is full. | **Retry AI import** in a few minutes. |
+| The upload took too long. Check your connection and try again. | The file needed more than two minutes. | **Retry AI import** on a faster connection. |
+| Too many requests came from your internet address. Wait a few minutes, then try again. | The site's web firewall blocks your network for a while. | Wait, then **Retry AI import**. |
 | Could not reach the server, so images and PDFs can't be imported right now. | No connection to the server. | Check your connection, then **Retry AI import**. |
 
 The file stays ready either way: **Retry AI import** sends it again under the same import ID, and **Import without AI** reads it with Audiveris alone. A key the server couldn't open or OpenRouter refused is forgotten. **Enter key** opens the panel's options at the key field.
 
+If reading the score takes too much time or memory, the hosted server [stops the import](deployment.md#limits-on-imports) before the review. Nothing goes to the model then, and the file isn't kept, because it would fail again. The message says to import a smaller part of the score.
+
 If the credit runs out during the review itself, the import still saves the original, with "Your OpenRouter credit ran out during the AI review. The original was saved."
+
+Very long scores, from about six dense pages on, are too large for the review. The import then saves the original without sending anything to the model, with "The score is too large for AI review. The original was saved."
 
 Before recognition, the server screens every page locally, including PDF pages rendered with PDFBox. An unreadable or rejected page stops the import. Only screened grayscale pages and the normalized score go to the vision model. A model refusal, content filter or [HTTP 403 on a review](https://openrouter.ai/docs/api/reference/errors-and-debugging) also stops the import without saving a score. A 403 can mean a moderation block or missing permissions.
 

@@ -68,7 +68,7 @@ For MusicXML practice without Docker or image recognition, run the standalone br
 dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj --urls http://127.0.0.1:5080
 ```
 
-Open <http://localhost:5080>. See [publishing by hand](docs/make.md#publishing-by-hand) for the standalone offline PWA, and [backup and recovery](docs/user-guide.md#backup-and-recovery) for moving your library between site addresses or devices.
+Open <http://localhost:5080>. See [deployment](docs/deployment.md) to put this app online on AWS for a few cents a month, with a PC at home as the server for image import, [publishing by hand](docs/make.md#publishing-by-hand) for the standalone offline PWA, and [backup and recovery](docs/user-guide.md#backup-and-recovery) for moving your library between site addresses or devices.
 
 ## 🧪 Development
 

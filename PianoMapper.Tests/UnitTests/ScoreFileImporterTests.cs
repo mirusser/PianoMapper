@@ -62,6 +62,21 @@ public sealed class ScoreFileImporterTests
     }
 
     [Fact]
+    public async Task ReadWithAiAsync_DelayedRefusal_SaysWhy()
+    {
+        var importer = CreateDelayedImporter(new DelayedAnswer(
+            402,
+            new() { [ScoreImageApi.AiRefusalHeader] = [nameof(ScoreImageAiRefusal.CreditUsedUp)] },
+            []));
+        await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
+
+        var exception = await Assert.ThrowsAsync<AiImportRefusedException>(() =>
+            importer.ReadWithAiAsync(source, "score.pdf", Guid.NewGuid(), SealedKey));
+
+        Assert.Equal(ScoreImageAiRefusal.CreditUsedUp, exception.Refusal);
+    }
+
+    [Fact]
     public async Task ReadAsync_MusicXml_ParsesLocallyWithoutCallingOmrEndpoint()
     {
         var handler = new RecordingHttpMessageHandler(_ =>
@@ -153,6 +168,144 @@ public sealed class ScoreFileImporterTests
             () => importer.ReadAsync(source, "score.png"));
 
         Assert.Equal("Audiveris is not installed.", exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_DelayedAnswer_ReadsTheScoreAndItsWarnings()
+    {
+        var importer = CreateDelayedImporter(new DelayedAnswer(
+            200,
+            new() { [ScoreImageApi.ImportWarningsHeader] = ["measures 4, 10 may be misread"] },
+            CreateCompressedScore()));
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var result = await importer.ReadAsync(source, "score.png");
+
+        Assert.Single(Assert.Single(result.Score.Measures).Notes);
+        Assert.Equal("measures 4, 10 may be misread", Assert.Single(result.Warnings).Construct);
+    }
+
+    [Fact]
+    public async Task ReadAsync_DelayedFailure_ThrowsServerMessage()
+    {
+        var importer = CreateDelayedImporter(new DelayedAnswer(
+            504,
+            new() { ["Content-Type"] = ["text/plain; charset=utf-8"] },
+            "Image recognition timed out."u8.ToArray()));
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadAsync(source, "score.png"));
+
+        Assert.Equal("Image recognition timed out.", exception.Message);
+    }
+
+    /// <summary>As when the server is switched off or gets a new version during a conversion.</summary>
+    [Fact]
+    public async Task ReadAsync_DelayedAnswerBreaksOff_ReportsTheServerAsUnreachable()
+    {
+        var importer = CreateDelayedImporter("     ");
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => importer.ReadAsync(source, "score.png"));
+
+        Assert.Equal(ScoreImportFailure.ServerUnreachableMessage, ScoreImportFailure.Describe(exception));
+    }
+
+    // CloudFront answers for a server that is off with 502 or 504. Without a server route it would be 403 or 405.
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway, "text/html")]
+    [InlineData(HttpStatusCode.GatewayTimeout, "text/html")]
+    [InlineData(HttpStatusCode.Forbidden, "text/html")]
+    [InlineData(HttpStatusCode.MethodNotAllowed, "text/html")]
+    [InlineData(HttpStatusCode.Forbidden, "application/xml")]
+    public async Task ReadAsync_NoServerBehindTheSite_SaysItIsSwitchedOff(HttpStatusCode status, string mediaType)
+    {
+        var importer = CreateHostErrorImporter(status, mediaType);
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var exception = await Assert.ThrowsAsync<ImportUnavailableException>(() => importer.ReadAsync(source, "score.png"));
+
+        Assert.Equal(ImportUnavailableException.SwitchedOff, exception.Message);
+    }
+
+    /// <summary>What CloudFront shows when its firewall stops an address with too many requests.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "<HTML><H1>403 ERROR</H1><H2>The request could not be satisfied.</H2>Request blocked. We can't connect.</HTML>")]
+    [InlineData(HttpStatusCode.TooManyRequests, "<html>Slow down</html>")]
+    public async Task ReadAsync_BlockedByTheFirewall_SaysSo(HttpStatusCode status, string page)
+    {
+        var importer = CreateHostErrorImporter(status, "text/html", page);
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var exception = await Assert.ThrowsAsync<ImportUnavailableException>(() => importer.ReadAsync(source, "score.png"));
+
+        Assert.Equal(ImportUnavailableException.Blocked, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("Too many people are waiting.", "Too many people are waiting.")]
+    // A server from before the line existed.
+    [InlineData("", ImportUnavailableException.Busy)]
+    public async Task ReadAsync_ServerRefusesAnotherImport_SaysWhy(string answer, string expected)
+    {
+        var importer = CreateImporter(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent(answer) });
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var exception = await Assert.ThrowsAsync<ImportUnavailableException>(() => importer.ReadAsync(source, "score.png"));
+
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_UploadTookTooLong_SaysSo()
+    {
+        var importer = CreateImporter(_ => new HttpResponseMessage(HttpStatusCode.RequestTimeout) { Content = new StringContent("The upload took too long.") });
+        await using var source = new MemoryStream([0x89, 0x50, 0x4e, 0x47]);
+
+        var exception = await Assert.ThrowsAsync<ImportUnavailableException>(() => importer.ReadAsync(source, "score.png"));
+
+        Assert.Equal("The upload took too long.", exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ServerStopsTheImport_SaysWhy()
+    {
+        var importer = CreateImporter(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.GatewayTimeout) { Content = new StringContent("Import fewer pages.") };
+            response.Headers.Add(ScoreImageApi.ImportStoppedHeader, "true");
+            return response;
+        });
+        await using var source = new MemoryStream("%PDF-"u8.ToArray());
+
+        var exception = await Assert.ThrowsAsync<ImportStoppedException>(() => importer.ReadAsync(source, "score.pdf"));
+
+        Assert.Equal("Import fewer pages.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Read_WithATicket_TellsTheServerWhichImportAndBrowserItIs()
+    {
+        var ticket = new ImportTicket(Guid.NewGuid(), Guid.NewGuid());
+        var requests = new List<HttpRequestMessage>();
+        var importer = CreateImporter(request =>
+        {
+            requests.Add(request);
+            return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity);
+        });
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadAsync(Image(), "score.png", ticket));
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAlternateRecognizerAsync(Image(), "score.png", ticket));
+        await Assert.ThrowsAsync<InvalidDataException>(() => importer.ReadWithAiAsync(Image(), "score.png", Guid.NewGuid(), SealedKey, ticket));
+
+        Assert.Equal(3, requests.Count);
+        Assert.All(requests, request =>
+        {
+            Assert.Equal(ticket.Id.ToString(), Assert.Single(request.Headers.GetValues(ScoreImageApi.ImportTicketHeader)));
+            Assert.Equal(ticket.Browser.ToString(), Assert.Single(request.Headers.GetValues(ScoreImageApi.BrowserIdHeader)));
+        });
+
+        static MemoryStream Image() => new([0x89, 0x50, 0x4e, 0x47]);
     }
 
     [Theory]
@@ -413,6 +566,14 @@ public sealed class ScoreFileImporterTests
     }
 
     [Fact]
+    public async Task SealAiKeyAsync_ServerSwitchedOff_SaysSo()
+    {
+        var importer = CreateHostErrorImporter(HttpStatusCode.GatewayTimeout, "text/html");
+
+        await Assert.ThrowsAsync<ImportUnavailableException>(() => importer.SealAiKeyAsync("sk-or-v1-key"));
+    }
+
+    [Fact]
     public async Task SealAiKeyAsync_PlainHttpServer_NeverSendsTheKey()
     {
         var handler = new RecordingHttpMessageHandler(_ => throw new InvalidOperationException("Nothing should be sent."));
@@ -556,6 +717,30 @@ public sealed class ScoreFileImporterTests
           </part>
         </score-partwise>
         """;
+
+    private static ScoreFileImporter CreateDelayedImporter(DelayedAnswer answer) =>
+        CreateDelayedImporter("     " + JsonSerializer.Serialize(answer, JsonSerializerOptions.Web));
+
+    private static ScoreFileImporter CreateDelayedImporter(string body) =>
+        new(new HttpClient(new RecordingHttpMessageHandler(request =>
+        {
+            Assert.True(request.Headers.Contains(ScoreImageApi.AllowDelayedAnswerHeader));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, DelayedAnswer.MediaType),
+            };
+        }))
+        {
+            BaseAddress = new Uri("https://localhost/"),
+        });
+
+    // What serves the published files answers the app's POSTs with an error page of its own when no server does.
+    private static ScoreFileImporter CreateHostErrorImporter(
+        HttpStatusCode status, string mediaType, string page = "<HTML><H1>504 ERROR</H1></HTML>") =>
+        CreateImporter(_ => new HttpResponseMessage(status) { Content = new StringContent(page, Encoding.UTF8, mediaType) });
+
+    private static ScoreFileImporter CreateImporter(Func<HttpRequestMessage, HttpResponseMessage> answer) =>
+        new(new HttpClient(new RecordingHttpMessageHandler(answer)) { BaseAddress = new Uri("https://d111111abcdef8.cloudfront.net/") });
 
     private static HttpResponseMessage Refusal(ScoreImageAiRefusal refusal, HttpStatusCode status) => new(status)
     {

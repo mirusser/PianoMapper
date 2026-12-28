@@ -1,0 +1,360 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  PianoMapper as a static HTTPS site: a private S3 bucket behind CloudFront, on the $0 flat-rate plan by default. A
+  server at home, which has a public address through Tailscale Funnel, answers /api/* with image import and AI review.
+  Deploy it in us-east-1, the only Region for CloudFront certificates, web ACLs and pricing plans. See docs/deployment.md.
+
+Parameters:
+  PricingPlan:
+    Type: String
+    Default: free
+    AllowedValues: [free, pay-as-you-go]
+    Description: >-
+      free is CloudFront's flat-rate Free plan: $0 a month and no overage charges. Accounts on the AWS Free Tier account
+      plan cannot use it. pay-as-you-go has a larger always-free allowance, but bills traffic beyond it.
+  DomainName:
+    Type: String
+    Default: ""
+    Description: Your own domain, for example piano.example.com. Empty keeps only the cloudfront.net address.
+  HostedZoneId:
+    Type: String
+    Default: ""
+    Description: The domain's Route 53 hosted zone. Leave it empty when the DNS is elsewhere, and add the records by hand.
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Gets an email when the whole AWS account has spent over $5, and over $10, in a month. Empty creates no alert.
+  GitHubRepository:
+    Type: String
+    Default: mirusser/PianoMapper
+  GitHubBranch:
+    Type: String
+    Default: master
+    Description: The only branch whose workflow runs may publish the site.
+  CreateGitHubOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: An account can have only one identity provider for GitHub. false uses the existing one.
+  ServerDomainName:
+    Type: String
+    AllowedPattern: "[a-z0-9-]+(\\.[a-z0-9-]+)+"
+    Description: The public address of the server, without https://, for example pianomapper.TAILNET.ts.net. See deploy/home/README.md.
+  ProxySecret:
+    Type: String
+    NoEcho: true
+    AllowedPattern: "[0-9a-f]{32,}"
+    Description: deploy/home/setup-vm.sh makes it up. It proves to the server that a request came through the site's address.
+
+Conditions:
+  HasFreePlan: !Equals [!Ref PricingPlan, free]
+  HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  HasHostedZone: !And [!Condition HasDomain, !Not [!Equals [!Ref HostedZoneId, ""]]]
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  CreatesGitHubOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+
+Resources:
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+                AWS:SourceAccount: !Ref AWS::AccountId
+
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-site"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # The Free plan has no custom response headers policies, but it includes functions. The first three headers are the
+  # ones PianoMapper.Server sends (Program.cs); scripts/tests/test_deploy_aws.py compares the content security policies.
+  SecurityHeadersFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${AWS::StackName}-security-headers"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Adds the security headers PianoMapper.Server sends
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+            const headers = event.response.headers;
+            headers["content-security-policy"] = { value: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'" };
+            headers["x-content-type-options"] = { value: "nosniff" };
+            headers["referrer-policy"] = { value: "no-referrer" };
+            headers["strict-transport-security"] = { value: "max-age=31536000" };
+            return event.response;
+        }
+
+  # The server compares a request's Origin with the address the browser used, which CloudFront replaces on the way. Both the
+  # cloudfront.net address and a custom domain can be in use, so this passes on the one of the request. The server also
+  # needs the visitor's own address, to limit the imports of each: it only sees CloudFront's, and X-Forwarded-For starts
+  # with whatever the visitor put there.
+  ServerHostFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${AWS::StackName}-server-host"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Tells PianoMapper.Server which address the browser used and which one it has
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+            const headers = event.request.headers;
+            headers["x-forwarded-host"] = { value: headers.host.value };
+            headers["x-pianomapper-visitor-address"] = { value: event.viewer.ip };
+            return event.request;
+        }
+
+  # Every flat-rate plan needs a web ACL and includes it. On pay-as-you-go it would be billed.
+  WebAcl:
+    Type: AWS::WAFv2::WebACL
+    Condition: HasFreePlan
+    Properties:
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: false
+        MetricName: PianoMapperSite
+        SampledRequestsEnabled: false
+      Rules:
+        # A first visit makes about 450 requests, so this leaves room for 20 people behind one address at a demo.
+        - Name: LimitRequestsPerAddress
+          Priority: 0
+          Action:
+            Block: {}
+          Statement:
+            RateBasedStatement:
+              AggregateKeyType: IP
+              EvaluationWindowSec: 300
+              Limit: 10000
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: false
+            MetricName: LimitRequestsPerAddress
+            SampledRequestsEnabled: false
+        # During an import, the app asks for its place in the line 12 times a minute. That makes about 1,200 requests in five
+        # minutes for a room of 20 people who all import.
+        - Name: LimitApiRequestsPerAddress
+          Priority: 1
+          Action:
+            Block: {}
+          Statement:
+            RateBasedStatement:
+              AggregateKeyType: IP
+              EvaluationWindowSec: 300
+              Limit: 2000
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /api/
+                  # CloudFront does the same before it matches /api/*, so /x/../api/ reaches the server too.
+                  TextTransformations: [{Priority: 0, Type: URL_DECODE}, {Priority: 1, Type: NORMALIZE_PATH}]
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: false
+            MetricName: LimitApiRequestsPerAddress
+            SampledRequestsEnabled: false
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: PianoMapper
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        WebACLId: !If [HasFreePlan, !GetAtt WebAcl.Arn, !Ref AWS::NoValue]
+        Aliases: !If [HasDomain, [!Ref DomainName], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - AcmCertificateArn: !Ref Certificate
+            MinimumProtocolVersion: TLSv1.2_2021
+            SslSupportMethod: sni-only
+          - CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !Ref OriginAccessControl
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+          - Id: server
+            DomainName: !Ref ServerDomainName
+            # With the PC at home off, Funnel holds a connection for 30 seconds before it gives up.
+            ConnectionAttempts: 1
+            ConnectionTimeout: 5
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              # PianoMapper.Server sends something every 20 seconds during a long import (DelayedAnswerMiddleware.cs).
+              OriginReadTimeout: 60
+            # The server's own address has no web firewall, so the server only answers what came this way.
+            # CloudFront replaces a header of this name that a visitor sends.
+            OriginCustomHeaders:
+              - HeaderName: X-PianoMapper-Proxy-Secret
+                HeaderValue: !Ref ProxySecret
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: server
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            Compress: false
+            # AWS's managed CachingDisabled and AllViewerExceptHostHeader policies.
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ServerHostFunction.FunctionARN
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          # AWS's managed CachingOptimized policy: the Free plan has no custom ones.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          FunctionAssociations:
+            - EventType: viewer-response
+              FunctionARN: !GetAtt SecurityHeadersFunction.FunctionARN
+
+  FreePlan:
+    Type: AWS::PricingPlanManager::Subscription
+    Condition: HasFreePlan
+    Properties:
+      PlanFamily: CloudFront
+      PlanTier: FREE
+      UsageLevel: DEFAULT
+      ResourceArns:
+        - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+        - !GetAtt WebAcl.Arn
+        # The plan then also pays the hosted zone's $0.50 a month.
+        - !If [HasHostedZone, !Sub "arn:${AWS::Partition}:route53:::hostedzone/${HostedZoneId}", !Ref AWS::NoValue]
+
+  # Without a hosted zone the stack waits here until the validation record is in the domain's DNS.
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions: !If
+        - HasHostedZone
+        - - DomainName: !Ref DomainName
+            HostedZoneId: !Ref HostedZoneId
+        - !Ref AWS::NoValue
+
+  DomainRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: HasHostedZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      # Z2FDTNDATAQYW2 is the fixed hosted zone of every CloudFront distribution.
+      RecordSets:
+        - Name: !Ref DomainName
+          Type: A
+          AliasTarget: {DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2}
+        - Name: !Ref DomainName
+          Type: AAAA
+          AliasTarget: {DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2}
+
+  SpendingAlert:
+    Type: AWS::Budgets::Budget
+    Condition: HasAlertEmail
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 10
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreatesGitHubOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # What a push to the branch may do: replace the site's files, and nothing else.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Publishes PianoMapper from GitHub Actions
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If
+                - CreatesGitHubOidcProvider
+                - !GetAtt GitHubOidcProvider.Arn
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepository}:ref:refs/heads/${GitHubBranch}"
+      Policies:
+        - PolicyName: PublishSite
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AWS::StackName}/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt SiteBucket.Arn
+              - Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${SiteBucket.Arn}/*"
+
+Outputs:
+  SiteUrl:
+    Value: !If [HasDomain, !Sub "https://${DomainName}", !Sub "https://${Distribution.DomainName}"]
+  DistributionDomainName:
+    Description: The site's own address. It keeps working next to a custom domain, which points here.
+    Value: !GetAtt Distribution.DomainName
+  BucketName:
+    Value: !Ref SiteBucket
+  DeployRoleArn:
+    Description: The value of the AWS_DEPLOY_ROLE_ARN variable in the GitHub repository.
+    Value: !GetAtt DeployRole.Arn

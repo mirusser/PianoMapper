@@ -36,22 +36,36 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
     internal bool Handles(string sourceName) => IsRequested && ScoreFileImporter.IsRecognizedFile(sourceName);
 
     /// <param name="sealedKey">The learner's sealed OpenRouter key, or null when none was entered.</param>
-    internal Task<AiScoreImportOutcome> ImportAsync(byte[] image, string sourceName, string? sealedKey)
+    /// <exception cref="OperationCanceledException">The learner cancelled. The opt-in then holds for the next image.</exception>
+    internal async Task<AiScoreImportOutcome> ImportAsync(
+        byte[] image, string sourceName, string? sealedKey, ImportTicket? ticket = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentException.ThrowIfNullOrEmpty(sourceName);
 
         IsRequested = false;
         Reset();
-        return RunAsync(new PendingImport(image, sourceName, Guid.NewGuid()), sealedKey,
-            ScoreFileImporter.IsImageFile(sourceName) ? ImportFailedStatus : "Could not complete the AI PDF import. You can retry it.");
+        try
+        {
+            return await RunAsync(new PendingImport(image, sourceName, Guid.NewGuid()), sealedKey,
+                ScoreFileImporter.IsImageFile(sourceName) ? ImportFailedStatus : "Could not complete the AI PDF import. You can retry it.",
+                ticket, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            IsRequested = true;
+            throw;
+        }
     }
 
     /// <param name="sealedKey">The key to send now, which may be a newly entered one.</param>
-    internal Task<AiScoreImportOutcome> RetryAsync(string? sealedKey) =>
+    /// <exception cref="OperationCanceledException">The learner cancelled. The retry can be made again.</exception>
+    internal Task<AiScoreImportOutcome> RetryAsync(
+        string? sealedKey, ImportTicket? ticket = null, CancellationToken cancellationToken = default) =>
         retry is { } pending
             ? RunAsync(pending, sealedKey, ScoreFileImporter.IsImageFile(pending.SourceName)
-                ? RetryFailedStatus : "Could not retry the AI PDF import. The original PDF can be tried again.")
+                ? RetryFailedStatus : "Could not retry the AI PDF import. The original PDF can be tried again.",
+                ticket, cancellationToken)
             : throw new InvalidOperationException("There is no failed AI import to retry.");
 
     internal async Task<ScoreImportSelection> OpenOriginalAsync()
@@ -69,7 +83,8 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
         received = null;
     }
 
-    private async Task<AiScoreImportOutcome> RunAsync(PendingImport pending, string? sealedKey, string failureStatus)
+    private async Task<AiScoreImportOutcome> RunAsync(
+        PendingImport pending, string? sealedKey, string failureStatus, ImportTicket? ticket, CancellationToken cancellationToken)
     {
         AiScoreImportResult result;
         try
@@ -86,10 +101,14 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
                 }
 
                 using var source = new MemoryStream(pending.Image, writable: false);
-                result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId, sealedKey);
+                result = await importer.ReadWithAiAsync(source, pending.SourceName, pending.ImportId, sealedKey, ticket, cancellationToken);
             }
         }
-        catch (ScoreUploadRejectedException exception)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is ScoreUploadRejectedException or ImportStoppedException)
         {
             Reset();
             return new AiScoreImportOutcome(null, exception.Message, HasFailed: true, ManualFixes: []);
@@ -103,6 +122,11 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
         {
             retry = pending;
             return Refused(ScoreImportFailure.ServerUnreachableMessage, needsKey: false);
+        }
+        catch (ImportUnavailableException exception)
+        {
+            retry = pending;
+            return Refused(exception.Message, needsKey: false);
         }
         catch (Exception exception) when (ScoreImportFailure.IsExpected(exception))
         {

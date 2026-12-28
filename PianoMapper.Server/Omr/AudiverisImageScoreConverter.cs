@@ -49,6 +49,7 @@ internal sealed class AudiverisImageScoreConverter(
     public async Task<AudiverisReading> ConvertAsync(
         Stream image,
         string sourceName,
+        CancellationToken turn,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(image);
@@ -85,8 +86,8 @@ internal sealed class AudiverisImageScoreConverter(
             }
 
             return isPdf
-                ? await ReadPdfAsync(inputPath, cancellationToken).ConfigureAwait(false)
-                : await ReadImageAsync(inputPath, cancellationToken).ConfigureAwait(false);
+                ? await ReadPdfAsync(inputPath, turn, cancellationToken).ConfigureAwait(false)
+                : await ReadImageAsync(inputPath, turn, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -96,12 +97,12 @@ internal sealed class AudiverisImageScoreConverter(
 
     /// <summary>Use the original reading when it covers the page and has consistent symbols. A distorted or doubtful photo
     /// gets a flattened or differently scaled reading, and a final layout retry if its systems still split.</summary>
-    private async Task<AudiverisReading> ReadImageAsync(string inputPath, CancellationToken cancellationToken)
+    private async Task<AudiverisReading> ReadImageAsync(string inputPath, CancellationToken turn, CancellationToken cancellationToken)
     {
         using Image<L8> source = await Image.LoadAsync<L8>(inputPath, cancellationToken).ConfigureAwait(false);
         if (source.Width < 96 || source.Height < 80 || (long)source.Width * source.Height > 40_000_000)
         {
-            return await ReadAsync(inputPath, null, cancellationToken).ConfigureAwait(false);
+            return await ReadAsync(inputPath, null, turn, cancellationToken).ConfigureAwait(false);
         }
 
         ScorePhotoGeometry? geometry = ScorePhotoGeometry.Analyze(source, cancellationToken);
@@ -121,7 +122,7 @@ internal sealed class AudiverisImageScoreConverter(
         bool straighten = geometry?.HasDistortion == true && (first is null || geometry.StaffCount >= first.Staves);
         try
         {
-            using Image<L8> retry = geometry is null ? CreateResolutionRetry(source) : geometry.CreateRetry(source, straighten, cancellationToken);
+            using Image<L8> retry = geometry is null ? CreateResolutionRetry(source) : geometry.CreateRetry(source, straighten, turn);
             await retry.SaveAsPngAsync(retryPath, cancellationToken).ConfigureAwait(false);
             PhotoReadingQuality? second = await TryRead(retryPath, false).ConfigureAwait(false);
             if (geometry is not null && (second is null || second.Coverage.IsIncomplete || second.LayoutIssues > 0))
@@ -138,13 +139,15 @@ internal sealed class AudiverisImageScoreConverter(
                 await TryRead(largerPath, false).ConfigureAwait(false);
             }
         }
-        catch (InvalidDataException exception)
+        catch (Exception exception) when (exception is InvalidDataException || IsOutOfTime(exception))
         {
             logger.LogWarning("The photo could not be flattened: {ExceptionType}", exception.GetType().Name);
         }
 
         if (readings.Count == 0)
         {
+            // Without the time for a retry, the first failure says little about the image.
+            turn.ThrowIfCancellationRequested();
             firstFailure!.Throw();
         }
 
@@ -177,20 +180,24 @@ internal sealed class AudiverisImageScoreConverter(
         {
             try
             {
-                AudiverisReading reading = await ReadAsync(path, null, cancellationToken, layoutRetry).ConfigureAwait(false);
+                AudiverisReading reading = await ReadAsync(path, null, turn, cancellationToken, layoutRetry).ConfigureAwait(false);
                 PhotoReadingQuality assessed = PhotoReadingQuality.Measure(reading, geometry, normalizer, cancellationToken);
                 readings.Add(assessed);
                 logger.LogInformation("Image reading has {Staves} staves, {Bars} bars, {Problems} structural problems and {Doubtful} doubtful bars",
                     assessed.Staves, assessed.Bars, assessed.Problems.Count, assessed.DoubtfulBars);
                 return assessed;
             }
-            catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or TimeoutException)
+            catch (Exception exception) when (
+                exception is InvalidDataException or NotSupportedException or TimeoutException or ImportStoppedException || IsOutOfTime(exception))
             {
                 firstFailure ??= ExceptionDispatchInfo.Capture(exception);
                 logger.LogWarning("An image reading failed: {ExceptionType}", exception.GetType().Name);
                 return null;
             }
         }
+
+        bool IsOutOfTime(Exception exception) =>
+            exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
     }
 
     private static Image<L8> CreateResolutionRetry(Image<L8> source, double requestedScale = 1.7)
@@ -204,25 +211,26 @@ internal sealed class AudiverisImageScoreConverter(
     /// resolution is better for every score. If bars in it are too long, it tries once more with implied triplets. The
     /// readings not kept go along, as one can hold a bar that the kept one got wrong.
     /// </summary>
-    private async Task<AudiverisReading> ReadPdfAsync(string pdfPath, CancellationToken cancellationToken)
+    private async Task<AudiverisReading> ReadPdfAsync(string pdfPath, CancellationToken turn, CancellationToken cancellationToken)
     {
         byte[] pdf = await File.ReadAllBytesAsync(pdfPath, cancellationToken).ConfigureAwait(false);
         int? pages = PdfPageCount.Find(pdf);
         if (pages is null or > MaximumPagesToCompare)
         {
             logger.LogInformation("The PDF has {Pages} page(s), so it is read once", pages);
-            return await ReadAsync(pdfPath, new PdfSettings(DefaultPdfDpi), cancellationToken).ConfigureAwait(false) with { Pdf = pdf };
+            return await ReadAsync(pdfPath, new PdfSettings(DefaultPdfDpi), turn, cancellationToken).ConfigureAwait(false) with { Pdf = pdf };
         }
 
         Task<CheckedReading>[] firstReadings =
         [
-            ReadAndCheckAsync(pdfPath, new PdfSettings(DefaultPdfDpi), cancellationToken),
-            ReadAndCheckAsync(pdfPath, new PdfSettings(FinePdfDpi), cancellationToken),
+            ReadAndCheckAsync(pdfPath, new PdfSettings(DefaultPdfDpi), turn, cancellationToken),
+            ReadAndCheckAsync(pdfPath, new PdfSettings(FinePdfDpi), turn, cancellationToken),
         ];
         List<CheckedReading> readings = await WaitForSuccessfulAsync(firstReadings, cancellationToken).ConfigureAwait(false);
         if (readings.Count == 0)
         {
-            // Report the error a single reading would have given.
+            // Report the error a single reading would have given, unless the other one had no time to end.
+            turn.ThrowIfCancellationRequested();
             readings.Add(await firstReadings[0].ConfigureAwait(false));
         }
 
@@ -230,7 +238,7 @@ internal sealed class AudiverisImageScoreConverter(
         if (best.Problems.OverfullMeasures.Count > 0)
         {
             Task<CheckedReading> retry = ReadAndCheckAsync(
-                pdfPath, best.Settings with { HasImpliedTriplets = true }, cancellationToken);
+                pdfPath, best.Settings with { HasImpliedTriplets = true }, turn, cancellationToken);
             readings.AddRange(await WaitForSuccessfulAsync([retry], cancellationToken).ConfigureAwait(false));
             best = SelectBest(readings);
         }
@@ -258,11 +266,11 @@ internal sealed class AudiverisImageScoreConverter(
         readings.MinBy(reading => reading.Problems.Count)!;
 
     private async Task<CheckedReading> ReadAndCheckAsync(
-        string pdfPath, PdfSettings settings, CancellationToken cancellationToken)
+        string pdfPath, PdfSettings settings, CancellationToken turn, CancellationToken cancellationToken)
     {
         try
         {
-            AudiverisReading reading = await ReadAsync(pdfPath, settings, cancellationToken).ConfigureAwait(false);
+            AudiverisReading reading = await ReadAsync(pdfPath, settings, turn, cancellationToken).ConfigureAwait(false);
             // Normalizing throws when the app cannot load the score, which rules the reading out.
             AudiverisReadingProblems problems =
                 AudiverisReadingCheck.Find(normalizer.Normalize(reading.CompressedMusicXml), reading.Log);
@@ -278,7 +286,7 @@ internal sealed class AudiverisImageScoreConverter(
 
     /// <param name="pdfSettings">How to read a PDF, or null for an image.</param>
     private async Task<AudiverisReading> ReadAsync(
-        string inputPath, PdfSettings? pdfSettings, CancellationToken cancellationToken, bool imageLayoutRetry = false)
+        string inputPath, PdfSettings? pdfSettings, CancellationToken turn, CancellationToken cancellationToken, bool imageLayoutRetry = false)
     {
         bool isPdf = pdfSettings is not null;
         string outputDirectory = Path.Combine(Path.GetDirectoryName(inputPath)!, $"output-{Guid.NewGuid():N}");
@@ -303,6 +311,10 @@ internal sealed class AudiverisImageScoreConverter(
             pdfArguments.AddRange(["-constant", IndentationSwitch, "-constant", MinimumPdfStaffLength]);
         }
 
+        // Without the second option Audiveris would go on after a failed step, with the rest of the score or for ages.
+        string? memoryLimit = options.MemoryLimitMegabytes is { } megabytes
+            ? $"-Xmx{megabytes}m -XX:+ExitOnOutOfMemoryError"
+            : null;
         var result = await processRunner.RunAsync(
             new AudiverisCommand(options.ExecutablePath,
             [
@@ -320,9 +332,14 @@ internal sealed class AudiverisImageScoreConverter(
                 outputDirectory,
                 "--",
                 inputPath,
-            ]),
+            ], memoryLimit),
             options.Timeout,
-            cancellationToken).ConfigureAwait(false);
+            turn).ConfigureAwait(false);
+        if (result.HasRunOutOfMemory)
+        {
+            throw new ImportStoppedException(ImportLimit.Memory);
+        }
+
         if (result.ExitCode != 0)
         {
             string detail = string.IsNullOrWhiteSpace(result.StandardError)

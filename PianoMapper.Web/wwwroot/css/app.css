@@ -2014,12 +2014,16 @@ kbd {
     border-top: 1px solid #51436c;
 }
 
+.score-drop-area {
+    position: relative;
+    flex-basis: 100%;
+}
+
 /* A score is loaded by dropping it on this zone or by clicking it: the file input fills the zone unseen, so a click
    anywhere opens the file chooser and a drop anywhere lands on the input. */
 .score-drop-zone {
     position: relative;
     display: grid;
-    flex-basis: 100%;
     min-height: 4.25rem;
     padding: 0.7rem 0.85rem;
     border: 1px dashed #65547e;
@@ -2055,6 +2059,19 @@ kbd {
 
 .score-drop-zone-progress .control-note {
     overflow-wrap: anywhere;
+}
+
+/* Cancel stands over the busy zone's end, where only the progress makes room for it: nothing else moves. */
+.score-import-cancel {
+    position: absolute;
+    inset-block: 0;
+    right: 0.7rem;
+    height: fit-content;
+    margin-block: auto;
+}
+
+.score-drop-area:has(.score-import-cancel) .score-drop-zone-progress {
+    padding-right: 4.75rem;
 }
 
 /* A busy zone takes nothing: its border fades like a disabled control, but the progress stays easy to read. */

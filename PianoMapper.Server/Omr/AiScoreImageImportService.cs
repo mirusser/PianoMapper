@@ -24,8 +24,9 @@ internal sealed class AiScoreImageImportService(
     ILogger<AiScoreImageImportService> logger)
 {
     /// <param name="apiKey">The learner's OpenRouter key, already confirmed with OpenRouter; it pays for the review.</param>
+    /// <param name="place">Its turn covers the conversion only: the server is idle while it waits for the review.</param>
     internal async Task<ScoreImageAiResult> ImportAsync(
-        ScoreUpload upload, Guid importId, string apiKey, CancellationToken cancellationToken)
+        ScoreUpload upload, Guid importId, string apiKey, ImportPlace place, CancellationToken cancellationToken)
     {
         string sourceName = upload.Name;
         byte[] hash = HashRequest(upload.Bytes, sourceName, upload.MediaType);
@@ -45,19 +46,22 @@ internal sealed class AiScoreImageImportService(
             isStorageUnavailable = true;
         }
 
-        var prepared = await upload.PrepareAsync(pdfPageRenderer, cancellationToken).ConfigureAwait(false);
-        using var imageStream = new MemoryStream(prepared.Source, writable: false);
-        AudiverisReading reading = await converter.ConvertAsync(imageStream, sourceName, cancellationToken).ConfigureAwait(false);
-        byte[] baseline = rhythmRepair.NormalizeAndRepair(reading, cancellationToken);
+        var (pages, log, baseline) = await place.TakeTurnAsync(async turn =>
+        {
+            var prepared = await upload.PrepareAsync(pdfPageRenderer, turn).ConfigureAwait(false);
+            using var imageStream = new MemoryStream(prepared.Source, writable: false);
+            AudiverisReading reading = await converter.ConvertAsync(imageStream, sourceName, turn, cancellationToken).ConfigureAwait(false);
+            return (prepared.Pages, reading.Log, rhythmRepair.NormalizeAndRepair(reading, cancellationToken));
+        }, cancellationToken).ConfigureAwait(false);
         if (isStorageUnavailable)
         {
-            return Unsaved(baseline, reading.Log);
+            return Unsaved(baseline, log);
         }
 
         string title = Path.GetFileNameWithoutExtension(sourceName);
         using var baselineStream = new MemoryStream(baseline, writable: false);
         Score originalScore = new MusicXmlScoreReader().Read(baselineStream, title + ".mxl");
-        ReviewOutcome review = await ReviewAsync(prepared.Pages, baseline, title, apiKey, cancellationToken).ConfigureAwait(false);
+        ReviewOutcome review = await ReviewAsync(pages, baseline, title, apiKey, cancellationToken).ConfigureAwait(false);
         try
         {
             ScoreImportRecord saved = review.Improved is { } improved
@@ -65,12 +69,12 @@ internal sealed class AiScoreImageImportService(
                     review.Summary, review.ManualFixes, cancellationToken).ConfigureAwait(false)
                 : await artifacts.CreateOriginalImportAsync(importId, hash, originalScore, baseline, review.Status,
                     review.Summary, review.ManualFixes, cancellationToken).ConfigureAwait(false);
-            return await ReadSavedAsync(saved, reading.Log, cancellationToken).ConfigureAwait(false);
+            return await ReadSavedAsync(saved, log, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsStorageFailure(exception))
         {
             logger.LogError(exception, "Could not save the AI score import ({Status}); the original was returned unsaved", review.Status);
-            return Unsaved(baseline, reading.Log);
+            return Unsaved(baseline, log);
         }
     }
 
@@ -121,6 +125,8 @@ internal sealed class AiScoreImageImportService(
                     "AI review timed out. The original was saved.", null, []),
                 ScoreReviewFailure.CreditUsedUp => new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed,
                     "Your OpenRouter credit ran out during the AI review. The original was saved.", null, []),
+                ScoreReviewFailure.UnsupportedInput => new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed,
+                    "The score is too large for AI review. The original was saved.", null, []),
                 _ => new ReviewOutcome(ScoreImageAiStatus.ImprovementFailed,
                     "AI improvement failed. The original was saved.", null, []),
             };

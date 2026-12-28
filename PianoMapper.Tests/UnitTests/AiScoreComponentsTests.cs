@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.ExceptionServices;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop;
 using PianoMapper.Music;
 using PianoMapper.Scores;
@@ -30,6 +32,7 @@ public sealed class AiScoreComponentsTests
     private const string SealedKey = "CfDJ8-sealed-key";
     private const string AlternateRecognizerButton = "Try alternate recognizer (slower, less precise)";
     private const string ImprovedTitle = "prelude - AI-improved";
+    private const string ServerOff = "Image and PDF import is switched off right now.";
     private const string ManualFix = "Measure 3: the bass E should be a dotted half note.";
     // What focusing an element through its reference calls.
     private const string FocusFunction = "Blazor._internal.domWrapper.focus";
@@ -487,7 +490,7 @@ public sealed class AiScoreComponentsTests
         Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
 
         Assert.False(importing.IsCompleted);
-        Assert.All(Controls(renderer), control => Assert.True(IsDisabled(control), $"{control.Name} {control.Text}"));
+        Assert.Equal("Cancel", Assert.Single(Controls(renderer), control => !IsDisabled(control)).Text);
         Assert.Contains("prelude.png", DropZoneProgress(renderer).Text, StringComparison.Ordinal);
 
         conversion.SetResult(ConvertedScore());
@@ -503,23 +506,253 @@ public sealed class AiScoreComponentsTests
     public async Task ScoreFilePicker_ImportConfirmedDuringAnExercise_ShowsItsProgressAtOnce()
     {
         var answer = new TaskCompletionSource<bool>();
-        var conversion = new TaskCompletionSource<HttpResponseMessage>();
-        var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = conversion.Task };
-        await using var services = CreateServices(handler, new BrowserRuntime());
+        var file = new Pipe();
+        await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<ScoreFilePicker>(new() { [nameof(ScoreFilePicker.ConfirmReplaceAsync)] = () => answer.Task });
 
-        Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
+        Task importing = renderer.SelectFileAsync(new FileStub("prelude.musicxml") { Content = file.Reader.AsStream() });
         Assert.False(IsDisabled(FileInput(renderer)));
         await renderer.Dispatcher.InvokeAsync(() => answer.SetResult(true));
 
         Assert.False(importing.IsCompleted);
         Assert.True(IsDisabled(FileInput(renderer)));
-        Assert.Contains("prelude.png", DropZoneProgress(renderer).Text, StringComparison.Ordinal);
+        Assert.Contains("prelude.musicxml", DropZoneProgress(renderer).Text, StringComparison.Ordinal);
+
+        await file.Writer.CompleteAsync();
+        await importing;
+        Assert.False(IsDisabled(FileInput(renderer)));
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_WaitingInLine_ShowsThePlace()
+    {
+        var time = new FakeTimeProvider();
+        var conversion = new TaskCompletionSource<HttpResponseMessage>();
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = conversion.Task, Ahead = 2 };
+        await using var services = CreateServices(handler, new BrowserRuntime(), time: time);
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+        Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
+        Assert.Contains("Importing score…", DropZoneProgress(renderer).Text, StringComparison.Ordinal);
+
+        time.Advance(ServerImport.FirstQuestion);
+        await WaitForProgressAsync(renderer, "2 ahead of you");
+        Assert.Contains("Waiting in line…", DropZoneProgress(renderer).Text, StringComparison.Ordinal);
+        handler.Ahead = 0;
+        time.Advance(ServerImport.QuestionInterval);
+        await WaitForProgressAsync(renderer, "You're next");
+        handler.Ahead = null;
+        time.Advance(ServerImport.QuestionInterval);
+        await WaitForProgressAsync(renderer, "Importing score…");
 
         conversion.SetResult(ConvertedScore());
         await importing;
+        Assert.Contains("Imported prelude", ImportResult(renderer).Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScoreFilePicker_ImportCancelled_LeavesThePickerAsItWas(bool isAiImport)
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0))
+        {
+            Remembered = true, Conversion = new TaskCompletionSource<HttpResponseMessage>().Task,
+        };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+        if (isAiImport)
+        {
+            await renderer.RequestAiAsync();
+        }
+
+        string before = Shown(renderer);
+        Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
+
+        await renderer.ClickAsync("Cancel");
+        await importing;
+
+        Assert.EndsWith("/leave", handler.Paths[^1], StringComparison.Ordinal);
+        Assert.Equal(before, Shown(renderer));
+    }
+
+    /// <summary>The recognizer did not fail, so a second one has nothing to offer.</summary>
+    [Fact]
+    public async Task ScoreFilePicker_LineIsFull_SaysSoAndOffersNoSecondAttempt()
+    {
+        var refusal = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("Too many people are waiting.") };
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(refusal) };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+
+        Assert.Contains("Too many people are waiting.", Alert(renderer).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(renderer.Elements(), element => element.Text.Trim() == AlternateRecognizerButton);
         Assert.False(IsDisabled(FileInput(renderer)));
+    }
+
+    /// <summary>The same file would need as much again, also without the review and in the alternate recognizer.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScoreFilePicker_ServerStopsTheImport_SaysWhatToDoAndOffersNoSecondAttempt(bool isAi)
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(StoppedImport()) };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+        if (isAi)
+        {
+            await renderer.RequestAiAsync();
+        }
+
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+
+        AssertOnlyAnotherFileHelps(renderer);
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_ServerStopsTheImportWithoutAi_OffersNoSecondAttempt()
+    {
+        var refusal = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("Too many people are waiting.") };
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(refusal) };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RequestAiAsync();
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+        handler.Conversion = Task.FromResult(StoppedImport());
+
+        await renderer.ClickAsync("Import without AI");
+
+        AssertOnlyAnotherFileHelps(renderer);
+    }
+
+    private static HttpResponseMessage StoppedImport()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.GatewayTimeout) { Content = new StringContent("Import a smaller part.") };
+        response.Headers.Add(ScoreImageApi.ImportStoppedHeader, "true");
+        return response;
+    }
+
+    private static void AssertOnlyAnotherFileHelps(InteractiveRenderer renderer)
+    {
+        Assert.EndsWith("Import a smaller part.", Alert(renderer).Text.Trim(), StringComparison.Ordinal);
+        Assert.DoesNotContain(renderer.Elements(), element =>
+            element.Text.Trim() is AlternateRecognizerButton or "Retry AI import" or "Import without AI");
+        Assert.False(IsDisabled(FileInput(renderer)));
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_ImportEndsWhileTheLearnerPlays_WaitsUntilItIsOpened()
+    {
+        bool isPlaying = true;
+        bool mayReplace = false;
+        var opened = new List<ScoreImportSelection>();
+        var announced = new List<string>();
+        HttpResponseMessage converted = ConvertedScore();
+        converted.Headers.Add(ScoreImageApi.ImportWarningsHeader, "measure 4 may be misread");
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(converted) };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>(new()
+        {
+            [nameof(ScoreFilePicker.IsPlaying)] = () => isPlaying,
+            [nameof(ScoreFilePicker.ConfirmReplaceAsync)] = () => Task.FromResult(mayReplace),
+            [nameof(ScoreFilePicker.ScoreLoaded)] = EventCallback.Factory.Create<ScoreImportSelection>(this, opened.Add),
+            [nameof(ScoreFilePicker.ImportReady)] = EventCallback.Factory.Create<string>(this, announced.Add),
+        });
+
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+        Assert.Empty(opened);
+        Assert.Equal(["prelude is ready"], announced);
+        Assert.Equal("prelude is ready", ImportResult(renderer).Text.Trim());
+
+        // The learner keeps the exercise: the score waits on. It also outlasts another score.
+        await renderer.ClickAsync("Open score");
+        Assert.Empty(opened);
+        mayReplace = true;
+        await renderer.SelectFileAsync(new FileStub("other.mxl") { Content = await ConvertedScore().Content.ReadAsStreamAsync() });
+        Assert.Single(opened);
+
+        await renderer.ClickAsync("Open score");
+        Assert.Equal(["other", "prelude"], opened.Select(selection => selection.Score.Title));
+        Assert.Contains("Imported prelude", ImportResult(renderer).Text, StringComparison.Ordinal);
+        Assert.Contains("measure 4 may be misread", ImportResult(renderer).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(renderer.Elements(), element => element.Text.Trim() == "Open score");
+    }
+
+    [Fact]
+    public async Task Piano_ImportEndsDuringAnExercise_KeepsTheExerciseUntilTheScoreIsOpened()
+    {
+        var conversion = new TaskCompletionSource<HttpResponseMessage>();
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = conversion.Task };
+        await using var services = CreatePageServices(handler, new ScoreStoreStub(new SavedScorePage([], 0)));
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+        Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
+        await renderer.ClickAsync(IsRunButton("Start exercise"));
+
+        await renderer.Dispatcher.InvokeAsync(() => conversion.SetResult(ConvertedScore()));
+        await importing;
+
+        Assert.Contains(renderer.Elements(), element => element.Name == "button" && IsRunButton("End exercise")(element));
+        Assert.Contains(renderer.Elements(), element =>
+            element.Attribute("role") == "status" && element.Text == "prelude is ready. Open it in Scores.");
+        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("aria-labelledby") == "loaded-score-heading");
+
+        await ConfirmClickAsync(renderer, button => button.Text.Trim() == "Open score");
+        Assert.Contains("prelude", LoadedScore(renderer).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>The changes to make by hand would read as changes to the score that is on the staff until then.</summary>
+    [Theory]
+    [InlineData("Open score")]
+    [InlineData(ImprovedTitle)]
+    public async Task Piano_ReviewedImportEndsDuringAnExercise_ListsItsChangesToMakeByHandOnceItIsOpened(string opened)
+    {
+        await using var services = CreatePageServices(ReviewingServer(), MinuetStore());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<Piano>();
+        await renderer.RequestAiAsync();
+        await renderer.ClickAsync(IsRunButton("Start exercise"));
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+        Assert.Empty(ManualFixes(renderer));
+
+        await ConfirmClickAsync(renderer, IsOpenMinuet);
+        Assert.Empty(ManualFixes(renderer));
+        await renderer.ClickAsync(opened == ImprovedTitle ? IsOpen(ImprovedTitle) : button => button.Text.Trim() == opened);
+
+        Assert.Contains(ImprovedTitle, LoadedScore(renderer).Text, StringComparison.Ordinal);
+        Assert.Equal([ManualFix], ManualFixes(renderer));
+        Assert.DoesNotContain(renderer.Elements(), element => element.Text.Trim() == "Open score");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScoreFilePicker_RefusedAiImportRetriedAndCancelled_OffersBothWaysAgain(bool isWithoutAi)
+    {
+        var refusal = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("Too many people are waiting.") };
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(refusal) };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RequestAiAsync();
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+        Assert.Contains("Too many people are waiting.", Alert(renderer).Text, StringComparison.Ordinal);
+        handler.Conversion = new TaskCompletionSource<HttpResponseMessage>().Task;
+
+        Task importing = renderer.ClickAsync(isWithoutAi ? "Import without AI" : "Retry AI import");
+        await renderer.ClickAsync("Cancel");
+        await importing;
+
+        Assert.Contains(Controls(renderer), control => control.Text.Trim() == "Import without AI" && !IsDisabled(control));
+        Assert.Contains(Controls(renderer), control => control.Text.Trim() == "Retry AI import" && !IsDisabled(control));
     }
 
     [Theory]
@@ -858,6 +1091,48 @@ public sealed class AiScoreComponentsTests
         Assert.False(IsDisabled(FileInput(renderer)));
     }
 
+    /// <summary>The hosted site keeps serving the app while the server behind it, with both recognizers, is off.</summary>
+    [Fact]
+    public async Task ScoreFilePicker_ImageWhileTheServerIsOff_SaysSoAndOffersNoSecondAttempt()
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0)) { IsServerOff = true };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.RenderAsync<ScoreFilePicker>();
+
+        await renderer.SelectFileAsync(new FileStub("prelude.png"));
+
+        Assert.Contains(ServerOff, Alert(renderer).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(renderer.Elements(), element => element.Text.Trim() == AlternateRecognizerButton);
+    }
+
+    [Fact]
+    public async Task ScoreFilePicker_KeyEnteredWhileTheServerIsOff_SaysSoAtTheKeyField()
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0)) { IsServerOff = true };
+        await using var services = CreateServices(handler, new BrowserRuntime());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await EnterKeyAsync(renderer);
+
+        Assert.Contains(ServerOff, Alert(renderer).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>The file stays ready, so it can go through once the server is back on.</summary>
+    [Fact]
+    public async Task Piano_AiImportWhileTheServerIsOff_SaysSoAndKeepsTheFile()
+    {
+        var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(PageHandler.ServerOffPage()) };
+        await using var services = CreatePageServices(handler, MinuetStore());
+        await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await ImportWithAiAsync(renderer);
+
+        Assert.Contains(renderer.Elements(), element =>
+            element.Attribute("id") == "score-file-error" && element.Text.Contains(ServerOff, StringComparison.Ordinal));
+        Assert.Contains(renderer.Elements(), element => element.Name == "button" && element.Text.Trim() == "Retry AI import");
+    }
+
     [Fact]
     public async Task ScoreFilePicker_ServerUnreachableForTheAlternateRecognizer_SaysSoInPlainWords()
     {
@@ -956,7 +1231,7 @@ public sealed class AiScoreComponentsTests
             rename < html.IndexOf("Delete Older score", StringComparison.Ordinal));
     }
 
-    private static ServiceProvider CreateServices(PageHandler handler, IJSRuntime? jsRuntime = null, string scheme = "https")
+    private static ServiceProvider CreateServices(PageHandler handler, IJSRuntime? jsRuntime = null, string scheme = "https", TimeProvider? time = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -964,7 +1239,7 @@ public sealed class AiScoreComponentsTests
         services.AddSingleton(new ScoreFileImporter(client));
         services.AddSingleton<ISavedScoreStore>(new ScoreStoreStub(handler.Page));
         services.AddSingleton(jsRuntime ?? new NoopJsRuntime());
-        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(time ?? TimeProvider.System);
         return services.BuildServiceProvider();
     }
 
@@ -1032,17 +1307,34 @@ public sealed class AiScoreComponentsTests
         /// <summary>The server forgets a key once this is done; at once if a test sets nothing.</summary>
         internal Task Forgetting { get; init; } = Task.CompletedTask;
 
+        /// <summary>Whether CloudFront answers every request, because the server behind it is off.</summary>
+        internal bool IsServerOff { get; init; }
+
         internal ScoreImageAiRefusal? RestoreRefusal { get; init; }
         /// <summary>The answer to an image sent for recognition: by either recognizer, with or without AI review.</summary>
-        internal Task<HttpResponseMessage>? Conversion { get; init; }
+        internal Task<HttpResponseMessage>? Conversion { get; set; }
+
+        /// <summary>How many imports have their turn before the page's own, while that one waits.</summary>
+        internal int? Ahead { get; set; }
+
         internal ScoreImageAiKeyRequest? Submission { get; private set; }
         internal string? Forgotten { get; private set; }
 
         internal List<string> Paths { get; } = [];
 
+        internal static HttpResponseMessage ServerOffPage() => new(HttpStatusCode.GatewayTimeout)
+        {
+            Content = new StringContent("<HTML><H1>504 Gateway Timeout ERROR</H1></HTML>", Encoding.UTF8, "text/html"),
+        };
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
+            if (IsServerOff)
+            {
+                return ServerOffPage();
+            }
+
             switch (request.RequestUri.AbsolutePath)
             {
                 case "/" + ScoreImageApi.RestoreAiKeyRoute:
@@ -1072,7 +1364,11 @@ public sealed class AiScoreComponentsTests
                     };
                 case "/api/score-images/convert" or "/" + ScoreImageApi.AiConversionRoute or
                     "/" + ScoreImageApi.AlternateConversionRoute:
-                    return await Conversion!;
+                    return await Conversion!.WaitAsync(cancellationToken);
+                case string path when path.StartsWith("/" + ScoreImageApi.ImportLineRoute, StringComparison.Ordinal):
+                    return request.Method == HttpMethod.Get
+                        ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new ImportLinePosition(Ahead)) }
+                        : new HttpResponseMessage(HttpStatusCode.NoContent);
                 default:
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Page) };
             }
@@ -1202,6 +1498,27 @@ public sealed class AiScoreComponentsTests
 
     private static RenderedElement FileInput(InteractiveRenderer renderer) =>
         Assert.Single(renderer.Elements(), element => element.Attribute("type") == "file");
+
+    // The run button in the grand staff's header, whose text differs by the width of the page.
+    private static Func<RenderedElement, bool> IsRunButton(string text) => button =>
+        button.Attribute("class")?.Contains("run", StringComparison.Ordinal) == true && button.Text.Contains(text, StringComparison.Ordinal);
+
+    // Presses a button that asks first, and says yes.
+    private static async Task ConfirmClickAsync(InteractiveRenderer renderer, Func<RenderedElement, bool> isButton)
+    {
+        Task clicking = renderer.ClickAsync(isButton);
+        await renderer.AnswerAsync(isConfirmed: true);
+        await clicking;
+    }
+
+    private static async Task WaitForProgressAsync(InteractiveRenderer renderer, string expected)
+    {
+        for (int attempt = 0; !DropZoneProgress(renderer).Text.Contains(expected, StringComparison.Ordinal); attempt++)
+        {
+            Assert.True(attempt < 1000, $"The drop zone never said '{expected}': {DropZoneProgress(renderer).Text}");
+            await Task.Delay(TimeSpan.FromMilliseconds(5));
+        }
+    }
 
     private static bool IsDisabled(RenderedElement control) => control.Attributes.GetValueOrDefault("disabled") is true;
 
@@ -1360,6 +1677,10 @@ public sealed class AiScoreComponentsTests
         internal Task AnswerAsync(ConfirmDialogModule module, bool isConfirmed) =>
             Dispatcher.InvokeAsync(() => module.OpenedBy!.Value.HandleClosed(isConfirmed));
 
+        /// <summary>Answers the page's own confirmation.</summary>
+        internal Task AnswerAsync(bool isConfirmed) => Dispatcher.InvokeAsync(() =>
+            Components(rootComponentId).OfType<ConfirmDialog>().Single(dialog => dialog.Id == "confirm-dialog").HandleClosed(isConfirmed));
+
         /// <summary>Every element on the page now, in document order, those of child components included.</summary>
         internal IReadOnlyList<RenderedElement> Elements()
         {
@@ -1479,9 +1800,20 @@ public sealed class AiScoreComponentsTests
         }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            identifier == "import" && args is ["./js/confirm-dialog.js"]
-                ? ValueTask.FromResult((TValue)(object)ConfirmDialog)
-                : throw new InvalidOperationException($"Unexpected browser call {identifier}.");
+            identifier == "import" && args is ["./js/confirm-dialog.js"] ? ValueTask.FromResult((TValue)(object)ConfirmDialog)
+            : identifier == "import" && args is ["./js/import-line.js"] ? ValueTask.FromResult((TValue)(object)new ImportLineModule())
+            : throw new InvalidOperationException($"Unexpected browser call {identifier}.");
+    }
+
+    /// <summary>import-line.js, on a page that never closes.</summary>
+    private sealed class ImportLineModule : IJSObjectReference
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => ValueTask.FromResult(default(TValue)!);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            ValueTask.FromResult(default(TValue)!);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     /// <summary>A chosen file. Its bytes do not matter: the server's answer is fixed.</summary>
@@ -1495,8 +1827,9 @@ public sealed class AiScoreComponentsTests
 
         public string ContentType => string.Empty;
 
-        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) =>
-            new MemoryStream(new byte[size]);
+        internal Stream Content { get; init; } = new MemoryStream(new byte[size]);
+
+        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => Content;
     }
 
     /// <summary>confirm-dialog.js: remembers which dialog it opened, so a test can answer it as the learner would.</summary>

@@ -11,6 +11,8 @@ public sealed class AudiverisImageScoreConverterTests
 {
     private const string PdfResolution = "org.audiveris.omr.image.ImageLoading.pdfResolution=";
     private const string ImpliedTriplets = "org.audiveris.omr.sheet.ProcessingSwitches.implicitTuplets=true";
+    // What Java 25 writes when it ends for this reason, in an Audiveris log.
+    private const string OutOfMemory = "Terminating due to java.lang.OutOfMemoryError: Java heap space";
     private const string TextResolution = "org.audiveris.omr.text.tesseract.TesseractOrder.typicalImageResolution=";
 
     [Fact]
@@ -30,7 +32,7 @@ public sealed class AudiverisImageScoreConverterTests
         var converter = CreateConverter(runner);
         await using var source = new MemoryStream(pdf);
 
-        AudiverisReading reading = await converter.ConvertAsync(source, "score.PDF", CancellationToken.None);
+        AudiverisReading reading = await converter.ConvertAsync(source, "score.PDF", CancellationToken.None, CancellationToken.None);
 
         Assert.Equal(expected, reading.CompressedMusicXml);
         Assert.Equal("the log", reading.Log);
@@ -84,7 +86,7 @@ public sealed class AudiverisImageScoreConverterTests
         Assert.Equal(CreateScore(3), reading.CompressedMusicXml);
     }
 
-    public static TheoryData<string> FailedReadings => ["exit", "no score", "two scores", "timeout", "not loadable"];
+    public static TheoryData<string> FailedReadings => ["exit", "no score", "two scores", "timeout", "not loadable", "memory"];
 
     [Theory]
     [MemberData(nameof(FailedReadings))]
@@ -106,6 +108,44 @@ public sealed class AudiverisImageScoreConverterTests
         var runner = new FakePdfRunner(resolution => Fail(resolution == "300" ? "two scores" : "timeout"));
 
         await Assert.ThrowsAsync<NotSupportedException>(() => ConvertPdfAsync(runner));
+    }
+
+    [Fact]
+    public async Task ConvertAsync_PdfNeedsTooMuchMemory_IsStoppedForThat()
+    {
+        var runner = new FakePdfRunner(_ => Fail("memory"));
+
+        var exception = await Assert.ThrowsAsync<ImportStoppedException>(() => ConvertPdfAsync(runner));
+
+        Assert.Equal(ImportLimit.Memory, exception.Limit);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_ImageNeedsTooMuchMemory_IsStoppedForThat()
+    {
+        var runner = new FakeAudiverisProcessRunner(_ => new AudiverisProcessResult(3, string.Empty, OutOfMemory));
+        using Image<L8> image = ScorePhotoGeometryTests.CreatePage(curved: false);
+        await using var source = new MemoryStream();
+        await image.SaveAsPngAsync(source);
+        source.Position = 0;
+
+        var exception = await Assert.ThrowsAsync<ImportStoppedException>(() =>
+            CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None, CancellationToken.None));
+
+        Assert.Equal(ImportLimit.Memory, exception.Limit);
+    }
+
+    // Without a limit, Audiveris uses the one of its own installation.
+    [Theory]
+    [InlineData(1024, "-Xmx1024m -XX:+ExitOnOutOfMemoryError")]
+    [InlineData(null, null)]
+    public async Task ConvertAsync_MemoryLimit_HoldsForEveryReading(int? megabytes, string? expected)
+    {
+        var runner = new FakePdfRunner(_ => Reading(3));
+
+        await ConvertPdfAsync(runner, memoryLimitMegabytes: megabytes);
+
+        Assert.All(runner.Commands, command => Assert.Equal(expected, command.JavaOptions));
     }
 
     [Theory]
@@ -230,9 +270,100 @@ public sealed class AudiverisImageScoreConverterTests
             throw new OperationCanceledException(cancellation.Token);
         });
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConvertPdfAsync(runner, cancellationToken: cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConvertPdfAsync(runner, cancellationToken: cancellation.Token, turn: cancellation.Token));
 
         Assert.All(runner.Commands, command => Assert.False(Directory.Exists(Path.GetDirectoryName(command.Arguments[^1]))));
+    }
+
+    // A retry only improves the score, so an import that has no time left for it is as good as one that needs none.
+    [Theory]
+    [InlineData("350")]
+    [InlineData("300 triplets")]
+    public async Task ConvertAsync_TurnEndsDuringAnotherReading_KeepsTheFinishedOne(string unfinished)
+    {
+        using var turn = new CancellationTokenSource();
+        using var hasFinished = new ManualResetEventSlim();
+        var runner = new FakePdfRunner(reading =>
+        {
+            if (reading == unfinished)
+            {
+                hasFinished.Wait(TimeSpan.FromSeconds(10));
+                turn.Cancel();
+                throw new OperationCanceledException(turn.Token);
+            }
+
+            hasFinished.Set();
+            return Reading(3, 3, 4);
+        });
+
+        AudiverisReading kept = await ConvertPdfAsync(runner, turn: turn.Token);
+
+        Assert.Equal(CreateScore(3, 3, 4), kept.CompressedMusicXml);
+    }
+
+    [Theory]
+    [InlineData("score.pdf")]
+    [InlineData("photo.png")]
+    public async Task ConvertAsync_TurnEndsAfterAFailedReading_Stops(string name)
+    {
+        using var turn = new CancellationTokenSource();
+        int calls = 0;
+        var runner = new FakeAudiverisProcessRunner(_ =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                return new AudiverisProcessResult(1, "no staves");
+            }
+
+            turn.Cancel();
+            throw new OperationCanceledException(turn.Token);
+        });
+        await using var source = new MemoryStream();
+        if (name.EndsWith(".pdf", StringComparison.Ordinal))
+        {
+            await source.WriteAsync("%PDF-1.4 <</Type/Page>>"u8.ToArray());
+        }
+        else
+        {
+            using Image<L8> image = ScorePhotoGeometryTests.CreatePage(curved: true);
+            await image.SaveAsPngAsync(source);
+        }
+
+        source.Position = 0;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateConverter(runner).ConvertAsync(source, name, turn.Token, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ConvertAsync_TurnEndsDuringTheRetryOfAPhoto_KeepsTheFirstReading()
+    {
+        using var turn = new CancellationTokenSource();
+        byte[] score = new RecognizedPage(bars: 6).AddGoodBars(0, 1, 2, 3, 4, 5).CreateMusicXml();
+        byte[] project = new RecognizedPage(bars: 3).AddGoodBars(0, 1, 2).CreateProject(sheet =>
+            sheet.Descendants("system").Single().AddAfterSelf(new System.Xml.Linq.XElement(sheet.Descendants("system").Single())));
+        int calls = 0;
+        var runner = new FakeAudiverisProcessRunner(command =>
+        {
+            if (++calls > 1)
+            {
+                turn.Cancel();
+                throw new OperationCanceledException(turn.Token);
+            }
+
+            string output = GetArgumentAfter(command.Arguments, "-output");
+            File.WriteAllBytes(Path.Combine(output, "score.mxl"), score);
+            File.WriteAllBytes(Path.Combine(output, "score.omr"), project);
+            return new AudiverisProcessResult(0, string.Empty);
+        });
+        using Image<L8> image = ScorePhotoGeometryTests.CreatePage(curved: true);
+        await using var source = new MemoryStream();
+        await image.SaveAsPngAsync(source);
+        source.Position = 0;
+
+        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", turn.Token, CancellationToken.None);
+
+        Assert.Equal(6, MusicXmlArchive.Open(result.CompressedMusicXml).Score.Descendants("measure").Count());
     }
 
     [Fact]
@@ -242,7 +373,7 @@ public sealed class AudiverisImageScoreConverterTests
         var converter = CreateConverter(runner);
         await using var source = new MemoryStream(new byte[1024].Concat("%PDF-"u8.ToArray()).ToArray());
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None, CancellationToken.None));
         Assert.Null(runner.Command);
     }
 
@@ -259,7 +390,7 @@ public sealed class AudiverisImageScoreConverterTests
         var converter = CreateConverter(runner);
         await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
 
-        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => converter.ConvertAsync(source, "score.pdf", CancellationToken.None, CancellationToken.None));
         Assert.Contains("PDF", exception.Message, StringComparison.Ordinal);
     }
 
@@ -281,7 +412,7 @@ public sealed class AudiverisImageScoreConverterTests
         var converter = CreateConverter(runner, "custom-audiveris");
         await using var source = new MemoryStream(imageBytes);
 
-        AudiverisReading result = await converter.ConvertAsync(source, "piano-example.jpg", CancellationToken.None);
+        AudiverisReading result = await converter.ConvertAsync(source, "piano-example.jpg", CancellationToken.None, CancellationToken.None);
 
         Assert.Equal(expectedMusicXml, result.CompressedMusicXml);
         Assert.Equal([1, 2], result.Project);
@@ -326,7 +457,7 @@ public sealed class AudiverisImageScoreConverterTests
         await image.SaveAsPngAsync(source);
         source.Position = 0;
 
-        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None);
+        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None, CancellationToken.None);
 
         Assert.Equal(2, calls);
         Assert.Equal(6, MusicXmlArchive.Open(result.CompressedMusicXml).Score.Descendants("measure").Count());
@@ -351,7 +482,7 @@ public sealed class AudiverisImageScoreConverterTests
         await image.SaveAsPngAsync(source);
         source.Position = 0;
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None, CancellationToken.None));
         Assert.Equal(3, calls);
     }
 
@@ -380,7 +511,7 @@ public sealed class AudiverisImageScoreConverterTests
         await image.SaveAsPngAsync(source);
         source.Position = 0;
 
-        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None);
+        AudiverisReading result = await CreateConverter(runner).ConvertAsync(source, "photo.png", CancellationToken.None, CancellationToken.None);
 
         Assert.Equal(3, widths.Count);
         Assert.Equal(image.Width * 3 / 2, widths[2]);
@@ -396,7 +527,7 @@ public sealed class AudiverisImageScoreConverterTests
         await using var source = new MemoryStream(await CreateImageBytesAsync(saveAsJpeg: false));
 
         var exception = await Assert.ThrowsAsync<InvalidDataException>(
-            () => converter.ConvertAsync(source, "score.png", CancellationToken.None));
+            () => converter.ConvertAsync(source, "score.png", CancellationToken.None, CancellationToken.None));
 
         Assert.Contains("No staff lines found.", exception.Message);
     }
@@ -410,21 +541,24 @@ public sealed class AudiverisImageScoreConverterTests
         await using var source = new MemoryStream(await CreateImageBytesAsync(saveAsJpeg: true));
 
         var exception = await Assert.ThrowsAsync<InvalidDataException>(
-            () => converter.ConvertAsync(source, "score.jpg", CancellationToken.None));
+            () => converter.ConvertAsync(source, "score.jpg", CancellationToken.None, CancellationToken.None));
 
         Assert.Contains("did not produce", exception.Message);
     }
 
-    private static AudiverisImageScoreConverter CreateConverter(IAudiverisProcessRunner runner, string executable = "audiveris") => new(
-        new AudiverisOptions(executable, TimeSpan.FromMinutes(2)), runner, new AudiverisMusicXmlNormalizer(),
+    private static AudiverisImageScoreConverter CreateConverter(
+        IAudiverisProcessRunner runner, string executable = "audiveris", int? memoryLimitMegabytes = null) => new(
+        new AudiverisOptions(executable, TimeSpan.FromMinutes(2), memoryLimitMegabytes), runner, new AudiverisMusicXmlNormalizer(),
         NullLogger<AudiverisImageScoreConverter>.Instance);
 
     private static async Task<AudiverisReading> ConvertPdfAsync(
-        FakePdfRunner runner, int pages = 1, CancellationToken cancellationToken = default)
+        FakePdfRunner runner, int pages = 1, CancellationToken cancellationToken = default, CancellationToken turn = default,
+        int? memoryLimitMegabytes = null)
     {
         string pageObjects = string.Concat(Enumerable.Repeat("<</Type/Page>>", pages));
         await using var source = new MemoryStream(Encoding.Latin1.GetBytes("%PDF-1.4 " + pageObjects));
-        return await CreateConverter(runner).ConvertAsync(source, "score.pdf", cancellationToken);
+        return await CreateConverter(runner, memoryLimitMegabytes: memoryLimitMegabytes)
+            .ConvertAsync(source, "score.pdf", turn, cancellationToken);
     }
 
     private static byte[] CreateScore(params int[] quartersPerBar) =>
@@ -438,6 +572,7 @@ public sealed class AudiverisImageScoreConverterTests
         "no score" => new FakeReading([]),
         "two scores" => new FakeReading([CreateScore(3), CreateScore(3)]),
         "timeout" => throw new TimeoutException(),
+        "memory" => new FakeReading([], OutOfMemory, ExitCode: 3),
         "not loadable" => new FakeReading([[1, 2, 3]]),
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
     };

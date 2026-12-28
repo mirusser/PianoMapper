@@ -6,11 +6,15 @@ namespace PianoMapper.Server.Omr;
 
 internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
 {
+    /// <summary>A killed process is gone within milliseconds, unless the disk or the system is in trouble.</summary>
+    private static readonly TimeSpan MaximumFarewell = TimeSpan.FromSeconds(10);
+
     public async Task<AudiverisProcessResult> RunAsync(
         AudiverisCommand command,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var startInfo = new ProcessStartInfo
         {
             FileName = command.ExecutablePath,
@@ -29,6 +33,11 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
             startInfo.Environment.Remove(name);
         }
 
+        if (command.JavaOptions is not null)
+        {
+            startInfo.Environment["_JAVA_OPTIONS"] = command.JavaOptions;
+        }
+
         using var process = new Process { StartInfo = startInfo };
         try
         {
@@ -41,36 +50,45 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
                 exception);
         }
 
-        Task<string> standardOutput = ReadLogAsync(process.StandardOutput, cancellationToken);
-        Task<string> standardError = ReadLogAsync(process.StandardError, cancellationToken);
+        Task<string> standardOutput = ReadLogAsync(process.StandardOutput);
+        Task<string> standardError = ReadLogAsync(process.StandardError);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
         try
         {
             await process.WaitForExitAsync(timeoutSource.Token);
+            await Task.WhenAll(standardOutput, standardError).WaitAsync(timeoutSource.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            TryKill(process);
+            await StopAsync();
             throw new TimeoutException($"Audiveris did not finish within {timeout.TotalSeconds:F0} seconds.");
         }
         catch (OperationCanceledException)
         {
-            TryKill(process);
+            await StopAsync();
             throw;
         }
 
         return new AudiverisProcessResult(process.ExitCode, await standardError, await standardOutput);
+
+        // The next import must not start while this one's processes still have the memory. They share the pipes, which
+        // end with the last of them.
+        async Task StopAsync()
+        {
+            TryKill(process);
+            await Task.WhenAny(Task.WhenAll(standardOutput, standardError), Task.Delay(MaximumFarewell, CancellationToken.None));
+        }
     }
 
     // Keep draining both pipes after the limit so a noisy recognizer cannot block on a full pipe.
-    private static async Task<string> ReadLogAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task<string> ReadLogAsync(StreamReader reader)
     {
         const int maximumCharacters = 1024 * 1024;
         var log = new StringBuilder();
         char[] buffer = new char[8192];
         int read;
-        while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
+        while ((read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
         {
             log.Append(buffer, 0, Math.Min(read, maximumCharacters - log.Length));
         }

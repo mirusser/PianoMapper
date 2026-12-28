@@ -12,7 +12,7 @@ internal sealed record OpenRouterScoreReviewOptions(
     Uri Endpoint,
     TimeSpan Timeout,
     int MaximumImageBytes = ScoreImageApi.MaximumImageBytes,
-    int MaximumXmlBytes = MusicXmlArchive.MaximumXmlBytes,
+    int MaximumXmlBytes = OpenRouterScoreReviewOptions.DefaultMaximumXmlBytes,
     int MaximumResponseBytes = OpenRouterScoreReviewOptions.DefaultMaximumResponseBytes)
 {
     internal const string DefaultEndpoint = "https://openrouter.ai/api/v1/chat/completions";
@@ -22,6 +22,10 @@ internal sealed record OpenRouterScoreReviewOptions(
 
     internal const int DefaultTimeoutSeconds = 120;
     internal const int MaximumTimeoutSeconds = 3600;
+
+    /// <summary>Smaller than a recognized score may be: the learner pays for every part of it that the model reads.</summary>
+    internal const int DefaultMaximumXmlBytes = 1024 * 1024;
+
     internal const int DefaultMaximumResponseBytes = 128 * 1024;
 
     /// <summary>Enabled with a model: what the AI routes require and the capability route reports.</summary>

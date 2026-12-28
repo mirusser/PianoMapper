@@ -38,7 +38,8 @@ internal static class OpenRouterScoreReviewConfiguration
             Model = section["Model"],
             Timeout = TimeSpan.FromSeconds(timeoutSeconds),
             MaximumImageBytes = ReadBounded(section, "MaximumImageBytes", ScoreImageApi.MaximumImageBytes, ScoreImageApi.MaximumImageBytes),
-            MaximumXmlBytes = ReadBounded(section, "MaximumXmlBytes", MusicXmlArchive.MaximumXmlBytes, MusicXmlArchive.MaximumXmlBytes),
+            MaximumXmlBytes = ReadBounded(section, "MaximumXmlBytes",
+                OpenRouterScoreReviewOptions.DefaultMaximumXmlBytes, OpenRouterScoreReviewOptions.DefaultMaximumXmlBytes),
             MaximumResponseBytes = ReadBounded(section, "MaximumResponseBytes",
                 OpenRouterScoreReviewOptions.DefaultMaximumResponseBytes, OpenRouterScoreReviewOptions.DefaultMaximumResponseBytes),
         };
