@@ -143,6 +143,7 @@ Resources:
         SampledRequestsEnabled: false
       Rules:
         # A first visit makes about 450 requests, so this leaves room for 20 people behind one address at a demo.
+        # The Free plan refuses rules that look at the path, so /api/ cannot have a lower limit of its own.
         - Name: LimitRequestsPerAddress
           Priority: 0
           Action:
@@ -155,29 +156,6 @@ Resources:
           VisibilityConfig:
             CloudWatchMetricsEnabled: false
             MetricName: LimitRequestsPerAddress
-            SampledRequestsEnabled: false
-        # During an import, the app asks for its place in the line 12 times a minute. That makes about 1,200 requests in five
-        # minutes for a room of 20 people who all import.
-        - Name: LimitApiRequestsPerAddress
-          Priority: 1
-          Action:
-            Block: {}
-          Statement:
-            RateBasedStatement:
-              AggregateKeyType: IP
-              EvaluationWindowSec: 300
-              Limit: 2000
-              ScopeDownStatement:
-                ByteMatchStatement:
-                  FieldToMatch:
-                    UriPath: {}
-                  PositionalConstraint: STARTS_WITH
-                  SearchString: /api/
-                  # CloudFront does the same before it matches /api/*, so /x/../api/ reaches the server too.
-                  TextTransformations: [{Priority: 0, Type: URL_DECODE}, {Priority: 1, Type: NORMALIZE_PATH}]
-          VisibilityConfig:
-            CloudWatchMetricsEnabled: false
-            MetricName: LimitApiRequestsPerAddress
             SampledRequestsEnabled: false
 
   Distribution:

@@ -21,7 +21,7 @@ About **$0.03 a month** on AWS. Prices are for us-east-1, checked on 2026-12-27,
 | [S3](https://aws.amazon.com/s3/pricing/) storage, 32 MB | $0.001 a month |
 | S3 requests: $0.005 per 1,000 uploads, $0.0004 per 1,000 reads | $0.001 per deployment, under $0.01 for 50 first visits |
 
-**Unexpected traffic.** A first visit downloads about 30 MB in about 450 requests, so the Free plan covers roughly 2,000 first visits a month. CloudFront never bills more than $0 on this plan. Far above the allowance AWS may slow the site down. One address can make at most 10,000 requests in five minutes, and 2,000 to the server. Only S3 reads could still grow, at $0.40 per million.
+**Unexpected traffic.** A first visit downloads about 30 MB in about 450 requests, so the Free plan covers roughly 2,000 first visits a month. CloudFront never bills more than $0 on this plan. Far above the allowance AWS may slow the site down. One address can make at most 10,000 requests in five minutes. Only S3 reads could still grow, at $0.40 per million.
 
 `ALERT_EMAIL` adds a free email alert for when the AWS account has spent over $5, and again over $10, in a month.
 
@@ -86,7 +86,7 @@ One import ends when it uses too much of the server, and the app tells the learn
 
 They come with the [server's image](../deploy/aws/server/Dockerfile), and `limits.conf` wins over them. On two cores of a desktop PC, Audiveris read 20 pages in three minutes and within the memory. Importing five scanned pages next to two images took almost four minutes, because short PDFs are read twice. To allow more time, raise `Omr__TimeoutSeconds` and `ASPNETCORE_SHUTDOWNTIMEOUTSECONDS` too: they are for one reading and for a new version that waits for running imports. `make` has [neither of the first two limits](make.md#environment-variables).
 
-The web firewall comes before all this. It blocks an address that makes more than 2,000 requests to `/api/` in five minutes, until it slows down. The app asks for its place 12 times a minute during an import, so 20 guests who all import make about 1,200 requests. For more than 30 guests, raise the limit of `LimitApiRequestsPerAddress` in `deploy/aws/site.yaml` too. AWS counts roughly and takes a moment to react, so this stops a flood, not a short burst. With `PRICING_PLAN=pay-as-you-go` there is no firewall.
+The web firewall comes before all this. It blocks an address that makes more than 10,000 requests in five minutes, until it slows down. A first visit makes about 450, and during an import the app asks for its place 12 times a minute. For more than 20 guests behind one address, raise the limit of `LimitRequestsPerAddress` in `deploy/aws/site.yaml` and run `setup` again. The Free plan refuses rules that look at the path, so the server cannot have a lower limit of its own. AWS counts roughly and takes a moment to react, so this stops a flood, not a short burst. With `PRICING_PLAN=pay-as-you-go` there is no firewall.
 
 [Server routes](http-api.md#the-import-line) describes how the server tells visitors apart.
 

@@ -351,6 +351,15 @@ class DeployAwsTests(unittest.TestCase):
         self.assertGreaterEqual(int(settings["Omr__TimeoutSeconds"]), time_limit, "one reading may need all of it")
         self.assertGreaterEqual(int(settings["ASPNETCORE_SHUTDOWNTIMEOUTSECONDS"]), time_limit, "a new version waits for it")
 
+    def test_template_s_firewall_fits_the_free_plan(self):
+        firewall = re.search(r"^  WebAcl:\n(.*?)^  \w+:\n", TEMPLATE.read_text(), re.M | re.S)[1]
+        rules = re.findall(r"^        - Name: ", firewall, re.M)
+        statements = set(re.findall(r"\b(\w+Statement):", firewall))
+
+        self.assertIn(len(rules), range(1, 6))
+        # AWS refuses the plan for a rule that looks at the path, and names only the firewall, not the rule.
+        self.assertEqual({"RateBasedStatement"}, statements)
+
     def test_template_has_the_security_policy_of_the_server(self):
         policy = re.compile(r"default-src 'self';[^\"]*")
         program = (REPOSITORY / "PianoMapper.Server" / "Program.cs").read_text()
