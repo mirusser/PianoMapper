@@ -297,7 +297,8 @@ internal sealed class GrandStaffVerticalFit
 
         foreach (var slur in scene.Slurs)
         {
-            AddArc(slur.Y0, slur.Y1, slur.CurveDirection, GrandStaffSceneBuilder.SlurMaximumApexInStaffSpaces * staffSpace);
+            double outerY = GrandStaffSlurPlacement.GetOuterY(slur, staffSpace);
+            AddArc(outerY, outerY, slur.CurveDirection, apex: 0);
         }
     }
 

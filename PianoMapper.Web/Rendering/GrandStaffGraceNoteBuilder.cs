@@ -40,6 +40,10 @@ internal static class GrandStaffGraceNoteBuilder
             (accidentalChords * AccidentalRoom) + (flaggedChords * FlagRoom) + GapAfter);
     }
 
+    /// <summary>About where canvas.js draws one of a group's chords, for a slur that must keep clear of it.</summary>
+    internal static double EstimateX(GrandStaffGraceGroup group, int chordIndex) =>
+        group.AnchorX - (SceneXPerStaffSpace * (GapAfter + HeadWidth + ((group.Chords.Count - 1 - chordIndex) * ChordDistance)));
+
     /// <summary>The chords of a sequence on the staff that its main note is drawn on.</summary>
     /// <param name="voiceDirection">Where its voice's stems point when its staff has several voices.</param>
     internal static IReadOnlyList<GrandStaffGraceChord> BuildChords(

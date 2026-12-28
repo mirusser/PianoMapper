@@ -257,6 +257,46 @@ public sealed class StarterScoresTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task StarterScores_Rendered_SlursClearTheNotesTheyCover(int starterIndex)
+    {
+        Score score = (await ReadAsync())[starterIndex].Open();
+        for (int first = 0; first < score.Measures.Count; first += 5)
+        {
+            GrandStaffScene scene = GrandStaffSceneBuilder.BuildScore(
+                score, first, visibleMeasureCount: 5, showNoteLabels: false, showFingerings: false, drawRests: true, drawTies: true);
+            double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble) * scene.VerticalFitScale;
+            Staff GetStaff(GrandStaffNote note) =>
+                score.Measures[note.Address!.Value.MeasureIndex].Notes[note.Address.Value.NoteIndex].Staff;
+            foreach (GrandStaffSlur slur in scene.Slurs.Where(slur => slur.StartGrace is null && slur.StopGrace is null))
+            {
+                // One between two staves joins them, and does not keep to a side of the notes.
+                Staff[] staves =
+                [
+                    .. new[] { (X: slur.X0, Y: slur.Y0), (X: slur.X1, Y: slur.Y1) }
+                        .Select(end => scene.Notes.Where(note => note.X == end.X).MinBy(note => Math.Abs(note.Y - end.Y)))
+                        .OfType<GrandStaffNote>()
+                        .Select(GetStaff)
+                        .Distinct(),
+                ];
+                foreach (GrandStaffNote note in scene.Notes.Where(note =>
+                    staves.Length == 1 && GetStaff(note) == staves[0] && note.X > slur.X0 && note.X < slur.X1))
+                {
+                    double share = (note.X - slur.X0) / (slur.X1 - slur.X0);
+                    int sign = slur.CurveDirection == StemDirection.Up ? 1 : -1;
+                    double slurY = (sign * double.Lerp(slur.Y0, slur.Y1, share)) +
+                        (staffSpace * (1 + (3 * share * (1 - share) * Math.Max(0.6, slur.HeightInStaffSpaces))));
+                    Assert.True(
+                        slurY > (sign * note.Y) + (GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces * staffSpace),
+                        $"A slur runs through {note.Label} in measure {note.Address!.Value.MeasureIndex + 1}.");
+                }
+            }
+        }
+    }
+
     // As a piano is played: one press for a unison, and a key goes up just before it is struck again.
     private static IEnumerable<PerformedNote> PlayEachKeyOnce(
         IReadOnlyList<ScoreEvent> events,

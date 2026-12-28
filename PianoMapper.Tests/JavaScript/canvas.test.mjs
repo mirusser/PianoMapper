@@ -6818,6 +6818,31 @@ test("grand staff slurs curve away from the note group, opposite a downward auto
     assert.ok(curveMidY < midpointY);
 });
 
+test("grand staff slurs arch as high as the scene says when the notes under them need more than their length gives", () => {
+    const getSlurHeightInStaffSpaces = heightInStaffSpaces => {
+        const context = renderGrandStaffScene({
+            kind: 0,
+            lines: [
+                { x0: -0.8, y0: 0.2, x1: 0.8, y1: 0.2, kind: 0 },
+                { x0: -0.8, y0: 0.1, x1: 0.8, y1: 0.1, kind: 0 },
+            ],
+            glyphs: [],
+            notes: [],
+            beams: [],
+            slurs: [{ x0: -0.2, y0: 0, x1: 0.2, y1: 0, curveDirection: 0, heightInStaffSpaces }],
+            shouldClipNotesAtClefs: false,
+        });
+        const [slur] = context.filledPathCalls;
+        const [outer, inner] = slur.bezierCurves;
+        return (slur.start.y - ((outer.controlY1 + inner.controlY1) / 2)) / (0.1 * 102);
+    };
+
+    const usualHeight = getSlurHeightInStaffSpaces(undefined);
+    assertClose(getSlurHeightInStaffSpaces(0), usualHeight, "no height from the scene");
+    assertClose(getSlurHeightInStaffSpaces(usualHeight / 2), usualHeight, "less than its length gives");
+    assertClose(getSlurHeightInStaffSpaces(3.4), 3.4, "more than its length gives");
+});
+
 test("grand staff scenes without slurs keep their previous canvas operations", () => {
     const scene = {
         kind: 0,

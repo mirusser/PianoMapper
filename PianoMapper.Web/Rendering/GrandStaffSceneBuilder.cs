@@ -137,12 +137,9 @@ internal static class GrandStaffSceneBuilder
     // A tuplet numeral is canvas.js's fixed 18 px digit, about 13 px tall: 0.9 of a staff space at the 240 px minimum
     // score canvas, where a staff space is 7.5 px.
     private const double TupletNumeralHalfHeightInStaffSpaces = 0.9;
-    // A slur arcs over its end notes by a cubic Bezier whose control points sit at most canvas.js's
-    // slurMaximumHeightInStaffSpaces (1.6) from the line between its tips, which stand one staff space off the notes, so the
-    // arc's highest point is 0.75 of that, plus half its 0.19 staff space thickness.
-    internal const double SlurMaximumApexInStaffSpaces = 1 + (0.75 * 1.6) + 0.095;
-    // A slur's tip is that staff space off a head, and half of one off the middle of a staccato dot.
-    private const double SlurTipDotOverlapInStaffSpaces = 0.5;
+    // A slur's tip is a staff space off a head, and this far off a stem, a dot or a mark that stands outside the head: as far as
+    // canvas.js puts it from a grace note's stem.
+    private const double SlurTipOffsetFromStemInStaffSpaces = 0.4;
     private const double OctaveShiftClearanceInStaffSpaces = 2.25;
     private const double OctaveShiftNoteClearanceInStaffSpaces = 0.5;
     private const double OctaveShiftPeakRiseInStaffSpaces = 0.75;
@@ -470,11 +467,22 @@ internal static class GrandStaffSceneBuilder
             score,
             visibleNotes,
             visibleNoteAddresses,
-            beamOverrides,
             chordOverrides,
-            markedChords,
             graceNotes,
             graceGroups,
+            GetNotationInk(
+                visibleNotes,
+                beamOverrides,
+                chordOverrides,
+                markedChords,
+                accidentalPlaces,
+                graceNotes,
+                graceGroups,
+                glyphs,
+                tupletBrackets,
+                ties,
+                keyFifthsByMeasure,
+                trebleLift),
             scoreUsesBothStaves,
             clampedMeasure,
             lastMeasureIndexExclusive,
@@ -484,9 +492,10 @@ internal static class GrandStaffSceneBuilder
         double trebleNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Treble,
             visibleNotes,
-            IncludeDownwardTiesInNotationBottom(
+            IncludeDownwardTiesAndSlursInNotationBottom(
                 Staff.Treble,
                 ties,
+                slurs,
                 IncludeInkInNotationBottom(
                     Staff.Treble,
                     extraInk,
@@ -513,9 +522,10 @@ internal static class GrandStaffSceneBuilder
         double bassNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Bass,
             visibleNotes,
-            IncludeDownwardTiesInNotationBottom(
+            IncludeDownwardTiesAndSlursInNotationBottom(
                 Staff.Bass,
                 ties,
+                slurs,
                 IncludeInkInNotationBottom(
                     Staff.Bass,
                     extraInk,
@@ -1680,56 +1690,207 @@ internal static class GrandStaffSceneBuilder
     /// </summary>
     private readonly record struct ScoreSlurArc(GrandStaffSlur Slur, Staff? Staff, int FirstMeasure, int LastMeasure);
 
+    /// <summary>Something drawn on a staff that a slur keeps clear of, and the note it belongs to when it is part of one.</summary>
+    private readonly record struct NotationInk(ScoreNote? Note, Staff Staff, double X0, double X1, double TopY, double BottomY);
+
+    /// <summary>
+    /// What a window draws on and around its staves that a slur must not run through: heads, stems, accidentals, marks, grace
+    /// notes, rests, tuplets and ties. A beam needs no ink of its own: an arch that clears two stems clears the line between
+    /// their ends.
+    /// </summary>
+    private static List<NotationInk> GetNotationInk(
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords,
+        IReadOnlyDictionary<ScoreNote, AccidentalPlace> accidentalPlaces,
+        IReadOnlyList<PlacedGraceNotes> graceNotes,
+        IReadOnlyList<GrandStaffGraceGroup> graceGroups,
+        IReadOnlyList<GrandStaffGlyph> glyphs,
+        IReadOnlyList<GrandStaffTupletBracket> tupletBrackets,
+        IReadOnlyList<ScoreTie> ties,
+        IReadOnlyList<int> keyFifthsByMeasure,
+        double trebleLift)
+    {
+        var ink = new List<NotationInk>();
+        double betweenStavesY = (GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[0], Staff.Treble, trebleLift) +
+            GrandStaffLayout.SeparateStaffY(GrandStaffLayout.BassLineYs[^1], Staff.Bass)) / 2;
+
+        void AddAround(ScoreNote? note, Staff staff, double x, double topY, double bottomY) =>
+            ink.Add(new NotationInk(note, staff, x - NoteheadHalfWidth, x + NoteheadHalfWidth, topY, bottomY));
+
+        foreach (var item in visibleNotes)
+        {
+            var (note, layout) = item;
+            Staff staff = layout.Position.Staff;
+            double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+            double headReach = GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces * staffSpace;
+            double x = GetHeadX(item, chordOverrides);
+            double y = GrandStaffLayout.SeparateStaffY(layout.Position.Y, staff, trebleLift);
+            StemDirection stemDirection = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
+            double? stemEndY = GetDrawnStemEndY(item, beamOverrides, chordOverrides, trebleLift);
+            AddAround(note, staff, x, y + headReach, y - headReach);
+            if (stemEndY is { } endY)
+            {
+                double stemX = x + ((stemDirection == StemDirection.Up ? 1 : -1) * NoteheadHalfWidth);
+                ink.Add(new NotationInk(
+                    note, staff, Math.Min(x, stemX), Math.Max(x, stemX), Math.Max(y, endY), Math.Min(y, endY)));
+            }
+
+            if (accidentalPlaces.TryGetValue(note, out AccidentalPlace accidental) &&
+                GetNoteAccidentalGlyph(note, keyFifthsByMeasure[note.MeasureIndex]) is { } accidentalGlyph)
+            {
+                // Not the note's own: one on the slur's last note stands between its ends.
+                var (above, below, _) = GetAccidentalInk(accidentalGlyph);
+                AddAround(null, staff, accidental.X, y + (above * staffSpace), y - (below * staffSpace));
+            }
+
+            if (note.Articulation?.HasFlag(ScoreArticulation.Staccato) == true)
+            {
+                double dotY = GrandStaffLayout.GetStaccatoY(
+                    markedChords[note].GetStaccatoHeadY(stemDirection, staffSpace), staff, stemDirection, trebleLift);
+                double dotReach = GrandStaffLayout.StaccatoHeightInStaffSpaces * staffSpace / 2;
+                AddAround(note, staff, x, dotY + dotReach, dotY - dotReach);
+            }
+
+            MarkedChord markedChord = markedChords.GetValueOrDefault(note);
+            if (PlaceMarksAbove(note, y, layout, stemEndY, stemDirection, markedChord, trebleLift).TopY is { } marksTopY)
+            {
+                AddAround(note, staff, x, marksTopY, y);
+            }
+
+            if (note.Fermata == ScoreFermata.Inverted)
+            {
+                AddAround(note, staff, x, y, GrandStaffLayout.GetFermataY(ScoreFermata.Inverted, y, layout, stemEndY, trebleLift) -
+                    (GrandStaffLayout.FermataHeightInStaffSpaces * staffSpace / 2));
+            }
+        }
+
+        foreach (var (placed, group) in graceNotes.Zip(graceGroups))
+        {
+            for (int index = 0; index < group.Chords.Count; index++)
+            {
+                var (topY, bottomY) = GrandStaffGraceNoteBuilder.GetInk(
+                    group.Chords[index], GrandStaffLayout.GetRenderedStaffSpace(placed.DrawnStaff));
+                AddAround(null, placed.DrawnStaff, GrandStaffGraceNoteBuilder.EstimateX(group, index), topY, bottomY);
+            }
+        }
+
+        double tupletReach = TupletNumeralHalfHeightInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
+        foreach (GrandStaffGlyph glyph in glyphs.Where(glyph =>
+            glyph.Kind is GrandStaffGlyphKind.Rest or GrandStaffGlyphKind.Tuplet))
+        {
+            double reach = glyph.Height / 2 ?? tupletReach;
+            AddAround(null, glyph.Y > betweenStavesY ? Staff.Treble : Staff.Bass, glyph.X, glyph.Y + reach, glyph.Y - reach);
+        }
+
+        ink.AddRange(tupletBrackets.Select(bracket => new NotationInk(
+            null,
+            bracket.Y > betweenStavesY ? Staff.Treble : Staff.Bass,
+            bracket.X0,
+            bracket.X1,
+            bracket.Y + tupletReach,
+            bracket.Y - tupletReach)));
+
+        foreach (var (tie, staff, _, _) in ties)
+        {
+            // Its arc is flat: as high as it gets for most of its length.
+            const double endShare = 0.2;
+            double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+            int sign = tie.CurveDirection == StemDirection.Up ? 1 : -1;
+            double tipY = tie.Y0 + (sign * tie.TipOffsetInStaffSpaces * staffSpace);
+            double outerY = tie.Y0 + (sign * GrandStaffTiePlacement.GetReachInStaffSpaces(tie) * staffSpace);
+            ink.Add(new NotationInk(null, staff, tie.X0, tie.X1, tipY, tipY));
+            ink.Add(new NotationInk(
+                null,
+                staff,
+                double.Lerp(tie.X0, tie.X1, endShare),
+                double.Lerp(tie.X1, tie.X0, endShare),
+                Math.Max(tipY, outerY),
+                Math.Min(tipY, outerY)));
+        }
+
+        return ink;
+    }
+
+    // Where the stem that a note is drawn with ends: none for a note whose chord's stem another one has, or when it ends on the
+    // other staff, at a beam between the two.
+    private static double? GetDrawnStemEndY(
+        (ScoreNote Note, ScoreNoteLayout Layout) item,
+        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
+        IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
+        double trebleLift)
+    {
+        var (note, layout) = item;
+        bool isBeamed = beamOverrides.TryGetValue(note, out var beamOverride);
+        if (!layout.HasStem || (!isBeamed && chordOverrides.TryGetValue(note, out var chordOverride) && chordOverride.SuppressStem))
+        {
+            return null;
+        }
+
+        double stemEndY = isBeamed
+            ? beamOverride.StemEndY
+            : GetStemEndY(note, layout, GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides), trebleLift);
+        bool endsOnTheOtherStaff = layout.Position.Staff == Staff.Treble
+            ? stemEndY <= GrandStaffLayout.SeparateStaffY(GrandStaffLayout.BassLineYs[^1], Staff.Bass)
+            : stemEndY >= GrandStaffLayout.SeparateStaffY(GrandStaffLayout.TrebleLineYs[0], Staff.Treble, trebleLift);
+        return endsOnTheOtherStaff ? null : stemEndY;
+    }
+
     /// <summary>
     /// The arcs of the slurs that a window shows, between the rendered heads they start and stop on (after any chord
     /// displacement). An end outside the window leaves the arc open at the row's edge, level with its other end, as a tie's is;
-    /// a slur that only passes through runs just outside its staff.
+    /// a slur that only passes through runs just outside its staff. Each arches over what it covers, and over the shorter slurs
+    /// inside it (<see cref="GrandStaffSlurPlacement"/>).
     /// </summary>
     private static List<ScoreSlurArc> BuildScoreSlurs(
         Score score,
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
         IReadOnlyList<ScoreNoteAddress> visibleNoteAddresses,
-        IReadOnlyDictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)> beamOverrides,
         IReadOnlyDictionary<ScoreNote, ChordNoteOverride> chordOverrides,
-        IReadOnlyDictionary<ScoreNote, MarkedChord> markedChords,
         IReadOnlyList<PlacedGraceNotes> graceNotes,
         IReadOnlyList<GrandStaffGraceGroup> graceGroups,
+        IReadOnlyList<NotationInk> notationInk,
         bool scoreUsesBothStaves,
         int firstMeasureIndex,
         int lastMeasureIndexExclusive,
         double rowEndX,
         double trebleLift)
     {
-        var arcs = new List<ScoreSlurArc>();
         Dictionary<ScoreNoteAddress, int> visibleIndexes = visibleNoteAddresses
             .Select((address, index) => (address, index))
             .ToDictionary(item => item.address, item => item.index);
 
         IReadOnlyList<IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)>> chords = BuildChordGroups(visibleNotes);
 
-        // The head of the slurred note's chord that the slur bends around, and the staccato dot on it, if it has one there.
-        (double X, double Y, Staff Staff)? GetHead(ScoreNoteAddress address, StemDirection curveDirection)
+        IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)>? GetChord(ScoreNoteAddress address) =>
+            visibleIndexes.TryGetValue(address, out int index)
+                ? chords.First(chord => chord.Any(item => ReferenceEquals(item.Note, visibleNotes[index].Note)))
+                : null;
+
+        // The head of the slurred note's chord that the slur bends around, moved out where the end of its stem, its staccato dot
+        // or the marks over it stand outside it. canvas.js puts a slur from the note's own grace notes beside the head.
+        (double X, double Y, Staff Staff)? GetHead(
+            ScoreNoteAddress address, StemDirection curveDirection, bool isFromItsGraceNotes)
         {
-            if (!visibleIndexes.TryGetValue(address, out int index))
+            if (GetChord(address) is not { } chord)
             {
                 return null;
             }
 
-            ScoreNote note = visibleNotes[index].Note;
-            var chord = chords.First(chord => chord.Any(item => ReferenceEquals(item.Note, note)));
             var head = curveDirection == StemDirection.Up
                 ? chord.MaxBy(item => item.Layout.Position.Y)
                 : chord.MinBy(item => item.Layout.Position.Y);
             Staff staff = head.Layout.Position.Staff;
             double y = GrandStaffLayout.SeparateStaffY(head.Layout.Position.Y, staff, trebleLift);
-            StemDirection stemDirection = GetDrawnStemDirection(head.Note, head.Layout, beamOverrides, chordOverrides);
-            if (stemDirection != curveDirection &&
-                chord.Any(item => item.Note.Articulation?.HasFlag(ScoreArticulation.Staccato) == true))
+            if (!isFromItsGraceNotes)
             {
-                double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
-                double dotY = GrandStaffLayout.GetStaccatoY(
-                    markedChords[head.Note].GetStaccatoHeadY(stemDirection, staffSpace), staff, stemDirection, trebleLift);
-                y = dotY - ((curveDirection == StemDirection.Up ? 1 : -1) * SlurTipDotOverlapInStaffSpaces * staffSpace);
+                double offset = GrandStaffLayout.GetRenderedStaffSpace(staff) *
+                    (GrandStaffSlurPlacement.TipOffsetInStaffSpaces - SlurTipOffsetFromStemInStaffSpaces);
+                IEnumerable<NotationInk> ink = notationInk.Where(ink => chord.Any(item => ReferenceEquals(item.Note, ink.Note)));
+                y = curveDirection == StemDirection.Up
+                    ? Math.Max(y, ink.Max(ink => ink.TopY) - offset)
+                    : Math.Min(y, ink.Min(ink => ink.BottomY) + offset);
             }
 
             return (GetHeadX(head, chordOverrides), y, staff);
@@ -1777,69 +1938,194 @@ internal static class GrandStaffSceneBuilder
                 : StemDirection.Up;
         }
 
-        foreach (ScoreSlurSpan span in ScoreSlurSpan.Find(score).Where(span =>
-            span.Start.MeasureIndex < lastMeasureIndexExclusive && span.Stop.MeasureIndex >= firstMeasureIndex))
+        ScoreSlurSpan[] spans =
+        [
+            .. ScoreSlurSpan.Find(score).Where(span =>
+                span.Start.MeasureIndex < lastMeasureIndexExclusive && span.Stop.MeasureIndex >= firstMeasureIndex),
+        ];
+        double GetBeat(ScoreNoteAddress address) => score.Measures[address.MeasureIndex].Notes[address.NoteIndex].BeatOffset;
+
+        var stemsByMeasure = new Dictionary<int, (Staff Staff, StemDirection? Stem)[]>();
+        var arcs = new ScoreSlurArc[spans.Length];
+        var placedArcs = new List<ScoreSlurArc>(spans.Length);
+        // A slur that covers another one runs outside it, so the shorter ones have their places first.
+        foreach (int spanIndex in Enumerable.Range(0, spans.Length)
+            .OrderBy(index => spans[index].Stop.MeasureIndex - spans[index].Start.MeasureIndex)
+            .ThenBy(index => GetBeat(spans[index].Stop) - GetBeat(spans[index].Start)))
         {
-            var (staff, curveDirection) = GetSlurShape(score, span, scoreUsesBothStaves);
+            ScoreSlurSpan span = spans[spanIndex];
+            var (staff, curveDirection) = GetSlurShape(score, span, scoreUsesBothStaves, stemsByMeasure);
             StemDirection? graceCurveDirection = GetGraceCurveDirection(span);
             curveDirection = graceCurveDirection ?? curveDirection;
             var startGrace = GetGraceEnd(span.Start, span.StartGraceNote, curveDirection, graceCurveDirection is not null);
             var stopGrace = GetGraceEnd(span.Stop, span.StopGraceNote, curveDirection, graceCurveDirection is not null);
-            var start = startGrace?.Head ?? GetHead(span.Start, curveDirection);
-            var stop = stopGrace?.Head ?? GetHead(span.Stop, curveDirection);
+            var start = startGrace?.Head ?? GetHead(span.Start, curveDirection, graceCurveDirection is not null);
+            var stop = stopGrace?.Head ?? GetHead(span.Stop, curveDirection, graceCurveDirection is not null);
             IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
             double passingY = GrandStaffLayout.SeparateStaffY(
                 curveDirection == StemDirection.Up ? staffLines[^1] : staffLines[0], staff, trebleLift) +
                 ((curveDirection == StemDirection.Up ? 1 : -1) * GrandStaffLayout.GetRenderedStaffSpace(staff));
-            arcs.Add(new ScoreSlurArc(
-                new GrandStaffSlur(
-                    start?.X ?? GrandStaffLayout.ScoreX0,
-                    start?.Y ?? stop?.Y ?? passingY,
-                    stop?.X ?? rowEndX,
-                    stop?.Y ?? start?.Y ?? passingY,
-                    curveDirection,
-                    startGrace?.End,
-                    stopGrace?.End),
-                start is { } first && stop is { } last && first.Staff != last.Staff ? null : start?.Staff ?? stop?.Staff ?? staff,
+            var slur = new GrandStaffSlur(
+                start?.X ?? GrandStaffLayout.ScoreX0,
+                start?.Y ?? stop?.Y ?? passingY,
+                stop?.X ?? rowEndX,
+                stop?.Y ?? start?.Y ?? passingY,
+                curveDirection,
+                startGrace?.End,
+                stopGrace?.End);
+            Staff? ownStaff =
+                start is { } first && stop is { } last && first.Staff != last.Staff ? null : start?.Staff ?? stop?.Staff ?? staff;
+            if (ownStaff is { } slurStaff && graceCurveDirection is null)
+            {
+                HashSet<ScoreNote> endNotes =
+                [
+                    .. startGrace is null ? GetChord(span.Start)?.Select(item => item.Note) ?? [] : [],
+                    .. stopGrace is null ? GetChord(span.Stop)?.Select(item => item.Note) ?? [] : [],
+                ];
+                slur = RaiseOffNotation(
+                    slur,
+                    slurStaff,
+                    notationInk.Where(ink => ink.Note is null || !endNotes.Contains(ink.Note)),
+                    placedArcs,
+                    graceGroups,
+                    startIsOpen: start is null,
+                    endIsOpen: stop is null);
+            }
+
+            arcs[spanIndex] = new ScoreSlurArc(
+                slur,
+                ownStaff,
                 Math.Max(span.Start.MeasureIndex, firstMeasureIndex),
-                Math.Min(span.Stop.MeasureIndex, lastMeasureIndexExclusive - 1)));
+                Math.Min(span.Stop.MeasureIndex, lastMeasureIndexExclusive - 1));
+            placedArcs.Add(arcs[spanIndex]);
         }
 
-        return arcs;
+        return [.. arcs];
     }
 
-    // The staff a slur starts on and the side it bends to: away from the stems of the notes it covers there, on every page
-    // it is on.
+    private static GrandStaffSlur RaiseOffNotation(
+        GrandStaffSlur slur,
+        Staff staff,
+        IEnumerable<NotationInk> notationInk,
+        IEnumerable<ScoreSlurArc> placedArcs,
+        IReadOnlyList<GrandStaffGraceGroup> graceGroups,
+        bool startIsOpen,
+        bool endIsOpen)
+    {
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+        double GetEndX(GrandStaffGraceSlurEnd? graceEnd, double x) =>
+            graceEnd is null ? x : GrandStaffGraceNoteBuilder.EstimateX(graceGroups[graceEnd.Group], graceEnd.Chord);
+
+        GrandStaffSlur drawn = slur with { X0 = GetEndX(slur.StartGrace, slur.X0), X1 = GetEndX(slur.StopGrace, slur.X1) };
+        IEnumerable<(double X, double Y)> notationEdges = notationInk
+            .Where(ink => ink.Staff == staff && ink.X0 <= drawn.X1 && ink.X1 >= drawn.X0)
+            .SelectMany(ink =>
+            {
+                double y = slur.CurveDirection == StemDirection.Up ? ink.TopY : ink.BottomY;
+                return new[] { (Math.Max(ink.X0, drawn.X0), y), (Math.Min(ink.X1, drawn.X1), y) };
+            });
+        IEnumerable<(double X, double Y)> slurEdges = placedArcs
+            .Where(arc => arc.Staff == staff &&
+                arc.Slur.CurveDirection == slur.CurveDirection &&
+                arc.Slur.X0 >= drawn.X0 &&
+                arc.Slur.X1 <= drawn.X1 &&
+                arc.Slur.X1 - arc.Slur.X0 < drawn.X1 - drawn.X0)
+            .SelectMany(arc => GrandStaffSlurPlacement.GetOuterEdge(arc.Slur, staffSpace));
+        GrandStaffSlur raised = GrandStaffSlurPlacement.Clear(
+            drawn, notationEdges.Concat(slurEdges), staffSpace, startIsOpen, endIsOpen);
+        return raised with { X0 = slur.X0, X1 = slur.X1 };
+    }
+
+    /// <summary>
+    /// The staff a slur starts on and the side it bends to, the same on every page it is on: that of the heads, so below when
+    /// every stem it covers there points up and above otherwise. When other voices share the staff with its own, their heads
+    /// are on that side, and it takes the side of its stems instead.
+    /// </summary>
     private static (Staff Staff, StemDirection CurveDirection) GetSlurShape(
         Score score,
         ScoreSlurSpan span,
-        bool scoreUsesBothStaves)
+        bool scoreUsesBothStaves,
+        IDictionary<int, (Staff Staff, StemDirection? Stem)[]> stemsByMeasure)
     {
-        Staff? staff = null;
-        double sumY = 0;
-        int noteCount = 0;
+        var covered = new List<(ScoreNote Note, Staff Staff, StemDirection? Stem)>();
         for (int measureIndex = span.Start.MeasureIndex; measureIndex <= span.Stop.MeasureIndex; measureIndex++)
         {
             ScoreMeasure measure = score.Measures[measureIndex];
-            Staff[] staves = GetScoreNotationStaves(score, measure, scoreUsesBothStaves);
-            int first = measureIndex == span.Start.MeasureIndex ? span.Start.NoteIndex : 0;
-            int last = measureIndex == span.Stop.MeasureIndex ? span.Stop.NoteIndex : measure.Notes.Count - 1;
-            for (int noteIndex = first; noteIndex <= last; noteIndex++)
+            if (!stemsByMeasure.TryGetValue(measureIndex, out var stems))
             {
-                staff ??= staves[noteIndex];
-                if (staves[noteIndex] == staff)
-                {
-                    sumY += GrandStaffLayout.GetPosition(
-                        GrandStaffLayout.GetNotatedPitch(measure.Notes[noteIndex]), staff.Value).Y;
-                    noteCount++;
-                }
+                stems = GetStems(score, measureIndex, scoreUsesBothStaves);
+                stemsByMeasure.Add(measureIndex, stems);
+            }
+
+            double firstBeat = measureIndex == span.Start.MeasureIndex ? measure.Notes[span.Start.NoteIndex].BeatOffset : 0;
+            double lastBeat = measureIndex == span.Stop.MeasureIndex
+                ? measure.Notes[span.Stop.NoteIndex].BeatOffset
+                : double.PositiveInfinity;
+            covered.AddRange(measure.Notes
+                .Zip(stems, (note, stem) => (note, stem.Staff, stem.Stem))
+                .Where(item => item.note.BeatOffset >= firstBeat - BeatComparisonTolerance &&
+                    item.note.BeatOffset <= lastBeat + BeatComparisonTolerance));
+        }
+
+        Staff staff = stemsByMeasure[span.Start.MeasureIndex][span.Start.NoteIndex].Staff;
+        covered.RemoveAll(item => item.Staff != staff);
+        ScoreNote startNote = score.Measures[span.Start.MeasureIndex].Notes[span.Start.NoteIndex];
+        bool IsOfItsVoice(ScoreNote note) => note.Voice == startNote.Voice && note.Staff == startNote.Staff;
+        bool sharesItsStaff = covered.Any(item => !IsOfItsVoice(item.Note));
+        StemDirection[] stemDirections =
+        [
+            .. covered.Where(item => IsOfItsVoice(item.Note) && !item.Note.IsChordContinuation)
+                .Select(item => item.Stem)
+                .OfType<StemDirection>(),
+        ];
+        int upStemCount = stemDirections.Count(direction => direction == StemDirection.Up);
+        if (stemDirections.Length > 0)
+        {
+            bool bendsUp = sharesItsStaff ? upStemCount * 2 >= stemDirections.Length : upStemCount < stemDirections.Length;
+            return (staff, bendsUp ? StemDirection.Up : StemDirection.Down);
+        }
+
+        // Whole notes have no stems: the side of those they would have.
+        IReadOnlyList<float> staffLines = staff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
+        bool stemsWouldPointUp = covered.Average(item =>
+            (double)GrandStaffLayout.GetPosition(GrandStaffLayout.GetNotatedPitch(item.Note), staff).Y) < staffLines[2];
+        return (staff, stemsWouldPointUp ? StemDirection.Down : StemDirection.Up);
+    }
+
+    /// <summary>
+    /// The staff each note of a measure is drawn on and the direction of its stem, if it has one. Neither depends on the window
+    /// that shows the measure.
+    /// </summary>
+    private static (Staff Staff, StemDirection? Stem)[] GetStems(Score score, int measureIndex, bool scoreUsesBothStaves)
+    {
+        ScoreMeasure measure = score.Measures[measureIndex];
+        Staff[] staves = GetScoreNotationStaves(score, measure, scoreUsesBothStaves);
+        var notes = new List<(ScoreNote Note, ScoreNoteLayout Layout)>(measure.Notes.Count);
+        for (int noteIndex = 0; noteIndex < measure.Notes.Count; noteIndex++)
+        {
+            ScoreNote note = measure.Notes[noteIndex];
+            if (GrandStaffLayout.GetScoreNoteLayout(
+                note with { Staff = staves[noteIndex] }, score.TimeSignature, measureIndex, visibleMeasureCount: 1) is { } layout)
+            {
+                notes.Add((note, layout));
             }
         }
 
-        Staff startStaff = staff ?? Staff.Treble;
-        IReadOnlyList<float> staffLines = startStaff == Staff.Treble ? GrandStaffLayout.TrebleLineYs : GrandStaffLayout.BassLineYs;
-        bool stemsPointUp = noteCount > 0 && sumY / noteCount < staffLines[2];
-        return (startStaff, stemsPointUp ? StemDirection.Down : StemDirection.Up);
+        var beamOverrides = new Dictionary<ScoreNote, (StemDirection Direction, double StemEndY, int BeamCount)>();
+        var chordOverrides = new Dictionary<ScoreNote, ChordNoteOverride>();
+        BuildBeams(notes, beamOverrides, new Dictionary<ScoreNote, GrandStaffBeam>(), trebleLift: 0);
+        ApplyChordLayout(notes, chordOverrides, beamOverrides, trebleLift: 0);
+        var stems = new Dictionary<ScoreNote, StemDirection>();
+        foreach (var (note, layout) in notes.Where(item => item.Layout.HasStem))
+        {
+            stems[note] = GetDrawnStemDirection(note, layout, beamOverrides, chordOverrides);
+        }
+
+        return
+        [
+            .. measure.Notes.Select((note, noteIndex) =>
+                (staves[noteIndex], stems.TryGetValue(note, out StemDirection stem) ? stem : (StemDirection?)null)),
+        ];
     }
 
     /// <summary>
@@ -2016,16 +2302,25 @@ internal static class GrandStaffSceneBuilder
 
     // Only down to a tie's tips: its arc, at most 0.6 staff space more, hangs in the whole staff space kept between the
     // notation and the first note name, and counting it too would push a window's stacked names together for nothing.
-    private static double IncludeDownwardTiesInNotationBottom(
+    // A slur's arc may hang down as far into that space as a tie's.
+    private static double IncludeDownwardTiesAndSlursInNotationBottom(
         Staff staff,
         IReadOnlyList<ScoreTie> ties,
-        double notationBottomY) =>
-        ties
+        IReadOnlyList<ScoreSlurArc> slurs,
+        double notationBottomY)
+    {
+        const double roomUnderNotationInStaffSpaces = 0.6;
+        double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+        return ties
             .Where(item => item.Staff == staff && item.Tie.CurveDirection == StemDirection.Down)
-            .Select(item => item.Tie.Y0 -
-                (item.Tie.TipOffsetInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(staff)))
+            .Select(item => item.Tie.Y0 - (item.Tie.TipOffsetInStaffSpaces * staffSpace))
+            .Concat(slurs
+                .Where(item => item.Staff == staff && item.Slur.CurveDirection == StemDirection.Down)
+                .Select(item => GrandStaffSlurPlacement.GetOuterY(item.Slur, staffSpace) +
+                    (roomUnderNotationInStaffSpaces * staffSpace)))
             .Append(notationBottomY)
             .Min();
+    }
 
     /// <summary>
     /// The highest Y a staff's own notation reaches in each measure that has a note on it — the mirror of
@@ -2139,7 +2434,7 @@ internal static class GrandStaffSceneBuilder
 
         foreach (ScoreSlurArc item in slurs.Where(item => item.Staff == staff && item.Slur.CurveDirection == StemDirection.Up))
         {
-            double topY = Math.Max(item.Slur.Y0, item.Slur.Y1) + (SlurMaximumApexInStaffSpaces * renderedStaffSpace);
+            double topY = GrandStaffSlurPlacement.GetOuterY(item.Slur, renderedStaffSpace);
             for (int measureIndex = item.FirstMeasure; measureIndex <= item.LastMeasure; measureIndex++)
             {
                 Raise(measureIndex, topY);

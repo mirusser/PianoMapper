@@ -3383,8 +3383,9 @@ function getNotationBoxes(context, scene, barlines, width, height, accidentalPla
         const [x0, x1, y0, y1] = [mapX(arc.x0, width), mapX(arc.x1, width), mapY(arc.y0, height), mapY(arc.y1, height)];
         const outwards = (arc.curveDirection === stemDirectionUp ? -1 : 1) * staffSpace;
         const tipOffset = outwards * (arc.tipOffsetInStaffSpaces ?? slurTipOffsetInStaffSpaces);
-        const rise = outwards *
-            Math.min(slurMaximumHeightInStaffSpaces, Math.abs(x1 - x0) / staffSpace * slurHeightToLengthRatio);
+        const rise = outwards * Math.max(
+            arc.heightInStaffSpaces ?? 0,
+            Math.min(slurMaximumHeightInStaffSpaces, Math.abs(x1 - x0) / staffSpace * slurHeightToLengthRatio));
         const getY = share => y0 + ((y1 - y0) * share) + tipOffset + (rise * 3 * share * (1 - share));
         const parts = 8;
         for (let part = 0; part < parts; part++) {
@@ -5346,9 +5347,11 @@ function drawSlur(context, slur, gracePlaces, width, height, staffSpace, palette
     }
 
     const lengthInStaffSpaces = Math.hypot(x1 - x0, y1 - y0) / staffSpace;
-    const heightInStaffSpaces = Math.min(
-        slurMaximumHeightInStaffSpaces,
-        Math.max(slurMinimumHeightInStaffSpaces, lengthInStaffSpaces * slurHeightToLengthRatio));
+    // The scene asks for more where the notes under it need it (GrandStaffSlurPlacement).
+    const heightInStaffSpaces = Math.max(
+        slur.heightInStaffSpaces ?? 0,
+        slurMinimumHeightInStaffSpaces,
+        Math.min(slurMaximumHeightInStaffSpaces, lengthInStaffSpaces * slurHeightToLengthRatio));
     context.fillStyle = palette.slur;
     fillTaperedArc(
         context,
