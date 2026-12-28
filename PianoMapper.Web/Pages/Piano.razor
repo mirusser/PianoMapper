@@ -1858,7 +1858,8 @@
         try
         {
             await AbortPracticeAsync(updateStatus: false);
-            await StopScorePlaybackAsync();
+            // An exercise that waits for the learner goes on, so its click does too, with the new sound.
+            await StopScorePlaybackAsync(keepsExerciseClick: !ScorePlaybackSession.IsActive);
             TimeSpan currentTime = await AudioSession.GetCurrentTimeAsync();
             midiInputState.Clear(currentTime);
             await AudioSession.ClearAsync(currentTime);
@@ -3055,10 +3056,16 @@
         await AbortPracticeAsync(await AudioSession.GetCurrentTimeAsync(), updateStatus: false);
     }
 
-    private async Task StopScorePlaybackAsync()
+    private Task StopScorePlaybackAsync() => StopScorePlaybackAsync(keepsExerciseClick: false);
+
+    private async Task StopScorePlaybackAsync(bool keepsExerciseClick)
     {
         await playbackTicker.StopAsync();
-        await StopExerciseClickAsync();
+        if (!keepsExerciseClick)
+        {
+            await StopExerciseClickAsync();
+        }
+
         scheduledKeyboardNotes = [];
         scoreCursorState = null;
         secondaryScoreCursorState = null;

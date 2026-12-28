@@ -4,7 +4,7 @@ These are real piano and keyboard scores. The matching `*-audiveris.mxl` files a
 
 The `*-audiveris.omr` files are the project files that Audiveris wrote next to the readings the app keeps, recorded on December 20, 2026. Those readings have the same notes as the stored archives. Each project file is reduced to what `AudiverisProject` reads: the size of the page, its staves and bars, the recognized symbols and their links. Only Mozart's has the black-and-white picture of the page, because the other PDFs hold their symbols as characters. They fall under the license of their score.
 
-The PDFs can also be uploaded directly through Load score with Improve with AI selected.
+The PDFs can also be imported in the app: under **Scores**, select **AI review for imports**, then choose the file.
 
 | Fixture | Source and license | Features to check |
 | --- | --- | --- |
@@ -67,4 +67,4 @@ The review model was `openai/gpt-6.1-sol`. The original recognition and review a
 | Beethoven | 19 | Import previously failed on 128th notes. The score now imports with the 2/2 meter change. The live review timed out. |
 | Mozart | 31, all that the page prints | Before the changes, the review timed out. After the changes, it returned incomplete. |
 
-These observations describe individual model calls. Compare the archives and source PDFs before practising; a structurally valid patch can still assign a marking to the wrong note. Numeric tempo changes import and are preserved on export, while the practice clock and metronome use the opening settings.
+These observations describe individual model calls. Compare the archives and source PDFs before practising; a structurally valid patch can still assign a marking to the wrong note. Numeric tempo changes import and are preserved on export, while practice keeps the opening tempo. The metronome follows the written meter changes.

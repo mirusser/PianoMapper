@@ -26,7 +26,7 @@ try {
             await page.addInitScript(() => {
                 localStorage.setItem("pianomapper-panel-visibility-v1", JSON.stringify({ FreePlay: true, PianoKeyboard: true }));
                 const input = { id: "test", name: "Test piano", state: "connected", type: "input" };
-                const output = { id: "test-output", name: "FP-10", state: "connected", type: "output", clear() {}, send() {} };
+                const output = { id: "test-output", name: "FP-10", state: "connected", type: "output", open: async () => { }, clear() {}, send() {} };
                 window.pressMidi = (down, note, timeStamp) => input.onmidimessage({
                     data: new Uint8Array([down ? 0x90 : 0x80, note, 80]), timeStamp,
                 });

@@ -82,7 +82,7 @@ test("audio initialization uses this device while the MIDI piano the learner cho
 });
 
 test("the MIDI piano's sound no longer waits once it is used", async () => {
-    const output = { id: "roland", manufacturer: "Roland", name: "Roland", state: "connected", send() {}, clear() {} };
+    const output = { id: "roland", manufacturer: "Roland", name: "Roland", state: "connected", open: () => Promise.resolve(), close: () => Promise.resolve(), send() {}, clear() {} };
     const access = { inputs: new Map(), outputs: new Map([[output.id, output]]), onstatechange: null };
     const values = {
         document: { cookie: "pianomapper-sound-source=external-midi", querySelector: () => null, querySelectorAll: () => [] },
@@ -165,6 +165,8 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
         manufacturer: "Roland",
         name: "Roland Digital Piano MIDI 1",
         state: "connected",
+        open: () => Promise.resolve(),
+        close: () => Promise.resolve(),
         send(data, timestamp) {
             sent.push({ data: [...data], timestamp });
         },
@@ -857,6 +859,8 @@ async function withExternalMidiMetronome(run) {
         manufacturer: "Roland",
         name: "Roland Digital Piano MIDI 1",
         state: "connected",
+        open: () => Promise.resolve(),
+        close: () => Promise.resolve(),
         send(data, timestamp) {
             sent.push({ data: [...data], timestamp });
         },

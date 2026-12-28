@@ -258,6 +258,35 @@ public sealed class PianoInputLatencyTests
         Assert.Null(((FreePlayClock)GetField(page, "freePlayClock")).StartTime);
     }
 
+    [Fact]
+    public async Task SelectSoundSource_ExerciseClickIsRunning_KeepsClicking()
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        var click = (ExerciseClick)GetProperty(page, "ExerciseClick");
+        await click.StartAsync(CreateOneNoteScore());
+
+        await SelectSoundSourceAsync(page, BrowserSoundSource.ExternalMidi);
+
+        Assert.Equal(BrowserSoundSource.ExternalMidi, GetField(page, "soundSource"));
+        Assert.True(click.IsRunning);
+    }
+
+    [Fact]
+    public async Task SelectSoundSource_ScorePlaysWithClick_StopsBoth()
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        var click = (ExerciseClick)GetProperty(page, "ExerciseClick");
+        var playback = (BrowserScorePlayback)GetProperty(page, "ScorePlaybackSession");
+        Score score = CreateOneNoteScore();
+        TimeSpan anchor = await playback.StartAsync(score, null, ExerciseClick.CreateScoreClick(score));
+        click.FollowScore(score, anchor);
+
+        await SelectSoundSourceAsync(page, BrowserSoundSource.ExternalMidi);
+
+        Assert.False(playback.IsActive);
+        Assert.False(click.IsRunning);
+    }
+
     // The page's audio is on, and its keys never finish loading: only what a key does at once is looked at.
     private static async Task<Piano> CreatePageWithAudioAsync(DelayedAudioRuntime? js = null)
     {
@@ -277,11 +306,21 @@ public sealed class PianoInputLatencyTests
         InvokeCommandHandler(page, "HandleNoteOnCommandAsync", new BrowserInputCommand(
             BrowserInputCommandKind.NoteOn, true, "test", new Pitch(NoteLetter.C, 0, 4), EventTime: eventTime, Velocity: 80));
 
+    private static Score CreateOneNoteScore() => new("Test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+        [new ScoreMeasure([new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble)], [])]);
+
+    private static Task SelectSoundSourceAsync(Piano page, BrowserSoundSource source) =>
+        (Task)typeof(Piano).GetMethod("SelectSoundSourceAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(page, [source])!;
+
     private static Task InvokeCommandHandler(Piano page, string name, BrowserInputCommand command) =>
         (Task)typeof(Piano).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, [command])!;
 
     private static void SetProperty(Piano page, string name, object value) =>
         typeof(Piano).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, value);
+
+    private static object GetProperty(Piano page, string name) =>
+        typeof(Piano).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!;
 
     private static void SetField(Piano page, string name, object value) =>
         typeof(Piano).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, value);

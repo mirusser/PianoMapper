@@ -4,6 +4,8 @@ let midiAccess;
 let dotNetReference;
 const attachedInputs = new Map();
 let selectedOutput;
+// What was sent lately and has not come back.
+let sentMessages = [];
 
 const selectedToneMidiChannel = 4;
 const selectedToneChannelIndex = selectedToneMidiChannel - 1;
@@ -11,6 +13,7 @@ const noteOnStatus = 0x90 | selectedToneChannelIndex;
 const noteOffStatus = 0x80 | selectedToneChannelIndex;
 const controlChangeStatus = 0xb0 | selectedToneChannelIndex;
 const allNotesOffController = 123;
+const returnWindowMilliseconds = 250;
 
 export async function connect(reference) {
     dispose();
@@ -52,11 +55,15 @@ export function dispose() {
         midiAccess.onstatechange = null;
     }
 
+    // Firefox goes on using a port that was left open, also after the piano was switched off and on again: nothing it sends
+    // there reaches the piano any more, not even after a reload.
     for (const { input } of attachedInputs.values()) {
         input.onmidimessage = null;
+        input.close();
     }
 
     clearMidiOutput();
+    selectedOutput?.close();
     attachedInputs.clear();
     selectedOutput = undefined;
     midiAccess = undefined;
@@ -76,7 +83,7 @@ function synchronizePorts() {
 function synchronizeInputs() {
     const connectedInputIds = new Set();
     for (const input of midiAccess.inputs.values()) {
-        if (input.state !== "connected" || isMidiThrough(input)) {
+        if (input.state !== "connected" || isLoopback(input)) {
             continue;
         }
 
@@ -108,12 +115,18 @@ function synchronizeOutput() {
     const connectedOutputs = [...(midiAccess.outputs?.values() ?? [])]
         .filter(output => output.state === "connected");
     const preferredOutput = connectedOutputs.find(isRolandPiano);
+    if (selectedOutput === preferredOutput) {
+        return;
+    }
 
-    if (selectedOutput !== preferredOutput && selectedOutput?.state === "connected") {
+    if (selectedOutput?.state === "connected") {
         silenceOutput(selectedOutput);
     }
 
     selectedOutput = preferredOutput;
+    // Firefox opens a port once more for every message sent before it is open, and then closes it only once, so it stays
+    // open for good. Not waited for: Firefox never answers for a piano that is gone. A note that fails says so itself.
+    selectedOutput?.open().catch(() => { });
 }
 
 export function sendMidiNoteOn(midiNumber, velocity, timestampMilliseconds) {
@@ -139,10 +152,28 @@ export function getMidiOutputName() {
 }
 
 function handleMidiMessage(input, event) {
+    if (isReturnedMessage(event)) {
+        return;
+    }
+
     const message = parseNoteMessage(input.id, event.data, toAudioTime(event.timeStamp));
     if (message) {
         invoke("HandleMidiMessageAsync", message);
     }
+}
+
+// Some connections send back what they get, and the click would then be graded as a key. Only the very message that was sent
+// counts, once and at about its time: a piano plays its own keys on another channel, unless it is set to this one.
+function isReturnedMessage({ data, timeStamp }) {
+    const index = sentMessages.findIndex(sent =>
+        Math.abs(timeStamp - sent.time) < returnWindowMilliseconds &&
+        sent.data.every((value, position) => value === data[position]));
+    if (index < 0) {
+        return false;
+    }
+
+    sentMessages.splice(index, 1);
+    return true;
 }
 
 export function parseNoteMessage(inputId, data, eventAudioTimeSeconds) {
@@ -184,6 +215,9 @@ function sendToSelectedOutput(data, timestampMilliseconds) {
     }
 
     selectedOutput.send(data, timestampMilliseconds);
+    const now = performance.now();
+    sentMessages = sentMessages.filter(sent => now - sent.time < returnWindowMilliseconds);
+    sentMessages.push({ data, time: Math.max(now, timestampMilliseconds) });
 }
 
 function silenceOutput(output) {
@@ -196,8 +230,10 @@ function isRolandPiano(output) {
     return /roland|fp-?10/i.test(identity);
 }
 
-function isMidiThrough(output) {
-    return /midi through/i.test(getPortName(output));
+// Inputs that return what is sent instead of keys that are played: ALSA's virtual Midi Through, and on Linux Firefox's own
+// connections to an output, which it lists as inputs once one is open.
+function isLoopback(input) {
+    return /midi through|webmidi output/i.test(getPortName(input));
 }
 
 function getPortName(port, fallback = "MIDI output") {

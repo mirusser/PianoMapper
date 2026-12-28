@@ -23,7 +23,7 @@ const open = async ([width, height, options], midiPermission) => {
             const query = navigator.permissions.query.bind(navigator.permissions);
             navigator.permissions.query = descriptor => descriptor.name === "midi" ? Promise.resolve({ state: permission }) : query(descriptor);
             const input = { id: "input", name: "Test MIDI input", state: "connected" };
-            const output = { id: "output", name: "Roland Test Piano", state: "connected", clear() {}, send() {} };
+            const output = { id: "output", name: "Roland Test Piano", state: "connected", open: async () => { }, clear() {}, send() {} };
             const access = { inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]) };
             window.testMidiAccess = access;
             Object.defineProperty(navigator, "requestMIDIAccess", { value: () => window.testMidiDenied
