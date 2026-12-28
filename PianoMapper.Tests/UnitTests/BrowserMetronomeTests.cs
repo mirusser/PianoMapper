@@ -147,6 +147,107 @@ public sealed class BrowserMetronomeTests
         Assert.Equal(MetronomeTimbre.Triangle, audio.Timbre);
     }
 
+    /// <summary>No click may sound while the metronome is off, whatever starts it: only its beats are needed then.</summary>
+    [Fact]
+    public async Task StartAsync_Silenced_KeepsTheGridButStartsAudioWithoutSound()
+    {
+        var timeSignature = new TimeSignature(4, new NoteValue(4));
+        var tempo = new Tempo(120);
+        MetronomeOptions options = new() { Volume = 0.6 };
+        Func<BrowserMetronome, ValueTask>[] starts =
+        [
+            metronome => metronome.StartAsync(timeSignature, tempo, options: options),
+            metronome => metronome.StartAsync(timeSignature, tempo, TimeSpan.FromSeconds(12), options: options),
+            metronome => metronome.StartAsync(CreateRunSections(), options),
+        ];
+
+        foreach (Func<BrowserMetronome, ValueTask> start in starts)
+        {
+            var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10));
+            var metronome = new BrowserMetronome(audio) { IsSilenced = () => true };
+
+            await start(metronome);
+
+            Assert.Equal(0, audio.Volume);
+            Assert.True(metronome.IsRunning);
+            Assert.False(metronome.IsSounding);
+        }
+    }
+
+    [Fact]
+    public async Task RefreshSoundAsync_SilencedAndHeardAgain_KeepsTheGridAndTheChosenSound()
+    {
+        bool isSilenced = false;
+        var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10));
+        var metronome = new BrowserMetronome(audio) { IsSilenced = () => isSilenced };
+        await metronome.StartAsync(
+            new TimeSignature(4, new NoteValue(4)),
+            new Tempo(120),
+            options: new MetronomeOptions { Volume = 0.6, Timbre = MetronomeTimbre.Triangle });
+        MetronomeGrid? grid = metronome.Grid;
+        Assert.True(metronome.IsSounding);
+
+        isSilenced = true;
+        await metronome.RefreshSoundAsync();
+
+        Assert.Equal(0, audio.Volume);
+        Assert.False(metronome.IsSounding);
+
+        isSilenced = false;
+        await metronome.RefreshSoundAsync();
+
+        Assert.Equal(0.6, audio.Volume);
+        Assert.Equal(MetronomeTimbre.Triangle, audio.Timbre);
+        Assert.Same(grid, metronome.Grid);
+        Assert.Equal(1, audio.StartCount);
+    }
+
+    [Fact]
+    public async Task RefreshSoundAsync_StoppedOrUnchanged_LeavesTheAudioAlone()
+    {
+        bool isSilenced = false;
+        var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10));
+        var metronome = new BrowserMetronome(audio) { IsSilenced = () => isSilenced };
+        await metronome.StartAsync(new TimeSignature(4, new NoteValue(4)), new Tempo(120));
+
+        await metronome.RefreshSoundAsync();
+        await metronome.StopAsync();
+        isSilenced = true;
+        await metronome.RefreshSoundAsync();
+
+        Assert.Equal(0, audio.SetSoundCount);
+    }
+
+    /// <summary>Starting takes a while in the browser, long enough to turn the metronome off in the meantime.</summary>
+    [Fact]
+    public async Task StartAsync_SilencedWhileTheAudioStarts_EndsUpSilent()
+    {
+        bool isSilenced = false;
+        var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10)) { Starting = () => isSilenced = true };
+        var metronome = new BrowserMetronome(audio) { IsSilenced = () => isSilenced };
+
+        await metronome.StartAsync(new TimeSignature(4, new NoteValue(4)), new Tempo(120));
+
+        Assert.Equal(0, audio.Volume);
+    }
+
+    [Fact]
+    public async Task SetSoundAsync_Silenced_StaysSilentAndSoundsAsChosenLater()
+    {
+        bool isSilenced = true;
+        var audio = new FakeMetronomeAudio(TimeSpan.FromSeconds(10));
+        var metronome = new BrowserMetronome(audio) { IsSilenced = () => isSilenced };
+        await metronome.StartAsync(new TimeSignature(4, new NoteValue(4)), new Tempo(120));
+
+        await metronome.SetSoundAsync(0.3, MetronomeTimbre.Triangle);
+        Assert.Equal(0, audio.Volume);
+
+        isSilenced = false;
+        await metronome.RefreshSoundAsync();
+        Assert.Equal(0.3, audio.Volume);
+        Assert.Equal(MetronomeTimbre.Triangle, audio.Timbre);
+    }
+
     [Fact]
     public async Task StopAndStartAsync_RunningMetronome_ClearsAndReanchorsGrid()
     {
@@ -196,6 +297,9 @@ public sealed class BrowserMetronomeTests
         internal int StopCount { get; private set; }
 
         internal int SetSoundCount { get; private set; }
+
+        /// <summary>What happens on the page while the audio engine starts the click.</summary>
+        internal Action? Starting { get; init; }
 
         public ValueTask StartMetronomeAlongAsync(
             TimeSpan lead,
@@ -247,6 +351,7 @@ public sealed class BrowserMetronomeTests
                 : 1;
             Volume = volume;
             Timbre = timbre;
+            Starting?.Invoke();
             return ValueTask.CompletedTask;
         }
 

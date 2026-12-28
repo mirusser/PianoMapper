@@ -76,20 +76,23 @@ public sealed record SightReadingExercisePresentation
 
     public required bool IsPitchSetupIgnored { get; init; }
 
-    public required bool ClickWhilePlaying { get; init; }
+    /// <summary>When the click of a timing-graded exercise is heard. A change counts for the running exercise too.</summary>
+    public required ExerciseMetronome Metronome { get; init; }
 
-    /// <summary>
-    /// False while a timing-graded exercise is running, because changing the audible click then could make it disagree
-    /// with the run's fixed grading anchor.
-    /// </summary>
-    public required bool CanChangeClickWhilePlaying { get; init; }
+    /// <summary>True while the metronome is turned off in Staff view, where no exercise clicks.</summary>
+    public required bool IsMetronomeTurnedOff { get; init; }
 
     public required bool CoachHints { get; init; }
 
     public required bool AutoNext { get; init; }
 
+    /// <summary>How long a finished exercise stays before the next one starts by itself.</summary>
+    public required int AutoNextSeconds { get; init; }
+
     /// <summary>Whether the finished exercise starts again by itself, instead of the next one.</summary>
     public required bool AutoRestart { get; init; }
+
+    public required int AutoRestartSeconds { get; init; }
 
     /// <summary>
     /// Whole seconds until the next or the same exercise starts by itself (rounded up, so the countdown reads 10 down to 1), or

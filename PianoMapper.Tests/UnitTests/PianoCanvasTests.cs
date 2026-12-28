@@ -126,12 +126,15 @@ public sealed class PianoCanvasTests
 
     /// <summary>The countdown changes every second, so a screen reader is told once what starts, and not each second.</summary>
     [Theory]
-    [InlineData(false, "Next exercise in 10 seconds")]
-    [InlineData(true, "Restart in 10 seconds")]
-    public async Task PianoCanvas_CountingDown_AnnouncesItOnce(bool autoRestart, string expected)
+    [InlineData(false, 25, "Next exercise in 25 seconds")]
+    [InlineData(true, 10, "Restart in 10 seconds")]
+    [InlineData(true, 1, "Restart in 1 second")]
+    public async Task PianoCanvas_CountingDown_AnnouncesItOnce(bool autoRestart, int seconds, string expected)
     {
-        string first = await RenderCanvasAsync(isScoreView: true, autoNextSecondsRemaining: 10, autoRestart: autoRestart);
-        string later = await RenderCanvasAsync(isScoreView: true, autoNextSecondsRemaining: 7, autoRestart: autoRestart);
+        string first = await RenderCanvasAsync(
+            isScoreView: true, autoNextSecondsRemaining: seconds, autoNextSeconds: seconds, autoRestart: autoRestart);
+        string later = await RenderCanvasAsync(
+            isScoreView: true, autoNextSecondsRemaining: 1, autoNextSeconds: seconds, autoRestart: autoRestart);
         string idle = await RenderCanvasAsync(isScoreView: true, autoRestart: autoRestart);
 
         Assert.Equal([expected, expected, string.Empty], new[] { first, later, idle }.Select(GetAnnouncement));
@@ -268,6 +271,7 @@ public sealed class PianoCanvasTests
         bool isScoreView = false,
         PracticeExerciseKind? exerciseKind = null,
         int? autoNextSecondsRemaining = null,
+        int autoNextSeconds = 10,
         bool autoRestart = false,
         (string Upper, string Lower)? rowStatuses = null,
         string? panelContent = null,
@@ -291,6 +295,7 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.IsScoreView)] = isScoreView,
                 [nameof(PianoCanvas.ExerciseKind)] = exerciseKind,
                 [nameof(PianoCanvas.AutoNextSecondsRemaining)] = autoNextSecondsRemaining,
+                [nameof(PianoCanvas.AutoNextSeconds)] = autoNextSeconds,
                 [nameof(PianoCanvas.AutoRestart)] = autoRestart,
                 [nameof(PianoCanvas.PrimaryScoreRangeLabel)] = rowStatuses is null ? null : "Measures 1–5",
                 [nameof(PianoCanvas.SecondaryScoreRangeLabel)] = rowStatuses is null ? null : "Measures 6–10",

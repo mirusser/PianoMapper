@@ -93,16 +93,82 @@ public sealed class SightReadingExercisePanelTests
     [InlineData(PracticeExerciseKind.NoteReading, true, false)]
     [InlineData(PracticeExerciseKind.Scales, false, true)]
     [InlineData(PracticeExerciseKind.Chords, false, false)]
-    public async Task PracticeFeedback_EveryActivity_OffersTheNextOrTheSameExerciseAfterTenSeconds(
+    public async Task PracticeFeedback_EveryActivity_OffersTheNextOrTheSameExerciseEachAfterItsOwnSeconds(
         PracticeExerciseKind kind, bool autoNext, bool autoRestart)
     {
-        string html = await RenderAsync(CreatePresentation() with { SelectedKind = kind, AutoNext = autoNext, AutoRestart = autoRestart });
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedKind = kind,
+            AutoNext = autoNext,
+            AutoNextSeconds = 3,
+            AutoRestart = autoRestart,
+            AutoRestartSeconds = 25,
+        });
 
-        Assert.Equal(autoNext, IsTicked(html, "Start the next exercise after 10 seconds"));
-        Assert.Equal(autoRestart, IsTicked(html, "Restart the current exercise after 10 seconds"));
+        Assert.Equal(autoNext, IsTicked(html, "Start the next exercise"));
+        Assert.Equal(autoRestart, IsTicked(html, "Restart the current exercise"));
+        Assert.Equal("3", GetSeconds(html, "Seconds before the next exercise starts"));
+        Assert.Equal("25", GetSeconds(html, "Seconds before the current exercise restarts"));
 
         static bool IsTicked(string html, string label) =>
             Assert.Single(Regex.Matches(html, $"<input type=\"checkbox\"(?<ticked> checked)?[^>]*>\\s*{label}\\s*</label>")).Groups["ticked"].Success;
+
+        // Whole positive numbers only, and also open while the option is off.
+        static string GetSeconds(string html, string label)
+        {
+            string field = Assert.Single(Regex.Matches(html, $"<input type=\"number\"[^>]*aria-label=\"{label}\"[^>]*>")).Value;
+            Assert.All(
+                ["data-positive-integer", "inputmode=\"numeric\"", "min=\"1\"", "max=\"600\"", "step=\"1\""],
+                attribute => Assert.Contains(attribute, field, StringComparison.Ordinal));
+            Assert.DoesNotContain("disabled", field, StringComparison.Ordinal);
+            return Regex.Match(field, "value=\"([^\"]*)\"").Groups[1].Value;
+        }
+    }
+
+    /// <summary>Without a count-in, "count-in only" is the same as off.</summary>
+    [Theory]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.RhythmOnly, ExercisePacing.PlayAlong, ExerciseMetronome.On, "[On] Count-in only Off")]
+    [InlineData(PracticeExerciseKind.Scales, NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, ExerciseMetronome.CountInOnly, "On [Count-in only] Off")]
+    [InlineData(PracticeExerciseKind.Chords, NoteReadingMode.PitchHoldAndRhythm, ExercisePacing.PlayAlong, ExerciseMetronome.Off, "On Count-in only [Off]")]
+    [InlineData(PracticeExerciseKind.Scales, NoteReadingMode.PitchAndHold, ExercisePacing.WaitForMe, ExerciseMetronome.On, "[On] Off")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchHoldAndRhythm, ExercisePacing.WaitForMe, ExerciseMetronome.CountInOnly, "On [Off]")]
+    [InlineData(PracticeExerciseKind.NoteReading, NoteReadingMode.PitchAndHold, ExercisePacing.WaitForMe, ExerciseMetronome.Off, "On [Off]")]
+    public async Task Metronome_TimedModes_OffersTheChoicesThatDiffer(
+        PracticeExerciseKind kind, NoteReadingMode mode, ExercisePacing pacing, ExerciseMetronome choice, string expected)
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            SelectedKind = kind,
+            Mode = mode,
+            Pacing = pacing,
+            Metronome = choice,
+        });
+
+        IReadOnlyList<Radio> choices = GetRadios(html, "Metronome");
+
+        Assert.Equal(expected, string.Join(' ', choices.Select(radio => radio.IsChecked ? $"[{radio.Text}]" : radio.Text)));
+        Assert.All(choices, radio => Assert.False(radio.IsDisabled));
+    }
+
+    [Fact]
+    public async Task Metronome_PitchOnly_IsLeftOut()
+    {
+        string html = await RenderAsync(CreatePresentation());
+
+        Assert.DoesNotContain("aria-label=\"Metronome\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metronome_TurnedOffInStaffView_IsDisabledWithTheReason()
+    {
+        string html = await RenderAsync(CreatePresentation() with
+        {
+            Mode = NoteReadingMode.PitchAndHold,
+            IsMetronomeTurnedOff = true,
+        });
+
+        Assert.All(GetRadios(html, "Metronome"), radio => Assert.True(radio.IsDisabled));
+        Assert.Matches("<p class=\"control-note\"[^>]*>Metronome is off in Staff view.</p>", html);
     }
 
     /// <summary>The progress line changes with every key, so a screen reader is told the result alone.</summary>
@@ -767,11 +833,13 @@ public sealed class SightReadingExercisePanelTests
         RunPacing = ExercisePacing.WaitForMe,
         IsPacingAvailable = false,
         IsPitchSetupIgnored = false,
-        ClickWhilePlaying = true,
-        CanChangeClickWhilePlaying = true,
+        Metronome = ExerciseMetronome.On,
+        IsMetronomeTurnedOff = false,
         CoachHints = false,
         AutoNext = true,
+        AutoNextSeconds = 10,
         AutoRestart = false,
+        AutoRestartSeconds = 10,
         AutoNextSecondsRemaining = null,
         ReviewMistakes = null,
         PlayAlongVerdictCounts = null,

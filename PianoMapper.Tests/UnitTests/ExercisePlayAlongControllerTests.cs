@@ -25,36 +25,60 @@ public sealed class ExercisePlayAlongControllerTests
     }
 
     [Fact]
-    public async Task StartAsync_ClickSettingOff_UsesMetronomeForCountIn()
+    public async Task UpdateAsync_CountInOnly_SilencesTheClickWhenTheGradedRunStarts()
     {
         Fixture fixture = CreateFixture();
-        fixture.Exercise.SetClickWhilePlaying(false);
+        fixture.Exercise.SetMetronome(ExerciseMetronome.CountInOnly);
 
         await fixture.Controller.StartAsync(Tolerance);
 
         Assert.Empty(fixture.Audio.ScheduledEvents);
-        Assert.True(fixture.MetronomeAudio.IsRunning);
-        Assert.True(fixture.Click.IsRunning);
         Assert.Equal(PracticeSessionState.CountingIn, fixture.Practice.State);
-    }
+        Assert.Equal(1, fixture.MetronomeAudio.Volume);
 
-    [Fact]
-    public async Task UpdateAsync_ClickSettingOff_StopsClickWhenTheGradedRunStarts()
-    {
-        Fixture fixture = CreateFixture();
-        fixture.Exercise.SetClickWhilePlaying(false);
-        await fixture.Controller.StartAsync(Tolerance);
         fixture.Audio.CurrentTime = fixture.Practice.PracticeAnchor;
-
         await fixture.Controller.UpdateAsync();
 
         Assert.Equal(PracticeSessionState.Running, fixture.Practice.State);
-        Assert.False(fixture.Click.IsRunning);
-        Assert.False(fixture.MetronomeAudio.IsRunning);
+        Assert.Equal(0, fixture.MetronomeAudio.Volume);
+    }
+
+    /// <summary>The run is timed by the metronome's beats, so they go on without their sound.</summary>
+    [Fact]
+    public async Task StartAsync_MetronomeOff_CountsInOnTheSameBeatsWithoutSound()
+    {
+        Fixture fixture = CreateFixture();
+        fixture.Exercise.SetMetronome(ExerciseMetronome.Off);
+
+        await fixture.Controller.StartAsync(Tolerance);
+
+        Assert.Equal(PracticeSessionState.CountingIn, fixture.Practice.State);
+        Assert.Equal(TimeSpan.FromSeconds(12.05), fixture.Practice.PracticeAnchor);
+        Assert.Equal(TimeSpan.FromSeconds(10.05), fixture.MetronomeAudio.Anchor);
+        Assert.Equal(0, fixture.MetronomeAudio.Volume);
+    }
+
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndHold, ExerciseMetronome.On, false)]
+    [InlineData(NoteReadingMode.PitchAndHold, ExerciseMetronome.Off, true)]
+    // Nothing counts a wait-for-me run in.
+    [InlineData(NoteReadingMode.PitchAndRhythm, ExerciseMetronome.CountInOnly, true)]
+    // The metronome beside a pitch-only exercise is the learner's own.
+    [InlineData(NoteReadingMode.PitchAndOrder, ExerciseMetronome.Off, false)]
+    public void IsClickSilent_WaitForMeRun_FollowsTheChoiceUntilTheRunEnds(
+        NoteReadingMode mode, ExerciseMetronome choice, bool expected)
+    {
+        Fixture fixture = CreateFixture(mode, pacing: ExercisePacing.WaitForMe);
+        fixture.Exercise.SetMetronome(choice);
+
+        Assert.Equal(expected, fixture.Controller.IsClickSilent);
+
+        fixture.Exercise.End();
+        Assert.False(fixture.Controller.IsClickSilent);
     }
 
     [Fact]
-    public async Task StartAsync_ClickSettingOn_OneClickTrackAnchoredAtThePracticeStart()
+    public async Task StartAsync_MetronomeOn_OneClickTrackAnchoredAtThePracticeStart()
     {
         Fixture fixture = CreateFixture();
 
@@ -71,7 +95,7 @@ public sealed class ExercisePlayAlongControllerTests
     }
 
     [Fact]
-    public async Task StartAsync_ClickSettingOn_ClickBeatsAndTheGradedAnchorNeverDrift()
+    public async Task StartAsync_MetronomeOn_ClickBeatsAndTheGradedAnchorNeverDrift()
     {
         Fixture fixture = CreateFixture(tempoPulses: 90);
         await fixture.Controller.StartAsync(Tolerance);
@@ -91,7 +115,7 @@ public sealed class ExercisePlayAlongControllerTests
     }
 
     [Fact]
-    public async Task StartAsync_ClickSettingOn_FinishingTheRunStopsTheClick()
+    public async Task StartAsync_MetronomeOn_FinishingTheRunStopsTheClick()
     {
         Fixture fixture = CreateFixture();
         await fixture.Controller.StartAsync(Tolerance);
@@ -412,7 +436,8 @@ public sealed class ExercisePlayAlongControllerTests
     private static Fixture CreateFixture(
         NoteReadingMode mode = NoteReadingMode.PitchHoldAndRhythm,
         int tempoPulses = 120,
-        int promptCount = 8)
+        int promptCount = 8,
+        ExercisePacing pacing = ExercisePacing.PlayAlong)
     {
         var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
         var timeline = new NoteTimeline();
@@ -422,16 +447,18 @@ public sealed class ExercisePlayAlongControllerTests
         var click = new ExerciseClick(metronome);
         var exercise = new SightReadingExerciseCoordinator(new NoteReadingSession());
         exercise.SetMode(mode);
-        exercise.SetPacing(ExercisePacing.PlayAlong);
+        exercise.SetPacing(pacing);
         exercise.SetTempoPulsesPerMinute(tempoPulses);
         exercise.SetPromptCountOption(promptCount);
         exercise.Generate(new Random(5), Tolerance);
+        var controller = new ExercisePlayAlongController(practice, exercise, click);
+        metronome.IsSilenced = () => controller.IsClickSilent;
         return new Fixture(
             audio,
             timeline,
             practice,
             exercise,
-            new ExercisePlayAlongController(practice, exercise, click),
+            controller,
             metronomeAudio,
             metronome,
             click);
@@ -513,6 +540,8 @@ public sealed class ExercisePlayAlongControllerTests
 
         internal int? BeatsPerMeasure { get; private set; }
 
+        internal double? Volume { get; private set; }
+
         public ValueTask StartMetronomeAlongAsync(
             TimeSpan lead,
             IReadOnlyList<MetronomeClickSection> sections,
@@ -550,6 +579,7 @@ public sealed class ExercisePlayAlongControllerTests
             Anchor = anchor;
             BeatDuration = beatDuration;
             BeatsPerMeasure = beatsPerMeasure;
+            Volume = volume;
             return ValueTask.CompletedTask;
         }
 
@@ -562,8 +592,11 @@ public sealed class ExercisePlayAlongControllerTests
         public ValueTask SetMetronomeSoundAsync(
             double volume,
             MetronomeTimbre timbre,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
+            CancellationToken cancellationToken = default)
+        {
+            Volume = volume;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class FakePracticeAudio(TimeSpan currentTime) : IBrowserScoreAudio

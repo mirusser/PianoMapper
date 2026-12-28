@@ -9,10 +9,22 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
 
     // What it clicks: the sections of the run it goes along with, or the one of its own; none while stopped.
     private IReadOnlyList<MetronomeSection> sections = [];
+    private double volume;
+    private MetronomeTimbre timbre;
+    // What the audio engine was given last: the chosen volume, or 0 while silenced.
+    private double soundingVolume;
 
     internal MetronomeGrid? Grid => sections.FirstOrDefault()?.Grid;
 
     internal bool IsRunning => Grid is not null;
+
+    /// <summary>
+    /// Whether no click may sound now. Asked whenever a click starts, whatever starts it, and by
+    /// <see cref="RefreshSoundAsync"/>. The beats of a silenced metronome go on, as a run is timed by them.
+    /// </summary>
+    internal Func<bool> IsSilenced { get; set; } = static () => false;
+
+    internal bool IsSounding => IsRunning && !IsSilenced();
 
     /// <summary>Starts the click a moment from now, on the anchor the audio engine picks for its first beat.</summary>
     internal async ValueTask StartAsync(
@@ -30,11 +42,12 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             grid.BeatDuration,
             grid.TimeSignature.Numerator,
             accentPattern.GroupStartBeatIndices,
-            options.Volume,
+            TakeSound(options.Volume, options.Timbre),
             options.Timbre,
             options.BeatCount,
             cancellationToken);
         SetGrid(grid with { Anchor = anchor });
+        await RefreshSoundAsync(cancellationToken);
     }
 
     /// <summary>
@@ -57,11 +70,12 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
             grid.BeatDuration,
             grid.TimeSignature.Numerator,
             accentPattern.GroupStartBeatIndices,
-            options.Volume,
+            TakeSound(options.Volume, options.Timbre),
             options.Timbre,
             options.BeatCount,
             cancellationToken);
         SetGrid(grid);
+        await RefreshSoundAsync(cancellationToken);
     }
 
     /// <summary>
@@ -77,10 +91,11 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
         await audio.StartMetronomeAlongAsync(
             SchedulingLead,
             CreateClickSections(sections, options),
-            options.Volume,
+            TakeSound(options.Volume, options.Timbre),
             options.Timbre,
             cancellationToken);
         this.sections = sections;
+        await RefreshSoundAsync(cancellationToken);
     }
 
     /// <summary>The beats that click at <paramref name="time"/>, or null while the metronome is stopped.</summary>
@@ -91,12 +106,12 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
     /// The click for the audio engine to start together with a score; once it has, <see cref="FollowScoreClick"/> makes it
     /// this metronome's.
     /// </summary>
-    internal static ScoreClick CreateScoreClick(Score score)
+    internal ScoreClick CreateScoreClick(Score score)
     {
         var options = new MetronomeOptions();
         return new ScoreClick(
             CreateClickSections(ScoreMeters.GetMetronomeSections(score, TimeSpan.Zero), options),
-            options.Volume,
+            TakeSound(options.Volume, options.Timbre),
             options.Timbre);
     }
 
@@ -117,8 +132,28 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
     {
         new MetronomeOptions { Volume = volume, Timbre = timbre }.Validate();
         return IsRunning
-            ? audio.SetMetronomeSoundAsync(volume, timbre, cancellationToken)
+            ? audio.SetMetronomeSoundAsync(TakeSound(volume, timbre), timbre, cancellationToken)
             : ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Silences a running click, or lets it be heard again on its next beat, when what <see cref="IsSilenced"/> says has
+    /// changed. Every start ends with it, as the learner can turn the metronome off while the browser starts the click.
+    /// </summary>
+    internal ValueTask RefreshSoundAsync(CancellationToken cancellationToken = default) =>
+        IsRunning && GetAudibleVolume() != soundingVolume
+            ? SetSoundAsync(volume, timbre, cancellationToken)
+            : ValueTask.CompletedTask;
+
+    private double GetAudibleVolume() => IsSilenced() ? 0 : volume;
+
+    // Remembers the chosen sound and returns the volume for the audio engine.
+    private double TakeSound(double chosenVolume, MetronomeTimbre chosenTimbre)
+    {
+        volume = chosenVolume;
+        timbre = chosenTimbre;
+        soundingVolume = GetAudibleVolume();
+        return soundingVolume;
     }
 
     // The chosen beat grouping is for the meter the first section is in.

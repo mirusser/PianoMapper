@@ -177,6 +177,10 @@ try {
     await practice.getByRole("option", { name: /^Pitch \+ rhythm/ }).click();
     const exerciseTempo = practice.getByRole("spinbutton", { name: /^Tempo/ });
     await checkPositiveInteger(reopened, exerciseTempo, "The exercise's tempo", "72", "30", "200");
+    await practice.getByText("Practice feedback", { exact: true }).click();
+    for (const label of ["Seconds before the next exercise starts", "Seconds before the current exercise restarts"]) {
+        await checkPositiveInteger(reopened, practice.getByRole("spinbutton", { name: label }), label, "10", "1", "600");
+    }
     await reopened.setViewportSize({ width: 360, height: 780 });
     const staffViewTempo = reopened.locator(".staff-view-tempo").getByRole("spinbutton", { name: "Tempo (BPM)" });
     await checkPositiveInteger(reopened, staffViewTempo, "Staff view's tempo", "96", "30", "300");

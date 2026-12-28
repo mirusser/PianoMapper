@@ -68,6 +68,21 @@ public sealed class StaffMetronomeTests
         Assert.Equal(["Last note: +100 ms late", "On time: 1/2", "Median: +55 ms"], GetEntries(await RenderFeedbackAsync(feedback)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MetronomeControls_TurnedOffInStaffView_AreDisabledAndSayWhy(bool isTurnedOff)
+    {
+        string html = await RenderAsync<MetronomeControls>(new()
+        {
+            [nameof(MetronomeControls.CanToggle)] = true,
+            [nameof(MetronomeControls.IsTurnedOff)] = isTurnedOff,
+        });
+
+        Assert.Equal(isTurnedOff, GetButton(html).Contains("disabled", StringComparison.Ordinal));
+        Assert.Equal(isTurnedOff, html.Contains("Metronome is off in Staff view.", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task TimingGauge_WithNotes_ShowsHowTheyLandedAndNoBeat()
     {

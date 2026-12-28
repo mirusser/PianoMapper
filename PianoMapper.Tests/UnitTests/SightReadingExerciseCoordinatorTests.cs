@@ -283,7 +283,7 @@ public sealed class SightReadingExerciseCoordinatorTests
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetCoachHints(true);
-        coordinator.SetClickWhilePlaying(false);
+        coordinator.SetMetronome(ExerciseMetronome.Off);
         coordinator.SetPacing(ExercisePacing.PlayAlong);
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[1], null));
@@ -292,7 +292,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.SetMode(NoteReadingMode.RhythmOnly);
 
         Assert.True(coordinator.CoachHints);
-        Assert.False(coordinator.ClickWhilePlaying);
+        Assert.Equal(ExerciseMetronome.Off, coordinator.Metronome);
         Assert.Equal(ExercisePacing.PlayAlong, coordinator.Pacing);
         Assert.Equal(NoteReadingMode.RhythmOnly, coordinator.Mode);
     }
@@ -797,27 +797,29 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.Equal(0, coordinator.TimingMistakeCount);
     }
 
+    /// <summary>A beginner needs the pulse.</summary>
     [Fact]
-    public void ClickWhilePlaying_Initially_IsTrue()
+    public void Metronome_Initially_IsOn()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
-        Assert.True(coordinator.ClickWhilePlaying);
+        Assert.Equal(ExerciseMetronome.On, coordinator.Metronome);
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void SetClickWhilePlaying_PersistsAcrossGenerateRetryRetryMissedAndEnd(bool value)
+    [InlineData(ExerciseMetronome.On)]
+    [InlineData(ExerciseMetronome.CountInOnly)]
+    [InlineData(ExerciseMetronome.Off)]
+    public void SetMetronome_PersistsAcrossGenerateRetryRetryMissedAndEnd(ExerciseMetronome value)
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetClickWhilePlaying(value);
+        coordinator.SetMetronome(value);
         coordinator.SetPromptCountOption(4);
 
         coordinator.Generate(new Random(11), Tolerance);
-        Assert.Equal(value, coordinator.ClickWhilePlaying);
+        Assert.Equal(value, coordinator.Metronome);
         coordinator.Retry(Tolerance);
-        Assert.Equal(value, coordinator.ClickWhilePlaying);
+        Assert.Equal(value, coordinator.Metronome);
         coordinator.Session.Check(new Pitch(NoteLetter.B, 0, 6));
         foreach (ScoreNote note in coordinator.Score!.Measures.SelectMany(measure => measure.Notes))
         {
@@ -825,43 +827,42 @@ public sealed class SightReadingExerciseCoordinatorTests
         }
 
         Assert.True(coordinator.RetryMissed(Tolerance));
-        Assert.Equal(value, coordinator.ClickWhilePlaying);
+        Assert.Equal(value, coordinator.Metronome);
         coordinator.End();
-        Assert.Equal(value, coordinator.ClickWhilePlaying);
+        Assert.Equal(value, coordinator.Metronome);
     }
 
     [Fact]
-    public void ShouldClickSound_NoExercise_IsFalse()
+    public void HasRunningClick_NoExercise_IsFalse()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
-        Assert.False(coordinator.ShouldClickSound);
+        Assert.False(coordinator.HasRunningClick);
     }
 
     [Fact]
-    public void ShouldClickSound_PitchOnlyMode_IsNeverTrue()
+    public void HasRunningClick_PitchOnlyMode_IsNeverTrue()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetMode(NoteReadingMode.PitchAndOrder);
         coordinator.Generate(new Random(11), Tolerance);
 
-        Assert.False(coordinator.ShouldClickSound);
+        Assert.False(coordinator.HasRunningClick);
     }
 
+    /// <summary>A silent click keeps its beats, so that it can be heard again in the middle of a run.</summary>
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void ShouldClickSound_PitchAndHold_FollowsTheSettingWhileActiveAndStopsAtReview(
-        bool clickWhilePlaying,
-        bool expectedWhileActive)
+    [InlineData(ExerciseMetronome.On)]
+    [InlineData(ExerciseMetronome.Off)]
+    public void HasRunningClick_PitchAndHold_IsTrueUntilReviewWhateverTheMetronomeChoice(ExerciseMetronome metronome)
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetMode(NoteReadingMode.PitchAndHold);
-        coordinator.SetClickWhilePlaying(clickWhilePlaying);
+        coordinator.SetMetronome(metronome);
         coordinator.SetPromptCountOption(4);
         coordinator.Generate(new Random(11), Tolerance);
 
-        Assert.Equal(expectedWhileActive, coordinator.ShouldClickSound);
+        Assert.True(coordinator.HasRunningClick);
 
         IReadOnlyList<ScoreEvent> events = ScoreDerivation.Flatten(coordinator.Score!);
         foreach (ScoreEvent scoreEvent in events)
@@ -871,24 +872,24 @@ public sealed class SightReadingExerciseCoordinatorTests
         }
 
         Assert.Equal(SightReadingExercisePhase.Review, coordinator.Phase);
-        Assert.False(coordinator.ShouldClickSound);
+        Assert.False(coordinator.HasRunningClick);
     }
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void ShouldClickSound_RhythmMode_FollowsTheClickSetting(bool clickWhilePlaying, bool expected)
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
+    [InlineData(NoteReadingMode.PitchAndRhythm)]
+    [InlineData(NoteReadingMode.RhythmOnly)]
+    public void HasRunningClick_RhythmModes_IsTrueUntilTheRunEnds(NoteReadingMode mode)
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetMode(NoteReadingMode.PitchHoldAndRhythm);
-        coordinator.SetClickWhilePlaying(clickWhilePlaying);
+        coordinator.SetMode(mode);
         coordinator.SetTempoPulsesPerMinute(120);
         coordinator.Generate(new Random(1), Tolerance);
 
-        Assert.Equal(expected, coordinator.ShouldClickSound);
+        Assert.True(coordinator.HasRunningClick);
 
         coordinator.End();
-        Assert.False(coordinator.ShouldClickSound);
+        Assert.False(coordinator.HasRunningClick);
     }
 
     [Fact]
@@ -1157,21 +1158,6 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.Session.Check(coordinator.Score!.Measures[0].Notes[0].Pitch, TimeSpan.FromSeconds(10));
 
         Assert.Null(coordinator.RhythmAnchor);
-    }
-
-    [Theory]
-    [InlineData(NoteReadingMode.PitchAndRhythm)]
-    [InlineData(NoteReadingMode.RhythmOnly)]
-    public void ShouldClickSound_NewOnsetGradedModes_FollowTheClickSetting(NoteReadingMode mode)
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetMode(mode);
-        coordinator.SetTempoPulsesPerMinute(120);
-        coordinator.Generate(new Random(1), Tolerance);
-        Assert.True(coordinator.ShouldClickSound);
-
-        coordinator.SetClickWhilePlaying(false);
-        Assert.False(coordinator.ShouldClickSound);
     }
 
     [Theory]
@@ -2594,11 +2580,11 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.SetMode(NoteReadingMode.PitchAndRhythm);
         coordinator.SetTempoPulsesPerMinute(120);
         coordinator.Generate(new Random(1), Tolerance);
-        Assert.True(coordinator.ShouldClickSound);
+        Assert.True(coordinator.HasRunningClick);
 
         coordinator.SetMode(NoteReadingMode.PitchAndOrder);
 
-        Assert.True(coordinator.ShouldClickSound);
+        Assert.True(coordinator.HasRunningClick);
     }
 
     [Fact]

@@ -369,8 +369,8 @@ const checkUnattended = async () => {
     // A scale, because the next one would be in another key.
     await activity(page, "Scales");
     await page.getByText("Practice feedback", { exact: true }).click();
-    await page.getByLabel("Restart the current exercise after 10 seconds").check();
-    assert.equal(await page.getByLabel("Start the next exercise after 10 seconds").isChecked(), false, "Only one of the two can be ticked.");
+    await page.getByLabel("Restart the current exercise").check();
+    assert.equal(await page.getByLabel("Start the next exercise").isChecked(), false, "Only one of the two can be ticked.");
     await startButton(page).click();
     await page.locator(".exercise-progress-summary", { hasText: "Progress: 0 of 15" }).waitFor();
     await playToTheEnd(page);

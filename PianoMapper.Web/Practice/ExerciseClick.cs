@@ -47,22 +47,27 @@ internal sealed class ExerciseClick(BrowserMetronome metronome)
     }
 
     /// <summary>The click for score playback to start together with <paramref name="score"/>.</summary>
-    internal static ScoreClick CreateScoreClick(Score score)
+    internal ScoreClick CreateScoreClick(Score score)
     {
         ArgumentNullException.ThrowIfNull(score);
-        return BrowserMetronome.CreateScoreClick(score);
+        return metronome.CreateScoreClick(score);
     }
 
     /// <summary>
     /// Takes over the click that started together with <paramref name="score"/>, whose first measure starts at
     /// <paramref name="anchor"/> on the audio clock.
     /// </summary>
-    internal void FollowScore(Score score, TimeSpan anchor)
+    internal async ValueTask FollowScoreAsync(Score score, TimeSpan anchor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(score);
         metronome.FollowScoreClick(score, anchor);
         startedGrid = metronome.Grid;
+        await metronome.RefreshSoundAsync(cancellationToken);
     }
+
+    /// <summary>Silences the click, or lets it be heard again: see <see cref="BrowserMetronome.RefreshSoundAsync"/>.</summary>
+    internal ValueTask RefreshSoundAsync(CancellationToken cancellationToken = default) =>
+        metronome.RefreshSoundAsync(cancellationToken);
 
     internal async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {

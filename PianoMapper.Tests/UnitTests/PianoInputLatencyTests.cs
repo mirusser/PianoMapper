@@ -278,8 +278,8 @@ public sealed class PianoInputLatencyTests
         var click = (ExerciseClick)GetProperty(page, "ExerciseClick");
         var playback = (BrowserScorePlayback)GetProperty(page, "ScorePlaybackSession");
         Score score = CreateOneNoteScore();
-        TimeSpan anchor = await playback.StartAsync(score, null, ExerciseClick.CreateScoreClick(score));
-        click.FollowScore(score, anchor);
+        TimeSpan anchor = await playback.StartAsync(score, null, click.CreateScoreClick(score));
+        await click.FollowScoreAsync(score, anchor);
 
         await SelectSoundSourceAsync(page, BrowserSoundSource.ExternalMidi);
 

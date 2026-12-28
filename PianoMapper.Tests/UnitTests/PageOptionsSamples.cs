@@ -30,10 +30,12 @@ internal static class PageOptionsSamples
         NoteReadingTiming = new(NoteReadingMode.RhythmOnly, ExercisePacing.PlayAlong, 45),
         ScaleTiming = new(NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, 90),
         ChordTiming = new(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 72),
-        ClickWhilePlaying = false,
+        Metronome = ExerciseMetronome.Off,
         CoachHints = true,
         AutoNext = false,
         AutoRestart = true,
+        AutoNextSeconds = 3,
+        AutoRestartSeconds = 25,
     };
 
     internal static PageOptions Changed { get; } = new()

@@ -569,6 +569,15 @@ test("the timing gauge takes no more height than the label it stands beside, on 
     }
 });
 
+// Browser/exercise-end.mjs measures it in a browser.
+test("the timing gauge keeps its place in the label's row when the row's status makes way for the countdown", async () => {
+    const rules = await readRules();
+
+    assert.match(declarationsOf(rules, ".score-row-label"), /display:\s*grid;/);
+    assert.match(declarationsOf(rules, ".timing-gauge"), /grid-column:\s*2;/);
+    assert.match(declarationsOf(rules, ".score-row-status"), /grid-column:\s*3;/);
+});
+
 test("on a phone the whole sheet scrolls sideways in one piece", async () => {
     const rules = await readRules();
 

@@ -780,6 +780,70 @@ test("FP-10 metronome click velocity follows the metronome volume and volume zer
     });
 });
 
+test("a silenced metronome drops the clicks it has scheduled, and sounds again on its next beat", async () => {
+    await withExternalMidiMetronome(async ({ output, elapse }) => {
+        output.state = "disconnected";
+        const metronome = showMetronome();
+        createdClicks.length = 0;
+        startMetronome(2.1, 0.1, 4);
+        assert.deepEqual(createdClicks.map(click => click.startTime.toFixed(2)), ["2.10", "2.20"]);
+
+        setMetronomeSound(0, "sine");
+        assert.ok(createdClicks.every(click => click.stopTime === 2));
+        createdClicks.length = 0;
+        elapse(350);
+        lastCreatedAudioContext.currentTime = 2.35;
+        drawFrame(5350);
+        assert.equal(metronome.dataset.beat, undefined);
+
+        // Beat 1 of the second measure: the beats went on.
+        setMetronomeSound(0.6, "triangle");
+        assert.deepEqual(
+            createdClicks.map(click => [click.startTime.toFixed(2), click.frequency, click.type]),
+            [["2.50", 1760, "triangle"]]);
+        drawFrame(5510);
+        assert.equal(metronome.dataset.beat, "downbeat");
+    });
+});
+
+test("a metronome started silent makes no sound until it is given a volume, and only for the beats it has left", async () => {
+    await withExternalMidiMetronome(async ({ output }) => {
+        output.state = "disconnected";
+        createdClicks.length = 0;
+        startMetronome(2.05, 0.5, 4, [0], 0, "sine", 4);
+        assert.equal(createdClicks.length, 0);
+
+        lastCreatedAudioContext.currentTime = 2.7;
+        setMetronomeSound(1, "sine");
+
+        assert.deepEqual(createdClicks.map(click => click.startTime.toFixed(2)), ["3.05", "3.55"]);
+    });
+});
+
+test("a silenced metronome sends the FP-10 none of the clicks it has not handed over yet", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        startMetronome(2.15, 0.5, 4);
+        setMetronomeSound(0, "sine");
+        timers.runAll();
+
+        assert.deepEqual(sent, []);
+    });
+});
+
+test("a stopped metronome stays stopped when its sound changes", async () => {
+    await withExternalMidiMetronome(async ({ output }) => {
+        output.state = "disconnected";
+        startMetronome(2.1, 0.1, 4);
+        setMetronomeSound(0, "sine");
+        stopMetronome();
+        createdClicks.length = 0;
+
+        setMetronomeSound(1, "sine");
+
+        assert.equal(createdClicks.length, 0);
+    });
+});
+
 test("FP-10 clicks keep their beat when the audio clock reads behind by the time they are handed over", async () => {
     await withExternalMidiMetronome(async ({ sent, timers }) => {
         const scheduledAt = performance.now();
@@ -1020,7 +1084,7 @@ class FakeAudioContext {
     }
 
     createOscillator() {
-        const click = { frequency: undefined, type: undefined, peakGain: undefined, startTime: undefined };
+        const click = { frequency: undefined, type: undefined, peakGain: undefined, startTime: undefined, stopTime: undefined };
         createdClicks.push(click);
         return {
             connect() {},
@@ -1036,7 +1100,9 @@ class FakeAudioContext {
             start(when) {
                 click.startTime = when;
             },
-            stop() {},
+            stop(when) {
+                click.stopTime = when;
+            },
         };
     }
 

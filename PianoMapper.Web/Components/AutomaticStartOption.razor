@@ -1,0 +1,48 @@
+@* What starts by itself once an exercise is finished, and after how many seconds. *@
+<div class="automatic-start">
+    <label class="control-checkbox">
+        <input type="checkbox" checked="@IsChecked" @onchange="eventArgs => OnCheckedChange.InvokeAsync(eventArgs.Value is true)" />
+        @Label
+    </label>
+    <label class="timing-field automatic-start-seconds">
+        <span>after</span>
+        <input type="number"
+               inputmode="numeric"
+               data-positive-integer
+               min="@ExerciseSettings.MinimumAutomaticStartSeconds"
+               max="@ExerciseSettings.MaximumAutomaticStartSeconds"
+               step="1"
+               aria-label="@SecondsLabel"
+               @bind:get="Seconds.ToString(CultureInfo.InvariantCulture)"
+               @bind:set="SelectSecondsAsync" />
+        <span>@(Seconds == 1 ? "second" : "seconds")</span>
+    </label>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string SecondsLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool IsChecked { get; set; }
+
+    [Parameter]
+    public int Seconds { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnCheckedChange { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnSecondsChange { get; set; }
+
+    private Task SelectSecondsAsync(string? value) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int typedSeconds)
+            ? OnSecondsChange.InvokeAsync(Math.Clamp(
+                typedSeconds,
+                ExerciseSettings.MinimumAutomaticStartSeconds,
+                ExerciseSettings.MaximumAutomaticStartSeconds))
+            : Task.CompletedTask;
+}

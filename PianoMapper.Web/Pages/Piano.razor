@@ -66,6 +66,7 @@
                      SecondaryLiveGrandStaffCursor="@secondaryLiveGrandStaffCursorState"
                      SecondaryScoreCursor="@secondaryScoreCursorState"
                      AutoNextSecondsRemaining="@ExercisePresentation.AutoNextSecondsRemaining"
+                     AutoNextSeconds="@sightReadingExerciseCoordinator.AutomaticStartSeconds"
                      AutoRestart="@ExercisePresentation.AutoRestart"
                      RunBar="@RunBarState"
                      OnRunBarCommand="HandleRunBarCommandAsync"
@@ -100,7 +101,7 @@
                 {
                     <StaffMetronome TimeSignature="@displayTimeSignature"
                                     Tempo="@displayTempo"
-                                    IsRunning="@Metronome.IsRunning"
+                                    IsRunning="@Metronome.IsSounding"
                                     CanToggle="@CanToggleManualMetronome"
                                     Toggle="ToggleMetronomeAsync" />
                 }
@@ -135,7 +136,7 @@
                 </label>
                 @StaffBeatLinesControl("staff-beat-lines-mobile")
                 <label class="control-checkbox">
-                    <input type="checkbox" checked="@showMetronome" @onchange="SetShowMetronome" />
+                    <input type="checkbox" checked="@showMetronome" @onchange="SetShowMetronomeAsync" />
                     Metronome
                 </label>
             </StaffViewOptions>
@@ -280,10 +281,14 @@
                                     <label class="control-checkbox">
                                         <input type="checkbox"
                                                @bind="playScoreWithClick"
-                                               disabled="@ScorePlaybackSession.IsActive" />
+                                               disabled="@(ScorePlaybackSession.IsActive || !showMetronome)" />
                                         Play with click
                                     </label>
                                 </div>
+                                @if (!showMetronome)
+                                {
+                                    <MetronomeOffNote />
+                                }
                             </section>
                             <section aria-labelledby="score-practice-heading">
                                 <h3 class="section-box-kicker" id="score-practice-heading">Practice</h3>
@@ -622,7 +627,8 @@
                                 }
                             </div>
                             <TempoFeedback Feedback="@(Metronome.IsRunning ? tempoFeedbackTracker : null)" />
-                            <MetronomeControls IsRunning="@Metronome.IsRunning"
+                            <MetronomeControls IsRunning="@Metronome.IsSounding"
+                                                IsTurnedOff="@(!showMetronome)"
                                                 CanToggle="@CanToggleManualMetronome"
                                                 Toggle="ToggleMetronomeAsync" />
                         </section>
@@ -904,6 +910,7 @@
     private bool showBeatLines = true;
     private bool showFingerings = true;
     private bool showLengthBars;
+    // Off, no click sounds, whatever starts it.
     private bool showMetronome = true;
     private bool showNextKeyHints;
     private bool showKeyColors;
@@ -976,11 +983,13 @@
         RunPacing = sightReadingExerciseCoordinator.RunPacing,
         IsPacingAvailable = SelectedPracticeTiming.IsOnsetGraded,
         IsPitchSetupIgnored = sightReadingExerciseCoordinator.IsPitchSetupIgnored,
-        ClickWhilePlaying = sightReadingExerciseCoordinator.ClickWhilePlaying,
-        CanChangeClickWhilePlaying = !IsExerciseMetronomeLocked,
+        Metronome = sightReadingExerciseCoordinator.Metronome,
+        IsMetronomeTurnedOff = !showMetronome,
         CoachHints = sightReadingExerciseCoordinator.CoachHints,
         AutoNext = sightReadingExerciseCoordinator.AutoNext,
+        AutoNextSeconds = sightReadingExerciseCoordinator.AutoNextSeconds,
         AutoRestart = sightReadingExerciseCoordinator.AutoRestart,
+        AutoRestartSeconds = sightReadingExerciseCoordinator.AutoRestartSeconds,
         AutoNextSecondsRemaining = sightReadingExerciseCoordinator.AutoNextRemaining is { } autoNextRemaining
             ? (int)Math.Ceiling(autoNextRemaining.TotalSeconds)
             : null,
@@ -1400,6 +1409,7 @@
             practiceCoordinator,
             sightReadingExerciseCoordinator,
             ExerciseClick);
+        Metronome.IsSilenced = () => !showMetronome || playAlongController.IsClickSilent;
         ProgressStore.Changed += OnProgressChanged;
         fingeringProfileStore = new BrowserFingeringProfileStore(JS);
         initialFingeringProfile = LoadInitialFingeringProfileAsync();
@@ -1639,7 +1649,7 @@
 
     private async Task SaveSightReadingHistoryIfCompletedAsync()
     {
-        if (!sightReadingExerciseCoordinator.ShouldClickSound)
+        if (!sightReadingExerciseCoordinator.HasRunningClick)
         {
             await StopExerciseClickAsync();
         }
@@ -2382,7 +2392,7 @@
             : await ScorePlaybackSession.StartAsync(score, playbackStaff, click);
         if (click is not null && ScorePlaybackSession.IsActive)
         {
-            ExerciseClick.FollowScore(score, playbackAnchor);
+            await ExerciseClick.FollowScoreAsync(score, playbackAnchor);
         }
 
         displayTimeSignature = score.TimeSignature;
@@ -2637,11 +2647,9 @@
             case SightReadingExerciseAction.SelectPacing selectPacing:
                 sightReadingExerciseCoordinator.SetPacing(selectPacing.Value, selectPacing.Kind);
                 break;
-            case SightReadingExerciseAction.SetClickWhilePlaying setClickWhilePlaying:
-                if (!IsExerciseMetronomeLocked)
-                {
-                    sightReadingExerciseCoordinator.SetClickWhilePlaying(setClickWhilePlaying.Value);
-                }
+            case SightReadingExerciseAction.SelectMetronome selectMetronome:
+                sightReadingExerciseCoordinator.SetMetronome(selectMetronome.Value);
+                await Metronome.RefreshSoundAsync();
                 break;
             case SightReadingExerciseAction.SetCoachHints setCoachHints:
                 sightReadingExerciseCoordinator.SetCoachHints(setCoachHints.Value);
@@ -2650,9 +2658,15 @@
                 sightReadingExerciseCoordinator.SetAutoNext(setAutoNext.Value);
                 EnsureAutoNextTicker();
                 break;
+            case SightReadingExerciseAction.SetAutoNextSeconds setAutoNextSeconds:
+                sightReadingExerciseCoordinator.SetAutoNextSeconds(setAutoNextSeconds.Value);
+                break;
             case SightReadingExerciseAction.SetAutoRestart setAutoRestart:
                 sightReadingExerciseCoordinator.SetAutoRestart(setAutoRestart.Value);
                 EnsureAutoNextTicker();
+                break;
+            case SightReadingExerciseAction.SetAutoRestartSeconds setAutoRestartSeconds:
+                sightReadingExerciseCoordinator.SetAutoRestartSeconds(setAutoRestartSeconds.Value);
                 break;
             case SightReadingExerciseAction.CancelAutoNext:
                 sightReadingExerciseCoordinator.CancelAutoNext();
@@ -2889,7 +2903,7 @@
 
         if (!sightReadingExerciseCoordinator.RunMode.GetGradedAxes().HasFlag(GradedAxes.Onset))
         {
-            if (sightReadingExerciseCoordinator.ShouldClickSound && AudioSession.IsInitialized)
+            if (sightReadingExerciseCoordinator.HasRunningClick && AudioSession.IsInitialized)
             {
                 await ExerciseClick.StartAsync(sightReadingExerciseCoordinator.Score!);
             }
@@ -2919,7 +2933,7 @@
     /// </summary>
     private async Task StartExerciseClickOnRhythmAnchorAsync()
     {
-        if (sightReadingExerciseCoordinator is { ShouldClickSound: true, RhythmAnchor: { } anchor, Score: { } score } &&
+        if (sightReadingExerciseCoordinator is { HasRunningClick: true, RhythmAnchor: { } anchor, Score: { } score } &&
             !ExerciseClick.IsRunning)
         {
             await ExerciseClick.StartAsync(score, anchor);
@@ -3456,6 +3470,11 @@
 
     private async Task StartMetronomeAsync()
     {
+        if (!showMetronome)
+        {
+            return;
+        }
+
         tempoFeedbackTracker.Reset();
         var options = new MetronomeOptions
         {
@@ -3590,7 +3609,20 @@
 
     private void SetShowBeatLines(ChangeEventArgs eventArgs) => showBeatLines = eventArgs.Value is true;
 
-    private void SetShowMetronome(ChangeEventArgs eventArgs) => showMetronome = eventArgs.Value is true;
+    /// <summary>
+    /// Turned off, the learner's own metronome stops. The click of an exercise or a playing score only goes silent: a run is
+    /// timed by its beats, and turned on again it is heard from the next one.
+    /// </summary>
+    private async Task SetShowMetronomeAsync(ChangeEventArgs eventArgs)
+    {
+        showMetronome = eventArgs.Value is true;
+        if (!showMetronome && Metronome.IsRunning && !ExerciseClick.IsRunning)
+        {
+            await StopMetronomeAsync();
+        }
+
+        await Metronome.RefreshSoundAsync();
+    }
 
     private Task SetShowFingeringsAsync(ChangeEventArgs eventArgs)
     {
@@ -4158,9 +4190,13 @@
 
         if (ExerciseClick.IsRunning)
         {
+            bool wasHeard = Metronome.IsSounding;
             await StopExerciseClickAsync();
-            ShowStatusWarning("Click stopped (focus lost). Retry the exercise to play with the click again.");
-            await InvokeAsync(StateHasChanged);
+            if (wasHeard)
+            {
+                ShowStatusWarning("Click stopped (focus lost). Retry the exercise to play with the click again.");
+                await InvokeAsync(StateHasChanged);
+            }
         }
 
         // Nobody is watching the countdown, and a timed exercise generated now would run with nobody there.

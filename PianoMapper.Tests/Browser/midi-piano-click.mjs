@@ -110,6 +110,14 @@ try {
     assert.ok(pianoClicks.piano.length >= 2, "The piano clicks again.");
     assert.equal(pianoClicks.device, 0);
 
+    // Turned off in Staff view, the metronome sends the piano nothing more, and the exercise goes on.
+    await page.locator(".grand-staff-header").getByRole("button", { name: "Staff view" }).click();
+    await page.locator("#grand-staff-view-options").getByRole("checkbox", { name: "Metronome", exact: true }).uncheck();
+    await page.waitForTimeout(400);
+    await takeClicks();
+    await page.waitForTimeout(2200);
+    assert.deepEqual(await takeClicks(), { piano: [], device: 0 }, "Nothing clicks.");
+
     // The chord still counts.
     await press(true, c3, c4, e4, g4);
     await page.waitForTimeout(3950);
@@ -117,7 +125,7 @@ try {
     await summary.filter({ hasText: "Progress: 1 of 4" }).waitFor();
     assert.match(await summary.textContent(), /\b1 mistake/);
     assert.deepEqual(errors, []);
-    console.log("MIDI piano: it gets the click, which is never graded and goes on when the sound changes.");
+    console.log("MIDI piano: it gets the click, which is never graded, goes on when the sound changes and stops with the metronome.");
 } finally {
     await browser.close();
 }

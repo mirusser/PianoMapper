@@ -2,16 +2,24 @@
     <button class="metronome-toggle"
             type="button"
             @onclick="Toggle"
-            disabled="@(!CanToggle)"
+            disabled="@(!CanToggle || IsTurnedOff)"
             aria-pressed="@IsRunning">
         <ActionIcon Kind="@(IsRunning ? ActionIconKind.Stop : ActionIconKind.Play)" />
         <span>@(IsRunning ? "Stop metronome" : "Start metronome")</span>
     </button>
+    @if (IsTurnedOff)
+    {
+        <MetronomeOffNote />
+    }
 </div>
 
 @code {
     [Parameter]
     public bool IsRunning { get; set; }
+
+    /// <summary>Whether <b>Metronome</b> in Staff view is off, so that nothing clicks.</summary>
+    [Parameter]
+    public bool IsTurnedOff { get; set; }
 
     [Parameter]
     public bool CanToggle { get; set; }

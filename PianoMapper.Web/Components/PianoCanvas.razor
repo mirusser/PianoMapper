@@ -126,7 +126,7 @@
                 </div>
                 @* The countdown changes every second, so a screen reader is told once what starts by itself. *@
                 <span class="score-auto-next-announcement" role="status">@(ShowsAutoNextCountdown
-                    ? $"{AutoNextLabel} in {SightReadingExerciseCoordinator.AutoNextDelay.TotalSeconds} seconds" : null)</span>
+                    ? $"{AutoNextLabel} in {AutoNextSeconds} {(AutoNextSeconds == 1 ? "second" : "seconds")}" : null)</span>
                 @if (ShowsAutoNextCountdown)
                 {
                     <div class="score-auto-next-countdown" aria-hidden="true">
@@ -467,6 +467,10 @@
 
     [Parameter]
     public int? AutoNextSecondsRemaining { get; set; }
+
+    /// <summary>The whole countdown.</summary>
+    [Parameter]
+    public int AutoNextSeconds { get; set; }
 
     /// <summary>Whether the countdown restarts the exercise on the staff instead of starting the next one.</summary>
     [Parameter]

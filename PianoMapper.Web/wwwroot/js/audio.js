@@ -72,6 +72,8 @@ const metronomeClickDurationSeconds = 0.04;
 // A click may start this late and still sound its first beat (immediately) instead of skipping it: an exercise starts
 // its click on the learner's first key, which is already a few milliseconds in the past by the time it is requested.
 const metronomeStartGraceSeconds = 0.05;
+// A metronome that is heard again leaves out a beat closer than this: its click could be over before the audio thread got it.
+const metronomeResumeLeadSeconds = 0.1;
 // A note or a click for the FP-10 is handed to the MIDI port only this long before it is due, with its exact timestamp.
 // Firefox cannot take back a message once it is on the port (MIDIOutput.clear() and close() drop nothing), so a score
 // handed over in full kept playing on the FP-10 after Stop. Longer than the lead a metronome starts with, so its first
@@ -471,7 +473,7 @@ export function startMetronome(
 }
 
 // Stops the metronome and starts it again on `sections` (see metronomeSections), from their first beat that is not before
-// `firstClickSeconds`.
+// `firstClickSeconds`. At volume 0 it only keeps the beats, for setMetronomeSound to make them heard.
 function clickSections(sections, firstClickSeconds, volume, timbre, beatCount = null, lateGraceSeconds = 0) {
     stopMetronome();
 
@@ -484,6 +486,10 @@ function clickSections(sections, firstClickSeconds, volume, timbre, beatCount = 
     metronomeTimbre = timbre === "triangle" ? "triangle" : "sine";
     metronomeBeatCount = beatCount;
     nextMetronomeBeatIndex = metronomeSections[0].firstBeatIndex;
+    if (metronomeVolume === 0) {
+        return;
+    }
+
     startPendulum(metronomeSections);
     scheduleMetronomeClicks(lateGraceSeconds);
     metronomeInterval = window.setInterval(
@@ -523,13 +529,31 @@ export async function startMetronomeAlong(leadSeconds, sections, volume, timbre)
     await nextTask();
 }
 
+// Changes the sound of the metronome from its next click on. At volume 0 it goes silent at once, and with a volume again it
+// clicks the beats it would have reached by then.
 export function setMetronomeSound(volume, timbre) {
     ensureReady();
+    const wasSilent = metronomeVolume === 0;
     metronomeVolume = Math.min(1, Math.max(0, volume));
     metronomeTimbre = timbre === "triangle" ? "triangle" : "sine";
+    if (metronomeVolume === 0) {
+        cancelMetronomeClicks();
+    } else if (wasSilent && metronomeSections.length > 0) {
+        clickSections(
+            metronomeSections,
+            audioContext.currentTime + metronomeResumeLeadSeconds,
+            volume,
+            timbre,
+            metronomeBeatCount);
+    }
 }
 
 export function stopMetronome() {
+    cancelMetronomeClicks();
+    metronomeSections = [];
+}
+
+function cancelMetronomeClicks() {
     if (metronomeInterval !== undefined) {
         window.clearInterval(metronomeInterval);
         metronomeInterval = undefined;

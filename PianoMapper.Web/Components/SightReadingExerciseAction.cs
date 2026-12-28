@@ -43,13 +43,17 @@ public abstract record SightReadingExerciseAction
 
     public sealed record SelectPacing(ExercisePacing Value, PracticeExerciseKind Kind) : SightReadingExerciseAction;
 
-    public sealed record SetClickWhilePlaying(bool Value) : SightReadingExerciseAction;
+    public sealed record SelectMetronome(ExerciseMetronome Value) : SightReadingExerciseAction;
 
     public sealed record SetCoachHints(bool Value) : SightReadingExerciseAction;
 
     public sealed record SetAutoNext(bool Value) : SightReadingExerciseAction;
 
+    public sealed record SetAutoNextSeconds(int Value) : SightReadingExerciseAction;
+
     public sealed record SetAutoRestart(bool Value) : SightReadingExerciseAction;
+
+    public sealed record SetAutoRestartSeconds(int Value) : SightReadingExerciseAction;
 
     public sealed record CancelAutoNext : SightReadingExerciseAction;
 

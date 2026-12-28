@@ -11,7 +11,7 @@ const phone = { hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
 const upright = { ...phone, viewport: { width: 360, height: 780 } };
 const onItsSide = { ...phone, viewport: { width: 764, height: 360 } };
 
-// Keeps the time of every click and note the page schedules, and what the metronome looks like in every frame.
+// Keeps the time of every click and note the page schedules, when each click ends, and what the metronome looks like in every frame.
 const record = () => {
     const kinds = { 1760: "downbeat", 1540: "group", 1320: "beat" };
     const { setValueAtTime } = AudioParam.prototype;
@@ -19,13 +19,20 @@ const record = () => {
         this.lastValue = value;
         return setValueAtTime.call(this, value, time);
     };
-    const { start } = OscillatorNode.prototype;
+    const { start, stop } = OscillatorNode.prototype;
     window.clicks = [];
     window.notes = [];
+    OscillatorNode.prototype.stop = function (time) {
+        if (this.click) {
+            this.click.end = time;
+        }
+        return stop.call(this, time);
+    };
     OscillatorNode.prototype.start = function (time) {
         if (kinds[this.frequency.lastValue]) {
             window.audio = this.context;
-            window.clicks.push({ time, kind: kinds[this.frequency.lastValue] });
+            this.click = { time, kind: kinds[this.frequency.lastValue] };
+            window.clicks.push(this.click);
         } else {
             window.notes.push(time);
         }
@@ -128,6 +135,15 @@ const forget = page => page.evaluate(() => {
     window.notes.length = 0;
     window.frames.length = 0;
 });
+const staffMetronomeOption = page =>
+    page.locator("#grand-staff-view-options").getByRole("checkbox", { name: "Metronome", exact: true });
+// Whatever clicked before, nothing sounds from now on: a click already on its way has been cut off.
+const checkSilence = async (page, name, milliseconds = 1200) => {
+    const from = await page.evaluate(() => window.audio?.currentTime ?? 0);
+    await page.waitForTimeout(milliseconds);
+    const heard = await page.evaluate(from => window.clicks.filter(({ time, end }) => end > time && end > from), from);
+    assert.deepEqual(heard, [], `${name}: nothing clicks.`);
+};
 const waitForClicks = (page, count) => page.waitForFunction(count => window.clicks
     .filter(click => click.time < window.audio.currentTime - 0.1).length >= count, count, { timeout: 60000 });
 
@@ -151,7 +167,7 @@ const checkManualClick = async () => {
         await page.waitForFunction(() => window.frames.at(-1).beat === undefined && Math.round(window.frames.at(-1).angle) === 26);
     }
 
-    // The panel's button moves the same metronome, which keeps going while its tempo changes and while it is hidden.
+    // The panel's button moves the same metronome, which keeps going while its tempo changes.
     await setTiming(page, 4, /^Quarter/, 100);
     await timing.getByRole("button", { name: "Start metronome" }).click();
     await waitForClicks(page, 2);
@@ -160,15 +176,21 @@ const checkManualClick = async () => {
     await forget(page);
     await waitForClicks(page, 5);
     await checkSwing(page, "After a tempo change");
+
+    // Turned off in Staff view it stops, and it cannot be started below. Turned on again it waits for a press.
     await page.getByRole("button", { name: "Staff view", exact: true }).click();
-    const option = page.locator("#grand-staff-view-options").getByRole("checkbox", { name: "Metronome", exact: true });
+    const option = staffMetronomeOption(page);
     await option.uncheck();
     await metronome.waitFor({ state: "detached" });
-    await timing.getByRole("button", { name: "Stop metronome" }).waitFor();
+    await checkSilence(page, "Turned off");
+    assert.equal(await timing.getByRole("button", { name: "Start metronome" }).isDisabled(), true);
+    await timing.getByText("Metronome is off in Staff view.").waitFor();
     await option.check();
+    await checkSilence(page, "Turned on again");
     await forget(page);
+    await timing.getByRole("button", { name: "Start metronome" }).click();
     await waitForClicks(page, 5);
-    await checkSwing(page, "Shown again");
+    await checkSwing(page, "Started after that");
     await page.locator("#staff-metronome[data-beat]").waitFor();
     await timing.getByRole("button", { name: "Stop metronome" }).click();
     await page.locator("#staff-metronome:not([data-beat])").waitFor();
@@ -359,6 +381,94 @@ const checkPlayClick = async () => {
     await page.context().close();
 };
 
+// Turned off in Staff view, nothing clicks, whatever starts it, and everything else goes on. A run's click is back on its
+// beats when the metronome is turned on again.
+const checkTurnedOff = async () => {
+    const page = await open(desktop);
+    const practice = card(page, "practice-card");
+    const summary = page.locator(".exercise-progress-summary");
+    const start = practice.locator(".practice-setup .button-primary");
+    const end = () => practice.getByRole("button", { name: "End exercise" }).click();
+    const chooseMetronome = name => practice.getByRole("radiogroup", { name: "Metronome" }).getByText(name, { exact: true }).click();
+    const chooseMode = async option => {
+        await practice.getByRole("combobox", { name: "Mode", exact: true }).click();
+        await page.getByRole("option", { name: option }).first().click();
+    };
+    await openCard(page, "practice-card");
+    await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+    const withClick = page.getByRole("checkbox", { name: "Play with click" });
+    await withClick.check();
+    await chooseMode(/^Pitch \+ hold/);
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
+    const option = staffMetronomeOption(page);
+    await option.uncheck();
+    assert.equal(await withClick.isDisabled(), true, "Playing with a click has to wait.");
+    assert.equal(await practice.getByRole("radiogroup", { name: "Metronome" }).getByRole("radio", { disabled: true }).count(), 2);
+    assert.equal(await page.getByText("Metronome is off in Staff view.").count(), 3, "Each of them says why.");
+
+    await start.click();
+    await summary.waitFor();
+    await checkSilence(page, "An exercise that waits", 2500);
+    await end();
+    await practice.locator("label", { hasText: "Play along" }).waitFor();
+    await chooseMode(/^Pitch \+ rhythm/);
+    await practice.locator("label", { hasText: "Play along" }).click();
+    await start.click();
+    await checkSilence(page, "A timed run with its count-in", 6500);
+    await summary.filter({ hasText: /Progress: [1-9]/ }).waitFor();
+
+    // In the middle of the run.
+    await forget(page);
+    await option.check();
+    await waitForClicks(page, 5);
+    await checkSwing(page, "Turned on in a run");
+    await option.uncheck();
+    await checkSilence(page, "Turned off in a run", 2500);
+    await end();
+
+    // The exercise's own choice, which can change in a run too.
+    await option.check();
+    await chooseMetronome("Off");
+    await forget(page);
+    await start.click();
+    await page.locator("#staff-metronome:disabled").waitFor();
+    await checkSilence(page, "An exercise without its metronome", 5500);
+    assert.equal(await page.locator("#staff-metronome[data-beat]").count(), 0, "The metronome above the staff stands still.");
+    await forget(page);
+    await chooseMetronome("On");
+    await waitForClicks(page, 4);
+    await checkSwing(page, "An exercise that gets its metronome back");
+    await end();
+    await chooseMetronome("Count-in only");
+    await forget(page);
+    await start.click();
+    await waitForClicks(page, 4);
+    await summary.filter({ hasText: /Progress: [1-9]/ }).waitFor();
+    await checkSilence(page, "The run after a count-in", 2500);
+    await end();
+
+    // Playing a score with a click, and Start practice.
+    await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
+    await option.uncheck();
+    await forget(page);
+    const play = page.locator(".staff-transport-play");
+    await play.click();
+    await page.waitForFunction(() => window.notes.length > 0);
+    await checkSilence(page, "Play with click", 2500);
+    await option.check();
+    await waitForClicks(page, 5);
+    await checkSwing(page, "Turned on while a score plays");
+    await option.uncheck();
+    await checkSilence(page, "Turned off while a score plays");
+    await page.getByRole("button", { name: "Stop score" }).click();
+    await forget(page);
+    await page.getByRole("button", { name: "Start practice" }).click();
+    await page.locator(".run-bar-progress", { hasText: "Count-in" }).waitFor();
+    await checkSilence(page, "The count-in of Start practice", 3500);
+    await page.getByRole("button", { name: "End practice" }).waitFor();
+    await page.context().close();
+};
+
 const checkLayout = async (options, isPhone) => {
     const page = await open(options);
     const at = `at ${options.viewport.width} px`;
@@ -459,6 +569,7 @@ try {
     await checkOtherClicks();
     await checkRunClick();
     await checkPlayClick();
+    await checkTurnedOff();
     await checkLayout(desktop, false);
     await checkLayout(upright, true);
     await checkLayout(onItsSide, true);

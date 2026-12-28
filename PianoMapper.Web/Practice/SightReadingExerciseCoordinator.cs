@@ -212,11 +212,11 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     }
 
     /// <summary>
-    /// Keeps a click sounding through a timed exercise: from the first key in beat-graded grading (that key is beat
+    /// When the click of a timed exercise is heard: from the first key in beat-graded grading (that key is beat
     /// one), and from the start in Pitch + hold (as a tempo reference). On by default because a beginner needs the pulse.
     /// Generate/Retry/RetryMissed/End do not reset it.
     /// </summary>
-    internal bool ClickWhilePlaying { get; private set; } = true;
+    internal ExerciseMetronome Metronome { get; private set; } = ExerciseMetronome.On;
 
     /// <summary>
     /// Opt-in coaching in the status line after repeated wrong keys. A durable setting: Generate/Retry/RetryMissed/End
@@ -225,21 +225,27 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal bool CoachHints { get; private set; }
 
     /// <summary>
-    /// Once an exercise is finished, the page generates the next one after <see cref="AutoNextDelay"/>, so a learner
+    /// Once an exercise is finished, the page generates the next one after <see cref="AutoNextSeconds"/>, so a learner
     /// can keep playing without reaching for the mouse. On by default (it reveals nothing, unlike the answer-giving
     /// aids) and a durable setting: Generate/Retry/RetryMissed/End do not reset it. See <see cref="AutoNextRemaining"/>
     /// for when the countdown runs.
     /// </summary>
     internal bool AutoNext { get; private set; } = true;
 
+    /// <summary>How long a finished exercise stays on screen for review before the next one starts.</summary>
+    internal int AutoNextSeconds { get; private set; } = ExerciseSettings.DefaultAutomaticStartSeconds;
+
     /// <summary>
-    /// The other choice for that countdown: the page restarts the finished exercise with the same notes, as
-    /// <see cref="Retry"/> does. Only one thing can follow an exercise, so turning either on turns the other off.
+    /// The other choice for that countdown: the page restarts the finished exercise with the same notes after
+    /// <see cref="AutoRestartSeconds"/>, as <see cref="Retry"/> does. Only one thing can follow an exercise, so turning
+    /// either on turns the other off.
     /// </summary>
     internal bool AutoRestart { get; private set; }
 
-    /// <summary>How long a finished exercise stays on screen for review before the next or the same one starts.</summary>
-    internal static readonly TimeSpan AutoNextDelay = TimeSpan.FromSeconds(10);
+    internal int AutoRestartSeconds { get; private set; } = ExerciseSettings.DefaultAutomaticStartSeconds;
+
+    /// <summary>The whole countdown of the option that is on.</summary>
+    internal int AutomaticStartSeconds => AutoRestart ? AutoRestartSeconds : AutoNextSeconds;
 
     /// <summary>Wrong keys on one prompt before a hint says which way to move.</summary>
     internal const int DirectionHintWrongKeyCount = 2;
@@ -390,13 +396,12 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
     internal const string PlayAlongPacingName = "playAlong";
 
     /// <summary>
-    /// Whether the exercise's click should be sounding: only while a timing-graded exercise is in progress with
-    /// <see cref="ClickWhilePlaying"/> on. False once it reaches review or ends. A beat-graded wait-for-me run has
+    /// Whether the exercise's click should be running, heard or not (see <see cref="Metronome"/>): only while a
+    /// timing-graded exercise is in progress. False once it reaches review or ends. A beat-graded wait-for-me run has
     /// no clock yet, so its click only starts once <see cref="RhythmAnchor"/> is set.
     /// </summary>
-    internal bool ShouldClickSound =>
+    internal bool HasRunningClick =>
         Phase == SightReadingExercisePhase.Active &&
-        ClickWhilePlaying &&
         SightReadingLabels.IsTimingGraded(RunMode);
 
     /// <summary>
@@ -456,10 +461,12 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         NoteReadingTiming = NoteReadingTiming,
         ScaleTiming = GetTiming(PracticeExerciseKind.Scales),
         ChordTiming = GetTiming(PracticeExerciseKind.Chords),
-        ClickWhilePlaying = ClickWhilePlaying,
+        Metronome = Metronome,
         CoachHints = CoachHints,
         AutoNext = AutoNext,
+        AutoNextSeconds = AutoNextSeconds,
         AutoRestart = AutoRestart,
+        AutoRestartSeconds = AutoRestartSeconds,
     };
 
     /// <summary>Takes over choices the browser kept. An exercise on screen goes on with those it was started with.</summary>
@@ -483,8 +490,10 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         timingByKind[PracticeExerciseKind.NoteReading] = settings.NoteReadingTiming;
         timingByKind[PracticeExerciseKind.Scales] = settings.ScaleTiming;
         timingByKind[PracticeExerciseKind.Chords] = settings.ChordTiming;
-        SetClickWhilePlaying(settings.ClickWhilePlaying);
+        SetMetronome(settings.Metronome);
         SetCoachHints(settings.CoachHints);
+        SetAutoNextSeconds(settings.AutoNextSeconds);
+        SetAutoRestartSeconds(settings.AutoRestartSeconds);
         SetAutomaticStart(settings.AutoNext, settings.AutoRestart);
     }
 
@@ -565,7 +574,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
         IntervalSteps = steps;
     }
 
-    internal void SetClickWhilePlaying(bool enabled) => ClickWhilePlaying = enabled;
+    internal void SetMetronome(ExerciseMetronome metronome) => Metronome = metronome;
 
     internal void SetPacing(ExercisePacing pacing, PracticeExerciseKind kind = PracticeExerciseKind.NoteReading) =>
         timingByKind[kind] = GetTiming(kind) with { Pacing = pacing };
@@ -580,6 +589,37 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     /// <summary>Starts and clears the countdown as <see cref="SetAutoNext"/> does.</summary>
     internal void SetAutoRestart(bool enabled) => SetAutomaticStart(AutoNext && !enabled, enabled);
+
+    /// <summary>
+    /// Starts the countdown over when it is this one that is running, so that a shorter wait never starts the next
+    /// exercise the moment it is chosen.
+    /// </summary>
+    internal void SetAutoNextSeconds(int seconds)
+    {
+        ValidateAutomaticStartSeconds(seconds);
+        AutoNextSeconds = seconds;
+        if (AutoNext)
+        {
+            RestartAutoNext();
+        }
+    }
+
+    /// <summary>Starts its countdown over as <see cref="SetAutoNextSeconds"/> does.</summary>
+    internal void SetAutoRestartSeconds(int seconds)
+    {
+        ValidateAutomaticStartSeconds(seconds);
+        AutoRestartSeconds = seconds;
+        if (AutoRestart)
+        {
+            RestartAutoNext();
+        }
+    }
+
+    private static void ValidateAutomaticStartSeconds(int seconds)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(seconds, ExerciseSettings.MinimumAutomaticStartSeconds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(seconds, ExerciseSettings.MaximumAutomaticStartSeconds);
+    }
 
     private void SetAutomaticStart(bool autoNext, bool autoRestart)
     {
@@ -604,7 +644,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
                 return null;
             }
 
-            TimeSpan remaining = AutoNextDelay - timeProvider.GetElapsedTime(started);
+            TimeSpan remaining = TimeSpan.FromSeconds(AutomaticStartSeconds) - timeProvider.GetElapsedTime(started);
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
     }

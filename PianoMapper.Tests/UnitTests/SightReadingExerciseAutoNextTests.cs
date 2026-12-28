@@ -8,6 +8,7 @@ namespace PianoMapper.Tests.UnitTests;
 public sealed class SightReadingExerciseAutoNextTests
 {
     private static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(60);
+    private static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(10);
 
     [Fact]
     public void AutoNext_Initially_IsOn()
@@ -27,7 +28,7 @@ public sealed class SightReadingExerciseAutoNextTests
 
         coordinator.ConsumeCompletionSummary();
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
     }
 
     [Theory]
@@ -61,9 +62,95 @@ public sealed class SightReadingExerciseAutoNextTests
     }
 
     [Fact]
-    public void AutoNextDelay_IsTenSeconds()
+    public void AutomaticStartSeconds_Initially_AreTen()
     {
-        Assert.Equal(TimeSpan.FromSeconds(10), SightReadingExerciseCoordinator.AutoNextDelay);
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.Equal((10, 10), (coordinator.AutoNextSeconds, coordinator.AutoRestartSeconds));
+        Assert.Equal(10, coordinator.AutomaticStartSeconds);
+    }
+
+    /// <summary>Each of the two options keeps its own wait.</summary>
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 25)]
+    public void AutoNextRemaining_ChosenSeconds_CountsDownFromThoseOfTheOptionThatIsOn(bool autoRestart, int expectedSeconds)
+    {
+        var timeProvider = new FakeTimeProvider();
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator(timeProvider);
+        coordinator.SetAutoNextSeconds(3);
+        coordinator.SetAutoRestartSeconds(25);
+        coordinator.SetAutoRestart(autoRestart);
+        coordinator.SetAutoNext(!autoRestart);
+        FinishWaitForMe(coordinator);
+        coordinator.ConsumeCompletionSummary();
+
+        Assert.Equal(expectedSeconds, coordinator.AutomaticStartSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), coordinator.AutoNextRemaining);
+
+        timeProvider.Advance(TimeSpan.FromSeconds(expectedSeconds - 1));
+        Assert.False(coordinator.IsAutoNextDue);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(coordinator.IsAutoNextDue);
+    }
+
+    [Fact]
+    public void SetAutoNextSeconds_WhileCountingDown_StartsTheCountdownOverWithTheNewSeconds()
+    {
+        var timeProvider = new FakeTimeProvider();
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator(timeProvider);
+        FinishWaitForMe(coordinator);
+        coordinator.ConsumeCompletionSummary();
+        timeProvider.Advance(TimeSpan.FromSeconds(6));
+
+        // Not due at once, although six seconds have passed.
+        coordinator.SetAutoNextSeconds(5);
+        Assert.Equal(TimeSpan.FromSeconds(5), coordinator.AutoNextRemaining);
+
+        timeProvider.Advance(TimeSpan.FromSeconds(2));
+        coordinator.SetAutoRestartSeconds(60);
+        Assert.Equal(TimeSpan.FromSeconds(3), coordinator.AutoNextRemaining);
+    }
+
+    [Fact]
+    public void SetAutoRestartSeconds_WhileCountingDown_StartsTheCountdownOverWithTheNewSeconds()
+    {
+        var timeProvider = new FakeTimeProvider();
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator(timeProvider);
+        coordinator.SetAutoRestart(true);
+        FinishWaitForMe(coordinator);
+        coordinator.ConsumeCompletionSummary();
+        timeProvider.Advance(TimeSpan.FromSeconds(6));
+
+        coordinator.SetAutoRestartSeconds(20);
+        Assert.Equal(TimeSpan.FromSeconds(20), coordinator.AutoNextRemaining);
+
+        timeProvider.Advance(TimeSpan.FromSeconds(2));
+        coordinator.SetAutoNextSeconds(60);
+        Assert.Equal(TimeSpan.FromSeconds(18), coordinator.AutoNextRemaining);
+    }
+
+    [Fact]
+    public void SetAutoNextSeconds_AfterStayHere_LeavesTheCountdownOff()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateArmedCoordinator();
+        coordinator.CancelAutoNext();
+
+        coordinator.SetAutoNextSeconds(5);
+
+        Assert.Null(coordinator.AutoNextRemaining);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    [InlineData(601)]
+    public void SetAutomaticStartSeconds_OutOfRange_Throws(int seconds)
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => coordinator.SetAutoNextSeconds(seconds));
+        Assert.Throws<ArgumentOutOfRangeException>(() => coordinator.SetAutoRestartSeconds(seconds));
     }
 
     [Fact]
@@ -107,7 +194,7 @@ public sealed class SightReadingExerciseAutoNextTests
         FinishWaitForMe(coordinator);
         coordinator.ConsumeCompletionSummary();
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
         Assert.False(coordinator.IsAutoNextDue);
 
         timeProvider.Advance(TimeSpan.FromSeconds(4));
@@ -138,7 +225,7 @@ public sealed class SightReadingExerciseAutoNextTests
         FinishWaitForMe(coordinator);
         coordinator.ConsumeCompletionSummary();
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
     }
 
     [Fact]
@@ -153,7 +240,7 @@ public sealed class SightReadingExerciseAutoNextTests
 
         coordinator.SetAutoNext(true);
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
         Assert.False(coordinator.IsAutoNextDue);
     }
 
@@ -190,7 +277,7 @@ public sealed class SightReadingExerciseAutoNextTests
         FinishWaitForMe(coordinator);
         coordinator.ConsumeCompletionSummary();
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
     }
 
     [Fact]
@@ -204,7 +291,7 @@ public sealed class SightReadingExerciseAutoNextTests
 
         coordinator.RestartAutoNext();
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
     }
 
     [Fact]
@@ -275,7 +362,7 @@ public sealed class SightReadingExerciseAutoNextTests
 
         coordinator.ConsumeCompletionSummary();
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
     }
 
     [Fact]
@@ -347,9 +434,9 @@ public sealed class SightReadingExerciseAutoNextTests
         {
             FinishWaitForMe(coordinator);
             Assert.NotNull(coordinator.ConsumeCompletionSummary());
-            Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+            Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
 
-            timeProvider.Advance(SightReadingExerciseCoordinator.AutoNextDelay);
+            timeProvider.Advance(DefaultDelay);
             Assert.True(coordinator.IsAutoNextDue);
             coordinator.Retry(Tolerance);
 
@@ -370,7 +457,7 @@ public sealed class SightReadingExerciseAutoNextTests
 
         coordinator.SetAutoRestart(true);
 
-        Assert.Equal(SightReadingExerciseCoordinator.AutoNextDelay, coordinator.AutoNextRemaining);
+        Assert.Equal(DefaultDelay, coordinator.AutoNextRemaining);
     }
 
     [Fact]

@@ -149,21 +149,22 @@ public sealed class ExerciseClickTests
     [InlineData("4/4=1 4/4 4/4=3 4/4=1 4/4", "0 -3 1 4/4 [0]")]
     public void CreateScoreClick_Measures_PutsBeatOneOnEveryBarline(string measures, params string[] expected)
     {
-        ScoreClick click = ExerciseClick.CreateScoreClick(ScoresInMeters.Create(measures));
+        ScoreClick click = new ExerciseClick(new BrowserMetronome(new FakeMetronomeAudio()))
+            .CreateScoreClick(ScoresInMeters.Create(measures));
 
         Assert.Equal(expected, click.Sections.Select(clicks => FormattableString.Invariant(
             $"{clicks.Section.Start.TotalSeconds} {clicks.Section.Grid.Anchor.TotalSeconds} {clicks.Section.Grid.BeatDuration.TotalSeconds} {clicks.Section.Grid.TimeSignature.Numerator}/{clicks.Section.Grid.TimeSignature.BeatNoteValue.Denominator} [{string.Join(',', clicks.GroupStartBeatIndices)}]")));
     }
 
     [Fact]
-    public async Task FollowScore_ClickStartedWithTheScore_CountsItsMeasuresFromItsAnchorAndStopsWithTheRun()
+    public async Task FollowScoreAsync_ClickStartedWithTheScore_CountsItsMeasuresFromItsAnchorAndStopsWithTheRun()
     {
         var audio = new FakeMetronomeAudio();
         var metronome = new BrowserMetronome(audio);
         var click = new ExerciseClick(metronome);
         var anchor = TimeSpan.FromSeconds(42.5);
 
-        click.FollowScore(ScoresInMeters.Create("4/4 3/4"), anchor);
+        await click.FollowScoreAsync(ScoresInMeters.Create("4/4 3/4"), anchor);
 
         Assert.True(click.IsRunning);
         Assert.Equal(anchor, metronome.GetGridAt(anchor)?.Anchor);
@@ -175,6 +176,24 @@ public sealed class ExerciseClickTests
         await click.StopAsync();
         Assert.False(click.IsRunning);
         Assert.Equal(1, audio.StopCount);
+    }
+
+    /// <summary>Its click starts together with the score, which can take a while to load its piano sounds.</summary>
+    [Fact]
+    public async Task FollowScoreAsync_MetronomeTurnedOffSinceTheClickWasCreated_SilencesIt()
+    {
+        bool isSilenced = false;
+        var audio = new FakeMetronomeAudio();
+        var click = new ExerciseClick(new BrowserMetronome(audio) { IsSilenced = () => isSilenced });
+        Score score = ScoresInMeters.Create("4/4");
+        Assert.Equal(1, click.CreateScoreClick(score).Volume);
+
+        isSilenced = true;
+        await click.FollowScoreAsync(score, TimeSpan.FromSeconds(42.5));
+
+        Assert.Equal(0, audio.SetVolume);
+        Assert.Equal(0, click.CreateScoreClick(score).Volume);
+        Assert.True(click.IsRunning);
     }
 
     private static Score CreateScore(TimeSignature timeSignature, Tempo tempo) =>
@@ -189,6 +208,8 @@ public sealed class ExerciseClickTests
         internal int? BeatCount { get; private set; }
 
         internal int StopCount { get; private set; }
+
+        internal double? SetVolume { get; private set; }
 
         public ValueTask StartMetronomeAlongAsync(
             TimeSpan lead,
@@ -238,7 +259,10 @@ public sealed class ExerciseClickTests
         public ValueTask SetMetronomeSoundAsync(
             double volume,
             MetronomeTimbre timbre,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
+            CancellationToken cancellationToken = default)
+        {
+            SetVolume = volume;
+            return ValueTask.CompletedTask;
+        }
     }
 }

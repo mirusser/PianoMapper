@@ -112,7 +112,7 @@ const choose = async (name, label, option) => {
     assert.match((await list.innerText()).trim(), option, label);
 };
 const type = async (name, label, value) => {
-    const field = card(name).locator("label", { hasText: label }).locator("input[type=number]");
+    const field = card(name).getByRole("spinbutton", { name: label });
     await field.fill(String(value));
     await field.press("Tab");
     await settled();
@@ -146,7 +146,7 @@ try {
 
     await card("Staff").getByRole("button", { name: "Light mode" }).click();
     // Simple note names is a choice about names that are shown, so it goes first here.
-    for (const label of ["Simple note names", "Note names", "Beat lines", "Fingering", "Note lengths", "Metronome"]) {
+    for (const label of ["Simple note names", "Note names", "Beat lines", "Fingering", "Note lengths"]) {
         await tick("Staff", label);
     }
     await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
@@ -164,7 +164,9 @@ try {
     await choose("Timing", "Beat grouping", /^3 \+ 2 \+ 2/);
 
     await tick("Practice", "Coach hints");
-    await tick("Practice", "Restart the current exercise after 10 seconds");
+    await tick("Practice", "Restart the current exercise");
+    await type("Practice", "Seconds before the next exercise starts", 25);
+    await type("Practice", "Seconds before the current exercise restarts", 4);
     await choose("Practice", "Staff", /^Bass/);
     await choose("Practice", "Range", /^One octave/);
     await choose("Practice", "Pattern", /interval/i);
@@ -174,7 +176,7 @@ try {
     await choose("Practice", "Pacing", /^Play along/);
     await choose("Practice", "Rhythm", /3\/4/);
     await type("Practice", "Tempo", 75);
-    await tick("Practice", /click/i);
+    await choose("Practice", "Metronome", /^Count-in only/);
     await choose("Practice", "Staff", /^Both$/);
     await tick("Practice", "Hands together");
     await openTab("Scales");
@@ -186,6 +188,7 @@ try {
     await choose("Practice", "Mode", /^Pitch \+ hold \+ rhythm/);
     await choose("Practice", "Pacing", /^Play along/);
     await type("Practice", "Tempo", 90);
+    await choose("Practice", "Metronome", /^Off/);
     await openTab("Chords");
     await choose("Practice", "Chord pattern", /^Pop progression/);
     await choose("Practice", "Chord hands", /^Left hand/);
@@ -193,6 +196,8 @@ try {
     await choose("Practice", "Mode", /^Pitch \+ rhythm/);
     await choose("Practice", "Pacing", /^Play along/);
     await type("Practice", "Tempo", 50);
+    // Last, for while it is off no other choice about the metronome can be changed.
+    await tick("Staff", "Metronome");
 
     const changed = await readAll();
     assertEveryChoiceChanged(first, changed);
@@ -232,7 +237,9 @@ try {
     await nextKeys.first().waitFor();
     await type("Staff", "Measures per page", 3);
     await choose("Loaded score", "Playback staff", /^Treble/);
+    await tick("Staff", "Metronome");
     await tick("Loaded score", "Play with click");
+    await tick("Staff", "Metronome");
     await tick("Loaded score", "Follow repeats and jumps");
     await choose("Loaded score", "Note checking", /^Pitch \+ hold with cursor/);
     await choose("Loaded score", "Practice staff", /^Bass/);

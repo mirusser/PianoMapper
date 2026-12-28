@@ -367,6 +367,22 @@ public sealed class SightReadingLabelsTests
     }
 
     [Fact]
+    public void Metronome_EveryMember_HasDistinctNonBlankLabelAndHint()
+    {
+        ExerciseMetronome[] members = Enum.GetValues<ExerciseMetronome>();
+
+        foreach (string[] texts in new[]
+        {
+            members.Select(SightReadingLabels.Metronome).ToArray(),
+            members.Select(SightReadingLabels.MetronomeHint).ToArray(),
+        })
+        {
+            Assert.All(texts, text => Assert.False(string.IsNullOrWhiteSpace(text)));
+            Assert.Equal(texts.Length, texts.Distinct().Count());
+        }
+    }
+
+    [Fact]
     public void Pacing_EveryMember_HasDistinctNonBlankLabelAndNoBlankHint()
     {
         ExercisePacing[] members = Enum.GetValues<ExercisePacing>();

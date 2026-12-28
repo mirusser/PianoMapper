@@ -18,6 +18,7 @@ internal static class PageOptionsJson
 {
     private const string BeatsPerMeasureName = "BeatsPerMeasure";
     private const string BeatNoteName = "BeatNote";
+    private const string FormerClickName = "ClickWhilePlaying";
 
     internal static PageOptions Parse(string? json)
     {
@@ -98,10 +99,12 @@ internal static class PageOptionsJson
         [nameof(ExerciseSettings.NoteReadingTiming)] = WriteTiming(settings.NoteReadingTiming),
         [nameof(ExerciseSettings.ScaleTiming)] = WriteTiming(settings.ScaleTiming),
         [nameof(ExerciseSettings.ChordTiming)] = WriteTiming(settings.ChordTiming),
-        [nameof(ExerciseSettings.ClickWhilePlaying)] = settings.ClickWhilePlaying,
+        [nameof(ExerciseSettings.Metronome)] = settings.Metronome.ToString(),
         [nameof(ExerciseSettings.CoachHints)] = settings.CoachHints,
         [nameof(ExerciseSettings.AutoNext)] = settings.AutoNext,
+        [nameof(ExerciseSettings.AutoNextSeconds)] = settings.AutoNextSeconds,
         [nameof(ExerciseSettings.AutoRestart)] = settings.AutoRestart,
+        [nameof(ExerciseSettings.AutoRestartSeconds)] = settings.AutoRestartSeconds,
     };
 
     private static JsonObject WriteTiming(PracticeTimingOptions timing) => new()
@@ -209,13 +212,24 @@ internal static class PageOptionsJson
             NoteReadingTiming = ReadTiming(stored, nameof(ExerciseSettings.NoteReadingTiming), isGuided: false),
             ScaleTiming = ReadTiming(stored, nameof(ExerciseSettings.ScaleTiming), isGuided: true),
             ChordTiming = ReadTiming(stored, nameof(ExerciseSettings.ChordTiming), isGuided: true),
-            ClickWhilePlaying = Read(stored, nameof(ExerciseSettings.ClickWhilePlaying), defaults.ClickWhilePlaying),
+            Metronome = ReadName<ExerciseMetronome>(stored, nameof(ExerciseSettings.Metronome))
+                // Until 2026-12-28 there was only a choice for the click after the count-in.
+                ?? (Read(stored, FormerClickName, true) ? defaults.Metronome : ExerciseMetronome.CountInOnly),
             CoachHints = Read(stored, nameof(ExerciseSettings.CoachHints), defaults.CoachHints),
             // Only one of the two can follow an exercise.
             AutoNext = Read(stored, nameof(ExerciseSettings.AutoNext), defaults.AutoNext) && !isAutoRestart,
+            AutoNextSeconds = ReadAutomaticStartSeconds(stored, nameof(ExerciseSettings.AutoNextSeconds)),
             AutoRestart = isAutoRestart,
+            AutoRestartSeconds = ReadAutomaticStartSeconds(stored, nameof(ExerciseSettings.AutoRestartSeconds)),
         };
     }
+
+    private static int ReadAutomaticStartSeconds(JsonElement stored, string name) =>
+        ReadInteger(
+            stored,
+            name,
+            seconds => seconds is >= ExerciseSettings.MinimumAutomaticStartSeconds and <= ExerciseSettings.MaximumAutomaticStartSeconds)
+        ?? ExerciseSettings.DefaultAutomaticStartSeconds;
 
     private static TimeSignature? ReadTimeSignature(JsonElement stored)
     {

@@ -316,6 +316,22 @@ internal static class SightReadingLabels
         _ => null,
     };
 
+    internal static string Metronome(ExerciseMetronome metronome) => metronome switch
+    {
+        ExerciseMetronome.On => "On",
+        ExerciseMetronome.CountInOnly => "Count-in only",
+        ExerciseMetronome.Off => "Off",
+        _ => throw new ArgumentOutOfRangeException(nameof(metronome)),
+    };
+
+    internal static string MetronomeHint(ExerciseMetronome metronome) => metronome switch
+    {
+        ExerciseMetronome.On => "clicks through the whole exercise",
+        ExerciseMetronome.CountInOnly => "clicks one measure before you play",
+        ExerciseMetronome.Off => "no click, and your timing is still checked",
+        _ => throw new ArgumentOutOfRangeException(nameof(metronome)),
+    };
+
     /// <summary>The rhythms in learning order, easiest first, as on the guided path. The enum keeps the order they shipped in.</summary>
     internal static IReadOnlyList<SightReadingRhythmPreset> LadderRhythms { get; } =
     [

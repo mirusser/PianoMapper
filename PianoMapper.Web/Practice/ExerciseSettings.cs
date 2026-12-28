@@ -8,6 +8,11 @@ namespace PianoMapper.Web.Practice;
 /// </summary>
 internal sealed record ExerciseSettings
 {
+    /// <summary>How long a finished exercise can stay on screen for review before the next or the same one starts.</summary>
+    internal const int MinimumAutomaticStartSeconds = 1;
+    internal const int MaximumAutomaticStartSeconds = 600;
+    internal const int DefaultAutomaticStartSeconds = 10;
+
     internal Staff Staff { get; init; } = Staff.Treble;
 
     internal SightReadingPresetId PresetId { get; init; } = SightReadingPresetId.FiveNote;
@@ -40,11 +45,15 @@ internal sealed record ExerciseSettings
 
     internal PracticeTimingOptions ChordTiming { get; init; } = PracticeTimingOptions.Default;
 
-    internal bool ClickWhilePlaying { get; init; } = true;
+    internal ExerciseMetronome Metronome { get; init; } = ExerciseMetronome.On;
 
     internal bool CoachHints { get; init; }
 
     internal bool AutoNext { get; init; } = true;
 
+    internal int AutoNextSeconds { get; init; } = DefaultAutomaticStartSeconds;
+
     internal bool AutoRestart { get; init; }
+
+    internal int AutoRestartSeconds { get; init; } = DefaultAutomaticStartSeconds;
 }

@@ -59,6 +59,9 @@ public sealed class PageOptionsJsonTests
     [InlineData("""{"Exercise":{"ScaleTiming":{"Mode":"RhythmOnly"}}}""")]
     [InlineData("""{"Exercise":{"ChordTiming":{"Mode":"RhythmOnly","ChosenTempo":201}}}""")]
     [InlineData("""{"Exercise":{"Chords":{"Key":7}}}""")]
+    [InlineData("""{"Exercise":{"Metronome":"Loud"}}""")]
+    [InlineData("""{"Exercise":{"AutoNextSeconds":0,"AutoRestartSeconds":-5}}""")]
+    [InlineData("""{"Exercise":{"AutoNextSeconds":2.5,"AutoRestartSeconds":601}}""")]
     public void Parse_UnsupportedValue_KeepsItsDefault(string stored) =>
         Assert.Equal(new PageOptions(), PageOptionsJson.Parse(stored));
 
@@ -193,6 +196,21 @@ public sealed class PageOptionsJsonTests
             Music.ChordExerciseComposer.Compose(chords, 60).Measures
                 .Select(measure => string.Join(' ', measure.Notes.Select(note => note.Pitch))));
         Assert.DoesNotContain("FitsOneOctave", PageOptionsJson.Serialize(options), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Until 2026-12-28 there was a tick box for the click after the count-in. Unticked, the count-in still clicked.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"Exercise":{"ClickWhilePlaying":true}}""", ExerciseMetronome.On)]
+    [InlineData("""{"Exercise":{"ClickWhilePlaying":false}}""", ExerciseMetronome.CountInOnly)]
+    [InlineData("""{"Exercise":{"ClickWhilePlaying":false,"Metronome":"On"}}""", ExerciseMetronome.On)]
+    public void Parse_ClickStoredByAnEarlierVersion_KeepsWhatItDid(string stored, ExerciseMetronome expected)
+    {
+        PageOptions options = PageOptionsJson.Parse(stored);
+
+        Assert.Equal(expected, options.Exercise.Metronome);
+        Assert.DoesNotContain("ClickWhilePlaying", PageOptionsJson.Serialize(options), StringComparison.Ordinal);
     }
 
     private static void AssertEveryPropertyDiffers<T>(T defaults, T changed) => Assert.All(

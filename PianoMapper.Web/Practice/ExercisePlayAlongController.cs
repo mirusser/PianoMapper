@@ -31,13 +31,25 @@ internal sealed class ExercisePlayAlongController(
     internal double? VisibleCursorBeats =>
         practice.State == PracticeSessionState.Running ? CursorBeats : null;
 
+    /// <summary>
+    /// Whether the learner's <see cref="SightReadingExerciseCoordinator.Metronome"/> choice silences the click of the
+    /// exercise on screen now, also of one that waits for them.
+    /// </summary>
+    internal bool IsClickSilent => exercise.HasRunningClick && exercise.Metronome switch
+    {
+        ExerciseMetronome.On => false,
+        ExerciseMetronome.CountInOnly =>
+            exercise.RunPacing == ExercisePacing.WaitForMe || practice.State == PracticeSessionState.Running,
+        _ => true,
+    };
+
     /// <summary>The pitches to play next (for the opt-in amber keys): the upcoming prompt while a run is going.</summary>
     internal IReadOnlyList<Pitch> GetNextPitches() => practice.GetNextPitches();
 
     /// <summary>
     /// Starts the run for the current exercise. Rhythm-only runs ignore which key was played. The metronome is the
     /// one click track: it starts one measure before the graded anchor, so its next downbeat is exactly the start of
-    /// the run. The user's click preference decides whether it continues after that count-in.
+    /// the run. <see cref="IsClickSilent"/> decides whether it is heard.
     /// </summary>
     internal async ValueTask StartAsync(
         TimeSpan onTimeTolerance,
@@ -69,10 +81,9 @@ internal sealed class ExercisePlayAlongController(
         await practice.UpdateAsync(cancellationToken);
         exercise.UpdatePlayAlongProgress(practice.DuePromptCount);
         if (stateBeforeUpdate == PracticeSessionState.CountingIn &&
-            practice.State == PracticeSessionState.Running &&
-            !exercise.ClickWhilePlaying)
+            practice.State == PracticeSessionState.Running)
         {
-            await click.StopAsync(cancellationToken);
+            await click.RefreshSoundAsync(cancellationToken);
         }
 
         if (practice.State == PracticeSessionState.Finished &&
