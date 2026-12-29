@@ -377,7 +377,6 @@ public sealed class SavedScoreLibraryTests
         Assert.Equal(expected, notice.Groups["text"].Value.Contains("Not saved yet", StringComparison.Ordinal));
         Assert.Equal(expected, notice.Groups["text"].Value.Contains("Repeats", StringComparison.Ordinal));
         Assert.Equal(expected, notice.Groups["text"].Length > 0);
-        Assert.Equal(expected, html.Contains("saved-score-bar-unsaved", StringComparison.Ordinal));
     }
 
     [Fact]

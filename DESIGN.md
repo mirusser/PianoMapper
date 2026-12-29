@@ -18,7 +18,7 @@ colors:
   plum: "#43326b"
   plum-hover: "#695b89"
   spotlight-magenta-hover: "#ca5ca5"
-  card-veil: "rgb(27 21 52 / 78%)"
+  options-veil: "rgb(27 21 52 / 65%)"
   box-veil: "rgb(20 15 42 / 62%)"
   chosen-tint: "rgb(189 51 143 / 30%)"
   ticked-tint: "rgb(189 51 143 / 16%)"
@@ -58,13 +58,15 @@ typography:
     fontWeight: 800
     letterSpacing: "0.18em"
   headline:
-    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "'PianoER Title', Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.1rem"
-    fontWeight: 800
+    fontWeight: 500
+    lineHeight: "1.5rem"
   title:
-    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "'PianoER Title', Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1rem"
-    fontWeight: 700
+    fontWeight: 500
+    lineHeight: "1.375rem"
   control:
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.875rem"
@@ -84,9 +86,8 @@ typography:
     fontWeight: 500
   kicker:
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.68rem"
-    fontWeight: 900
-    letterSpacing: "0.1em"
+    fontSize: "0.82rem"
+    fontWeight: 700
   notation:
     fontFamily: "'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif"
 rounded:
@@ -101,11 +102,12 @@ rounded:
 spacing:
   tight: "0.4rem"
   snug: "0.5rem"
-  card-gap: "0.65rem"
+  card-gap: "0.1rem"
+  card-gap-open: "0.8rem"
   card: "0.75rem"
   card-narrow: "0.5rem"
   box: "0.75rem"
-  group: "1.5rem"
+  group: "1.5rem 2rem"
   page: "clamp(0.25rem, 0.75vw, 0.75rem)"
   page-narrow: "0.25rem"
 components:
@@ -179,13 +181,13 @@ components:
     rounded: "{rounded.card}"
     padding: "0.85rem"
   card:
-    backgroundColor: "{colors.card-veil}"
+    backgroundColor: "transparent"
     rounded: "{rounded.card}"
     padding: "{spacing.card}"
-  section-box:
-    backgroundColor: "{colors.box-veil}"
+  options-box:
+    backgroundColor: "{colors.options-veil}"
     rounded: "{rounded.box}"
-    padding: "{spacing.box}"
+    padding: "0.65rem 0.75rem"
   status-chip:
     backgroundColor: "{colors.riser-violet}"
     textColor: "{colors.house-white}"
@@ -219,14 +221,15 @@ components:
 
 **Creative North Star: "Neon Night Session"**
 
-A late-night practice session in a dark violet room. The page itself is near-black violet (#100c21), lit from the top corners by two soft washes of magenta and cyan, which come back at the page's end, and everything on it sits on see-through violet panels with thin lilac borders. Light comes only from what is happening at the piano: the key under your finger glows violet, the next key to play glows amber, a run's grades appear in their own colors on the staff, and the wordmark and chosen tab carry the magenta-to-cyan gradient that the room is lit by. Color is live feedback, not decoration.
+A late-night practice session in a dark violet room. The page itself is near-black violet (#100c21), lit from the top corners by two soft washes of magenta and cyan, which come back at the page's end, and the panels on it are open: a thin lilac line runs over the top of each and fades away down its sides, so the room itself is their background. Light comes only from what is happening at the piano: the key under your finger glows violet, the next key to play glows amber, a run's grades appear in their own colors on the staff, and the wordmark and chosen tab carry the magenta-to-cyan gradient that the room is lit by. Color is live feedback, not decoration.
 
-The staff is the music on the stand. It spans almost the full width of the page, on white paper with near-black ink, or, if the learner picks it, on a darker well than the page. Ordinary notes are drawn in plain ink, so only the notes that mean something (pressed, playing, graded) are colored. The controls around it are dense and compact: small bold labels, boxed sections with cyan kicker headings, tiles and segmented switches. It reads like a well-labelled practice console in a dim room, made for a learner who glances away from the keys and needs to find their place at once.
+The staff is the music on the stand. It spans almost the full width of the page, on white paper with near-black ink, or, if the learner picks it, on a darker well than the page. Ordinary notes are drawn in plain ink, so only the notes that mean something (pressed, playing, graded) are colored. The controls around it are dense and compact: small bold labels, groups under small cyan headings, tiles and segmented switches. It reads like a well-labelled practice console in a dim room, made for a learner who glances away from the keys and needs to find their place at once.
 
 Rejected on purpose, by the user's own decisions: solid pink on every chosen option (it made the primary action, chosen options and tabs look the same), black beams (beams stay gray), a band painted behind note names, a legend that is always on screen, the browser's native select lists, and braces or flags drawn as approximate curves.
 
 **Key Characteristics:**
-- Deep violet room with see-through bordered panels; tonal layers instead of shadows.
+- Deep violet room with open panels, each under one fine line; space instead of boxes inside them, and no shadows.
+- Three strings in the two lower corners of an open card show where it ends.
 - One gradient (Spotlight Magenta Glow to Cue Cyan Pale) for the wordmark and the chosen tab only.
 - Glow is earned: only piano keys, the metronome's weight and live grades light up.
 - Compact, bold type: nearly every label is 0.68 to 1.1rem, at weight 700 or more.
@@ -242,7 +245,7 @@ A night palette: violet neutrals with a faint red-purple cast, three stage-light
 - **Spotlight Magenta Glow** (#ff7bd5): the light magenta of rings and marks. It draws the 1px inset ring of a chosen option, a ticked tile's border, the tick in dropdown lists, every disclosure chevron and dropdown arrow, and the play surface's focus outline. It starts the brand gradient.
 
 ### Secondary
-- **Cue Cyan** (#65e8f0): the uppercase kicker headings of section boxes (SESSION, NOTES, PLAYBACK).
+- **Cue Cyan** (#65e8f0): the small headings of the groups in a card (Notes, Playback, Time grid).
 - **Cue Cyan Live** (#22d3ee): what the learner is pressing right now, on the staff. It draws the active note, played bars and live ties on the dark staff (#0369a1 on the light staff). It is also the piano keys' focus ring.
 - **Cue Cyan Pale** (#86e8f3): the cyan end of the brand gradient.
 - **Pressed Violet** (#8b5cf6, from #ddd6fe at the top to #5b21b6 at the bottom): the piano key that sounds right now, white or black.
@@ -257,8 +260,9 @@ A night palette: violet neutrals with a faint red-purple cast, three stage-light
 - **Curtain Violet** (#1d1638): popovers (panel menu, dropdown lists) and checkbox tiles.
 - **Riser Violet** (#251c42), hover #463264: segmented pickers, the closed dropdown, the chosen tab.
 - **Plum** (#43326b), hover #695b89: the default button fill.
-- **Card Veil** (rgb(27 21 52 / 78%)) and **Box Veil** (rgb(20 15 42 / 62%)): see-through fills for cards and the boxes inside them, so the room's light shows through.
-- **Hairline Violet** (#51436c), **Edge Violet** (#65547e), hover **#8d79ad**: card and box borders, control borders, and the border of a control under the pointer.
+- **Options Veil** (rgb(27 21 52 / 65%)) and **Box Veil** (rgb(20 15 42 / 62%)): see-through fills of the options that open under a panel's heading, and of the drop zone. Panels and the groups in them have no fill.
+- **Hairline Violet** (#51436c), **Edge Violet** (#65547e), hover **#8d79ad**: the line of a panel, control borders, and either of them under the pointer.
+- **Strings**: muted magenta, violet and blue (#a64e9a, #7c50a8, #5073b5) in a card's lower left corner, and blue, violet and purple (#2e84ab, #5162ad, #9055a9) in the lower right one, from the edge inwards. They repeat the two lights at the page's end in quiet tones and are used nowhere else.
 - **House White** (#fff8ff), **Lilac Text** (#ded1eb), **Muted Lilac** (#b9accf), **Dim Lilac** (#9d8cb6): text from primary down to small counters.
 - **Alarm Red** (#c92a2a): the delete button only.
 
@@ -276,51 +280,52 @@ Grades, as dark/light pairs: correct #5ed99e / #007650 (a bluish green), wrong p
 
 ## Typography
 
-**UI Font:** Inter, then ui-sans-serif, system-ui, sans-serif. No font file ships with the app, so it renders in the system sans wherever Inter is not installed (Noto Sans on the developer's machine).
+**UI Font:** Inter, then ui-sans-serif, system-ui, sans-serif. It is not shipped, so the app renders in the system sans wherever Inter is not installed (Noto Sans on the developer's machine).
+**Title Font:** PianoER Title, the only font file that ships with the app (`fonts/pianoer-title.woff2`, 7 KB), for the panels' titles and nothing else. `js/start.js` loads it as the page starts, so it is there when the page first shows a title. It is Lexend at weight 500 under a name of its own, as its license asks of a changed copy; the license stands next to it. It holds the printable ASCII characters, the middle dot, two dashes and the apostrophe, so a title with any other letter needs a new cut. It is drawn at 98%, on the baseline of the other text, and at one weight whatever weight is asked for; without it a title falls back to the UI font in bold. The titles' line heights are fixed, so their rows are as tall in either font.
 **Notation Font:** Noto Serif, then Georgia and DejaVu Serif, for the words beside the notes: tempo, expression words such as "cresc.", chord symbols, tuplet and octave numerals. Every sign is an outline, not text (see Shapes), because a phone may have no music font. Only the note in a tempo mark is still a character.
 
-Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by default (700), and headings go heavier (800 to 900) instead of larger. Uppercase with wide letter spacing marks the labels of the page's structure.
+Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by default (700), and headings differ in weight, font or color instead of size. Only the wordmark is in capitals with wide letter spacing.
 
 ### Hierarchy
 - **Wordmark** (800, 1.25rem, 0.18em tracking, uppercase): "PianoER" in the page header, filled with the magenta-to-cyan gradient.
-- **Headline** (800, 1.1rem): the grand staff panel's heading.
-- **Title** (700, 1rem): card headings (Scores, Free play), each followed by a muted 0.78rem context span ("4/4 · 120 BPM").
+- **Headline** (Title Font, 1.1rem): the grand staff panel's heading.
+- **Title** (Title Font, 1rem): card headings (Scores, Free play), each followed by a muted 0.78rem context span ("4/4 · 120 BPM").
 - **Control** (700, 0.875rem): buttons. Status notices use 0.875rem regular text with 1.4 line height.
 - **Label** (700, 0.8 to 0.82rem): tiles, segmented options, dropdown items, field labels.
 - **Note** (400, 0.78rem, line-height 1.45, Muted Lilac): helper text under controls. It is used sparingly; PRODUCT.md keeps page copy minimal.
 - **Hint** (500, 0.72rem): second lines in dropdown options.
-- **Kicker** (900, 0.68rem, 0.1em tracking, uppercase): section-box headings in Cue Cyan.
+- **Kicker** (700, 0.82rem, sentence case): the headings of the groups in a card, in Cue Cyan.
 - **Staff labels**: note names are 16px text set on the canvas, shrunk to fit their row using `measureText`, never sized in scene units. Where a measure is too dense for one row, its names take turns in as few rows as keep them at 10px or more, each still under its own note (`note-name-rows.js`).
 
 ## Layout
 
-The page uses the full browser width (`max-width: none`) and keeps the space around the content small, so the staff, the keys and the text get the width. Three custom properties in `app.css` hold those insets, and every panel uses them: `--page-inset` (`clamp(0.25rem, 0.75vw, 0.75rem)`, the page's padding), `--card-inset` (0.75rem, the padding of a card and of the staff panel) and `--box-inset` (0.75rem, the side padding of a box inside a card). The panels stack in one column, 0.65rem apart: the grand staff first, the 88-key piano right under it, then the others in the ☰ menu's order. Only the two sound views stand side by side. Inside a card, content splits into `section-pair` boxes side by side (two equal columns) or a 2×2 grid. Tiles flow in rows with a 12rem flexible basis; button rows divide their width equally. The grand staff canvas is `clamp(25rem, 46vw, 34rem)` tall in free play, and the 88-key piano is at least 64rem wide (112rem with octave names). In a narrower card it shows the keys around middle C, or those of the exercise or score, and its arrows move it by an octave.
+The page uses the full browser width (`max-width: none`) and keeps the space around the content small, so the staff, the keys and the text get the width. Three custom properties in `app.css` hold those insets, and every panel uses them: `--page-inset` (`clamp(0.25rem, 0.75vw, 0.75rem)`, the page's padding), `--card-inset` (0.75rem, the padding of a card and of the staff panel) and `--box-inset` (0.75rem, the side padding of the options that open under a heading). The panels stack in one column, 0.1rem apart, with 0.7rem more under an open card: the grand staff first, the 88-key piano right under it, then the others in the ☰ menu's order. Only the two sound views stand side by side. Inside a card, content splits into `section-pair` groups side by side (two equal columns) or a 2×2 grid. Tiles flow in rows with a 12rem flexible basis; button rows divide their width equally. The grand staff canvas is `clamp(25rem, 46vw, 34rem)` tall in free play, and the 88-key piano is at least 64rem wide (112rem with octave names). In a narrower card it shows the keys around middle C, or those of the exercise or score, and its arrows move it by an octave.
 
 The page ends in three quarters of a window of empty space (`PageFooter`, `--page-footer-height`: 75vh, not dvh, which would change with a phone's address bar), so the last panels can be scrolled up to the middle of the window. It is not a card: no border and no fill, only the two mirrored lights, which reach no higher than the footer, and a faint Edge Violet staff that fades in from the left and closes with a whole-bar rest and the final barline. Its only text is **Back to top**, centred, in Muted Lilac (House White under the pointer). The staff and the lights are still, plain CSS and hidden from screen readers. A press anywhere on the footer leaves the focus where it is, because a timed run stops when the play surface loses it.
 
-Spacing is set by hand, not from a scale. The values that recur are 0.4 and 0.5rem between controls, 0.75rem for gaps between boxes, and 1.5rem between control groups.
+Spacing is set by hand, not from a scale. The values that recur are 0.4 and 0.5rem between controls, and 1.5rem between groups, or 2rem when they stand side by side.
 
-Breakpoints: **56rem** (section pairs stack to one column), **48rem** (the insets shrink to 0.25rem for the page and 0.5rem for a card, the card becomes the only bordered layer, the header stacks, segmented pickers wrap two to a row, the 12 key buttons reflow), **32rem** (button rows stack, card headings wrap, the staff header's buttons fill its width, and the timing gauge drops its Early and Late ends to fit beside the row's label). The Loaded score card has a shared Passage range and repeat-sign option above the flat Playback and Practice groups. On a computer, Unload score sits quietly in the card heading, and on a phone, upright or on its side, it fills the last row. From and To measure share a row, with the repeat-sign tile beside them where space permits. The two practice staff and note-checking fields share a row at wider sizes, and the repeat-passage, accompaniment and volume controls take whole rows. Accompaniment appears for a single practice staff, and its volume appears when enabled. The info icon opens the practice guidance, and the results disclosure appears when there is a grading summary. The score playback and timed practice controls live in the grand staff header. Scores and Fingering tools fill their rows the same way: Save score takes a row, with the page arrows at the ends of the next one or, on its side, at the end of the same one; the five fingers share a row over Remove and Lock fingering, and each other group of fingering buttons takes one row. Practice's buttons for a run do too: upright, the two Retry buttons share a row, with the next exercise and End exercise on a row each; on its side, the Retry buttons and End exercise share one row or, with the next exercise, stand two to a row. Stay here has the last row to itself, because it comes and goes with the countdown and must not move the others. In Device storage a button that stands alone is as wide as its box, and Confirm restore and Cancel share a row, where the progress of a restore takes the place of Cancel. Buttons in these cards leave out their keyboard shortcut on a phone. There is no phone layout beyond this.
+Breakpoints: **56rem** (section pairs stack to one column), **48rem** (the insets shrink to 0.25rem for the page and 0.5rem for a card, the strings in a card's corners get shorter, the header stacks, segmented pickers wrap two to a row, the 12 key buttons reflow), **32rem** (button rows stack, card headings wrap, the staff header's buttons fill its width, and the timing gauge drops its Early and Late ends to fit beside the row's label). The Loaded score card has a shared Passage range and repeat-sign option above the flat Playback and Practice groups. On a computer, Unload score sits quietly in the card heading, and on a phone, upright or on its side, it fills the last row. From and To measure share a row, with the repeat-sign tile beside them where space permits. The two practice staff and note-checking fields share a row at wider sizes, and the repeat-passage, accompaniment and volume controls take whole rows. Accompaniment appears for a single practice staff, and its volume appears when enabled. The info icon opens the practice guidance, and the results disclosure appears when there is a grading summary. The score playback and timed practice controls live in the grand staff header. Scores and Fingering tools fill their rows the same way: Save score takes a row, with the page arrows at the ends of the next one or, on its side, at the end of the same one; the five fingers share a row over Remove and Lock fingering, and each other group of fingering buttons takes one row. Practice's buttons for a run do too: upright, the two Retry buttons share a row, with the next exercise and End exercise on a row each; on its side, the Retry buttons and End exercise share one row or, with the next exercise, stand two to a row. Stay here has the last row to itself, because it comes and goes with the countdown and must not move the others. In Device storage a button that stands alone is as wide as its box, and Confirm restore and Cancel share a row, where the progress of a restore takes the place of Cancel. Buttons in these cards leave out their keyboard shortcut on a phone. There is no phone layout beyond this.
 
-**The One Border Rule (narrow windows).** Up to 48rem only the card has a border. The boxes inside it (section boxes, disclosures, the fingering editor, the metronome controls, the staff's option panels, the saved-score list) lose their border, fill and side padding, so their text and controls stand about 13px from the screen edge, however deep they are nested. The kickers, 1rem of space and a 1px Hairline Violet line keep the groups apart. Messages (the inline alert, the amber note that an exercise or playback controls the clock) keep their own box.
+**The One Border Rule.** A panel's own line is the only line around anything but a control. The groups inside a card (section groups, disclosures, the exercise in progress, the fingering editor, the metronome controls, the saved-score list, Device storage's rows) have no border, fill or side padding in any window, so their text and controls stand in line with the card's title, about 13px from the edge of a phone's screen. Their cyan headings and 1.5rem of space, almost twice the space inside a group, keep them apart. Hairlines only divide the rows of a list or table. Two things keep a box of their own: messages (the inline alert, the amber note that an exercise or playback controls the clock, the amber **Not saved yet**), and the options that open under a panel's heading, which lose theirs up to 48rem.
 
 ## Elevation & Depth
 
-Flat, with tonal layers. Depth comes from see-through violet fills over the lit page and from 1px lilac borders, never from cards casting shadows. Only things that float or glow get a shadow.
+Flat. Panels lie on the lit page without a fill and are told apart by their line, their strings and space. Controls stand out by their violet fills and 1px lilac borders. Only things that float or glow get a shadow.
 
 **Shadow Vocabulary:**
 - **Popover** (`0 0.75rem 2rem rgb(0 0 0 / 45%)`): the panel menu and dropdown lists, which open in the top layer.
-- **Keyboard bed** (`inset 0 0 0 1px #65547e, 0 0.75rem 1.5rem rgb(0 0 0 / 24%)`): the 88-key piano's frame.
+- **Keyboard bed** (`inset 0 0 0 1px #65547e`): the 88-key piano's frame, a line without a shadow under it.
 - **Black key** (`0 0.35rem 0.3rem rgb(0 0 0 / 50%)`): black keys stand above the white keys.
 - **Active key glow** (`inset 0 0 0.55rem #fff, 0 0 0.9rem rgb(167 139 250 / 95%)`): a pressed key, white or black.
 - **Next key glow** (`inset 0 -0.7rem 0 #f5a524, 0 0 0.85rem rgb(251 200 109 / 85%)`): a next-key hint.
 - **Light-mode mark rim** (`0 0 0 2px #fff`): the color key's swatches when the staff is in light mode.
 
-**The Earned Glow Rule.** A glow means "this is happening now": a pressed key, the next key, the beat on the metronome. Cards, buttons and boxes never glow.
+**The Earned Glow Rule.** A glow means "this is happening now": a pressed key, the next key, the beat on the metronome. Buttons and messages never glow, and neither does a panel, but for the trace of color under its strings: 20% at the corner and gone within 22px, inside the card. It never moves or lights up.
 
 ## Shapes
 
-Gently rounded and consistent. Controls use 0.6rem corners, tiles and canvases 0.65rem, section boxes 0.7rem, cards and popovers 0.75rem, so each container is a little rounder than what it holds. Status notices use 0.7rem corners. Counters are pills (999px). Up to 48rem the boxes inside a card have no border, so they have no corners either. Piano keys are square at the top with tiny 0.18rem corners at the bottom, like real keys. Inside a joined row (segmented pickers, the sound source picker), only the end segments are rounded, at `calc(0.6rem - 1px)`, so a chosen end segment's ring follows the corner.
+Gently rounded and consistent. Controls use 0.6rem corners, tiles and canvases 0.65rem, the drop zone, status notices and the options under a heading 0.7rem, cards and popovers 0.75rem, so each container is a little rounder than what it holds. Counters are pills (999px). Piano keys are square at the top with tiny 0.18rem corners at the bottom, like real keys. Inside a joined row (segmented pickers, the sound source picker), only the end segments are rounded, at `calc(0.6rem - 1px)`, so a chosen end segment's ring follows the corner.
 
 Marks are drawn by hand in CSS or SVG: chevrons are rotated 2px Spotlight Magenta Glow corners, the tick is an SVG path with round caps, and the ☰ icon is three 2px gradient bars. On the staff, the brace and the note flags are filled outlines traced from the user's reference engravings (`grand-staff-brace.js`, `grand-staff-flag.js`). The clefs, the accidentals, the digits of a time signature and the C and cut-time signs are filled outlines from an openly licensed engraving font (`grand-staff-signs.js`), at the sizes of the music-theory book; the small staff pictures draw the same ones. Rests, articulations, ornaments, pedal marks, segno, coda and the letters of dynamics (f, mf, sfz) come from the same font (`grand-staff-marks.js`). Spacing on the staff is measured in staff spaces, not in canvas units.
 
@@ -350,7 +355,7 @@ Scores loads a file through one zone (`.score-drop-zone`), not a bare file input
 While a score loads, its progress stands in the zone in place of the prompt, which keeps its room, so nothing moves: the loading spinner at the icon's size, "Importing score…" and, as a note, the file's name or why it can take long. An import that waits for the server says "Waiting in line…" and "2 ahead of you", or "You're next". One that runs on the server has a quiet Cancel button over the zone's right end (`.score-import-cancel`), beside the label and not in it, where a press would also reach the file input. The progress makes room for it. The zone's border fades to Hairline Violet and its text keeps full strength, while the AI tile, the key and their buttons take the disabled look. The result has a row of its own under them: a #5ed99e check, a bold line with the title and length, and a note for what was simplified. If the learner is playing when a server import ends, the row says "… is ready" instead, with an Open score button under it, and the message in the header says so too: a score never ends an exercise, a run or playback by itself. The result goes once the score is saved or another one is opened. The changes an AI review leaves to make by hand are listed under it; they stay after a save and go when another score is opened. A failed import is an inline alert instead. When the server stopped it, the alert says what to import instead, and no second attempt is offered under it.
 
 ### Not saved yet
-An imported score is not in the library until it is saved. Until then the bar that holds Save score (`.saved-score-bar-unsaved`) takes the amber notice's border and fill (rgb(251 200 109 / 45%) over rgb(105 75 23 / 20%), as when an exercise controls the clock) and says **Not saved yet** in Footlight Amber with the score's title, in the free space beside the buttons. On a phone, and in any window up to 48rem, the text takes a row above the buttons. Up to 48rem that row is the amber box, because the bar has no border there. It goes when the score is saved, unloaded or replaced.
+An imported score is not in the library until it is saved. Until then an amber box (`.unsaved-import`, with the notice's border and fill, rgb(251 200 109 / 45%) over rgb(105 75 23 / 20%), as when an exercise controls the clock) fills the free space beside Save score and says **Not saved yet** in Footlight Amber with the score's title. It is no taller than the button, so nothing moves. On a phone, and in any window up to 48rem, it takes a row above the buttons. It goes when the score is saved, unloaded or replaced.
 
 ### Search field
 The saved-score list's search (`.saved-score-search`) is a filled field like the closed dropdown, with 0.5rem corners. An `ActionIcon` magnifying glass stands in it before the text, and a press on it lands in the field. There is no label above it: the placeholder "Search by title" is also its `aria-label`, and icon and placeholder are Muted Lilac, which is 7:1 on the field.
@@ -371,8 +376,19 @@ The Range list also has a picture beside each option (`OptionPicture`): the name
 
 The **One beat is a** list has a small picture beside each name (`NoteValuePicture` with `HasSmallPictures`): the note itself, drawn as on the grand staff, on a 2.5rem piece of white paper with 0.45rem corners. The list stays as narrow as its text and pictures, scrolls when a short window has no room for all five, and the closed control shows only the text.
 
-### Cards and section boxes
-Cards are `<details>` panels (Card Veil, Hairline Violet border, 0.75rem corners, `--card-inset` padding: 0.75rem, or 0.5rem up to 48rem). A card's summary row holds the title, a muted context span, and on the right the Hide icon and then, in the corner, a magenta chevron. Both stand in line from card to card: Hide always ends 0.6rem before the chevron, whatever the gap of its heading (`--heading-gap`). On a touch screen the space right of the chevron folds the card too. The grand staff has its own visualization panel. Every other dashboard panel is such a card, the 88-key piano, Waveform and Frequency spectrum included. A card with options (`.card-options-toolbar`) has a second button left of Hide, with the Staff view sliders icon and quiet violet toolbar styling: Key options on the 88-key piano, Options in Scores. It opens a plain box right under the heading. On Waveform and Frequency spectrum (`PanelInfoButton`) that button is an info icon with the same chevron and no word, named after its card, and its box explains the graph. In Scores that box holds the OpenRouter key, which is set once; the AI review tile stays at the import, as wide as the card, and leads to the key when there is none. The piano's range and keyboard arrows share its heading on wide screens. On a phone, upright or on its side, they take a row under the keys, the range at the left and the arrows at the right. Collapsing the card hides all of these. Waveform and Frequency spectrum show the graph with its axis labels right under it. The description waits in the info box at 0.75rem, with the key to the plot's line on its right, or under it up to 32rem. A closed Waveform or Frequency spectrum is not drawn until it opens. Inside a card, **section boxes** (Box Veil, 0.7rem corners, `--box-inset` padding, 0.8rem gap) group related controls under a cyan kicker. The Manual metronome box gets a slightly lighter violet gradient. Up to 48rem a section box is a plain group: no border, fill or padding, and a line above it when it follows another.
+### Cards and the groups in them
+Cards are `<details>` panels without a fill, with `--card-inset` padding (0.75rem, or 0.5rem up to 48rem), 1.5rem of room at an open card's end and 0.75rem at a folded one's. Like the grand staff panel, a card has one crisp 1px Hairline Violet line (`::before`) over its top with 0.75rem corners. It is weakest in the middle (35%) and fades away down both sides, within 3.75rem on an open panel and 2rem on a folded one. The line turns #8d79ad while a pointer is on the heading, which folds the card.
+
+An open card ends in **strings**: three 1px lines that follow each lower corner, 3px apart, each fading out along both arms. On the left they lie along the bottom, on the right they stand up the side, like strings running past the edge. A folded card has none, and neither has the grand staff. The outermost string reaches this far, and the two inner ones are shorter in proportion:
+
+| Window | Left, along the bottom | Left, up the side | Right, along the bottom | Right, up the side |
+| --- | --- | --- | --- | --- |
+| over 48rem | 112px | 22px | 44px | 80px |
+| up to 48rem | 84px | 22px | 44px | 60px |
+
+They are four small drawings in `app.css`, in the background of an open card, so they load with the stylesheet, take no presses and cost nothing while a score plays. The `scale()` of each string's gradient is its length. Nothing in a card may stand on them: its content ends 1.5rem above its bottom edge and `--card-inset` beside it. `panel-outline.mjs` checks the line, the strings and the title font in a browser.
+
+A card's summary row holds the title, a muted context span, and on the right the Hide icon and then, in the corner, a magenta chevron. Both stand in line from card to card: Hide always ends 0.6rem before the chevron, whatever the gap of its heading (`--heading-gap`). On a touch screen the space right of the chevron folds the card too. The grand staff has its own visualization panel. Every other dashboard panel is such a card, the 88-key piano, Waveform and Frequency spectrum included. A card with options (`.card-options-toolbar`) has a second button left of Hide, with the Staff view sliders icon and quiet violet toolbar styling: Key options on the 88-key piano, Options in Scores. It has no fill until it is open, and opens a box (Options Veil, Hairline Violet border) right under the heading. On Waveform and Frequency spectrum (`PanelInfoButton`) that button is an info icon with the same chevron and no word, named after its card, and its box explains the graph. In Scores that box holds the OpenRouter key, which is set once; the AI review tile stays at the import, as wide as the card, and leads to the key when there is none. The piano's range and keyboard arrows share its heading on wide screens. On a phone, upright or on its side, they take a row under the keys, the range at the left and the arrows at the right. Collapsing the card hides all of these. Waveform and Frequency spectrum show the graph with its axis labels right under it. The description waits in the info box at 0.75rem, with the key to the plot's line on its right, or under it up to 32rem. A closed Waveform or Frequency spectrum is not drawn until it opens. Inside a card, `.section-box` and `.timing-section` group related controls under a cyan heading, 0.8rem apart, without a box (see The One Border Rule).
 
 ### Navigation
 The ☰ panel menu (three bare lines at the left of the header, on a square button whose 9% white fill shows only under the pointer and while the menu is open) opens a popover anchored beneath it, listing every page section as a checkbox tile in three groups: Play & scores, Practice tools, and Analysis & storage (with Device storage last). The title is House White, group headings are Cue Cyan, unchecked tiles use Riser Violet, and the checked tiles keep the magenta tick and tint. The menu scrolls within the viewport on short screens. The header holds the gradient wordmark on the left and the MIDI connection button and Audio disclosure on the right of that same row. The plug and speaker icons, Muted Lilac 0.8rem labels and connection dot form a quiet control group, told apart by space alone. The Audio popover contains Enable audio, the sound-source picker, and the MIDI input and output details. It fits within the header in portrait; up to 28rem the MIDI label is shortened and up to 22rem the plug and status dot suffice. A compact status card (`StatusNotice`, `role="status"`) floats over the right end of the header staff below the controls, up to 26rem wide. It has a Riser Violet background, an Edge Violet border, a circular cyan information icon or an amber warning triangle, and a 44px × button. Up to 48rem the card fills the header with an 8px gap below its controls, and the decorative staff is hidden while the notice is visible. It never moves the page: the grand staff comes right under the header and must stay still during a run. It closes with its × button or after 10 seconds, counted only while the app has the focus, and the next message brings it back. The × never takes the focus, because losing it stops a timed run.
@@ -409,7 +425,7 @@ A chart (`ProgressChartPlot`) shows one skill by practice day: a 2px Cue Cyan li
 
 On the guided paths each level has a picture of its own (`LevelPicture`), engraved in a fixed 64px height from an example that the exercise composer makes for the level. A wider picture spreads its notes out instead of enlarging them, and on paper up to 134px the whole picture shrinks to five sixths. White paper marks a level that has been played or is the next step. A level still ahead has see-through violet paper with Muted Lilac notes and #7a679b staff lines, which must keep a contrast of 3:1. Paper never says it alone: a tick, three run dots or the words "Next step" stand beside the name, and the next step also has a 2px Cue Cyan ring.
 
-Practice uses the same picture, always on white paper: in the Range list, and above Start for the exercise it would start, as wide as the Notes box and close to the button. Both show the range with the chosen staff, mode and rhythm, so the picture chosen in the list is the one that appears. These pictures have 5px more paper above and below, for ledger lines on a grand staff, and are never narrower than 148px. They all have one height, so a new picture never moves Start.
+Practice uses the same picture, always on white paper: in the Range list, and above Start for the exercise it would start, as wide as the Notes group and close to the button. Both show the range with the chosen staff, mode and rhythm, so the picture chosen in the list is the one that appears. These pictures have 5px more paper above and below, for ledger lines on a grand staff, and are never narrower than 148px. They all have one height, so a new picture never moves Start.
 
 ### Signature: the 88-key piano
 Keys are buttons on a near-black bed (#0b0819). White keys have a soft lilac-to-white side gradient; black keys are violet-black with a drop shadow. Pressed keys, white and black alike, glow Pressed Violet with their names in white, also when they are the next key, and next-key hints glow Footlight Amber with a solid amber lower edge. Hovering a key gives it a #463264 fill, a pink edge and a 1px lift, but never over the pressed color, and never on a touch screen, where it would stay on the key after a tap. **Color keys by note** (off by default) lays the fill of the note's length bar over the resting keys: the light palette at 50% on white keys, the dark one at 55% on black keys. Hovered, pressed and next keys replace that tint, so it never competes with them.
@@ -425,7 +441,8 @@ The Audio popover's sound-source picker and the fingering editor's chosen button
 ### Do:
 - **Do** keep solid Spotlight Magenta (#bd338f) for the primary action only, and show a chosen option with `rgb(189 51 143 / 30%)` plus a 1px inset #ff7bd5 ring.
 - **Do** show keyboard focus as a 3px Footlight Amber (#fbc86d) outline everywhere except the piano keys, which use an inset Cue Cyan Live (#22d3ee) ring, and the whole-number fields, which use Spotlight Magenta Glow (#ff7bd5).
-- **Do** separate layers with see-through violet fills and 1px Hairline Violet (#51436c) borders instead of shadows.
+- **Do** keep the groups in a card apart with their cyan headings and 1.5rem of space, not with boxes, lines or shadows.
+- **Do** give every new panel the class of a card, which brings its line, strings and title font, and check that nothing in it stands on its strings.
 - **Do** take the space around a panel's content from `--page-inset`, `--card-inset` and `--box-inset`, and check the result at 320 and 390px.
 - **Do** make every checkbox a `.control-checkbox` tile with the checkbox on the left, and every select a `DropdownSelect`.
 - **Do** keep beams and beat lines gray in both staff modes, so barlines stand out.
@@ -438,6 +455,7 @@ The Audio popover's sound-source picker and the fingering editor's chosen button
 - **Don't** use the native `<select>`, or put a bordered box inside another bordered box (the octave picker's two buttons have a fill but no border for this reason).
 - **Don't** add explanatory notes to the page or the menu; keep labels short and put detail in the docs.
 - **Don't** draw braces, flags or ties as approximate curves; use the traced outlines and conventional engraving placement.
-- **Don't** give a box inside a card its own border or side padding up to 48rem; every nested layer takes width from the controls.
-- **Don't** make cards, buttons or boxes glow; glows belong to keys and live feedback. Don't blur or smudge panel borders either; the user tried it and went back to the crisp line.
-- **Don't** add a second gradient. Spotlight Magenta Glow to Cue Cyan Pale (#ff7bd5 → #86e8f3) is the only one, for the wordmark and the chosen tab.
+- **Don't** give a group inside a card a border, a fill or side padding of its own; every nested layer takes width from the controls.
+- **Don't** make buttons or messages glow, or add to the trace of color under a card's strings; glows belong to keys and live feedback. Don't blur or smudge a panel's line either; the user tried it and went back to the crisp line. Don't animate the strings, draw them past the card's edge, or give them to a folded card or the grand staff.
+- **Don't** use the title font for anything but the titles of panels.
+- **Don't** add a second gradient between two colors. Spotlight Magenta Glow to Cue Cyan Pale (#ff7bd5 → #86e8f3) is the only one, for the wordmark and the chosen tab. The lines and strings of panels only fade out, each in one color.

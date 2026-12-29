@@ -235,6 +235,7 @@ class DeployAwsTests(unittest.TestCase):
             "manifest.webmanifest": "manifest",
             "service-worker.js": "worker",
             "js/audio-clock.js": "clock",
+            "fonts/pianoer-title.woff2": "font",
             "_framework/blazor.webassembly.js": "loader",
             "_framework/blazor.webassembly.js.br": "loader-br",
         })
@@ -245,13 +246,14 @@ class DeployAwsTests(unittest.TestCase):
         self.assertEqual(PERMANENT, uploads["audio/salamander/a0.mp3"]["cache"])
         for key, content in (
             ("index.html", "page"), ("manifest.webmanifest", "manifest"), ("service-worker.js", "worker"),
-            ("js/audio-clock.js", "clock"), ("_framework/blazor.webassembly.js", "loader"),
+            ("js/audio-clock.js", "clock"), ("fonts/pianoer-title.woff2", "font"), ("_framework/blazor.webassembly.js", "loader"),
         ):
             with self.subTest(key=key):
                 self.assertEqual(content, uploads[key]["content"])
                 self.assertEqual(REVALIDATED, uploads[key]["cache"])
                 self.assertIsNone(uploads[key]["encoding"])
         self.assertEqual("application/manifest+json", uploads["manifest.webmanifest"]["type"])
+        self.assertEqual("font/woff2", uploads["fonts/pianoer-title.woff2"]["type"])
         self.assertFalse([key for key in uploads if key.endswith((".br", ".gz"))])
 
     def test_upload_deletes_files_of_earlier_versions_last(self):

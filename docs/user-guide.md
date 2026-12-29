@@ -118,7 +118,7 @@ Drop a file on the box at the bottom of the **Scores** card, or click it (tap it
 
 While a file is being imported, the box shows a spinner with the file's name, and the box and the settings for AI review can't be used. An image or PDF can take a while, so its box also has a **Cancel** button. [Keep practising meanwhile](#importing-while-others-do). The result appears under the box, with anything to check, until you save the score or open another one. If an AI review lists changes to make by hand, that list stays after a save, until you open another score.
 
-An imported score is on the staff but not in your library yet. The bar with **Save score** turns amber and says **Not saved yet** until you save it. After each save, the button shows a check mark for two seconds. An import with AI review saves its versions by itself.
+An imported score is on the staff but not in your library yet. An amber message at **Save score** says **Not saved yet** until you save it. After each save, the button shows a check mark for two seconds. An import with AI review saves its versions by itself.
 
 ### What MusicXML import covers
 

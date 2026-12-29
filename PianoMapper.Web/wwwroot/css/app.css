@@ -1,3 +1,16 @@
+/* Lexend at weight 500, cut down to the letters a title may need (fonts/pianoer-title.LICENSE.txt). It is drawn alike for
+   every weight that is asked for, so a title without it is as bold as the app's other headings. The last three lines make it
+   look as large as the font of the other text, and stand on the same line. */
+@font-face {
+    font-family: "PianoER Title";
+    src: url("../fonts/pianoer-title.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: block;
+    size-adjust: 98%;
+    ascent-override: 109.1%;
+    descent-override: 29.9%;
+}
+
 :root {
     /* How far content stands in from the screen, from the card around it, and from a box inside that card. */
     --page-inset: clamp(0.25rem, 0.75vw, 0.75rem);
@@ -266,22 +279,103 @@ p {
 
 .timing-metronome-card {
     overflow: hidden;
-    background:
-        radial-gradient(circle at 86% 10%, rgb(101 232 240 / 10%), transparent 26rem),
-        rgb(27 21 52 / 88%);
 }
 
+/* A panel has no fill and no frame. One fine line runs over its top, weakest in the middle, and fades away down its sides. */
 .control-card,
 .score-card,
 .visualization-panel {
+    --panel-line: #51436c;
+    --panel-line-height: 2rem;
+
+    position: relative;
     min-width: 0;
-    border: 1px solid #51436c;
-    border-radius: 0.75rem;
-    background: rgb(27 21 52 / 78%);
+    padding: calc(var(--card-inset) + 1px);
+    border-radius: 0 0 0.75rem 0.75rem;
 }
 
-.control-card {
-    padding: var(--card-inset);
+.control-card::before,
+.score-card::before,
+.visualization-panel::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--panel-line-height);
+    border: 1px solid var(--panel-line);
+    border-radius: 0.75rem 0.75rem 0 0;
+    mask:
+        linear-gradient(#000 0.55rem, rgb(0 0 0 / 78%) 30%, rgb(0 0 0 / 46%) 55%, rgb(0 0 0 / 18%) 78%, transparent 97%),
+        linear-gradient(90deg, #000, rgb(0 0 0 / 35%) 45% 55%, #000);
+    mask-composite: intersect;
+    content: "";
+    pointer-events: none;
+    transition: height 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .control-card::before,
+    .score-card::before,
+    .visualization-panel::before {
+        transition: none;
+    }
+}
+
+.settings-card {
+    padding-bottom: 0.75rem;
+}
+
+.settings-card[open],
+.visualization-panel {
+    --panel-line-height: 3.75rem;
+
+    padding-bottom: 1.5rem;
+}
+
+/* Three strings in each lower corner show where an open card ends: they lie along the bottom on the left and stand up the side
+   on the right. In each drawing, a, b and c are the strings from the card's edge inwards, and `scale(along up)` is how far, in
+   px, a string runs along the bottom and up the side until it is gone. The first two drawings are a computer's, the other two,
+   with shorter strings, a phone's. */
+.settings-card[open] {
+    margin-bottom: 0.7rem;
+    background-image:
+        url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 96' fill='none'>\
+<radialGradient id='a' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(.5 95.5) scale(112 22)'><stop offset='0' stop-color='%23a64e9a' stop-opacity='.74'/><stop offset='.25' stop-color='%23a64e9a' stop-opacity='.688'/><stop offset='.45' stop-color='%23a64e9a' stop-opacity='.503'/><stop offset='.65' stop-color='%23a64e9a' stop-opacity='.252'/><stop offset='.82' stop-color='%23a64e9a' stop-opacity='.074'/><stop offset='1' stop-color='%23a64e9a' stop-opacity='0'/></radialGradient>\
+<radialGradient id='b' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(3.5 92.5) scale(56 14)'><stop offset='0' stop-color='%237c50a8' stop-opacity='.68'/><stop offset='.25' stop-color='%237c50a8' stop-opacity='.632'/><stop offset='.45' stop-color='%237c50a8' stop-opacity='.462'/><stop offset='.65' stop-color='%237c50a8' stop-opacity='.231'/><stop offset='.82' stop-color='%237c50a8' stop-opacity='.068'/><stop offset='1' stop-color='%237c50a8' stop-opacity='0'/></radialGradient>\
+<radialGradient id='c' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(6.5 89.5) scale(37 10)'><stop offset='0' stop-color='%235073b5' stop-opacity='.66'/><stop offset='.25' stop-color='%235073b5' stop-opacity='.614'/><stop offset='.45' stop-color='%235073b5' stop-opacity='.449'/><stop offset='.65' stop-color='%235073b5' stop-opacity='.224'/><stop offset='.82' stop-color='%235073b5' stop-opacity='.066'/><stop offset='1' stop-color='%235073b5' stop-opacity='0'/></radialGradient>\
+<radialGradient id='d' gradientUnits='userSpaceOnUse' cx='2' cy='94' r='22'><stop offset='0' stop-color='%23b952ab' stop-opacity='.2'/><stop offset='.3' stop-color='%23b952ab' stop-opacity='.144'/><stop offset='.55' stop-color='%23b952ab' stop-opacity='.072'/><stop offset='.78' stop-color='%23b952ab' stop-opacity='.02'/><stop offset='1' stop-color='%23b952ab' stop-opacity='0'/></radialGradient>\
+<path d='M0 0H128V96H0z' fill='url(%23d)'/><path d='M.5 0V84A11.5 11.5 0 0 0 12 95.5H128' stroke='url(%23a)'/><path d='M3.5 0V84A8.5 8.5 0 0 0 12 92.5H128' stroke='url(%23b)'/><path d='M6.5 0V84A5.5 5.5 0 0 0 12 89.5H128' stroke='url(%23c)'/></svg>"),
+        url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 96' fill='none'><g transform='matrix(-1 0 0 1 128 0)'>\
+<radialGradient id='a' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(.5 95.5) scale(44 80)'><stop offset='0' stop-color='%232e84ab' stop-opacity='.74'/><stop offset='.25' stop-color='%232e84ab' stop-opacity='.688'/><stop offset='.45' stop-color='%232e84ab' stop-opacity='.503'/><stop offset='.65' stop-color='%232e84ab' stop-opacity='.252'/><stop offset='.82' stop-color='%232e84ab' stop-opacity='.074'/><stop offset='1' stop-color='%232e84ab' stop-opacity='0'/></radialGradient>\
+<radialGradient id='b' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(3.5 92.5) scale(22 24)'><stop offset='0' stop-color='%235162ad' stop-opacity='.68'/><stop offset='.25' stop-color='%235162ad' stop-opacity='.632'/><stop offset='.45' stop-color='%235162ad' stop-opacity='.462'/><stop offset='.65' stop-color='%235162ad' stop-opacity='.231'/><stop offset='.82' stop-color='%235162ad' stop-opacity='.068'/><stop offset='1' stop-color='%235162ad' stop-opacity='0'/></radialGradient>\
+<radialGradient id='c' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(6.5 89.5) scale(15 16)'><stop offset='0' stop-color='%239055a9' stop-opacity='.66'/><stop offset='.25' stop-color='%239055a9' stop-opacity='.614'/><stop offset='.45' stop-color='%239055a9' stop-opacity='.449'/><stop offset='.65' stop-color='%239055a9' stop-opacity='.224'/><stop offset='.82' stop-color='%239055a9' stop-opacity='.066'/><stop offset='1' stop-color='%239055a9' stop-opacity='0'/></radialGradient>\
+<radialGradient id='d' gradientUnits='userSpaceOnUse' cx='2' cy='94' r='22'><stop offset='0' stop-color='%231c8cb4' stop-opacity='.2'/><stop offset='.3' stop-color='%231c8cb4' stop-opacity='.144'/><stop offset='.55' stop-color='%231c8cb4' stop-opacity='.072'/><stop offset='.78' stop-color='%231c8cb4' stop-opacity='.02'/><stop offset='1' stop-color='%231c8cb4' stop-opacity='0'/></radialGradient>\
+<path d='M0 0H128V96H0z' fill='url(%23d)'/><path d='M.5 0V84A11.5 11.5 0 0 0 12 95.5H128' stroke='url(%23a)'/><path d='M3.5 0V84A8.5 8.5 0 0 0 12 92.5H128' stroke='url(%23b)'/><path d='M6.5 0V84A5.5 5.5 0 0 0 12 89.5H128' stroke='url(%23c)'/></g></svg>");
+    background-position: left bottom, right bottom;
+    background-size: 8rem 6rem;
+    background-repeat: no-repeat;
+}
+
+@media (max-width: 48rem) {
+    .settings-card[open] {
+        background-image:
+            url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 96' fill='none'>\
+<radialGradient id='a' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(.5 95.5) scale(84 22)'><stop offset='0' stop-color='%23a64e9a' stop-opacity='.74'/><stop offset='.25' stop-color='%23a64e9a' stop-opacity='.688'/><stop offset='.45' stop-color='%23a64e9a' stop-opacity='.503'/><stop offset='.65' stop-color='%23a64e9a' stop-opacity='.252'/><stop offset='.82' stop-color='%23a64e9a' stop-opacity='.074'/><stop offset='1' stop-color='%23a64e9a' stop-opacity='0'/></radialGradient>\
+<radialGradient id='b' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(3.5 92.5) scale(42 14)'><stop offset='0' stop-color='%237c50a8' stop-opacity='.68'/><stop offset='.25' stop-color='%237c50a8' stop-opacity='.632'/><stop offset='.45' stop-color='%237c50a8' stop-opacity='.462'/><stop offset='.65' stop-color='%237c50a8' stop-opacity='.231'/><stop offset='.82' stop-color='%237c50a8' stop-opacity='.068'/><stop offset='1' stop-color='%237c50a8' stop-opacity='0'/></radialGradient>\
+<radialGradient id='c' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(6.5 89.5) scale(28 10)'><stop offset='0' stop-color='%235073b5' stop-opacity='.66'/><stop offset='.25' stop-color='%235073b5' stop-opacity='.614'/><stop offset='.45' stop-color='%235073b5' stop-opacity='.449'/><stop offset='.65' stop-color='%235073b5' stop-opacity='.224'/><stop offset='.82' stop-color='%235073b5' stop-opacity='.066'/><stop offset='1' stop-color='%235073b5' stop-opacity='0'/></radialGradient>\
+<radialGradient id='d' gradientUnits='userSpaceOnUse' cx='2' cy='94' r='22'><stop offset='0' stop-color='%23b952ab' stop-opacity='.2'/><stop offset='.3' stop-color='%23b952ab' stop-opacity='.144'/><stop offset='.55' stop-color='%23b952ab' stop-opacity='.072'/><stop offset='.78' stop-color='%23b952ab' stop-opacity='.02'/><stop offset='1' stop-color='%23b952ab' stop-opacity='0'/></radialGradient>\
+<path d='M0 0H128V96H0z' fill='url(%23d)'/><path d='M.5 0V84A11.5 11.5 0 0 0 12 95.5H128' stroke='url(%23a)'/><path d='M3.5 0V84A8.5 8.5 0 0 0 12 92.5H128' stroke='url(%23b)'/><path d='M6.5 0V84A5.5 5.5 0 0 0 12 89.5H128' stroke='url(%23c)'/></svg>"),
+            url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 96' fill='none'><g transform='matrix(-1 0 0 1 128 0)'>\
+<radialGradient id='a' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(.5 95.5) scale(44 60)'><stop offset='0' stop-color='%232e84ab' stop-opacity='.74'/><stop offset='.25' stop-color='%232e84ab' stop-opacity='.688'/><stop offset='.45' stop-color='%232e84ab' stop-opacity='.503'/><stop offset='.65' stop-color='%232e84ab' stop-opacity='.252'/><stop offset='.82' stop-color='%232e84ab' stop-opacity='.074'/><stop offset='1' stop-color='%232e84ab' stop-opacity='0'/></radialGradient>\
+<radialGradient id='b' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(3.5 92.5) scale(22 18)'><stop offset='0' stop-color='%235162ad' stop-opacity='.68'/><stop offset='.25' stop-color='%235162ad' stop-opacity='.632'/><stop offset='.45' stop-color='%235162ad' stop-opacity='.462'/><stop offset='.65' stop-color='%235162ad' stop-opacity='.231'/><stop offset='.82' stop-color='%235162ad' stop-opacity='.068'/><stop offset='1' stop-color='%235162ad' stop-opacity='0'/></radialGradient>\
+<radialGradient id='c' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='1' gradientTransform='translate(6.5 89.5) scale(15 12)'><stop offset='0' stop-color='%239055a9' stop-opacity='.66'/><stop offset='.25' stop-color='%239055a9' stop-opacity='.614'/><stop offset='.45' stop-color='%239055a9' stop-opacity='.449'/><stop offset='.65' stop-color='%239055a9' stop-opacity='.224'/><stop offset='.82' stop-color='%239055a9' stop-opacity='.066'/><stop offset='1' stop-color='%239055a9' stop-opacity='0'/></radialGradient>\
+<radialGradient id='d' gradientUnits='userSpaceOnUse' cx='2' cy='94' r='22'><stop offset='0' stop-color='%231c8cb4' stop-opacity='.2'/><stop offset='.3' stop-color='%231c8cb4' stop-opacity='.144'/><stop offset='.55' stop-color='%231c8cb4' stop-opacity='.072'/><stop offset='.78' stop-color='%231c8cb4' stop-opacity='.02'/><stop offset='1' stop-color='%231c8cb4' stop-opacity='0'/></radialGradient>\
+<path d='M0 0H128V96H0z' fill='url(%23d)'/><path d='M.5 0V84A11.5 11.5 0 0 0 12 95.5H128' stroke='url(%23a)'/><path d='M3.5 0V84A8.5 8.5 0 0 0 12 92.5H128' stroke='url(%23b)'/><path d='M6.5 0V84A5.5 5.5 0 0 0 12 89.5H128' stroke='url(%23c)'/></g></svg>");
+    }
+}
+
+@media (hover: hover) {
+    .settings-card:has(> summary:hover) {
+        --panel-line: #8d79ad;
+    }
 }
 
 .settings-card summary {
@@ -421,9 +515,18 @@ p {
     margin-bottom: 0.85rem;
 }
 
+/* On a phone the metronome is as tall as the capitals of the title beside it. */
+.control-card-heading h2,
+.visualization-panel-header h2,
+.staff-metronome {
+    font-family: "PianoER Title", Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+/* The titles' line heights are set, so that a row is as tall in either font. */
 .control-card-heading h2 {
     margin-bottom: 0;
     font-size: 1rem;
+    line-height: 1.375rem;
 }
 
 .control-card-heading span,
@@ -1129,9 +1232,7 @@ kbd {
     grid-template-columns: minmax(0, 1.1fr) minmax(15rem, 1fr) minmax(0, 0.8fr) auto;
     gap: 0.65rem;
     align-items: end;
-    margin-top: 0.85rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid #51436c;
+    margin-top: 1.25rem;
 }
 
 .fingering-editor > * {
@@ -1188,8 +1289,6 @@ kbd {
 
 .fingering-actions ~ .fingering-reach-profile {
     margin-top: 0.85rem;
-    padding-top: 0.45rem;
-    border-top: 1px solid #51436c;
 }
 
 .fingering-reach-profile > summary {
@@ -1299,7 +1398,7 @@ kbd {
     }
 }
 
-@container timing-fields (19.6rem <= width < 41rem) {
+@container timing-fields (19.6rem <= width < 42rem) {
     .timing-grid-section .timing-field:nth-child(n + 3) {
         grid-column: 1 / -1;
     }
@@ -1324,31 +1423,23 @@ kbd {
 .timing-metronome-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(18rem, 0.9fr);
-    gap: 0.75rem;
+    gap: 1.5rem 2rem;
     margin-top: 0.75rem;
 }
 
 .section-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 1.5rem 2rem;
     margin-top: 0.75rem;
 }
 
+/* The groups in a card are told apart by their headings and by the space around them, which is wider than the space inside. */
 .timing-section,
 .section-box {
     display: grid;
     gap: 0.8rem;
     align-content: start;
-    padding: var(--box-inset);
-    border: 1px solid #51436c;
-    border-radius: 0.7rem;
-    background: rgb(20 15 42 / 62%);
-}
-
-.manual-metronome-section {
-    border-color: #625384;
-    background: linear-gradient(145deg, rgb(43 33 78 / 78%), rgb(20 15 42 / 72%));
 }
 
 @media (width > 56rem) {
@@ -1694,10 +1785,8 @@ kbd {
 .timing-section-kicker,
 .section-box-kicker {
     color: #65e8f0;
-    font-size: 0.68rem;
-    font-weight: 900;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 0.82rem;
+    font-weight: 700;
 }
 
 :is(.section-box, .metronome-controls) > .control-note {
@@ -1786,9 +1875,9 @@ kbd {
     grid-column: 1 / -1;
 }
 
-/* The lone tile is one column of a two-column grid, like the tiles in the boxes above. */
+/* The lone tile is as wide as one of the two groups above. */
 .play-card-full-row .control-grid {
-    max-width: calc((100% - 0.75rem) / 2);
+    max-width: calc((100% - 2rem) / 2);
 }
 
 .controls-centered {
@@ -1841,11 +1930,11 @@ kbd {
 }
 
 .exercise-progress {
-    margin: 0.75rem 0 0;
-    padding: 0.8rem var(--box-inset);
-    border: 1px solid #51436c;
-    border-radius: 0.65rem;
-    background: linear-gradient(135deg, rgb(41 31 69 / 75%), rgb(23 17 45 / 90%));
+    margin-top: 0.75rem;
+}
+
+.exercise-progress + .practice-setup {
+    margin-top: 1.5rem;
 }
 
 .exercise-progress-summary,
@@ -1857,9 +1946,7 @@ kbd {
 }
 
 .exercise-progress-review {
-    margin-top: 0.75rem;
-    padding-top: 0.7rem;
-    border-top: 1px solid #51436c;
+    margin-top: 1rem;
 }
 
 .exercise-progress-review h3 {
@@ -2017,10 +2104,6 @@ kbd {
     white-space: nowrap;
 }
 
-.score-card {
-    padding: var(--card-inset);
-}
-
 .score-library-column {
     min-width: 0;
 }
@@ -2034,15 +2117,13 @@ kbd {
     overflow-wrap: anywhere;
 }
 
-/* Below the saved scores, set off by a line. */
+/* Below the saved scores, set off by space. */
 .score-file-picker {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem 1rem;
     align-items: center;
-    margin-top: 0.85rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid #51436c;
+    margin-top: 1.25rem;
 }
 
 .score-drop-area {
@@ -2388,11 +2469,6 @@ kbd {
     display: none;
 }
 
-.loaded-score-passage {
-    padding-bottom: 0.85rem;
-    border-bottom: 1px solid #51436c;
-}
-
 .loaded-score-card .section-box-kicker {
     margin: 0 0 0.65rem;
 }
@@ -2415,17 +2491,12 @@ kbd {
 
 .loaded-score-settings {
     display: grid;
-    gap: 0.85rem;
-    padding-block: 0.85rem;
+    gap: 1.5rem 2rem;
+    margin-top: 1.5rem;
 }
 
 .loaded-score-settings > section {
     min-width: 0;
-}
-
-.loaded-score-settings > section + section {
-    padding-top: 0.85rem;
-    border-top: 1px solid #51436c;
 }
 
 .loaded-score-card .labelled-picker .segmented-picker-options {
@@ -2469,13 +2540,6 @@ kbd {
 @media (width > 56rem) {
     .loaded-score-settings {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
-        gap: 1rem;
-    }
-
-    .loaded-score-settings > section + section {
-        padding: 0 0 0 1rem;
-        border: 0;
-        border-left: 1px solid #51436c;
     }
 
     .loaded-score-card .loaded-score-playback-fields {
@@ -2505,8 +2569,7 @@ kbd {
 
     .loaded-score-bottom {
         display: flex;
-        padding-top: 0.65rem;
-        border-top: 1px solid #51436c;
+        padding-top: 1.25rem;
     }
 
     .loaded-score-bottom > button {
@@ -2571,17 +2634,13 @@ kbd {
 }
 
 /* No overscroll-behavior: contain here, or the page stands still under a list at its end, and also under one that shows
-   all its scores. */
+   all its scores. The padding is room for the ring of a row under the pointer, which the scrolling list would cut off. */
 .saved-score-list {
     display: grid;
     gap: 0.4rem;
     max-height: min(var(--saved-score-list-height, min(18rem, 45vh)), 80vh);
-    margin: 0.75rem 0 0;
-    padding: 0.4rem;
-    border: 1px solid #51436c;
-    border-radius: 0.7rem;
-    background: rgb(16 12 33 / 72%);
-    box-shadow: inset 0 1px rgb(255 255 255 / 5%);
+    margin: 0.75rem -1px 0;
+    padding: 1px;
     list-style: none;
     overflow-y: auto;
     scrollbar-color: #65547e #1b1534;
@@ -2825,17 +2884,6 @@ kbd {
     gap: 0.5rem;
     align-items: center;
     margin-top: 0.75rem;
-    padding: 0.25rem;
-    border: 1px solid #51436c;
-    border-radius: 0.65rem;
-    background: rgb(27 21 52 / 72%);
-}
-
-/* An imported score is on the staff but in no list yet: the bar that saves it says so, in the amber of what needs the
-   learner's attention. */
-.saved-score-bar-unsaved {
-    border-color: rgb(251 200 109 / 45%);
-    background: rgb(105 75 23 / 20%);
 }
 
 .unsaved-import {
@@ -2846,10 +2894,18 @@ kbd {
     align-items: baseline;
     min-width: 0;
     margin: 0;
-    padding-inline: 0.5rem;
     color: #ded1eb;
     font-size: 0.82rem;
     overflow-wrap: anywhere;
+}
+
+/* An imported score is on the staff but in no list yet: beside the button that saves it stands a message that says so, in the
+   amber of what needs the learner's attention. It is no taller than the button, so nothing moves. */
+.unsaved-import:not(:empty) {
+    padding: 0.55rem 0.8rem;
+    border: 1px solid rgb(251 200 109 / 45%);
+    border-radius: 0.6rem;
+    background: rgb(105 75 23 / 20%);
 }
 
 .unsaved-import strong {
@@ -2879,7 +2935,6 @@ kbd {
     .unsaved-import:not(:empty) {
         flex-basis: 100%;
         order: -1;
-        padding-block: 0.35rem;
     }
 }
 
@@ -2904,10 +2959,6 @@ kbd {
     padding-block: 0.65rem;
 }
 
-.storage-row + .storage-row {
-    border-top: 1px solid #51436c;
-}
-
 .storage-row:first-child {
     padding-top: 0;
 }
@@ -2922,7 +2973,6 @@ kbd {
 
 .storage-offline-row:has(#offline-status[hidden]):has(#offline-retry[hidden]) + .storage-row {
     padding-top: 0;
-    border-top: 0;
 }
 
 .storage-offline-state {
@@ -3032,9 +3082,7 @@ kbd {
 
 .restore-preview {
     gap: 0.65rem;
-    margin-top: 0.85rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid #51436c;
+    margin-top: 1.5rem;
 }
 
 .restore-preview > :is(h3, .control-note) {
@@ -3163,18 +3211,18 @@ kbd {
 /* All panels of the page, one under the other. */
 .visualization-stack {
     display: grid;
-    gap: 0.65rem;
+    gap: 0.1rem;
 }
 
 .visualization-panel {
     margin: 0;
-    padding: var(--card-inset);
 }
 
 .visualization-panel-header h2 {
     margin: 0;
     font-size: 1.1rem;
     font-weight: 800;
+    line-height: 1.5rem;
 }
 
 /* Keep the staff configuration and run readout in a stable row. On wide screens the transport joins that row. */
@@ -3211,6 +3259,11 @@ kbd {
     gap: 0.125rem;
     border-radius: 0.45rem;
     background: #1d1638;
+}
+
+/* In a card's heading the buttons stand on the page itself. */
+.card-options-toolbar.staff-header-tools {
+    background: none;
 }
 
 .staff-header-tools > button {
@@ -3780,7 +3833,7 @@ kbd {
 @media (width < 22.5rem) {
     .piano-keyboard-card > .piano-keyboard-heading,
     .analysis-card > .control-card-heading {
-        --heading-gap: 0.25rem;
+        --heading-gap: 0.15rem;
     }
 
     .piano-keyboard-heading > .card-options-toolbar > button {
@@ -4300,17 +4353,13 @@ kbd {
 /* The row has no room for both the timing gauge and the countdown, so the countdown stands on the sheet's upper edge, in the
    space over it. It is placed from the panel, because on a phone the stack scrolls and clips. */
 @media (max-width: 60rem) {
-    .visualization-panel {
-        position: relative;
-    }
-
     .piano-canvas-stack-score {
         position: static;
     }
 
     .score-auto-next-countdown {
         top: auto;
-        right: calc(var(--card-inset) + 0.5rem);
+        right: calc(var(--card-inset) + 0.5rem + 1px);
         gap: 0.35rem;
         margin-top: -1.25rem;
         padding: 0.1rem 0.6rem 0.1rem 0.2rem;
@@ -4381,7 +4430,7 @@ kbd {
     border: 0.3rem solid #0b0819;
     border-radius: 0.4rem;
     background: #0b0819;
-    box-shadow: inset 0 0 0 1px #65547e, 0 0.75rem 1.5rem rgb(0 0 0 / 24%);
+    box-shadow: inset 0 0 0 1px #65547e;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
@@ -4507,7 +4556,7 @@ kbd {
 .analysis-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
+    gap: 0.1rem 0.65rem;
 }
 
 .analysis-grid-single {
@@ -4574,11 +4623,7 @@ kbd {
 }
 
 .learning-disclosure {
-    margin-top: 0.85rem;
-    padding: 0.85rem var(--box-inset);
-    border: 1px solid #51436c;
-    border-radius: 0.7rem;
-    background: rgb(27 21 52 / 65%);
+    margin-top: 1.5rem;
     color: #c5b8d7;
     font-size: 0.85rem;
     line-height: 1.55;
@@ -4670,8 +4715,7 @@ kbd {
 
 .loaded-score-status,
 .loaded-score-results {
-    margin: 0;
-    border-top: 1px solid #51436c;
+    margin: 0.85rem 0 0;
     color: #c5b8d7;
     font-size: 0.8rem;
 }
@@ -5122,10 +5166,6 @@ kbd {
 
 .progress-runs .is-none {
     color: #7a679b;
-}
-
-.progress-fold {
-    margin-top: 0.75rem;
 }
 
 .progress-fold > .practice-picker {
@@ -5771,9 +5811,8 @@ kbd {
         grid-template-columns: 1fr;
     }
 
-    .progress-history > section + section {
-        padding-top: 1rem;
-        border-top: 1px solid #51436c;
+    .progress-history {
+        gap: 1.5rem;
     }
 
     .progress-path-switch {
@@ -5800,14 +5839,7 @@ kbd {
         padding: 0.25rem var(--card-inset) 0;
     }
 
-    /* The card is the only bordered layer: the boxes inside it become plain groups, told apart by their kickers, by
-       space and, where two would run together, by a line. */
-    .section-box,
-    .timing-section,
-    :where(.control-card, .score-card, .visualization-panel) .learning-disclosure,
-    .exercise-progress,
-    .saved-score-list,
-    .saved-score-bar,
+    /* Options that are open take no width for a box of their own. */
     .color-key,
     .view-options {
         padding: 0;
@@ -5816,25 +5848,10 @@ kbd {
         background: none;
     }
 
-    /* The bar has no border to turn amber here, so the message gets a box of its own, above the buttons. */
+    /* Above the buttons, which need the width beside them. */
     .unsaved-import:not(:empty) {
         flex-basis: 100%;
         order: -1;
-        padding: 0.55rem 0.8rem;
-        border: 1px solid rgb(251 200 109 / 45%);
-        border-radius: 0.6rem;
-        background: rgb(105 75 23 / 20%);
-    }
-
-    /* Room for the ring of a row under the pointer, which the scrolling list would cut off. */
-    .saved-score-list {
-        padding: 1px;
-        box-shadow: none;
-    }
-
-    .timing-metronome-layout,
-    .section-pair {
-        gap: 1rem;
     }
 
     /* A row of option tiles and fields fills its panel, however long their texts are. */
@@ -5869,17 +5886,12 @@ kbd {
         max-width: 22rem;
     }
 
-
-    .section-box + .section-box,
-    .timing-section + .timing-section,
-    .exercise-progress + .practice-setup,
-    .view-options + .color-key,
-    :where(.control-card, .score-card, .visualization-panel) .learning-disclosure {
+    .view-options + .color-key {
         padding-top: 1rem;
         border-top: 1px solid #51436c;
     }
 
-    .progress-card > :is(.section-pair, .learning-disclosure) {
+    .progress-card > .section-pair {
         margin-top: 1rem;
     }
 

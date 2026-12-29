@@ -55,7 +55,7 @@ test("focused white piano keys stay behind black keys", async () => {
     assert.ok((stack(focus) || stack(activeWhite) || stack(white)) < stack(black));
 });
 
-test("page, cards and boxes share their insets", async () => {
+test("page, cards and options share their insets", async () => {
     const rules = await readRules();
     const padding = selector => declarationsOf(rules, selector).match(/(?<![\w-])padding:\s*([^;]*);/)?.[1];
 
@@ -63,8 +63,8 @@ test("page, cards and boxes share their insets", async () => {
     for (const card of [".control-card", ".score-card", ".visualization-panel"]) {
         assert.match(padding(card) ?? "", /var\(--card-inset\)/, card);
     }
-    for (const box of [".section-box", ".timing-section", ".learning-disclosure"]) {
-        assert.match(padding(box) ?? "", /var\(--box-inset\)/, box);
+    for (const options of [".view-options", ".color-key"]) {
+        assert.match(padding(options) ?? "", /var\(--box-inset\)/, options);
     }
 
     const menu = declarationsOf(rules, ".panel-menu");
@@ -80,41 +80,64 @@ test("the panel menu's groups are told apart by space, without lines between the
 });
 
 // Browser/panel-visibility.mjs measures the distances on the page.
-test("one gap sets the distance between all panels, so none of them adds its own", async () => {
+test("panels stand close together, and only an open card leaves more room under it", async () => {
     const rules = await readRules();
 
-    assert.match(declarationsOf(rules, ".visualization-stack"), /(?<![\w-])gap:\s*0\.65rem;/);
-    assert.match(declarationsOf(rules, ".analysis-grid"), /(?<![\w-])gap:\s*0\.65rem;/);
-    for (const panel of [".visualization-panel", ".control-card", ".score-card", ".timing-metronome-card"]) {
+    assert.match(declarationsOf(rules, ".visualization-stack"), /(?<![\w-])gap:\s*0\.1rem;/);
+    assert.match(declarationsOf(rules, ".analysis-grid"), /(?<![\w-])gap:\s*0\.1rem 0\.65rem;/);
+    assert.match(declarationsOf(rules, ".settings-card[open]"), /margin-bottom:\s*0\.7rem;/);
+    for (const panel of [".visualization-panel", ".control-card", ".score-card", ".settings-card", ".timing-metronome-card"]) {
         assert.doesNotMatch(declarationsOf(rules, panel), /margin(-top|-bottom)?:(?!\s*0;)/, panel);
     }
 });
 
-test("in a narrow window the card is the only bordered layer", async () => {
+// Browser/panel-outline.mjs measures the outline and the strings on the page.
+test("the groups in a panel have no frame, line or fill of their own, in any window", async () => {
     const rules = await readRules();
     const insets = declarationsOf(rules, ":root", narrowWindow);
 
     assert.match(insets, /--page-inset:\s*0\.25rem;/);
     assert.match(insets, /--card-inset:\s*0\.5rem;/);
 
-    for (const box of [
+    const groups = [
         ".section-box",
         ".timing-section",
-        ":where(.control-card, .score-card, .visualization-panel) .learning-disclosure",
-    ]) {
-        const declarations = declarationsOf(rules, box, narrowWindow);
-        assert.match(declarations, /(?<![\w-])padding:\s*0;/, box);
-        assert.match(declarations, /(?<![\w-])border:\s*0;/, box);
-        assert.match(declarations, /background:\s*none;/, box);
+        ".learning-disclosure",
+        ".exercise-progress",
+        ".metronome-controls",
+        ".saved-score-list",
+        ".saved-score-bar",
+        ".score-file-picker",
+        ".fingering-editor",
+        ".storage-row",
+        ".restore-preview",
+        ".loaded-score-settings",
+        ".loaded-score-bottom",
+        ".loaded-score-results",
+    ];
+    for (const group of groups) {
+        const own = rules.filter(({ selectors }) => selectors.some(selector => selector.split(/\s*[ >+~]\s*/).at(-1) === group));
+        assert.ok(own.length > 0, group);
+        for (const { media, body } of own) {
+            assert.doesNotMatch(body, /(?<![\w-])(?:border(?:-(?:top|bottom|left|right))?|background|box-shadow):(?!\s*(?:0|none);)/, `${group} ${media ?? ""}`);
+        }
     }
+});
 
-    // The metronome controls share their section's frame at every window size.
-    const metronome = rules
-        .filter(rule => rule.selectors.some(selector => selector.endsWith(".metronome-controls")))
-        .map(rule => rule.body)
-        .join("");
-    assert.ok(metronome.trim());
-    assert.doesNotMatch(metronome, /(?<![\w-])(?:padding|border|background)(?:-[\w-]+)?:/);
+// A file, because the site's content security policy allows no font in the stylesheet itself (deploy/aws/site.yaml).
+test("the panels' title font is loaded as the page starts and comes with its license", async () => {
+    const stylesheet = await readFile(stylesheetUrl, "utf8");
+    const [, family, source] = stylesheet.match(/@font-face \{\s*font-family: "([^"]+)";\s*src: url\("([^"]+)"\)/);
+    const file = new URL(source, stylesheetUrl);
+
+    assert.match(await readFile(new URL("../js/start.js", stylesheetUrl), "utf8"), new RegExp(`document\\.fonts\\.load\\('1rem "${family}"'\\)`));
+    assert.equal((await readFile(file)).toString("latin1", 0, 4), "wOF2");
+    assert.match(await readFile(new URL(file.href.replace(/\.woff2$/, ".LICENSE.txt")), "utf8"), /SIL OPEN FONT LICENSE Version 1\.1/);
+    // The license asks for another name for a changed copy.
+    assert.doesNotMatch(family, /Lexend/);
+    for (const title of [".control-card-heading h2", ".visualization-panel-header h2"]) {
+        assert.match(declarationsOf(await readRules(), title), new RegExp(`font-family:\\s*"${family}", Inter,`), title);
+    }
 });
 
 // The grand staff is right under the header, so a message in the page's flow would move it during a run.
@@ -463,7 +486,7 @@ test("an import's progress stands over the drop zone's prompt, which keeps its r
     assert.doesNotMatch(declarationsOf(rules, ".score-drop-zone:has(input:disabled)"), /opacity/, "The progress is not faded.");
 });
 
-test("on a phone and in a narrow window the unsaved import's message takes a row above the buttons, in a box of its own where the bar has none", async () => {
+test("the unsaved import's message has a box of its own, and takes a row above the buttons on a phone and in a narrow window", async () => {
     const rules = await readRules();
 
     for (const media of [touchOrNarrow, narrowWindow]) {
@@ -471,7 +494,7 @@ test("on a phone and in a narrow window the unsaved import's message takes a row
         assert.match(row, /flex-basis:\s*100%;/, media);
         assert.match(row, /order:\s*-1;/, media);
     }
-    assert.match(declarationsOf(rules, ".unsaved-import:not(:empty)", narrowWindow), /border:\s*1px solid/);
+    assert.match(declarationsOf(rules, ".unsaved-import:not(:empty)"), /border:\s*1px solid/);
 });
 
 test("a tap on a phone shows no browser flash: every control draws its own pressed and chosen look", async () => {

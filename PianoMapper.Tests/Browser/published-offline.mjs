@@ -90,6 +90,8 @@ try {
     await storageChoice.check();
     await page.keyboard.press("Escape");
     await storageHeading(page).waitFor();
+    assert.deepEqual(await page.evaluate(async () => [...await document.fonts.ready].map(font => font.status)), ["loaded"],
+        "The titles have their font offline.");
     await page.locator("#score-file").setInputFiles(music.pathname);
     await page.getByRole("button", { name: "Save score", exact: true }).click();
     await page.getByRole("button", { name: "Save changes" }).waitFor();

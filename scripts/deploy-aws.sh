@@ -125,6 +125,7 @@ upload() {
     # As on PianoMapper.Server (StaticAssetCachePolicy). CloudFront itself then keeps them for a second at most.
     copy_to_bucket site --include "*" --cache-control no-cache
     copy_to_bucket site --include "*.webmanifest" --content-type application/manifest+json --cache-control no-cache
+    copy_to_bucket site --include "*.woff2" --content-type font/woff2 --cache-control no-cache
 
     # Everything is uploaded, so this only deletes what earlier versions left.
     cp -R "${staging}/framework/." "${staging}/samples/." "${staging}/site"

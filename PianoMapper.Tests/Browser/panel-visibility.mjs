@@ -76,7 +76,7 @@ const checkChoiceWhileLoading = async options => {
 };
 
 // The staff comes first, under the title of what is on it, and the piano right under it. The other panels follow in the menu's order, on screen as in the
-// document, which the Tab key and screen readers go by, and all as far apart.
+// document, which the Tab key and screen readers go by. They stand close together, with more room only under an open card.
 const checkOrder = async options => {
     const at = `at ${options.viewport.width} px`;
     const page = await open(options);
@@ -87,7 +87,7 @@ const checkOrder = async options => {
         const box = panel => {
             const { top, bottom } = panel.getBoundingClientRect();
             const name = panel.matches(".piece-heading") ? "Title" : panel.querySelector("h2")?.textContent;
-            return { name: name.trim(), top, bottom };
+            return { name: name.trim(), top, bottom, room: panel.matches("details[open]") ? 12.8 : 1.6 };
         };
         const panels = document.querySelectorAll(".play-surface :is(.piece-heading, .visualization-panel, .control-card, .score-card)");
         return [document.querySelector(".page-header"), ...panels].filter(panel => panel.checkVisibility()).map(box);
@@ -100,7 +100,7 @@ const checkOrder = async options => {
         for (const panel of others) {
             // On a computer the two sound views stand side by side.
             if (panel.top !== above.top) {
-                assert.ok(Math.abs(panel.top - above.bottom - 10.4) < 0.1, `${panel.name} keeps its distance ${at} with ${shown}: ${panel.top - above.bottom}`);
+                assert.ok(Math.abs(panel.top - above.bottom - above.room) < 0.1, `${panel.name} keeps its distance ${at} with ${shown}: ${panel.top - above.bottom}`);
             }
             above = panel;
         }
