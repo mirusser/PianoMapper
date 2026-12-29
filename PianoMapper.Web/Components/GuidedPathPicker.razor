@@ -1,6 +1,9 @@
 @* The switch between the guided paths, with the levels passed on each. *@
 <div class="segmented-picker labelled-picker" role="radiogroup" aria-label="Guided path">
-    <span class="segmented-picker-caption" aria-hidden="true">Guided path</span>
+    @if (ShowsCaption)
+    {
+        <span class="segmented-picker-caption" aria-hidden="true">Guided path</span>
+    }
     <div class="segmented-picker-options">
         @foreach ((PracticeExerciseKind choice, LevelProgressionReport report) in Paths)
         {
@@ -21,6 +24,10 @@
     /// <summary>The radio group's name, which has to differ between two of these on one page.</summary>
     [Parameter, EditorRequired]
     public string Name { get; set; } = null!;
+
+    /// <summary>False right under a title that already says what is chosen here.</summary>
+    [Parameter]
+    public bool ShowsCaption { get; set; } = true;
 
     [Parameter, EditorRequired]
     public IReadOnlyDictionary<PracticeExerciseKind, LevelProgressionReport> Paths { get; set; } = null!;

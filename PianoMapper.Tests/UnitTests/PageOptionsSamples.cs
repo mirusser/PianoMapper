@@ -41,10 +41,10 @@ internal static class PageOptionsSamples
     internal static PageOptions Changed { get; } = new()
     {
         IsLightMode = false,
-        ShowNoteNames = false,
+        ShowNoteNames = true,
         SimpleNoteNames = true,
-        ShowBeatLines = false,
-        ShowFingerings = false,
+        ShowBeatLines = true,
+        ShowFingerings = true,
         SimpleFingerings = true,
         ShowNoteLengths = true,
         ShowMetronome = false,

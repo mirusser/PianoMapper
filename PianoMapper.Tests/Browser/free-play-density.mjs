@@ -17,7 +17,8 @@ const browser = await chromium.launch({
 });
 
 try {
-    // The streams cross barlines and turn staff rows at the default 120 BPM.
+    // The streams cross barlines and turn staff rows at 120 BPM, with every hint that free play can draw.
+    const options = JSON.stringify({ ShowNoteNames: true, ShowBeatLines: true, Tempo: 120 });
     for (const rate of [25, 50, 100]) {
         const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
         const errors = [];
@@ -36,6 +37,8 @@ try {
                     ? Promise.resolve({ state: "granted" }) : query(permission);
             });
             await page.goto(url);
+            await page.evaluate(async options => (await import("/js/local-library.js")).writePreference("options", options), options);
+            await page.reload();
             await page.waitForFunction(() => document.querySelector("#audio-controls-popover .button-primary")?.disabled === true,
                 undefined, { timeout: 60000 });
             await page.evaluate(async () => {

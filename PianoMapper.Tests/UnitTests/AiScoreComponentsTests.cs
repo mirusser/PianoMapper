@@ -1011,17 +1011,17 @@ public sealed class AiScoreComponentsTests
     /// are the tempo of the page, as the field in Timing &amp; metronome is.
     /// </summary>
     [Theory]
-    [InlineData("Increase tempo", "121")]
-    [InlineData("Decrease tempo", "119")]
+    [InlineData("Increase tempo", "91")]
+    [InlineData("Decrease tempo", "89")]
     public async Task Piano_TempoSteppedInStaffView_ChangesItEverywhere(string step, string expected)
     {
         await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)), MinuetStore());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
-        Assert.Equal(["120"], GetTempos());
+        Assert.Equal(["90"], GetTempos());
 
         await renderer.ClickAsync(button => button.Text.Contains("Staff view", StringComparison.Ordinal));
-        Assert.Equal(["120", "120"], GetTempos());
+        Assert.Equal(["90", "90"], GetTempos());
 
         ulong stepInStaffView = renderer.Elements()
             .SkipWhile(element => element.Attribute("id") != "grand-staff-view-options")

@@ -545,7 +545,6 @@
                     }
                     <details class="fingering-reach-profile">
                         <summary><ActionIcon Kind="ActionIconKind.Sliders" /> Reach profile</summary>
-                        <p class="control-note">Play C and another white key together with your thumb and little finger. Choose a comfortable interval and the widest you can play without strain.</p>
                         <div class="fingering-reach-fields">
                             <span></span>
                             <span>Comfortable</span>
@@ -949,10 +948,10 @@
     private bool hasChangedOptions;
     private bool isLightMode = true;
     private KeyLabelMode keyLabels;
-    private bool showNoteLabels = true;
+    private bool showNoteLabels;
     private bool simpleNoteLabels;
-    private bool showBeatLines = true;
-    private bool showFingerings = true;
+    private bool showBeatLines;
+    private bool showFingerings;
     private bool simpleFingerings;
     private bool showLengthBars;
     // Off, no click sounds, whatever starts it.
@@ -974,7 +973,7 @@
     private Task? initialFingeringProfile;
     private NoteReadingMode idleNoteReadingMode = NoteReadingMode.PitchAndOrder;
     private TimeSignature displayTimeSignature = new(4, new NoteValue(4));
-    private Tempo displayTempo = new(120);
+    private Tempo displayTempo = new PageOptions().Tempo;
     // What the learner chose for free play and the metronome. While a score or an exercise is open, its own are displayed.
     private (TimeSignature TimeSignature, Tempo Tempo) freePlayTiming;
     // What is typed into the Beats per measure and Tempo fields but not committed yet: see GetTypedTiming.

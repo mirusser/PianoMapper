@@ -811,6 +811,8 @@ const checkRunButtons = async page => {
         await simpleNames.setChecked(!await simpleNames.isChecked());
         await page.waitForFunction(image => document.querySelector(".score-sheet canvas").toDataURL() !== image, before);
     };
+    await checkHints([false, false, false]);
+    await hints[0].check();
     await simpleNames.check();
     await hints[0].uncheck();
     assert.deepEqual([await simpleNames.isEnabled(), await simpleNames.isChecked()], [false, true]);
@@ -818,6 +820,7 @@ const checkRunButtons = async page => {
     assert.equal(await simpleNames.isEnabled(), true);
     await simpleNames.uncheck();
     const simpleFingering = staffOptions.getByRole("checkbox", { name: "Simple fingering", exact: true });
+    await hints[1].check();
     await simpleFingering.check();
     await hints[1].uncheck();
     assert.deepEqual([await simpleFingering.isEnabled(), await simpleFingering.isChecked()], [false, true]);
@@ -1306,10 +1309,10 @@ const checkGrandStaffTransport = async () => {
     assert.equal(await play.isDisabled(), true, "Free play has no loaded saved score.");
     await checkStaffHeaderTools(page, false);
     await transport.getByRole("button", { name: "Increase tempo" }).click();
-    await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "121");
-    assert.equal(await page.locator(".timing-grid-section").getByLabel("Tempo (BPM)").inputValue(), "121");
+    await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "91");
+    assert.equal(await page.locator(".timing-grid-section").getByLabel("Tempo (BPM)").inputValue(), "91");
     await transport.getByRole("button", { name: "Decrease tempo" }).click();
-    await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "120");
+    await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "90");
     for (const [typed, expected] of [["300", "300"], ["500", "300"], ["30", "30"], ["10", "30"]]) {
         await tempo.fill(typed);
         await tempo.press("Tab");

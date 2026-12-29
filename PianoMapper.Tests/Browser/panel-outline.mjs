@@ -39,7 +39,7 @@ const readCorners = async page => {
     const style = await page.addStyleTag({ content: `
         body { background: #000 !important; }
         :is(.settings-card, .visualization-panel) > * { visibility: hidden; }
-        :is(.settings-card, .visualization-panel)::before { display: none; }` });
+        :is(.settings-card, .visualization-panel)::before, .settings-card::after { display: none; }` });
     const corners = {};
     for (const panel of await page.locator(".settings-card, .visualization-panel").all()) {
         await panel.evaluate(element => element.scrollIntoView({ block: "end", behavior: "instant" }));
@@ -116,7 +116,15 @@ const readLine = (page, card) => page.locator(card).evaluate(async element => {
     return { height, color: borderTopColor, width: borderTopWidth, transition: transitionDuration };
 });
 
+// How far the trace of the line down a panel's left side ends above its bottom edge, in px.
+const readTrace = (page, panel) => page.locator(panel).evaluate(element => {
+    const { content, top, height, width, opacity } = getComputedStyle(element, "::after");
+    const end = Math.round(element.getBoundingClientRect().height - parseFloat(top) - parseFloat(height)) || 0;
+    return content === "none" ? null : { width, opacity, end };
+});
+
 // The line is there on every panel, reaches further down an open one, and gets lighter under a pointer on the heading.
+// Only on a card, a trace of it goes on down the left side: to the strings, or to the bottom of a folded card.
 const checkLine = async () => {
     const page = await open([1280, 900]);
     const quiet = "rgb(81, 67, 108)";
@@ -124,12 +132,15 @@ const checkLine = async () => {
         const { height, color, width } = await readLine(page, card);
         assert.deepEqual([height, color, width], ["60px", quiet, "1px"], card);
     }
+    assert.equal(await readTrace(page, ".visualization-panel"), null, "The grand staff has no line all the way down.");
+    assert.deepEqual(await readTrace(page, ".practice-card"), { width: "1px", opacity: "0.5", end: 12 });
     await page.locator(".practice-card h2").hover();
     assert.equal((await readLine(page, ".practice-card")).color, "rgb(141, 121, 173)", "The heading lights the panel's line.");
     await page.locator(".practice-card .practice-picker label").first().hover();
     assert.equal((await readLine(page, ".practice-card")).color, quiet, "What is in the panel does not.");
     await page.locator(".practice-card h2").click();
     assert.equal((await readLine(page, ".practice-card")).height, "32px", "A folded panel's line is shorter.");
+    assert.equal((await readTrace(page, ".practice-card")).end, 0, "The left side of a folded card has a line to the bottom.");
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal((await readLine(page, ".practice-card")).transition, "0s", "It changes at once with reduced motion.");
     await page.context().close();

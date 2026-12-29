@@ -242,7 +242,7 @@
                 @if (isPathDrawn)
                 {
                     <div class="progress-path-switch">
-                        <GuidedPathPicker Name="progress-path" Paths="Paths" Path="Path" PathChanged="SelectPathAsync" />
+                        <GuidedPathPicker Name="progress-path" ShowsCaption="false" Paths="Paths" Path="Path" PathChanged="SelectPathAsync" />
                     </div>
                     <GuidedPath Levels="Paths[Path].Levels" />
                 }

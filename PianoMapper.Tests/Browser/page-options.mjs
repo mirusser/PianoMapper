@@ -146,14 +146,17 @@ try {
     await open();
     assert.equal(await saved(), null, "A first visit stores no options until one is changed.");
     const first = await readAll();
+    assert.deepEqual(Object.keys(first).filter(label => label.startsWith("Staff: ") && first[label] === true), ["Staff: Metronome"],
+        "Of Staff view's switches only the metronome starts on.");
+    assert.deepEqual([first["Staff: Keyboard octave"], first["Timing: Tempo (BPM)"]], ["C4–C5", "90"]);
     await openScore();
     const firstWithScore = await readShown(["Staff", "Loaded score"]);
     await page.getByRole("button", { name: "Unload score" }).click();
     await settled();
 
     await card("Staff").getByRole("button", { name: "Light mode" }).click();
-    // Simple note names is a choice about names that are shown, so it goes first here.
-    for (const label of ["Simple note names", "Note names", "Beat lines", "Simple fingering", "Fingering", "Note lengths"]) {
+    // The simple names and fingering are choices about what is shown, so they go last here.
+    for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths"]) {
         await tick("Staff", label);
     }
     await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });

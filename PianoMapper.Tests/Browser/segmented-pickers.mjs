@@ -65,6 +65,7 @@ try {
     await progress.getByRole("heading", { level: 3 }).first().waitFor();
     await progress.getByText("Charts", { exact: true }).click();
     await choose(progress.getByRole("radiogroup", { name: "Kind of practice" }), "Scales");
+    await progress.locator("summary", { hasText: "Guided path" }).click();
 
     // A segmented field follows the same label, colour and height conventions as the existing input fields.
     const inspect = async at => {
@@ -81,19 +82,22 @@ try {
                     const frame = picker.querySelector(".segmented-picker-options");
                     const box = frame.getBoundingClientRect();
                     const caption = picker.querySelector(".segmented-picker-caption");
-                    const captionBox = caption.getBoundingClientRect();
-                    const captionStyle = getComputedStyle(caption);
+                    const captionBox = caption?.getBoundingClientRect();
+                    const captionStyle = caption && getComputedStyle(caption);
                     const frameStyle = getComputedStyle(frame);
                     const options = [...frame.children].filter(option => option.checkVisibility());
                     const rows = new Set(options.map(option => Math.round(option.getBoundingClientRect().top))).size;
                     const issues = [];
-                    if (captionBox.bottom >= box.top || Math.abs(captionBox.left - box.left) > 1 ||
+                    if (captionBox?.bottom >= box.top || Math.abs(captionBox?.left - box.left) > 1 ||
                         getComputedStyle(picker).borderTopWidth !== "0px" || getComputedStyle(picker).backgroundColor !== "rgba(0, 0, 0, 0)") {
                         issues.push("caption is inside or beside the control");
                     }
-                    if (captionStyle.color !== labelStyle.color || captionStyle.fontSize !== labelStyle.fontSize ||
-                        captionStyle.fontWeight !== labelStyle.fontWeight) {
+                    if (caption && (captionStyle.color !== labelStyle.color || captionStyle.fontSize !== labelStyle.fontSize ||
+                        captionStyle.fontWeight !== labelStyle.fontWeight)) {
                         issues.push("caption differs from field labels");
+                    }
+                    if (!caption && Math.abs(box.top - picker.getBoundingClientRect().top) > 0.5) {
+                        issues.push("space is left for a caption that is not there");
                     }
                     if (frameStyle.backgroundColor !== inputStyle.backgroundColor ||
                         frameStyle.borderTopColor !== inputStyle.borderTopColor ||
@@ -117,7 +121,7 @@ try {
                             issues.push("selected option lacks the magenta outline");
                         }
                     }
-                    return issues.length ? [{ caption: caption.textContent.trim(), issues }] : [];
+                    return issues.length ? [{ name: picker.getAttribute("aria-label") ?? caption.textContent.trim(), issues }] : [];
                 });
         });
         assert.deepEqual(problems, [], at);
@@ -130,6 +134,10 @@ try {
         assert.ok(await sound.getByRole("button", { name: "MIDI piano" }).isDisabled());
         await inspect(`${width} × ${height} with audio options and note reading`);
         await page.keyboard.press("Escape");
+        // Next step names its switch between the paths. The section's switch stands under a title that does.
+        const paths = progress.getByRole("radiogroup", { name: "Guided path", exact: true }).filter({ visible: true });
+        assert.deepEqual(await paths.locator(".segmented-picker-caption").allTextContents(), ["Guided path"]);
+        assert.equal(await paths.count(), width > 896 ? 1 : 2);
 
         for (const activity of ["Scales", "Chords", "Note reading"]) {
             await practice.getByRole("radiogroup", { name: "Practice activity" }).getByText(activity, { exact: true }).click();

@@ -15,14 +15,14 @@ internal sealed record PageOptions
 {
     internal bool IsLightMode { get; init; } = true;
 
-    internal bool ShowNoteNames { get; init; } = true;
+    internal bool ShowNoteNames { get; init; }
 
     /// <summary>Note names without their octave, and each only once in a measure.</summary>
     internal bool SimpleNoteNames { get; init; }
 
-    internal bool ShowBeatLines { get; init; } = true;
+    internal bool ShowBeatLines { get; init; }
 
-    internal bool ShowFingerings { get; init; } = true;
+    internal bool ShowFingerings { get; init; }
     internal bool SimpleFingerings { get; init; }
 
     internal bool ShowNoteLengths { get; init; }
@@ -66,7 +66,7 @@ internal sealed record PageOptions
     /// <summary>The meter and tempo of free play. A loaded score has its own, which are saved with it.</summary>
     internal TimeSignature TimeSignature { get; init; } = new(4, new NoteValue(4));
 
-    internal Tempo Tempo { get; init; } = new(120);
+    internal Tempo Tempo { get; init; } = new(90);
 
     internal int OnTimeToleranceMilliseconds { get; init; } = Piano.NormalToleranceMilliseconds;
 

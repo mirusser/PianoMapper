@@ -132,9 +132,12 @@ const checkSheet = async size => {
     const [width, height] = size;
     const at = `at ${width} x ${height}`;
     const page = await open(size);
-    // Its note names make the canvases taller by parts of a pixel.
     await page.locator(".saved-score-row", { hasText: "Arabesque" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
+    // Its note names make the canvases taller by parts of a pixel.
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Note names", exact: true }).check();
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
     await page.waitForTimeout(500);
 
     const { width: shown, sheets, labels, canvases, statuses } = await measure(page);

@@ -8,6 +8,39 @@ namespace PianoMapper.Tests.UnitTests;
 
 public sealed class PageOptionsJsonTests
 {
+    /// <summary>Plain notation: the learner turns on the hints they want.</summary>
+    [Fact]
+    public void NewPage_StaffView_HasOnlyTheMetronomeOnAtOctaveFourAndNinetyBeatsPerMinute()
+    {
+        var options = new PageOptions();
+
+        Assert.True(options.ShowMetronome);
+        Assert.False(options.ShowNoteNames);
+        Assert.False(options.SimpleNoteNames);
+        Assert.False(options.ShowBeatLines);
+        Assert.False(options.ShowFingerings);
+        Assert.False(options.SimpleFingerings);
+        Assert.False(options.ShowNoteLengths);
+        Assert.Equal(4, options.Octave);
+        Assert.Equal(new Music.Tempo(90), options.Tempo);
+    }
+
+    /// <summary>
+    /// Until 2026-12-29 a new page had note names, beat lines and fingering on, at 120 BPM. Every option is stored once one
+    /// is changed, so a learner who has such options keeps them.
+    /// </summary>
+    [Fact]
+    public void Parse_FormerDefaultsStoredByAnEarlierVersion_KeepsThem()
+    {
+        PageOptions options = PageOptionsJson.Parse(
+            """{"ShowNoteNames":true,"ShowBeatLines":true,"ShowFingerings":true,"Tempo":120}""");
+
+        Assert.True(options.ShowNoteNames);
+        Assert.True(options.ShowBeatLines);
+        Assert.True(options.ShowFingerings);
+        Assert.Equal(new Music.Tempo(120), options.Tempo);
+    }
+
     [Fact]
     public void Parse_SerializedOptions_RestoresEveryChoice() =>
         Assert.Equal(PageOptionsSamples.Changed, PageOptionsJson.Parse(PageOptionsJson.Serialize(PageOptionsSamples.Changed)));
@@ -101,11 +134,11 @@ public sealed class PageOptionsJsonTests
     {
         PageOptions options = PageOptionsJson.Parse(
             """
-            {"ShowNoteNames":false,"PlaybackStaff":"Bass","BeatsPerMeasure":6,"BeatNote":8,"Tempo":96,"PracticeKind":"Scales",
+            {"ShowNoteNames":true,"PlaybackStaff":"Bass","BeatsPerMeasure":6,"BeatNote":8,"Tempo":96,"PracticeKind":"Scales",
              "Exercise":{"Scale":"BFlatMajorScale","ScaleTiming":{"Mode":"PitchAndHold","Pacing":"PlayAlong","ChosenTempo":50}}}
             """);
 
-        Assert.False(options.ShowNoteNames);
+        Assert.True(options.ShowNoteNames);
         Assert.Equal(Music.Staff.Bass, options.PlaybackStaff);
         Assert.Equal(new Music.TimeSignature(6, new Music.NoteValue(8)), options.TimeSignature);
         Assert.Equal(new Music.Tempo(96), options.Tempo);

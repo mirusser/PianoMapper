@@ -289,7 +289,7 @@ Bold, small and compact: the whole UI uses 0.58 to 1.25rem, controls are bold by
 ### Hierarchy
 - **Wordmark** (800, 1.25rem, 0.18em tracking, uppercase): "PianoER" in the page header, filled with the magenta-to-cyan gradient.
 - **Headline** (Title Font, 1.1rem): the grand staff panel's heading.
-- **Title** (Title Font, 1rem): card headings (Scores, Free play), each followed by a muted 0.78rem context span ("4/4 · 120 BPM").
+- **Title** (Title Font, 1rem): card headings (Scores, Free play), each followed by a muted 0.78rem context span ("4/4 · 90 BPM").
 - **Control** (700, 0.875rem): buttons. Status notices use 0.875rem regular text with 1.4 line height.
 - **Label** (700, 0.8 to 0.82rem): tiles, segmented options, dropdown items, field labels.
 - **Note** (400, 0.78rem, line-height 1.45, Muted Lilac): helper text under controls. It is used sparingly; PRODUCT.md keeps page copy minimal.
@@ -364,7 +364,7 @@ The saved-score list's search (`.saved-score-search`) is a filled field like the
 The saved-score list ends in a grip (`.saved-score-resizer`): a centred 2.75rem × 0.2rem #7a679b pill that turns Spotlight Magenta Glow under the pointer and takes the amber focus ring. It fills the gap above the save bar. On touch screens it is 1.75rem tall and only 6rem wide, so a swipe beside the pill scrolls the page. The list has no `overscroll-behavior`: when it cannot scroll further, the page does.
 
 ### Segmented pickers
-The labelled segmented picker matches the other input fields: its caption stands above the frame, with the same label typography and 0.4rem gap. The frame uses Riser Violet, an Edge Violet border, 0.6rem outer corners and the standard 2.55rem single-row input height. The chosen option has a 1px Spotlight Magenta Glow outline with rounded corners. Longer groups can wrap into additional compact rows. Radio inputs keep their native keyboard and screen-reader behavior; focus is an inset amber outline. Sound source and fingering choices use the same frame and pressed-button state. The 12-key scale picker uses separate key tiles with `chosen-tint` and a Spotlight Magenta Glow border on the chosen key.
+The labelled segmented picker matches the other input fields: its caption stands above the frame, with the same label typography and 0.4rem gap. Right under a title that says the same, it has no caption, only an accessible name. The frame uses Riser Violet, an Edge Violet border, 0.6rem outer corners and the standard 2.55rem single-row input height. The chosen option has a 1px Spotlight Magenta Glow outline with rounded corners. Longer groups can wrap into additional compact rows. Radio inputs keep their native keyboard and screen-reader behavior; focus is an inset amber outline. Sound source and fingering choices use the same frame and pressed-button state. The 12-key scale picker uses separate key tiles with `chosen-tint` and a Spotlight Magenta Glow border on the chosen key.
 
 ### Practice tabs
 The Practice card's activity picker (note reading, scales, chords) is drawn as tabs, not as another row of options. They sit on a bottom hairline, unselected tabs are Muted Lilac, and the chosen tab is Riser Violet with a 3px gradient underline. The Progress card's path and chart choices use the labelled segmented picker.
@@ -377,7 +377,7 @@ The Range list also has a picture beside each option (`OptionPicture`): the name
 The **One beat is a** list has a small picture beside each name (`NoteValuePicture` with `HasSmallPictures`): the note itself, drawn as on the grand staff, on a 2.5rem piece of white paper with 0.45rem corners. The list stays as narrow as its text and pictures, scrolls when a short window has no room for all five, and the closed control shows only the text.
 
 ### Cards and the groups in them
-Cards are `<details>` panels without a fill, with `--card-inset` padding (0.75rem, or 0.5rem up to 48rem), 1.5rem of room at an open card's end and 0.75rem at a folded one's. Like the grand staff panel, a card has one crisp 1px Hairline Violet line (`::before`) over its top with 0.75rem corners. It is weakest in the middle (35%) and fades away down both sides, within 3.75rem on an open panel and 2rem on a folded one. The line turns #8d79ad while a pointer is on the heading, which folds the card.
+Cards are `<details>` panels without a fill, with `--card-inset` padding (0.75rem, or 0.5rem up to 48rem), 1.5rem of room at an open card's end and 0.75rem at a folded one's. Like the grand staff panel, a card has one crisp 1px Hairline Violet line (`::before`) over its top with 0.75rem corners. It is weakest in the middle (35%) and fades away down both sides, within 3.75rem on an open panel and 2rem on a folded one. Only on a card, a trace of it (`::after`, 50%) goes on down the left side, so that a tall card still reads as one: down to the strings, or to the bottom of a folded card. The line turns #8d79ad while a pointer is on the heading, which folds the card.
 
 An open card ends in **strings**: three 1px lines that follow each lower corner, 3px apart, each fading out along both arms. On the left they lie along the bottom, on the right they stand up the side, like strings running past the edge. A folded card has none, and neither has the grand staff. The outermost string reaches this far, and the two inner ones are shorter in proportion:
 

@@ -330,6 +330,22 @@ p {
     padding-bottom: 1.5rem;
 }
 
+/* A trace of that line goes on down a card's left side, so that a tall one still reads as a card. On an open card it gives way
+   to the strings in the corner. */
+.settings-card::after {
+    position: absolute;
+    inset: 0.75rem auto 0 0;
+    width: 1px;
+    background: linear-gradient(var(--panel-line) calc(100% - 1rem), transparent);
+    opacity: 0.5;
+    content: "";
+    pointer-events: none;
+}
+
+.settings-card[open]::after {
+    bottom: 0.75rem;
+}
+
 /* Three strings in each lower corner show where an open card ends: they lie along the bottom on the left and stand up the side
    on the right. In each drawing, a, b and c are the strings from the card's edge inwards, and `scale(along up)` is how far, in
    px, a string runs along the bottom and up the side until it is gone. The first two drawings are a computer's, the other two,
