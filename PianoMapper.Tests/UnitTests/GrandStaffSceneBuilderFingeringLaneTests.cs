@@ -52,6 +52,101 @@ public sealed partial class GrandStaffSceneBuilderTests
             Fingering: new ScoreFingering(finger),
             SoundingOctavesAboveNotated: soundingOctavesAboveNotated);
 
+    [Theory]
+    [InlineData(Staff.Treble)]
+    [InlineData(Staff.Bass)]
+    public void BuildScore_SimpleFingering_OrdersIndividualDigitsByPitchOutsideTheStaff(Staff hand)
+    {
+        int octave = hand == Staff.Treble ? 5 : 2;
+        ScoreNote[] notes =
+        [
+            FingeredNote(new Pitch(NoteLetter.C, 0, octave), hand, finger: hand == Staff.Treble ? 1 : 5),
+            FingeredNote(new Pitch(NoteLetter.E, 0, octave), hand, finger: 3, isChordContinuation: true),
+            FingeredNote(new Pitch(NoteLetter.G, 0, octave), hand, finger: hand == Staff.Treble ? 5 : 1, isChordContinuation: true),
+        ];
+        var score = ScoreWithNotes(notes);
+        var cache = new GrandStaffSceneCache();
+        GrandStaffScene detailed = cache.BuildScore(score, 0);
+        GrandStaffScene simple = cache.BuildScore(score, 0, simpleFingerings: true);
+
+        Assert.Equal(1, detailed.Notes.Count(note => note.Fingering is not null));
+        GrandStaffNote[] ordered = simple.Notes.OrderBy(note => note.Y).ToArray();
+        Assert.Equal(hand == Staff.Treble ? new[] { "1", "3", "5" } : new[] { "5", "3", "1" }, ordered.Select(note => note.Fingering));
+        Assert.True(ordered[0].FingeringY < ordered[1].FingeringY && ordered[1].FingeringY < ordered[2].FingeringY);
+        double[] lines = StaffLineYsOf(simple, hand);
+        Assert.All(ordered, note => Assert.True(hand == Staff.Treble ? note.FingeringY > lines.Max() : note.FingeringY < lines.Min()));
+        Assert.All(cache.BuildScore(score, 0, showFingerings: false, simpleFingerings: true).Notes,
+            note => Assert.Null(note.Fingering));
+    }
+
+    [Theory]
+    [InlineData(Staff.Treble)]
+    [InlineData(Staff.Bass)]
+    public void BuildScore_SimpleFingering_RepeatedChordsOnlyShowDigitsWhenTheFingeringChangesOrAMeasureStarts(Staff hand)
+    {
+        int octave = hand == Staff.Treble ? 5 : 2;
+        int firstFinger = hand == Staff.Treble ? 1 : 5;
+        int lastFinger = hand == Staff.Treble ? 5 : 1;
+        ScoreNote[] Chord(double beat, int middleFinger, int measure = 0) =>
+        [
+            FingeredNote(new Pitch(NoteLetter.C, 0, octave), hand, beat, firstFinger, measureIndex: measure),
+            FingeredNote(new Pitch(NoteLetter.E, 0, octave), hand, beat, middleFinger, isChordContinuation: true, measureIndex: measure),
+            FingeredNote(new Pitch(NoteLetter.G, 0, octave), hand, beat, lastFinger, isChordContinuation: true, measureIndex: measure),
+        ];
+        var score = ScoreWithMeasures(
+            [.. Chord(0, 3), .. Chord(1, 3), .. Chord(2, 2), .. Chord(3, 2)],
+            Chord(0, 2, measure: 1));
+
+        var simple = GrandStaffSceneBuilder.BuildScore(score, 0, simpleFingerings: true);
+        var detailed = GrandStaffSceneBuilder.BuildScore(score, 0);
+
+        Assert.Equal([3, 0, 3, 0, 3], simple.Notes.GroupBy(note => note.ScoreOnsetBeats)
+            .Select(chord => chord.Count(note => note.Fingering is not null)));
+        Assert.Equal([1, 1, 1, 1, 1], detailed.Notes.GroupBy(note => note.ScoreOnsetBeats)
+            .Select(chord => chord.Count(note => note.Fingering is not null)));
+        Assert.All(simple.Notes.Where(note => note.Fingering is null), note => Assert.Null(note.FingeringY));
+    }
+
+    [Fact]
+    public void BuildScore_SimpleFingering_RepeatedSingleNotesShowAgainAfterADifferentNoteOrRest()
+    {
+        var pitch = new Pitch(NoteLetter.C, 0, 5);
+        ScoreNote[] notes =
+        [
+            FingeredNote(pitch, Staff.Treble, beatOffset: 0, finger: 1),
+            FingeredNote(pitch, Staff.Treble, beatOffset: 1, finger: 1),
+            FingeredNote(new Pitch(NoteLetter.D, 0, 5), Staff.Treble, beatOffset: 2, finger: 1),
+            FingeredNote(pitch, Staff.Treble, beatOffset: 3, finger: 1),
+        ];
+        var score = ScoreWithMeasures(notes,
+            [FingeredNote(pitch, Staff.Treble, beatOffset: 0, finger: 1, measureIndex: 1),
+                FingeredNote(pitch, Staff.Treble, beatOffset: 2, finger: 1, measureIndex: 1)]);
+
+        var scene = GrandStaffSceneBuilder.BuildScore(score, 0, simpleFingerings: true);
+
+        Assert.Equal(new string?[] { "1", null, "1", "1", "1", "1" }, scene.Notes.Select(note => note.Fingering));
+    }
+
+    [Fact]
+    public void BuildScore_SimpleFingering_CrossStaffLeftHandStackClearsTheBassStaff()
+    {
+        ScoreNote[] notes =
+        [
+            FingeredNote(new Pitch(NoteLetter.C, 0, 4), Staff.Bass, finger: 5),
+            FingeredNote(new Pitch(NoteLetter.E, 0, 4), Staff.Bass, finger: 3, isChordContinuation: true),
+            FingeredNote(new Pitch(NoteLetter.G, 0, 4), Staff.Bass, finger: 1, isChordContinuation: true),
+            FingeredNote(new Pitch(NoteLetter.C, 0, 5), Staff.Treble, finger: 1, isChordContinuation: true),
+            FingeredNote(new Pitch(NoteLetter.D, 0, 5), Staff.Treble, beatOffset: 1, finger: 2),
+        ];
+        var scene = GrandStaffSceneBuilder.BuildScore(ScoreWithNotes(notes), 0,
+            showNoteLabels: false, simpleFingerings: true);
+
+        GrandStaffNote[] leftHand = scene.Notes.Where(note => note.IsFingeringBelow).ToArray();
+        Assert.Equal(3, leftHand.Length);
+        Assert.All(leftHand, note => Assert.True(note.FingeringY - (FingeringInkReach * scene.VerticalFitScale) > StaffLineYsOf(scene, Staff.Bass).Max(),
+            $"Fingering at {note.FingeringY}, bass staff top at {StaffLineYsOf(scene, Staff.Bass).Max()}."));
+    }
+
     private static double[] StaffLineYsOf(GrandStaffScene scene, Staff staff)
     {
         double[] staffLineYs = scene.Lines

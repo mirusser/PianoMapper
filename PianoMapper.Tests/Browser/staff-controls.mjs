@@ -565,15 +565,17 @@ const checkFingeringTools = async page => {
     await page.keyboard.press("Escape");
     await page.locator("#fingering-tools-heading").click();
     await page.getByText("Reach profile", { exact: true }).click();
-    const reach = page.getByLabel("Right hand comfortable 1–5 span");
-    const acceptedReach = await reach.inputValue();
-    const setReach = value => reach.evaluate((input, value) => {
-        input.value = value;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-    }, value);
-    await setReach("99");
-    await page.locator(".status-chip", { hasText: "Enter a fingering reach between" }).waitFor();
-    await setReach(acceptedReach);
+    const reach = page.getByRole("combobox", { name: "Right hand comfortable 1–5 span" });
+    const acceptedReach = await reach.innerText();
+    const setReach = async label => {
+        await reach.click();
+        await page.getByRole("listbox", { name: "Right hand comfortable 1–5 span" })
+            .getByRole("option", { name: label }).click();
+    };
+    await setReach(/^13th/);
+    await page.locator(".status-chip", { hasText: "A comfortable reach cannot be wider" }).waitFor();
+    assert.equal(await reach.innerText(), acceptedReach);
+    await setReach(/^6th/);
     await page.getByText("Updated the fingering reach profile.", { exact: true }).waitFor();
     await page.locator(".status-chip").waitFor({ state: "detached" });
     await page.getByLabel("Edit fingering").check();
@@ -800,6 +802,12 @@ const checkRunButtons = async page => {
     await hints[0].check();
     assert.equal(await simpleNames.isEnabled(), true);
     await simpleNames.uncheck();
+    const simpleFingering = staffOptions.getByRole("checkbox", { name: "Simple fingering", exact: true });
+    await simpleFingering.check();
+    await hints[1].uncheck();
+    assert.deepEqual([await simpleFingering.isEnabled(), await simpleFingering.isChecked()], [false, true]);
+    await hints[1].check();
+    await simpleFingering.uncheck();
     await hints[0].uncheck();
     await hints[1].uncheck();
     await hints[2].check();
@@ -814,6 +822,10 @@ const checkRunButtons = async page => {
     await checkHints([false, false, true]);
     await toggleHints();
     await checkHints([true, true, false]);
+    const beforeFingering = await page.locator(".score-sheet canvas").first().evaluate(canvas => canvas.toDataURL());
+    await simpleFingering.check();
+    await page.waitForFunction(image => document.querySelector(".score-sheet canvas").toDataURL() !== image, beforeFingering);
+    await simpleFingering.uncheck();
     await toggleSimpleNames();
     assert.ok(await page.getByText("Progress: 0 of 8").count(), "Changing a staff option leaves the exercise running.");
     await checkButtons("a run in progress", null, false);
@@ -1096,7 +1108,7 @@ const checkStaffViewOnComputer = async page => {
             return { theme: theme.height, themeWidth: theme.width, tile: height(".control-checkbox"),
                 octave: height(".octave-stepper"), arrows, checkboxes };
         });
-        assert.deepEqual(sizes.checkboxes, ["Note names", "Simple note names", "Beat lines", "Fingering", "Note lengths", "Metronome"]);
+        assert.deepEqual(sizes.checkboxes, ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"]);
         assert.ok(Math.abs(sizes.theme - sizes.tile) < 0.5 && Math.abs(sizes.themeWidth - sizes.tile) < 0.5,
             `The theme button matches the checkbox height at ${width} px: ${JSON.stringify(sizes)}.`);
         if (sizes.octave !== undefined) {
@@ -1213,10 +1225,10 @@ const checkStaffView = async state => {
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
-        assert.equal(rows.length, 9, `Every Staff view setting has its own row ${at}.`);
+        assert.equal(rows.length, 10, `Every Staff view setting has its own row ${at}.`);
         assert.ok(rows.every((row, i) => Math.abs(row.left) < 1 && Math.abs(row.right) < 1 &&
             (i === 0 || row.top >= rows[i - 1].bottom - 0.5)), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
-        assert.deepEqual(switches.map(item => item.text), ["Note names", "Simple note names", "Fingering", "Note lengths", "Beat lines", "Metronome"]);
+        assert.deepEqual(switches.map(item => item.text), ["Note names", "Simple note names", "Fingering", "Simple fingering", "Note lengths", "Beat lines", "Metronome"]);
         assert.ok(switches.every(item => item.height >= 44 && item.height < 50 && item.switchWidth >= 36 && item.right < 10),
             `Every switch is at the right of a touch-sized row ${at}: ${JSON.stringify(switches)}`);
         assert.ok(themeButtons.length === 2 && themeButtons.flat().every(size => size >= 44), `The theme choices are easy to hit ${at}.`);

@@ -17,6 +17,17 @@ public sealed class FingeringProfileSettingsTests
     }
 
     [Fact]
+    public void GetReachOptions_UsesNamedWhiteKeyIntervalsAndRetainsAnExistingFractionalValue()
+    {
+        var options = FingeringProfileSettings.GetReachOptions(6.5);
+
+        Assert.Equal("C4–C5", Assert.Single(options, option => option.Label == "Octave").Hint);
+        Assert.Equal("8", Assert.Single(options, option => option.Label == "9th").Value);
+        Assert.Equal("C4–D5", Assert.Single(options, option => option.Value == "8").Hint);
+        Assert.Equal("7th–8th", Assert.Single(options, option => option.Value == "6.5").Label);
+    }
+
+    [Fact]
     public void ToProfile_DifferentHands_AreMappedIndependently()
     {
         var settings = new FingeringProfileSettings(5, 7, 4, 6);

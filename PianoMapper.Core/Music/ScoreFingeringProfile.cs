@@ -3,8 +3,16 @@ namespace PianoMapper.Music;
 /// <summary>Independent right- and left-hand reach profiles used by fingering generation.</summary>
 public sealed class ScoreFingeringProfile
 {
-    private const double DefaultComfortableSpan = 5;
-    private const double DefaultMaximumSpan = 7;
+    // Relative upper spans from Parncutt et al. (1997), Table 1, normalized to the 1–5 pair.
+    // These are estimates for the learner's hand, in the generator's white-key distance units.
+    private const double ReferenceComfortableSpan = 13;
+    private const double ReferenceMaximumSpan = 15;
+    private static readonly (int First, int Second, double Comfortable, double Maximum)[] PairSpans =
+    [
+        (1, 2, 8, 10), (1, 3, 10, 12), (1, 4, 12, 14),
+        (2, 3, 3, 5), (2, 4, 5, 7), (2, 5, 8, 10),
+        (3, 4, 2, 4), (3, 5, 5, 7), (4, 5, 3, 5),
+    ];
 
     public ScoreFingeringProfile(FingeringHandProfile rightHand, FingeringHandProfile leftHand)
     {
@@ -21,11 +29,7 @@ public sealed class ScoreFingeringProfile
     /// </summary>
     public static FingeringReach DefaultThumbToLittleFingerReach { get; } = new(6.5, 9);
 
-    /// <summary>
-    /// Generic, unmeasured defaults for both hands, used when a caller supplies no profile. Every other finger pair
-    /// is limited to 5 comfortable and 7 maximum white-key spacings: an octave, so that a chord such as the W3C
-    /// <c>accidentals</c> sample's G3 F4 G4 B4 can put its octave between the thumb and a middle or ring finger.
-    /// </summary>
+    /// <summary>Generic, unmeasured defaults for both hands.</summary>
     public static ScoreFingeringProfile Default { get; } = new(
         CreateHandWithThumbToLittleFingerReach(DefaultThumbToLittleFingerReach),
         CreateHandWithThumbToLittleFingerReach(DefaultThumbToLittleFingerReach));
@@ -35,9 +39,7 @@ public sealed class ScoreFingeringProfile
     public FingeringHandProfile LeftHand { get; }
 
     /// <summary>
-    /// A profile that sets only the thumb-to-little-finger reach of each hand. Every other finger pair keeps the
-    /// generic limits, but never exceeds the thumb-to-little-finger reach, since a smaller span cannot be wider than
-    /// the hand's widest one.
+    /// Estimates pair-specific spans from each hand's measured thumb-to-little-finger reach.
     /// </summary>
     public static ScoreFingeringProfile CreateWithThumbToLittleFingerReach(
         FingeringReach rightHandReach,
@@ -59,8 +61,9 @@ public sealed class ScoreFingeringProfile
 
     private static FingeringHandProfile CreateHandWithThumbToLittleFingerReach(FingeringReach thumbToLittleFingerReach) =>
         new(
-            new FingeringReach(
-                Math.Min(DefaultComfortableSpan, thumbToLittleFingerReach.ComfortableWhiteKeySpan),
-                Math.Min(DefaultMaximumSpan, thumbToLittleFingerReach.MaximumWhiteKeySpan)),
-            [new FingeringFingerPairLimit(1, 5, thumbToLittleFingerReach)]);
+            thumbToLittleFingerReach,
+            PairSpans.Select(pair => new FingeringFingerPairLimit(pair.First, pair.Second,
+                new FingeringReach(
+                    thumbToLittleFingerReach.ComfortableWhiteKeySpan * pair.Comfortable / ReferenceComfortableSpan,
+                    thumbToLittleFingerReach.MaximumWhiteKeySpan * pair.Maximum / ReferenceMaximumSpan))));
 }

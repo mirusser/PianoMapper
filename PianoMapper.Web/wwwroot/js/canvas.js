@@ -3260,19 +3260,34 @@ function getNameLaneTop(scene, y, height) {
 // or under it where a chord symbol or another mark is in the way. Returns whether any of them changed.
 function spreadFingerings(context, scene, fits, getObstacles, barlines, width, height) {
     const staffLineYs = scene.lines.filter(line => line.kind === staffLineKind).map(line => mapY(line.y0, height));
-    const getStaffY = note => Math.min(height, ...staffLineYs.filter(y => y > mapY(note.fingeringY, height)));
+    const getStaffY = note => {
+        const y = mapY(note.fingeringY, height);
+        return note.isFingeringBelow
+            ? Math.max(0, ...staffLineYs.filter(lineY => lineY < y))
+            : Math.min(height, ...staffLineYs.filter(lineY => lineY > y));
+    };
     const flip = box => ({ ...box, top: -box.bottom, bottom: -box.top });
     let hasChanged = false;
-    for (const [staffY, notes] of Map.groupBy(scene.notes.filter(hasFingering), getStaffY)) {
+    for (const notes of Map.groupBy(scene.notes.filter(hasFingering), note => `${getStaffY(note)}:${!!note.isFingeringBelow}`).values()) {
+        const staffY = getStaffY(notes[0]);
+        const below = notes[0].isFingeringBelow;
+        const direction = below ? 1 : -1;
+        const orient = box => below ? box : flip(box);
         const fingerings = new Map(notes
-            .map(note => [getPlacedFingering(context, note, fits.get(note), width, height), note])
+            .map(note => [getPlacedFingering(context, note, fits.get(note), width, height, direction), note])
             .sort(([first], [second]) => first.x - second.x));
-        const firstRowY = Math.min(...[...fingerings.keys()].map(({ y }) => -y));
-        const spread = spreadCrowdedNames([...fingerings.keys()].map(fingering => [fingering]), {
-            top: noteLabelMinimumGapPixels - staffY,
-            bottom: -noteLabelMinimumGapPixels - Math.max(0, ...staffLineYs.filter(y => y < firstRowY)),
-            barlines: barlines.map(flip),
-            getObstacles: () => [...getObstacles(), ...getMarkBoxes(scene, width, height)].map(flip),
+        // Digits belonging to a chord move together as a column, ordered from the staff outward.
+        const columns = [...Map.groupBy(fingerings.keys(), fingering => {
+            const note = fingerings.get(fingering);
+            return note.fingering.length === 1 && Number.isFinite(note.scoreOnsetBeats) ? note.scoreOnsetBeats : fingering;
+        }).values()].map(column => column.sort((first, second) => first.y - second.y));
+        const firstRowY = Math.min(...[...fingerings.keys()].map(({ y }) => y));
+        const outerStaffY = Math.min(height, ...staffLineYs.map(y => direction * y).filter(y => y > firstRowY));
+        const spread = spreadCrowdedNames(columns, {
+            top: noteLabelMinimumGapPixels + (direction * staffY),
+            bottom: Math.min(below ? height : 0, outerStaffY) - noteLabelMinimumGapPixels,
+            barlines: barlines.map(orient),
+            getObstacles: () => [...getObstacles(), ...getMarkBoxes(scene, width, height)].map(orient),
             mostRows: 2,
         });
         hasChanged ||= spread.size > 0;
@@ -3282,7 +3297,7 @@ function spreadFingerings(context, scene, fits, getObstacles, barlines, width, h
                 ...fits.get(note),
                 fingeringScale: place.size / fingeringFontSizePixels,
                 fingeringOffset: place.offset,
-                fingeringY: -place.y,
+                fingeringY: direction * place.y,
             });
         }
     }
@@ -3290,21 +3305,21 @@ function spreadFingerings(context, scene, fits, getObstacles, barlines, width, h
     return hasChanged;
 }
 
-// A fingering as note-name-rows.js wants it, upside down.
-function getPlacedFingering(context, note, fit, width, height) {
+// A fingering as note-name-rows.js wants it, with rows extending away from the staff.
+function getPlacedFingering(context, note, fit, width, height, direction) {
     const metrics = measureAnnotation(context, getFingeringFont(1), note.fingering, "middle");
     const size = fingeringFontSizePixels * (fit?.fingeringScale ?? 1);
     return {
         x: mapX(note.x, width),
         offset: fit?.fingeringOffset ?? 0,
-        y: -mapY(note.fingeringY, height),
+        y: direction * mapY(note.fingeringY, height),
         size,
         normalSize: fingeringFontSizePixels,
         isSquashed: size < readableNameSize,
         isTight: size < comfortableNameSize,
         width: metrics.width / fingeringFontSizePixels,
-        inkTop: -metrics.descent / fingeringFontSizePixels,
-        inkBottom: metrics.ascent / fingeringFontSizePixels,
+        inkTop: -(direction === 1 ? metrics.ascent : metrics.descent) / fingeringFontSizePixels,
+        inkBottom: (direction === 1 ? metrics.descent : metrics.ascent) / fingeringFontSizePixels,
     };
 }
 

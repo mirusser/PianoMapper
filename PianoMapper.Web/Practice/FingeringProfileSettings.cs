@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using PianoMapper.Music;
+using PianoMapper.Web.Components;
 
 namespace PianoMapper.Web.Practice;
 
@@ -23,6 +24,42 @@ internal sealed record FingeringProfileSettings(
         ScoreFingeringProfile.DefaultThumbToLittleFingerReach.ComfortableWhiteKeySpan,
         ScoreFingeringProfile.DefaultThumbToLittleFingerReach.MaximumWhiteKeySpan);
 
+    private static readonly string[] IntervalNames =
+    [
+        "Unison", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th", "13th",
+    ];
+
+    internal static IReadOnlyList<DropdownOption> GetReachOptions(double currentReach) =>
+        Enumerable.Range((int)MinimumReach, (int)MaximumReach + 1)
+            .Select(span => (double)span)
+            .Append(currentReach)
+            .Distinct()
+            .Order()
+            .Select(span => new DropdownOption(
+                span.ToString(CultureInfo.InvariantCulture),
+                GetReachLabel(span),
+                GetReachHint(span)))
+            .ToArray();
+
+    private static string GetReachLabel(double span)
+    {
+        if (span == 7)
+        {
+            return "Octave";
+        }
+
+        int wholeSteps = (int)span;
+        return span == wholeSteps ? IntervalNames[wholeSteps] : $"{IntervalNames[wholeSteps]}–{IntervalNames[wholeSteps + 1]}";
+    }
+
+    private static string GetReachHint(double span)
+    {
+        int steps = (int)span;
+        string endpoint = $"{"CDEFGAB"[steps % 7]}{4 + (steps / 7)}";
+        return span == steps ? $"C4–{endpoint}" :
+            string.Create(CultureInfo.InvariantCulture, $"C4–{endpoint} + {span - steps:0.##} key widths");
+    }
+
     /// <summary>Whether both hands have a supported reach whose comfortable span does not exceed its maximum.</summary>
     internal bool IsValid => IsValidHand(RightComfortable, RightMaximum) && IsValidHand(LeftComfortable, LeftMaximum);
 
@@ -30,7 +67,7 @@ internal sealed record FingeringProfileSettings(
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out reach) && IsSupportedReach(reach);
 
     /// <summary>
-    /// Applies the text typed into one reach box. A rejected edit returns the current settings unchanged with the reason,
+    /// Applies a selected reach. A rejected edit returns the current settings unchanged with the reason,
     /// so the caller keeps showing the last accepted values.
     /// </summary>
     internal bool TryEditReach(
@@ -43,9 +80,7 @@ internal sealed record FingeringProfileSettings(
         edited = this;
         if (!TryParseReach(text, out double reach))
         {
-            rejection = string.Create(
-                CultureInfo.InvariantCulture,
-                $"Enter a fingering reach between {MinimumReach} and {MaximumReach} white-key spacings.");
+            rejection = "Choose a fingering reach between unison and a 13th.";
             return false;
         }
 

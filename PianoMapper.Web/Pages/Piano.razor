@@ -128,6 +128,13 @@
                            @onchange="SetShowFingeringsAsync" />
                     Fingering
                 </label>
+                <label class="control-checkbox staff-view-simple-fingering">
+                    <input type="checkbox"
+                           checked="@simpleFingerings"
+                           disabled="@(!showFingerings)"
+                           @onchange="SetSimpleFingeringsAsync" />
+                    Simple fingering
+                </label>
                 <label class="control-checkbox">
                     <input type="checkbox"
                            checked="@showLengthBars"
@@ -524,25 +531,37 @@
                     }
                     <details class="fingering-reach-profile">
                         <summary><ActionIcon Kind="ActionIconKind.Sliders" /> Reach profile</summary>
-                        <p class="control-note">Thumb to little finger (1–5), in white-key spacings.</p>
+                        <p class="control-note">Play C and another white key together with your thumb and little finger. Choose a comfortable interval and the widest you can play without strain.</p>
                         <div class="fingering-reach-fields">
                             <span></span>
                             <span>Comfortable</span>
                             <span>Maximum</span>
                             <span>Right hand</span>
-                            <label class="timing-field">
-                                <input aria-label="Right hand comfortable 1–5 span" type="number" inputmode="decimal" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: false, text: text)" @bind:event="onchange" />
-                            </label>
-                            <label class="timing-field">
-                                <input aria-label="Right hand maximum 1–5 span" type="number" inputmode="decimal" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.RightMaximum)" @bind:set="text => SetFingeringReachAsync(Staff.Treble, isMaximum: true, text: text)" @bind:event="onchange" />
-                            </label>
+                            <div class="timing-field">
+                                <DropdownSelect Label="Right hand comfortable 1–5 span"
+                                                Options="@FingeringProfileSettings.GetReachOptions(fingeringProfileSettings.RightComfortable)"
+                                                Value="@FormatReach(fingeringProfileSettings.RightComfortable)"
+                                                OnChange="args => SetFingeringReachAsync(Staff.Treble, isMaximum: false, text: args.Value?.ToString())" />
+                            </div>
+                            <div class="timing-field">
+                                <DropdownSelect Label="Right hand maximum 1–5 span"
+                                                Options="@FingeringProfileSettings.GetReachOptions(fingeringProfileSettings.RightMaximum)"
+                                                Value="@FormatReach(fingeringProfileSettings.RightMaximum)"
+                                                OnChange="args => SetFingeringReachAsync(Staff.Treble, isMaximum: true, text: args.Value?.ToString())" />
+                            </div>
                             <span>Left hand</span>
-                            <label class="timing-field">
-                                <input aria-label="Left hand comfortable 1–5 span" type="number" inputmode="decimal" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.LeftComfortable)" @bind:set="text => SetFingeringReachAsync(Staff.Bass, isMaximum: false, text: text)" @bind:event="onchange" />
-                            </label>
-                            <label class="timing-field">
-                                <input aria-label="Left hand maximum 1–5 span" type="number" inputmode="decimal" min="@FingeringProfileSettings.MinimumReach" max="@FingeringProfileSettings.MaximumReach" step="0.1" @bind:get="FormatReach(fingeringProfileSettings.LeftMaximum)" @bind:set="text => SetFingeringReachAsync(Staff.Bass, isMaximum: true, text: text)" @bind:event="onchange" />
-                            </label>
+                            <div class="timing-field">
+                                <DropdownSelect Label="Left hand comfortable 1–5 span"
+                                                Options="@FingeringProfileSettings.GetReachOptions(fingeringProfileSettings.LeftComfortable)"
+                                                Value="@FormatReach(fingeringProfileSettings.LeftComfortable)"
+                                                OnChange="args => SetFingeringReachAsync(Staff.Bass, isMaximum: false, text: args.Value?.ToString())" />
+                            </div>
+                            <div class="timing-field">
+                                <DropdownSelect Label="Left hand maximum 1–5 span"
+                                                Options="@FingeringProfileSettings.GetReachOptions(fingeringProfileSettings.LeftMaximum)"
+                                                Value="@FormatReach(fingeringProfileSettings.LeftMaximum)"
+                                                OnChange="args => SetFingeringReachAsync(Staff.Bass, isMaximum: true, text: args.Value?.ToString())" />
+                            </div>
                         </div>
                         <p class="control-note" role="status">@fingeringReachStatus</p>
                     </details>
@@ -776,7 +795,7 @@
     private readonly Dictionary<int, GrandStaffSceneCache> playbackScorePageCaches = [];
     private double playbackScoreRowFitScale = 1;
     private CancellationTokenSource? scorePageWarmUp;
-    private (ScorePerformance Performance, int VisibleMeasureCount, bool ShowNoteLabels, bool SimpleNoteLabels, bool ShowFingerings,
+    private (ScorePerformance Performance, int VisibleMeasureCount, bool ShowNoteLabels, bool SimpleNoteLabels, bool ShowFingerings, bool SimpleFingerings,
         bool ShowLengthBars)?
         warmedScorePages;
     private readonly NoteReadingSession noteReadingSession = new();
@@ -920,6 +939,7 @@
     private bool simpleNoteLabels;
     private bool showBeatLines = true;
     private bool showFingerings = true;
+    private bool simpleFingerings;
     private bool showLengthBars;
     // Off, no click sounds, whatever starts it.
     private bool showMetronome = true;
@@ -1535,6 +1555,7 @@
         SimpleNoteNames = simpleNoteLabels,
         ShowBeatLines = showBeatLines,
         ShowFingerings = showFingerings,
+        SimpleFingerings = simpleFingerings,
         ShowNoteLengths = showLengthBars,
         ShowMetronome = showMetronome,
         VisibleMeasureCount = visibleMeasureCount,
@@ -1569,6 +1590,7 @@
         simpleNoteLabels = options.SimpleNoteNames;
         showBeatLines = options.ShowBeatLines;
         showFingerings = options.ShowFingerings;
+        simpleFingerings = options.SimpleFingerings;
         showLengthBars = options.ShowNoteLengths;
         showMetronome = options.ShowMetronome;
         visibleMeasureCount = options.VisibleMeasureCount;
@@ -2523,7 +2545,7 @@
             return;
         }
 
-        var pages = (performance, visibleMeasureCount, showNoteLabels, simpleNoteLabels, showFingerings, EffectiveShowLengthBars);
+        var pages = (performance, visibleMeasureCount, showNoteLabels, simpleNoteLabels, showFingerings, simpleFingerings, EffectiveShowLengthBars);
         if (warmedScorePages == pages)
         {
             return;
@@ -3653,6 +3675,12 @@
         return RefreshNotationVisibilityAsync();
     }
 
+    private Task SetSimpleFingeringsAsync(ChangeEventArgs eventArgs)
+    {
+        simpleFingerings = eventArgs.Value is true;
+        return RefreshNotationVisibilityAsync();
+    }
+
     private Task SetShowLengthBarsAsync(ChangeEventArgs eventArgs)
     {
         showLengthBars = eventArgs.Value is true;
@@ -3724,9 +3752,6 @@
         RefreshCanvasScene(currentTime);
     }
 
-    // The reach boxes use @bind:get/@bind:set (not value= plus @onchange): only a binding tells Blazor that the typed text
-    // is the box's current state, so after a rejected edit, when the accepted value has not changed, it renders that
-    // value back instead of leaving the rejected text on screen.
     private async Task SetFingeringReachAsync(Staff hand, bool isMaximum, string? text)
     {
         await (initialFingeringProfile ?? Task.CompletedTask);
@@ -5025,7 +5050,8 @@
             playedBarSpans: playedBarSpans,
             presses: presses,
             wrongKeys: wrongKeys,
-            simpleNoteLabels: simpleNoteLabels);
+            simpleNoteLabels: simpleNoteLabels,
+            simpleFingerings: simpleFingerings);
 
     private static GrandStaffScoreOverlay PreserveScoreOverlayReference(
         GrandStaffScoreOverlay? current,

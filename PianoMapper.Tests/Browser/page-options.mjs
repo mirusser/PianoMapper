@@ -153,7 +153,7 @@ try {
 
     await card("Staff").getByRole("button", { name: "Light mode" }).click();
     // Simple note names is a choice about names that are shown, so it goes first here.
-    for (const label of ["Simple note names", "Note names", "Beat lines", "Fingering", "Note lengths"]) {
+    for (const label of ["Simple note names", "Note names", "Beat lines", "Simple fingering", "Fingering", "Note lengths"]) {
         await tick("Staff", label);
     }
     await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
@@ -232,7 +232,7 @@ try {
     // A score adds the choices of its card. Its meter and tempo are its own and replace only what is shown.
     await openScore();
     const shared = await readShown(["Staff"]);
-    for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Note lengths", "Metronome"]) {
+    for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"]) {
         assert.equal(shared[`Staff: ${label}`], changed[`Staff: ${label}`], `${label} keeps its free-play choice in a loaded score.`);
     }
     assert.equal(await keyHint.isChecked(), true, "Next-key highlighting keeps its free-play choice in a loaded score.");

@@ -5933,6 +5933,36 @@ function fingeringDraws(context) {
         }));
 }
 
+test("simple chord digits are drawn individually in pitch order below the bass staff", () => {
+    const context = renderGrandStaffScene(fingeringScene([
+        { x: 0, y: 0.30, fingering: "5", fingeringY: -0.5, isFingeringBelow: true, scoreOnsetBeats: 0 },
+        { x: 0, y: 0.35, fingering: "3", fingeringY: -0.3, isFingeringBelow: true, scoreOnsetBeats: 0 },
+        { x: 0, y: 0.40, fingering: "1", fingeringY: -0.1, isFingeringBelow: true, scoreOnsetBeats: 0 },
+    ]));
+    const digits = context.fillTextCalls.filter(call => /^[135]$/.test(call.args[0]));
+    assert.deepEqual(digits.map(call => call.args[0]), ["5", "3", "1"]);
+    assert.ok(digits.every(call => call.args[1] === fingeringPixelX(0)));
+    assert.ok(digits[0].args[2] > digits[1].args[2] && digits[1].args[2] > digits[2].args[2]);
+});
+
+test("crowded simple chord fingerings keep each chord's digits together below the staff", () => {
+    const notes = [0, 0.016].flatMap((x, chord) => ["5", "3", "1"].map((fingering, index) => ({
+        x, y: 0.3 + index * 0.05, fingering, fingeringY: -0.36 + index * 0.115,
+        isFingeringBelow: true, scoreOnsetBeats: chord,
+    })));
+    const context = renderGrandStaffScene(fingeringScene(notes));
+    const digits = context.fillTextCalls.filter(call => /^[135]$/.test(call.args[0])).map(({ args: [text, x, y], font }) => {
+        const size = Number.parseFloat(/([\d.]+)px/.exec(font)[1]);
+        return { text, x, y, left: x - size / 4, right: x + size / 4, top: y - 0.36 * size, bottom: y + 0.36 * size };
+    });
+    assert.equal(digits.length, 6);
+    assertNamesAreClear(digits);
+    for (const chord of [digits.slice(0, 3), digits.slice(3)]) {
+        assert.deepEqual(chord.map(digit => digit.text), ["5", "3", "1"]);
+        assert.ok(chord[0].y > chord[1].y && chord[1].y > chord[2].y);
+    }
+});
+
 test("grand staff draws a fingering at full size when its neighbours leave room", () => {
     const context = renderGrandStaffScene(fingeringScene([
         { x: -0.2, fingering: "R3" },

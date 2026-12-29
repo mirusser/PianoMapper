@@ -255,6 +255,23 @@ public sealed class ScoreFingeringGeneratorTests
     }
 
     [Fact]
+    public void Generate_OctaveReach_RejectsAnUnrealisticMiddleAndRingFingerStretch()
+    {
+        Score score = CreateScore(
+        [
+            CreateNote(NoteLetter.C, 4, Staff.Treble, beatOffset: 0),
+            CreateNote(NoteLetter.G, 4, Staff.Treble, beatOffset: 0),
+        ]);
+        ScoreFingeringProfile profile = CreateProfile(7);
+        var options = new ScoreFingeringGenerationOptions(profile,
+            locks: [new ScoreFingeringLock(new ScoreFingeringNoteAddress(0, 0), 3),
+                new ScoreFingeringLock(new ScoreFingeringNoteAddress(0, 1), 4)]);
+
+        Assert.Equal([1, 5], FingeringNumbers(ScoreFingeringGenerator.Generate(score, profile)));
+        Assert.Throws<ScoreFingeringGenerationException>(() => ScoreFingeringGenerator.Generate(score, options));
+    }
+
+    [Fact]
     public void Generate_FiveNoteChordOnBlackKeys_AllowsTheThumbOnABlackKey()
     {
         Score score = CreateScore(

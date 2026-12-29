@@ -23,6 +23,7 @@ internal sealed record PageOptions
     internal bool ShowBeatLines { get; init; } = true;
 
     internal bool ShowFingerings { get; init; } = true;
+    internal bool SimpleFingerings { get; init; }
 
     internal bool ShowNoteLengths { get; init; }
 

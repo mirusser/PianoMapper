@@ -41,7 +41,7 @@ Start with plain reading and add rhythm, timing, and duration as you go. **Start
 
 After a run, the review separates pitch, timing, and missed-note issues and can build a focused retry (**Retry missed notes**). The optional [guided paths](#progress) pick the next exercise from your progress history.
 
-Choose **Note names**, **Simple note names**, **Fingering** and **Note lengths** in **Staff view** before or during an exercise, or in review. These choices apply to scores and exercises alike. Turn them off to test your reading without those hints. Use **Key options** on the 88-key piano for next-key highlighting and **Practice feedback** in the exercise panel for coach hints. **Note lengths** draws each note's length as a colored bar, including in review. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
+Choose **Note names**, **Simple note names**, **Fingering**, **Simple fingering** and **Note lengths** in **Staff view** before or during an exercise, or in review. These choices apply to scores and exercises alike. Turn them off to test your reading without those hints. Use **Key options** on the 88-key piano for next-key highlighting and **Practice feedback** in the exercise panel for coach hints. **Note lengths** draws each note's length as a colored bar, including in review. In **Play along** a note's bar lights up and fills behind the red cursor while it plays. In **Wait for me** it fills from the moment you press the right key until you let go, at the exercise's tempo, so a full bar means you held the note for its written length. After you let go, the part you held stays filled until your next right key. A finished row stays until you let go of its last key or press the next one, so you can see that note fill too.
 
 ### Scales
 
@@ -183,7 +183,7 @@ How long you hold a key is judged the same in both kinds of practice, and in the
 Open **Staff view** next to **Color key** above the Grand staff. It holds the appearance settings for the view on screen, including **Metronome** to turn it on or off everywhere and **Measures per page** for scores and exercises. On a phone, each switch has its own row, followed by the **Staff theme** Light/Dark choices, Octave or Measures per page, and Tempo. The left and right chevrons beneath the notation move between measure pages. Their hover labels are **Previous measure** and **Next measure**. The `[` and `]` shortcuts also change pages. The browser remembers these settings for your next visit, like the options in the other panels. The selected measures, meter and tempo of a loaded score are not among them: opening the score again starts from its own.
 
 - **Beat lines** (on by default) draw gray lines at the beats inside each measure, in scores and in note-reading exercises. The red cursor follows the same time axis.
-- **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note, and fingering numbers take turns in two. Numbers that have no room in two rows are left out. Fewer **Measures per page** make both larger and bring those numbers back. Their settings carry across free play, scores, exercises and review.
+- **Note names** and **Fingering** (on by default) show pitch names and available fingering numbers. Where notes stand too close for names in one row, the names take turns in several rows, each under its own note. Fingering labels can also take turns in rows. Simple fingering stacks the digits of each chord in pitch order and shows them only once for consecutive identical notes or chords with the same fingering in a measure. Labels that have no room are left out. Fewer **Measures per page** make both larger and bring those numbers back. Their settings carry across free play, scores, exercises and review.
 - **Simple note names** (off by default) shows the names without their octave (C and F# instead of C4 and F#4), and names a note that repeats only the first time it comes in a measure. The same letter in another octave or on the other staff is another note and has its own name. This leaves more room for the names that stay. It is available while **Note names** is on.
 - **Note lengths** (off by default) draws a colored bar behind each written key press, ties included. A note keeps its color across octaves, and repeated strikes of one key alternate shades. While a note plays, its bar lights up and fills behind the red cursor with a stronger shade: darker in light mode, brighter in dark mode. Timed practice shows the bars and lights them up even when this is off, but fills them only when it is on. In note checking and **Wait for me** exercises, each bar fills from the moment you press its key, even when the score cursor is waiting.
 
@@ -242,7 +242,7 @@ Tick **AI review for imports** before choosing a file. If there is no key yet, *
 
 ## Fingering
 
-Each hand's fingering stands above its own staff. When the left hand climbs over the bass staff, its fingering rises with it, and in that row the staves stand a little further apart, so it stays clear of the right hand's note names.
+The default fingering uses hand prefixes (R or L) and combines the digits for each chord above its staff. Turn on **Simple fingering** in **Staff view** to read conventional piano fingering. The digits 1–5 sit above the right-hand notes and below the left-hand notes, in pitch order for chords. This follows the [Dorico piano engraving conventions](https://www.steinberg.help/r/dorico-pro/6.2/en/dorico/topics/notation_reference/notation_reference_fingering/notation_reference_fingering_general_placement_conventions_c.html).
 
 ### Editing
 
@@ -257,14 +257,14 @@ The generator doesn't move notes between hands, roll chords, assume pedal, or ma
 
 ### Reach profile
 
-**Reach profile** (under **Fingering tools**) stores a comfortable and a maximum 1–5 span for each hand in browser settings, measured in white-key center spacings: count the white keys from the one under your thumb to the one under your little finger, without the first. The comfortable span can be at most the maximum.
+**Reach profile** (under **Fingering tools**) stores a comfortable and a maximum thumb-to-little-finger (1–5) reach for each hand. On your keyboard, play two white keys together, starting at C. Choose the widest comfortable interval and the largest you can play without strain. For example, C4–C5 is an octave and C4–D5 is a ninth (an octave plus one white key).
 
-- The default for both hands is 6.5 comfortable and 9 maximum (a tenth, C4–E5). C4–D5 is eight spacings, an upper-reach reference that may not be comfortable for you.
-- Other finger pairs keep generic limits of 5 comfortable and 7 maximum (an octave) and never exceed your 1–5 span.
+- The unmeasured default is between a seventh and an octave for comfort, and a tenth for maximum reach. Each hand can be set independently.
+- The generator estimates the other finger-pair limits from the two selected reaches using the relative comfortable and practical maximum spans in [Parncutt et al., Table 1](https://static.uni-graz.at/fileadmin/_Persoenliche_Webseite/parncutt_richard/Pdfs/PaSlClRaDe97_FingeringModel.pdf). Adjacent fingers have much less reach than thumb and little finger. These estimates are approximate, since individual finger spans also vary. [Hand span versus interval reach](https://paskpiano.org/hand-span-versus-interval-reach/) describes the distinction between comfortable and maximum intervals.
 - The maximum is a hard limit for keys held together, including notes sustained from earlier. Going past the comfortable span only adds cost. Leaps with a released hand stay possible.
 - A key struck again while still held keeps the finger already on it.
 - If no fingering fits the profile, regeneration names the measure and note and leaves the score unchanged.
-- Spans saved by an earlier version stay as saved.
+- Spans saved by an earlier version retain their precise values, including fractional white-key spacings.
 
 Imported scores, new note-reading exercises, and **Retry missed notes** all use the same profile.
 

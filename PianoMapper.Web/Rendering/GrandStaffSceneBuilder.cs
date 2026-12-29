@@ -153,6 +153,8 @@ internal static class GrandStaffSceneBuilder
     // A 15 px fingering digit's ink reaches 5 px either side of its row, 6 here: 0.8 of a staff space at the 240 px minimum
     // score canvas. A character of it is about 8.3 px wide, half of that 0.0093 scene-X units on a 928 px canvas.
     private const double FingeringInkReachInStaffSpaces = 0.8;
+    // A compact column of individual digits: about 12 px apart on the smallest score canvas.
+    private const double SimpleFingeringRowSeparation = GrandStaffLayout.FingeringRowClearance * 1.25;
     private const double FingeringCharacterHalfWidth = 0.0093;
     private const double MaximumNotationLiftInStaffSpaces = 3;
     private const double BeatComparisonTolerance = 1e-9;
@@ -201,7 +203,8 @@ internal static class GrandStaffSceneBuilder
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
         bool showLengthBars = false,
-        bool simpleNoteLabels = false) =>
+        bool simpleNoteLabels = false,
+        bool simpleFingerings = false) =>
         ComposeScore(
             BuildStaticScoreParts(
                 score,
@@ -215,7 +218,8 @@ internal static class GrandStaffSceneBuilder
                 drawTies,
                 reviewMarks,
                 showLengthBars,
-                simpleNoteLabels),
+                simpleNoteLabels,
+                simpleFingerings),
             score,
             firstVisibleMeasure,
             cursorBeats,
@@ -247,7 +251,8 @@ internal static class GrandStaffSceneBuilder
         bool drawTies = false,
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = null,
         bool showLengthBars = false,
-        bool simpleNoteLabels = false) =>
+        bool simpleNoteLabels = false,
+        bool simpleFingerings = false) =>
         BuildStaticScoreParts(
             score,
             firstVisibleMeasure,
@@ -261,6 +266,7 @@ internal static class GrandStaffSceneBuilder
             reviewMarks,
             showLengthBars,
             simpleNoteLabels,
+            simpleFingerings,
             nameRowLift: null);
 
     /// <param name="nameRowLift">
@@ -280,6 +286,7 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks,
         bool showLengthBars,
         bool simpleNoteLabels,
+        bool simpleFingerings,
         NameRowLift? nameRowLift)
     {
         int clampedMeasure = ClampFirstVisibleMeasure(score, firstVisibleMeasure);
@@ -489,6 +496,26 @@ internal static class GrandStaffSceneBuilder
             rowEndX,
             trebleLift);
         int?[] labelRowIndexes = GrandStaffLayout.GetLabelRowIndexes(visibleNotes, namesRepeatsOnce: simpleNoteLabels);
+        string?[] fingeringLabels = BuildFingeringLabels(visibleNotes, showFingerings, simpleFingerings, score.TimeSignature);
+        int[] fingeringRows = new int[visibleNotes.Count];
+        if (showFingerings && simpleFingerings)
+        {
+            var chords = Enumerable.Range(0, visibleNotes.Count)
+                .Where(index => fingeringLabels[index] is not null)
+                .GroupBy(index => (visibleNotes[index].Note.MeasureIndex, visibleNotes[index].Note.BeatOffset,
+                    visibleNotes[index].Layout.Position.Staff, visibleNotes[index].Note.Staff));
+            foreach (var chord in chords)
+            {
+                // Stack the lowest pitch nearest the staff above a chord, and the highest nearest below it.
+                int row = 0;
+                foreach (int index in chord.OrderBy(index => visibleNotes[index].Note.Staff == Staff.Treble
+                    ? visibleNotes[index].Note.Pitch.MidiNumber : -visibleNotes[index].Note.Pitch.MidiNumber))
+                {
+                    fingeringRows[index] = row++;
+                }
+            }
+        }
+
         double trebleNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
             Staff.Treble,
             visibleNotes,
@@ -503,6 +530,63 @@ internal static class GrandStaffSceneBuilder
             trebleLift);
         double betweenStavesLaneY = trebleNotationBottomY - (betweenStavesLaneHeight / 2);
         trebleNotationBottomY -= betweenStavesLaneHeight;
+        double bassNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
+            Staff.Bass,
+            visibleNotes,
+            IncludeDownwardTiesAndSlursInNotationBottom(
+                Staff.Bass,
+                ties,
+                slurs,
+                IncludeInkInNotationBottom(
+                    Staff.Bass,
+                    extraInk,
+                    GrandStaffLayout.GetNotationBottomY(Staff.Bass, visibleNotes, beamOverrides))),
+            trebleLift);
+        Dictionary<(Staff Staff, int MeasureIndex), double> simpleBottomYs = [];
+        if (showFingerings && simpleFingerings)
+        {
+            foreach (var measure in visibleNotes.GroupBy(item => (item.Layout.Position.Staff, item.Note.MeasureIndex)))
+            {
+                Staff staff = measure.Key.Staff;
+                int measureIndex = measure.Key.MeasureIndex;
+                double staffSpace = GrandStaffLayout.GetRenderedStaffSpace(staff);
+                var measureNotes = measure.ToArray();
+                double bottom = IncludeDownwardOctaveShiftInNotationBottom(staff, measureNotes,
+                    IncludeInkInNotationBottom(staff, extraInk.Where(ink => ink.MeasureIndex == measureIndex).ToArray(),
+                        GrandStaffLayout.GetNotationBottomY(staff, measureNotes, beamOverrides, trebleLift)), trebleLift);
+                foreach (var item in measureNotes)
+                {
+                    if (GetNoteAccidentalGlyph(item.Note, keyFifthsByMeasure[measureIndex]) is { } accidental)
+                    {
+                        double noteY = GrandStaffLayout.SeparateStaffY(item.Layout.Position.Y, staff, trebleLift);
+                        bottom = Math.Min(bottom, noteY - (GetAccidentalInk(accidental).Below * staffSpace));
+                    }
+                }
+
+                bottom = ties.Where(item => item.Staff == staff && item.Tie.CurveDirection == StemDirection.Down &&
+                        item.FirstMeasure <= measureIndex && item.LastMeasure >= measureIndex)
+                    .Select(item => Math.Min(item.Tie.Y0, item.Tie.Y1) - (GrandStaffTiePlacement.GetReachInStaffSpaces(item.Tie) * staffSpace))
+                    .Concat(slurs.Where(item => item.Staff == staff && item.Slur.CurveDirection == StemDirection.Down &&
+                            item.FirstMeasure <= measureIndex && item.LastMeasure >= measureIndex)
+                        .Select(item => GrandStaffSlurPlacement.GetOuterY(item.Slur, staffSpace)))
+                    .Append(bottom).Min();
+                simpleBottomYs[measure.Key] = staff == Staff.Treble && betweenStavesLaneHeight > 0
+                    ? Math.Min(bottom, trebleNotationBottomY) : bottom;
+            }
+        }
+
+        double GetBelowFingeringY(int index) =>
+            simpleBottomYs[(visibleNotes[index].Layout.Position.Staff, visibleNotes[index].Note.MeasureIndex)] -
+            GrandStaffLayout.FingeringRowClearance - (fingeringRows[index] * SimpleFingeringRowSeparation);
+
+        double GetBelowFingeringSpace(Staff staff, double notationBottomY) => simpleFingerings
+            ? Enumerable.Range(0, visibleNotes.Count)
+                .Where(index => fingeringLabels[index] is not null && visibleNotes[index].Note.Staff == Staff.Bass &&
+                    visibleNotes[index].Layout.Position.Staff == staff)
+                .Select(index => notationBottomY - GetBelowFingeringY(index) + GrandStaffLayout.FingeringRowClearance)
+                .Append(0).Max()
+            : 0;
+        double trebleFingeringSpace = GetBelowFingeringSpace(Staff.Treble, trebleNotationBottomY);
         // Guards the treble staff's note-name rows from running into the bass staff below when several simultaneous
         // notes stack their names — see GetAnnotationRows's floorY parameter doc comment. Margin reuses
         // LabelRowSeparation (not the smaller AnnotationNotationGap/AnnotationBandPadding) because it's the constant
@@ -516,23 +600,12 @@ internal static class GrandStaffSceneBuilder
         int trebleLabelRowCount =
             showNoteLabels ? GrandStaffLayout.GetLabelRowCount(Staff.Treble, visibleNotes, labelRowIndexes) : 0;
         AnnotationRows trebleAnnotationRows = GrandStaffLayout.GetAnnotationRows(
-            trebleNotationBottomY,
+            trebleNotationBottomY - trebleFingeringSpace,
             trebleLabelRowCount,
             trebleAnnotationFloorY);
-        double bassNotationBottomY = IncludeDownwardOctaveShiftInNotationBottom(
-            Staff.Bass,
-            visibleNotes,
-            IncludeDownwardTiesAndSlursInNotationBottom(
-                Staff.Bass,
-                ties,
-                slurs,
-                IncludeInkInNotationBottom(
-                    Staff.Bass,
-                    extraInk,
-                    GrandStaffLayout.GetNotationBottomY(Staff.Bass, visibleNotes, beamOverrides))),
-            trebleLift);
+        double bassFingeringSpace = GetBelowFingeringSpace(Staff.Bass, bassNotationBottomY);
         AnnotationRows bassAnnotationRows = GrandStaffLayout.GetAnnotationRows(
-            bassNotationBottomY,
+            bassNotationBottomY - bassFingeringSpace,
             showNoteLabels ? GrandStaffLayout.GetLabelRowCount(Staff.Bass, visibleNotes, labelRowIndexes) : 0);
 
         ScoreEndingBracket[] endingBrackets =
@@ -540,8 +613,7 @@ internal static class GrandStaffSceneBuilder
             .. ScoreEndingBracket.Find(score).Where(bracket =>
                 bracket.FirstMeasure < lastMeasureIndexExclusive && bracket.LastMeasure >= clampedMeasure),
         ];
-        // Fingering goes in a row above each staff, not in the name strips below: in each measure the lane starts above
-        // everything that staff draws upward there, so it is a hard boundary for that staff's own notation.
+        // The upper fingering lane starts above everything that staff draws upward in the measure.
         bool hasMarksAboveStaves = directionMarks.Any(mark =>
             mark.Lane is ScoreDirectionLane.AboveStaves or ScoreDirectionLane.ChordSymbols);
         Dictionary<int, double> trebleNotationTopYByMeasure = showFingerings || endingBrackets.Length > 0 || hasMarksAboveStaves
@@ -553,7 +625,18 @@ internal static class GrandStaffSceneBuilder
         double GetFingeringLaneY(Staff staff, int measureIndex) =>
             (staff == Staff.Treble ? trebleNotationTopYByMeasure : bassNotationTopYByMeasure)[measureIndex] +
                 GrandStaffLayout.FingeringRowClearance;
-        string?[] fingeringLabels = BuildFingeringLabels(visibleNotes, showFingerings);
+        double GetFingeringY(int index)
+        {
+            var (note, layout) = visibleNotes[index];
+            Staff staff = layout.Position.Staff;
+            double rowOffset = fingeringRows[index] * SimpleFingeringRowSeparation;
+            if (simpleFingerings && note.Staff == Staff.Bass)
+            {
+                return GetBelowFingeringY(index);
+            }
+
+            return GetFingeringLaneY(staff, note.MeasureIndex) + rowOffset;
+        }
         // Everything on the treble staff moves with its lift, so its lowest row of text (the names, or else the lane between
         // the staves) stands the lift over where it would without one, and one more layout at the right lift is enough.
         double? lowestTrebleRowY = trebleAnnotationRows.LabelY ??
@@ -570,17 +653,37 @@ internal static class GrandStaffSceneBuilder
                 .Select(item => (item.First.Note.MeasureIndex, RowCount: item.Second!.Value + 1)))
             .GroupBy(row => row.MeasureIndex)
             .ToDictionary(rows => rows.Key, rows => rows.Max(row => row.RowCount));
-        if (nameRowLift is null && lowestTrebleRowY is { } trebleRowY)
+        if (nameRowLift is null)
         {
-            var neededLift = new NameRowLift(
-                GetNameRowLift(
+            // Cross-staff writing can put a left-hand stack under the treble staff or right-hand digits above the bass.
+            // Reserve their ink in the gap even when note names are hidden.
+            double simpleGapLift = 0;
+            if (showFingerings && simpleFingerings)
+            {
+                double bassStaffTop = GrandStaffLayout.SeparateStaffY(GrandStaffLayout.BassLineYs[^1], Staff.Bass);
+                double[] bassRightFingerings = Enumerable.Range(0, visibleNotes.Count)
+                    .Where(index => fingeringLabels[index] is not null && visibleNotes[index].Note.Staff == Staff.Treble &&
+                        visibleNotes[index].Layout.Position.Staff == Staff.Bass)
+                    .Select(GetFingeringY).ToArray();
+                if (trebleFingeringSpace > 0 || bassRightFingerings.Length > 0)
+                {
+                    double bassInkTop = bassRightFingerings.Select(y => y + GrandStaffLayout.FingeringRowClearance)
+                        .Concat(bassNotationTopYByMeasure.Values).Append(bassStaffTop).Max();
+                    double trebleInkBottom = trebleAnnotationRows.BandY0 ?? (trebleNotationBottomY - trebleFingeringSpace);
+                    simpleGapLift = Math.Max(0, bassInkTop + GrandStaffLayout.FingeringRowClearance - trebleInkBottom);
+                }
+            }
+
+            double nameLift = lowestTrebleRowY is { } trebleRowY
+                ? GetNameRowLift(
                     trebleRowY - trebleLift + betweenStavesLaneHeight,
                     Math.Max(
                         trebleAnnotationRows.EffectiveLabelRowSeparation,
                         GrandStaffLayout.MinimumLabelScale * GrandStaffLayout.LabelRowSeparation),
                     trebleRowCountByMeasure,
                     visibleNotes,
-                    fingeringLabels,
+                    simpleFingerings ? fingeringLabels.Select((label, index) =>
+                        visibleNotes[index].Note.Staff == Staff.Bass ? null : label).ToArray() : fingeringLabels,
                     GetNotationTopYByMeasure(
                         Staff.Bass,
                         visibleNotes,
@@ -590,7 +693,10 @@ internal static class GrandStaffSceneBuilder
                         slurs,
                         extraInk,
                         trebleLift,
-                        includeOctaveShiftGuides: false)),
+                        includeOctaveShiftGuides: false))
+                : 0;
+            var neededLift = new NameRowLift(
+                Math.Max(simpleGapLift, nameLift),
                 GetNameStackLift(trebleAnnotationRows, trebleLabelRowCount, trebleAnnotationFloorY));
             if (neededLift != default)
             {
@@ -607,6 +713,7 @@ internal static class GrandStaffSceneBuilder
                     reviewMarks,
                     showLengthBars,
                     simpleNoteLabels,
+                    simpleFingerings,
                     neededLift);
             }
         }
@@ -750,12 +857,11 @@ internal static class GrandStaffSceneBuilder
                     : 1.0,
                 ScoreOnsetBeats: scoreOnsetBeats,
                 ScoreEndBeats: scoreEndBeats,
-                // One label per set of notes sounding together on a staff, carried by its highest note (see
-                // BuildFingeringLabels); the lane above the note's staff holds it in a single row.
+                // Detailed labels share a row; simple labels preserve each note's digit.
                 Fingering: fingeringLabels[visibleNoteIndex],
                 FingeringY: fingeringLabels[visibleNoteIndex] is null
                     ? null
-                    : GetFingeringLaneY(layout.Position.Staff, note.MeasureIndex),
+                    : GetFingeringY(visibleNoteIndex),
                 Address: visibleNoteAddresses[visibleNoteIndex],
                 ReviewMark: reviewMark,
                 ReviewMarkGroup: reviewMarkGroup,
@@ -763,7 +869,8 @@ internal static class GrandStaffSceneBuilder
                 DotOffsetInHalfSpaces: layout.HasDot ? dots[note].OffsetInHalfSpaces : 0,
                 DotLimitX: layout.HasDot ? dots[note].LimitX : null,
                 IsWhole: IsWholeNote(layout),
-                Tremolo: tremolos.GetValueOrDefault(note)));
+                Tremolo: tremolos.GetValueOrDefault(note),
+                IsFingeringBelow: fingeringLabels[visibleNoteIndex] is not null && simpleFingerings && note.Staff == Staff.Bass));
             lines.AddRange(layout.Position.LedgerLineYs.Select(
                 y => new GrandStaffLine(
                     layout.X - LedgerLineHalfWidth,
@@ -928,7 +1035,7 @@ internal static class GrandStaffSceneBuilder
                 default:
                     bool isUnderDynamics = lane == ScoreDirectionLane.Pedal &&
                         directionMarks.Any(mark => mark.Lane == ScoreDirectionLane.BelowStaves);
-                    return (bassAnnotationRows.BandY0 ?? bassNotationBottomY) - outward -
+                    return (bassAnnotationRows.BandY0 ?? (bassNotationBottomY - bassFingeringSpace)) - outward -
                         (isUnderDynamics ? GetDirectionLaneHeight(ScoreDirectionLane.BelowStaves) : 0);
             }
         }
@@ -2721,8 +2828,9 @@ internal static class GrandStaffSceneBuilder
     }
 
     /// <summary>
-    /// The fingering text each visible note draws, or <see langword="null"/> for none. Notes sounding together on one
-    /// staff share a single label, lowest pitch first with the hand letter repeated only when it changes ("R135",
+    /// The fingering text each visible note draws, or <see langword="null"/> for none. Simple fingering preserves
+    /// each note's own number, omitting an unchanged repetition within the measure. In the detailed view, notes
+    /// sounding together on one staff share a single label, lowest pitch first with the hand letter repeated only when it changes ("R135",
     /// "L531", "L4R3"; a finger number is one digit), carried by the highest of them: the lane above the staff is one row
     /// tall, and stacking a chord's numbers there would grow it up off the canvas or, for the bass staff, down onto the
     /// treble notation. Without separators a triad is about 37 px wide, narrower than the 45 px between the beats of
@@ -2730,11 +2838,48 @@ internal static class GrandStaffSceneBuilder
     /// </summary>
     private static string?[] BuildFingeringLabels(
         IReadOnlyList<(ScoreNote Note, ScoreNoteLayout Layout)> visibleNotes,
-        bool showFingerings)
+        bool showFingerings,
+        bool simpleFingerings,
+        TimeSignature timeSignature)
     {
         var labels = new string?[visibleNotes.Count];
         if (!showFingerings)
         {
+            return labels;
+        }
+
+        if (simpleFingerings)
+        {
+            var hands = visibleNotes.Select((item, index) => (item.Note, item.Layout, Index: index))
+                .GroupBy(item => (item.Note.MeasureIndex, item.Note.Staff));
+            foreach (var hand in hands)
+            {
+                (Pitch Pitch, int? Finger, Staff DrawnStaff, int OctaveShift)[] previous = [];
+                double previousEnd = double.NegativeInfinity;
+                foreach (var moment in hand.GroupBy(item => item.Note.BeatOffset).OrderBy(group => group.Key))
+                {
+                    var current = moment.Select(item => (Pitch: item.Note.Pitch, Finger: item.Note.Fingering?.Number,
+                            DrawnStaff: item.Layout.Position.Staff, OctaveShift: item.Note.SoundingOctavesAboveNotated))
+                        .OrderBy(item => item.Pitch.MidiNumber)
+                        .ThenBy(item => item.Pitch.DiatonicIndex)
+                        .ThenBy(item => item.Finger)
+                        .ThenBy(item => item.DrawnStaff)
+                        .ThenBy(item => item.OctaveShift)
+                        .ToArray();
+                    bool repeats = moment.Key <= previousEnd + BeatComparisonTolerance && current.SequenceEqual(previous);
+                    if (!repeats)
+                    {
+                        foreach (var item in moment)
+                        {
+                            labels[item.Index] = item.Note.Fingering?.Number.ToString(CultureInfo.InvariantCulture);
+                        }
+                    }
+
+                    previous = current;
+                    previousEnd = moment.Max(item => item.Note.BeatOffset + MusicalTime.GetBeats(item.Note.NoteValue, timeSignature));
+                }
+            }
+
             return labels;
         }
 

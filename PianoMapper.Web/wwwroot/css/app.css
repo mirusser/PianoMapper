@@ -1217,7 +1217,7 @@ kbd {
 
 .fingering-reach-fields {
     display: grid;
-    grid-template-columns: minmax(5rem, 0.65fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(3.75rem, 0.65fr) repeat(2, minmax(0, 1fr));
     gap: 0.45rem 0.65rem;
     align-items: center;
     max-width: 42rem;
@@ -1228,8 +1228,15 @@ kbd {
     font-variant-numeric: tabular-nums;
 }
 
-.fingering-reach-fields input {
+.fingering-reach-fields .timing-field,
+.fingering-reach-fields .dropdown-select {
     min-width: 0;
+    width: 100%;
+}
+
+.fingering-reach-fields .dropdown-select-control {
+    padding-inline: 0.55rem 1.65rem;
+    background-position: right 0.45rem center;
 }
 
 @media (max-width: 70rem) {
@@ -6322,7 +6329,7 @@ kbd {
         border-color: #51436c;
     }
 
-    .staff-view-options > .staff-view-simple-note-names {
+    .staff-view-options > :is(.staff-view-simple-note-names, .staff-view-simple-fingering) {
         padding-left: 1rem;
     }
 

@@ -48,6 +48,7 @@ internal static class PageOptionsJson
             [nameof(PageOptions.SimpleNoteNames)] = options.SimpleNoteNames,
             [nameof(PageOptions.ShowBeatLines)] = options.ShowBeatLines,
             [nameof(PageOptions.ShowFingerings)] = options.ShowFingerings,
+            [nameof(PageOptions.SimpleFingerings)] = options.SimpleFingerings,
             [nameof(PageOptions.ShowNoteLengths)] = options.ShowNoteLengths,
             [nameof(PageOptions.ShowMetronome)] = options.ShowMetronome,
             [nameof(PageOptions.VisibleMeasureCount)] = options.VisibleMeasureCount,
@@ -125,6 +126,7 @@ internal static class PageOptionsJson
             SimpleNoteNames = Read(stored, nameof(PageOptions.SimpleNoteNames), defaults.SimpleNoteNames),
             ShowBeatLines = Read(stored, nameof(PageOptions.ShowBeatLines), defaults.ShowBeatLines),
             ShowFingerings = Read(stored, nameof(PageOptions.ShowFingerings), defaults.ShowFingerings),
+            SimpleFingerings = Read(stored, nameof(PageOptions.SimpleFingerings), defaults.SimpleFingerings),
             ShowNoteLengths = Read(stored, nameof(PageOptions.ShowNoteLengths), defaults.ShowNoteLengths),
             ShowMetronome = Read(stored, nameof(PageOptions.ShowMetronome), defaults.ShowMetronome),
             VisibleMeasureCount = ReadInteger(

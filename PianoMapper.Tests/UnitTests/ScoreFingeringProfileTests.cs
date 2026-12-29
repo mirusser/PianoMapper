@@ -56,6 +56,19 @@ public sealed class ScoreFingeringProfileTests
     }
 
     [Fact]
+    public void CreateWithThumbToLittleFingerReach_UsesDifferentPairLimitsAndScalesEachHand()
+    {
+        ScoreFingeringProfile profile = ScoreFingeringProfile.CreateWithThumbToLittleFingerReach(
+            new FingeringReach(7, 8), new FingeringReach(5, 6));
+
+        Assert.Equal(8, profile.RightHand.GetReach(1, 5).MaximumWhiteKeySpan);
+        Assert.True(profile.RightHand.GetReach(1, 4).MaximumWhiteKeySpan > profile.RightHand.GetReach(1, 2).MaximumWhiteKeySpan);
+        Assert.True(profile.RightHand.GetReach(2, 5).MaximumWhiteKeySpan > profile.RightHand.GetReach(3, 4).MaximumWhiteKeySpan);
+        Assert.True(profile.RightHand.GetReach(3, 4).MaximumWhiteKeySpan > profile.LeftHand.GetReach(3, 4).MaximumWhiteKeySpan);
+        Assert.True(profile.RightHand.GetReach(3, 4).MaximumWhiteKeySpan < 3);
+    }
+
+    [Fact]
     public void ScoreFingeringGenerationOptions_ConflictingLocksForOneNote_Throws()
     {
         var address = new ScoreFingeringNoteAddress(0, 0);

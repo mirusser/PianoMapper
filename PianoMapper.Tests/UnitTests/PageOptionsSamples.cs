@@ -45,6 +45,7 @@ internal static class PageOptionsSamples
         SimpleNoteNames = true,
         ShowBeatLines = false,
         ShowFingerings = false,
+        SimpleFingerings = true,
         ShowNoteLengths = true,
         ShowMetronome = false,
         VisibleMeasureCount = 3,
