@@ -4,15 +4,15 @@ Date: 2026-11-29
 
 ## Goal and request
 
-Make the current **Play & MIDI tools** disclosure easier to scan and use, while retaining the look and interaction conventions of the surrounding PianoMapper controls. Keep existing playback, MIDI, notation, fingering, and keyboard behavior intact. This is a plan for review; it does not implement the changes.
+Make the current **Play & MIDI tools** disclosure easier to scan and use, while retaining the look and interaction conventions of the surrounding Pianoer controls. Keep existing playback, MIDI, notation, fingering, and keyboard behavior intact. This is a plan for review; it does not implement the changes.
 
 Success means a user can find the desired action, understand the active octave and keyboard mode, locate MIDI connection, and understand why a relevant action is unavailable. The panel should remain usable with a keyboard and on narrow screens, and its conditional score and fingering workflows must still work.
 
 ## Current context and design direction
 
-- `PianoMapper.Web/Pages/Piano.razor:163` contains the closed-by-default disclosure. It combines quick actions, notation focus, optional computer-key input, display options, and a conditional fingering editor. Its collapsed summary shows only the octave range. The content is centered in a 42rem column (`PianoMapper.Web/wwwroot/css/app.css:638`), which can make the expanded card long on wide screens.
-- MIDI connection, device summaries, permission guidance, and sound-source selection already live in the always-visible Audio card (`PianoMapper.Web/Components/AudioControls.razor:1`). The current card title can lead users to expect connection controls inside it. Keep Audio as the single place to connect and inspect devices.
-- The keyboard help says `Z` through `/`, but the mapping ends at `.` and includes specific black-key bindings (`PianoMapper.Web/Input/BrowserComputerPianoBindings.cs:15`). C, M, and V are also action shortcuts; when computer-key playing is enabled, the notes take precedence. The current action badges do not explain that (`PianoMapper.Web/Input/BrowserKeyBindings.cs:10`).
+- `Pianoer.Web/Pages/Piano.razor:163` contains the closed-by-default disclosure. It combines quick actions, notation focus, optional computer-key input, display options, and a conditional fingering editor. Its collapsed summary shows only the octave range. The content is centered in a 42rem column (`Pianoer.Web/wwwroot/css/app.css:638`), which can make the expanded card long on wide screens.
+- MIDI connection, device summaries, permission guidance, and sound-source selection already live in the always-visible Audio card (`Pianoer.Web/Components/AudioControls.razor:1`). The current card title can lead users to expect connection controls inside it. Keep Audio as the single place to connect and inspect devices.
+- The keyboard help says `Z` through `/`, but the mapping ends at `.` and includes specific black-key bindings (`Pianoer.Web/Input/BrowserComputerPianoBindings.cs:15`). C, M, and V are also action shortcuts; when computer-key playing is enabled, the notes take precedence. The current action badges do not explain that (`Pianoer.Web/Input/BrowserKeyBindings.cs:10`).
 - The imported-score and timing panels use native disclosures, labeled groups, compact helper text, existing buttons, and responsive wrapping. Reuse those styles, focus indicators, colors, and semantics; avoid a new design system or new dependencies.
 - Findings are based on source and the existing browser matrix, not a live visual or user study. Validate layout and wording in the running app before treating the proposed arrangement as final.
 
@@ -28,11 +28,11 @@ Clarify that notation focus changes the live staff and computer-key starting oct
 
 ### 1. Organize the card around tasks
 
-- [ ] Update the disclosure title, descriptive octave summary, and Audio connection cue in `PianoMapper.Web/Pages/Piano.razor`; retain the native disclosure and its current initial state.
-- [ ] Reorganize existing controls into the proposed groups using existing card patterns, with a responsive layout in `PianoMapper.Web/wwwroot/css/app.css`. Keep DOM and keyboard order consistent with the visual order; retain all callbacks, conditionals, disabled rules, and associated labels.
+- [ ] Update the disclosure title, descriptive octave summary, and Audio connection cue in `Pianoer.Web/Pages/Piano.razor`; retain the native disclosure and its current initial state.
+- [ ] Reorganize existing controls into the proposed groups using existing card patterns, with a responsive layout in `Pianoer.Web/wwwroot/css/app.css`. Keep DOM and keyboard order consistent with the visual order; retain all callbacks, conditionals, disabled rules, and associated labels.
 - **Acceptance:** All current actions and settings remain available in their existing applicable states; MIDI connection still resides in Audio; the summary identifies the octave as notation focus; the expanded panel has no horizontal page overflow at 320px and remains legible at desktop width.
 - **Verification:** Build the web project; inspect closed/open states at 320px, 768px, and a wide desktop viewport, including the available light and dark notation views. Compare card, group, button, disclosure, and focus styling with Audio and Timing & metronome. Check no score loaded and a loaded score.
-- **Dependencies:** None. **Likely files:** `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Web/wwwroot/css/app.css`. **Scope:** Small.
+- **Dependencies:** None. **Likely files:** `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Web/wwwroot/css/app.css`. **Scope:** Small.
 
 ### 2. Make keyboard input and focus understandable
 
@@ -40,7 +40,7 @@ Clarify that notation focus changes the live staff and computer-key starting oct
 - [ ] Reflect C/M/V shortcut availability when computer-key playing is enabled and explain the priority near the toggle and actions. Keep buttons operable and preserve existing shortcut routing and form-input behavior.
 - **Acceptance:** Every displayed key matches the current mapping; users can tell when C/M/V act as piano notes and how to return to shortcuts; octave limits and MIDI pitch behavior are clear; no input behavior changes.
 - **Verification:** With audio enabled, test the mapped white/black keys and C/M/V with the mode both off and on, on a focused play surface and in a focused form field; confirm buttons still work and Down/Up disable at octaves 1/8. Use existing keyboard and MIDI tests and the relevant browser-matrix scenarios.
-- **Dependencies:** Task 1. **Likely files:** `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Web/wwwroot/css/app.css` if needed. **Scope:** Small.
+- **Dependencies:** Task 1. **Likely files:** `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Web/wwwroot/css/app.css` if needed. **Scope:** Small.
 
 ### Checkpoint: Review the basic flow
 
@@ -53,7 +53,7 @@ Clarify that notation focus changes the live staff and computer-key starting oct
 - [ ] Keep error and success feedback discoverable near the relevant controls, including rejected reach values and regeneration outcomes; preserve existing announcements without creating repeated live-region chatter.
 - **Acceptance:** A user can distinguish display settings, reach profile, and score fingering actions; the reason for applicable disabled controls is available without hover; alternatives, note selection, finger/hand assignment, lock state, and save guidance are retained.
 - **Verification:** In a loaded score, enter/exit editing, select a note, change and lock a fingering, regenerate with and without locks, choose an alternative when offered, and verify save guidance. Check invalid reach input and reload persistence, exercise-active/review states, piano-roll mode, and no-score state. Compare behavior with the current browser matrix.
-- **Dependencies:** Task 1. **Likely files:** `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Web/wwwroot/css/app.css` if needed. **Scope:** Small.
+- **Dependencies:** Task 1. **Likely files:** `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Web/wwwroot/css/app.css` if needed. **Scope:** Small.
 
 ### 4. Validate and update user-facing guidance
 

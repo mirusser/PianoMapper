@@ -15,8 +15,8 @@ The result should let a pianist read ahead without notation changing underneath 
 ## Repository Context
 
 - `GrandStaffLayout.VisibleMeasureCount` fixes one rendered score window at five measures.
-- `PianoMapper.Web/Pages/Piano.razor` currently owns one `canvasScene`, one `firstVisibleMeasure`, one `GrandStaffSceneCache`, and one `ScoreCursorPlaybackState`.
-- `PianoMapper.Web/Components/PianoCanvas.razor` renders one notation canvas plus the shared waveform/spectrum controls.
+- `Pianoer.Web/Pages/Piano.razor` currently owns one `canvasScene`, one `firstVisibleMeasure`, one `GrandStaffSceneCache`, and one `ScoreCursorPlaybackState`.
+- `Pianoer.Web/Components/PianoCanvas.razor` renders one notation canvas plus the shared waveform/spectrum controls.
 - `GrandStaffSceneCache` is intentionally instance-scoped and documents the intended ownership as one cache per grand-staff view. The paired view should therefore use two cache instances rather than turning the cache into shared global state.
 - Automated score playback schedules the entire selected score once. Its JavaScript cursor maps absolute audio-clock beats into the current five-measure window; it currently disappears after leaving that window.
 - Practice rebuilds the dynamic scene every 16 ms but still composes against the same single `firstVisibleMeasure`.
@@ -38,7 +38,7 @@ The logical page changes every five selected-score measures. The physical row al
 
 ## Assumptions and Scope Boundaries
 
-- Implement this in the Blazor web client. The desktop OpenGL client has a separate `PianoMapperWindow`/`StaffRenderer` path and is not included in this plan.
+- Implement this in the Blazor web client. The desktop OpenGL client has a separate `PianoerWindow`/`StaffRenderer` path and is not included in this plan.
 - Apply the paired behavior to both **Play / restart** and **Practice**. Otherwise the main user-playing flow would retain the single-window problem.
 - Keep five measures per logical page; do not change score spacing or `GrandStaffLayout.VisibleMeasureCount`.
 - Keep free play and piano-roll behavior single-canvas and unchanged.
@@ -77,7 +77,7 @@ Introduce a small, pure paired-window calculation in the web rendering layer. Gi
 
 Derive the state directly from the absolute page rather than mutating “next page” counters. This handles exact boundaries, restarts, coarse polling, and tab throttling with one deterministic rule.
 
-Recommended type: `ScoreGrandStaffWindowPair`, with a nested immutable state value, in `PianoMapper.Web/Rendering/ScoreGrandStaffWindowPair.cs`.
+Recommended type: `ScoreGrandStaffWindowPair`, with a nested immutable state value, in `Pianoer.Web/Rendering/ScoreGrandStaffWindowPair.cs`.
 
 ### Two scenes and two caches, one score model
 
@@ -143,14 +143,14 @@ Paired-window calculation and boundary contract
 
 **Verification:**
 
-- [x] `rtk test dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreGrandStaffWindowPairTests"`
+- [x] `rtk test dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreGrandStaffWindowPairTests"`
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/ScoreGrandStaffWindowPair.cs` (new)
-- `PianoMapper.Tests/UnitTests/ScoreGrandStaffWindowPairTests.cs` (new)
+- `Pianoer.Web/Rendering/ScoreGrandStaffWindowPair.cs` (new)
+- `Pianoer.Tests/UnitTests/ScoreGrandStaffWindowPairTests.cs` (new)
 
 **Estimated scope:** Small
 
@@ -167,17 +167,17 @@ Paired-window calculation and boundary contract
 
 **Verification:**
 
-- [x] `rtk test dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
-- [x] `rtk test node --test PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- [x] `rtk test dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] `rtk test node --test Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 **Dependencies:** Task 1 defines the boundary behavior to match.
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 **Estimated scope:** Medium
 
@@ -204,17 +204,17 @@ Paired-window calculation and boundary contract
 
 **Verification:**
 
-- [x] `rtk test node --test PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- [x] `rtk test node --test Pianoer.Tests/JavaScript/canvas.test.mjs`
 - [x] Manual component lifecycle check: no console errors across load → unload → reload and staff → piano roll → staff.
 
 **Dependencies:** Tasks 1–2
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/PianoCanvas.razor`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Web/wwwroot/css/app.css`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/Components/PianoCanvas.razor`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Web/wwwroot/css/app.css`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 **Estimated scope:** Medium
 
@@ -236,16 +236,16 @@ Manual Previous/Next should move one logical five-measure page while idle, updat
 
 **Verification:**
 
-- [x] `rtk test dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~PianoTests|FullyQualifiedName~ScoreGrandStaffWindowPairTests|FullyQualifiedName~GrandStaffSceneCacheTests|FullyQualifiedName~BrowserScorePlaybackTests"`
+- [x] `rtk test dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~PianoTests|FullyQualifiedName~ScoreGrandStaffWindowPairTests|FullyQualifiedName~GrandStaffSceneCacheTests|FullyQualifiedName~BrowserScorePlaybackTests"`
 - [ ] Manual Play / restart check with a score longer than 15 measures confirms upper → lower → upper → lower behavior without an audible restart.
 
 **Dependencies:** Tasks 1–3
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/PianoTests.cs`
-- `PianoMapper.Web/Components/PianoCanvas.razor` only if parameter naming needs final alignment
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/PianoTests.cs`
+- `Pianoer.Web/Components/PianoCanvas.razor` only if parameter naming needs final alignment
 
 **Estimated scope:** Medium
 
@@ -274,16 +274,16 @@ Manual Previous/Next should move one logical five-measure page while idle, updat
 
 **Verification:**
 
-- [x] `rtk test dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~BrowserPracticeCoordinatorTests|FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~PianoTests"`
+- [x] `rtk test dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~BrowserPracticeCoordinatorTests|FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~PianoTests"`
 - [x] Manual Practice check covers count-in, two boundary crossings, verdicts, held notes, abort, retry, and finish.
 
 **Dependencies:** Task 4
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/PianoTests.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs` if an additional integration-level ownership case is needed
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/PianoTests.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs` if an additional integration-level ownership case is needed
 
 **Estimated scope:** Medium
 
@@ -309,8 +309,8 @@ Manual Previous/Next should move one logical five-measure page while idle, updat
 
 **Files likely touched:**
 
-- `PianoMapper.Web/wwwroot/css/app.css`
-- `PianoMapper.Web/Components/PianoCanvas.razor`
+- `Pianoer.Web/wwwroot/css/app.css`
+- `Pianoer.Web/Components/PianoCanvas.razor`
 - `docs/browser-test-matrix.md`
 - `README.md`
 
@@ -319,9 +319,9 @@ Manual Previous/Next should move one logical five-measure page while idle, updat
 ### Final Checkpoint
 
 - [x] Focused paired-window, renderer, cursor, playback, and Practice tests pass.
-- [x] `rtk test node --test PianoMapper.Tests/JavaScript/*.test.mjs`
-- [x] `rtk test dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`
-- [x] `rtk summary dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk test node --test Pianoer.Tests/JavaScript/*.test.mjs`
+- [x] `rtk test dotnet test Pianoer.Tests/Pianoer.Tests.csproj`
+- [x] `rtk summary dotnet build Pianoer.slnx --configuration Release`
 - [ ] Manual long-score playback completes multiple upper/lower handoffs with continuous audio.
 - [x] Manual short-score and partial-final-page cases match the documented behavior.
 - [x] Manual responsive and accessibility checks pass with no console errors.
@@ -348,27 +348,27 @@ Manual Previous/Next should move one logical five-measure page while idle, updat
 
 | File | Purpose |
 |---|---|
-| `PianoMapper.Web/Rendering/ScoreGrandStaffWindowPair.cs` | Pure page-to-physical-row calculation. |
-| `PianoMapper.Web/Pages/Piano.razor` | Own paired state/scenes/caches/cursors and coordinate playback, Practice, navigation, and resets. |
-| `PianoMapper.Web/Components/PianoCanvas.razor` | Render and manage the optional second score canvas and row labels. |
-| `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs` | Enforce half-open cursor/indicator window ownership. |
-| `PianoMapper.Web/wwwroot/js/canvas.js` | Score-only canvas initialization, cursor animation condition, and half-open cursor ownership. |
-| `PianoMapper.Web/wwwroot/css/app.css` | Paired score-row layout and responsive heights. |
-| `PianoMapper.Tests/UnitTests/ScoreGrandStaffWindowPairTests.cs` | Deterministic paging tests. |
-| `PianoMapper.Tests/UnitTests/PianoTests.cs` | Page-level policy/navigation reset tests where expressible without component infrastructure. |
-| `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs` | C# boundary/overlay ownership tests. |
-| `PianoMapper.Tests/JavaScript/canvas.test.mjs` | Multi-canvas lifecycle, cursor ownership, and animation tests. |
+| `Pianoer.Web/Rendering/ScoreGrandStaffWindowPair.cs` | Pure page-to-physical-row calculation. |
+| `Pianoer.Web/Pages/Piano.razor` | Own paired state/scenes/caches/cursors and coordinate playback, Practice, navigation, and resets. |
+| `Pianoer.Web/Components/PianoCanvas.razor` | Render and manage the optional second score canvas and row labels. |
+| `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs` | Enforce half-open cursor/indicator window ownership. |
+| `Pianoer.Web/wwwroot/js/canvas.js` | Score-only canvas initialization, cursor animation condition, and half-open cursor ownership. |
+| `Pianoer.Web/wwwroot/css/app.css` | Paired score-row layout and responsive heights. |
+| `Pianoer.Tests/UnitTests/ScoreGrandStaffWindowPairTests.cs` | Deterministic paging tests. |
+| `Pianoer.Tests/UnitTests/PianoTests.cs` | Page-level policy/navigation reset tests where expressible without component infrastructure. |
+| `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs` | C# boundary/overlay ownership tests. |
+| `Pianoer.Tests/JavaScript/canvas.test.mjs` | Multi-canvas lifecycle, cursor ownership, and animation tests. |
 | `docs/browser-test-matrix.md` | Manual long-score and responsive regression matrix. |
 | `README.md` | User-visible web feature description. |
 
 ## Explicitly Unchanged Unless New Evidence Requires It
 
-- `PianoMapper.Core/Rendering/GrandStaffLayout.cs`
-- `PianoMapper.Core/Music/ScorePlayback.cs`
-- `PianoMapper.Web/Playback/BrowserScorePlayback.cs`
-- `PianoMapper.Web/Playback/ScoreMeasureRange.cs`
+- `Pianoer.Core/Rendering/GrandStaffLayout.cs`
+- `Pianoer.Core/Music/ScorePlayback.cs`
+- `Pianoer.Web/Playback/BrowserScorePlayback.cs`
+- `Pianoer.Web/Playback/ScoreMeasureRange.cs`
 - MusicXML parsing and score model types
-- Desktop `PianoMapperWindow` and `StaffRenderer`
+- Desktop `PianoerWindow` and `StaffRenderer`
 
 ## Confirmed Decisions
 

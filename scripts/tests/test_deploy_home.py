@@ -455,7 +455,7 @@ class MeasureTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.address = f"http://127.0.0.1:{server.server_port}"
-        self.pdf = REPOSITORY / "PianoMapper.Tests" / "Fixtures" / "ai-score-import" / "clean.pdf"
+        self.pdf = REPOSITORY / "Pianoer.Tests" / "Fixtures" / "ai-score-import" / "clean.pdf"
 
     def measure(self, secret="a-secret"):
         return subprocess.run(["bash", MEASURE, self.address, self.pdf], env={**os.environ, "PROXY_SECRET": secret}, text=True,

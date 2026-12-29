@@ -37,14 +37,14 @@ After an image import produces an Audiveris MusicXML file, use a vision-capable 
 - [x] Assemble a small, redistributable fixture set of source images, known-good MusicXML and known Audiveris errors covering pitches, rhythm, rests, chords, both staves and fingering; include a clean score and dense/multi-system score. Document how each comparison is judged.
 - [x] Define stable correction addressing and a versioned bounded response contract, including no-change, uncertainty, incomplete coverage and unsupported edits. Define an initial explicit set of edit operations after inspecting representative XML; do not assume every error can be fixed.
 - **Acceptance:** Fixtures distinguish true corrections from introduced regressions; contract addresses repeated notes and chords unambiguously and specifies refusal/failure outcomes.
-- **Verification:** Review fixtures against source image manually; contract examples cover duplicates, ambiguous targets and malformed output. Dependencies: none. Likely areas: test fixtures, `PianoMapper.Server/Omr`.
+- **Verification:** Review fixtures against source image manually; contract examples cover duplicates, ambiguous targets and malformed output. Dependencies: none. Likely areas: test fixtures, `Pianoer.Server/Omr`.
 
 ### 2. Retain and retrieve paired MusicXML artifacts
 
 - [x] Extend the repository's existing database initialization/versioning conventions to store bounded `.mxl` bytes and a relation between the two score versions; preserve compatibility with existing score records and their CRUD flows. Avoid a global title uniqueness requirement.
 - [x] Add a transactional pair creation operation and authorized-by-existing-app access to retrieve/download each artifact. Make repeat requests idempotent with an import identifier; define deletion behavior so deleting one version does not unexpectedly delete the other.
 - **Acceptance:** Original and improved files round-trip byte for byte, remain separately loadable, and are independently named; old records still load without an artifact. A failed second insert leaves no partial pair.
-- **Verification:** PostgreSQL integration tests cover transaction rollback, duplicate/retry behavior, retrieval, missing artifacts, migration/upgrade and independent delete. Dependencies: task 1. Likely areas: `PianoMapper.Server/Persistence`, saved-score endpoints/contracts, integration tests.
+- **Verification:** PostgreSQL integration tests cover transaction rollback, duplicate/retry behavior, retrieval, missing artifacts, migration/upgrade and independent delete. Dependencies: task 1. Likely areas: `Pianoer.Server/Persistence`, saved-score endpoints/contracts, integration tests.
 
 ### Checkpoint A
 

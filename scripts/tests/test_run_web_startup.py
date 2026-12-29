@@ -74,6 +74,7 @@ class RunWebStartupTests(unittest.TestCase):
             "XDG_CONFIG_HOME": str(self.state),
             "AiScoreReview__Enabled": "false",
             "Omr__AudiverisExecutable": "/bin/true",
+            "Omr__PdfRendererClassPath": "/test/pdfbox.jar",
         })
         self.environment.pop("ConnectionStrings__PianoMapper", None)
         self.environment.pop("TESSDATA_PREFIX", None)
@@ -97,7 +98,7 @@ class RunWebStartupTests(unittest.TestCase):
     def test_build_and_postgres_overlap_and_both_finish_before_run(self):
         result = self.run_script()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build", self.calls())
+        self.assertIn("dotnet run --project Pianoer.Server/Pianoer.Server.csproj --no-build", self.calls())
 
     def test_postgres_failure_does_not_run_app(self):
         self.environment["TEST_DOCKER_FAIL"] = "1"
@@ -119,7 +120,7 @@ class RunWebStartupTests(unittest.TestCase):
         self.assertEqual(
             [
                 "dotnet dev-certs https --quiet",
-                "dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build -- --example",
+                "dotnet run --project Pianoer.Server/Pianoer.Server.csproj --no-build -- --example",
             ],
             [call for call in self.calls() if not call.startswith("curl")],
         )
@@ -129,7 +130,7 @@ class RunWebStartupTests(unittest.TestCase):
         result = self.run_script("--no-build", "--", "--example")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(
-            "dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build -- --example",
+            "dotnet run --project Pianoer.Server/Pianoer.Server.csproj --no-build -- --example",
             self.calls(),
         )
         self.assertFalse(any(call.startswith("dotnet build") for call in self.calls()))
@@ -140,7 +141,7 @@ class RunWebStartupTests(unittest.TestCase):
         self.assertEqual(
             [
                 "dotnet dev-certs https --quiet",
-                "dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build",
+                "dotnet run --project Pianoer.Server/Pianoer.Server.csproj --no-build",
             ],
             self.calls()[-2:],
         )

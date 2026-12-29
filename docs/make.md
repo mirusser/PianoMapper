@@ -1,6 +1,8 @@
-# Running PianoMapper with `make`
+# Running Pianoer with `make`
 
 `make` is the recommended way to run the complete browser app: it starts PostgreSQL, makes sure Audiveris (image recognition) is available, and starts the hosted app. Run every command from the repository root.
+
+Pianoer retains the earlier PianoMapper storage and deployment identifiers so existing browser data, database connections and hosted installations continue to work after the rename.
 
 ## Targets
 
@@ -8,7 +10,7 @@
 | --- | --- | --- |
 | `make` (same as `make run`) | Starts PostgreSQL and Audiveris, then runs the app with `dotnet run` in Development. The browser client runs on the .NET WebAssembly interpreter. | Yes, unless `ConnectionStrings__PianoMapper` is set |
 | `make run-release` | The same prerequisites, then publishes the browser client in Release with WebAssembly AOT and serves it from the published output. | Yes, unless `ConnectionStrings__PianoMapper` is set |
-| `make publish-release` | Only publishes the AOT build to `PianoMapper.Server/bin/Release/net11.0/publish-aot/`. Does not start anything. | No |
+| `make publish-release` | Only publishes the AOT build to `Pianoer.Server/bin/Release/net11.0/publish-aot/`. Does not start anything. | No |
 
 `make` is the default goal, so a bare `make` runs `make run`.
 
@@ -31,7 +33,7 @@
 6. Installs the checksum-verified PDFBox 3.0.8 and JBIG2 libraries into `.tools/` on first use and exports `Omr__PdfRendererClassPath` and `Omr__JavaExecutable` unless already set. All PDFs need local screening. Without Java, the app starts with PDF import unavailable.
 7. Exports `Omr__OemerExecutable` when `scripts/install-oemer.sh` has created the repo-local copy.
 8. Creates the .NET HTTPS development certificate when it is missing or expired (`dotnet dev-certs https`). See [HTTPS](#https).
-9. Runs `dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`. It listens on all network interfaces, so a phone on the same network can open it too. See [HTTPS](#https).
+9. Runs `dotnet run --project Pianoer.Server/Pianoer.Server.csproj`, using the completed build when the default Docker-backed development path was taken. The launch profile serves the app at `https://localhost:5443` in Development, and also at `http://localhost:5080`. It listens on all network interfaces, so a phone on the same network can open it too. See [HTTPS](#https).
 
 Then open the app, click or tap anywhere if a message asks you to, and connect your MIDI keyboard if you have one.
 
@@ -40,10 +42,10 @@ Then open the app, click or tap anywhere if a message asks you to, and connect y
 `make run-release` does steps 1 to 7 above, then runs `scripts/publish-aot.sh --run`:
 
 1. On first use, downloads a pinned .NET SDK 11.0.101 (about 200 MiB, checksum-verified) and the `wasm-tools` workload (about 360 MiB) into `.tools/`. Together they use about 2 GiB on disk. The script installs the workload into the local SDK so AOT publishing can run with regular user permissions.
-2. Publishes with `-p:RunAOTCompilation=true` into `PianoMapper.Server/bin/Release/net11.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes, and an unchanged relaunch takes seconds.
+2. Publishes with `-p:RunAOTCompilation=true` into `Pianoer.Server/bin/Release/net11.0/publish-aot/`, keeping its intermediates in `obj/aot/`. The first publish takes a few minutes, and an unchanged relaunch takes seconds.
 3. Creates the HTTPS development certificate when it is missing or expired, and starts the published server in Production from that directory, on `https://localhost:5443` and `http://localhost:5080`.
 
-Trade-offs: the browser downloads more (about 5.8 MiB compressed instead of 2.8 MiB for a plain Release publish, 26 MiB instead of 8.9 MiB unpacked) and every code change recompiles. After rebuilding, **close every PianoMapper tab and reopen it**; the offline service worker keeps serving the previous build to a plain reload.
+Trade-offs: the browser downloads more (about 5.8 MiB compressed instead of 2.8 MiB for a plain Release publish, 26 MiB instead of 8.9 MiB unpacked) and every code change recompiles. After rebuilding, **close every Pianoer tab and reopen it**; the offline service worker keeps serving the previous build to a plain reload.
 
 ## HTTPS
 
@@ -112,8 +114,9 @@ Arguments are not forwarded by `make`. To pass extra arguments to the app, call 
 - **Stop the app**: `Ctrl+C` in the terminal running `make`.
 - **Stop PostgreSQL**: `docker compose down`. The data volume is kept. `docker compose down --volumes` also deletes server-side AI import records, remembered OpenRouter key records and any legacy shared scores and progress. Your current browser library and progress are stored separately in IndexedDB.
 - **Free the AOT toolchain**: `rm -rf .tools/dotnet-sdk-11.0.101`. It is downloaded again on the next `make run-release`.
-- **Remove the AOT build output**: delete `PianoMapper.Server/bin/Release/net11.0/publish-aot/` and the `obj/aot/` folder inside each project (about 330 MiB of intermediates).
+- **Remove the AOT build output**: delete `Pianoer.Server/bin/Release/net11.0/publish-aot/` and the `obj/aot/` folder inside each project (about 330 MiB of intermediates).
 - **Run without Docker**: point `ConnectionStrings__PianoMapper` at any PostgreSQL you have, then `make`.
+- **Run the standalone browser app** without Docker or image recognition: `dotnet run --project Pianoer.Web/Pianoer.Web.csproj --urls http://127.0.0.1:5080`, then open `http://127.0.0.1:5080`.
 
 ## Alternate image recognizer (oemer)
 
@@ -133,18 +136,18 @@ The script needs [`uv`](https://docs.astral.sh/uv/), which fetches Python 3.13 i
 To put the app online, follow [deployment](deployment.md). To do it by hand, publish the standalone PWA when MusicXML import is enough:
 
 ```bash
-dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release
+dotnet publish Pianoer.Web/Pianoer.Web.csproj --configuration Release
 ```
 
-Serve `PianoMapper.Web/bin/Release/net11.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA imports MusicXML, keeps scores and history in IndexedDB and offers portable backup and restore without a server. On the first visit, stay online until **Device storage** shows **Ready** under **Offline access** for the app and all piano sounds.
+Serve `Pianoer.Web/bin/Release/net11.0/publish/wwwroot/` as static HTTPS files. Configure the host to return `index.html` for client-side routes, and keep `<base href="/">` unless you deploy under a subdirectory. The PWA imports MusicXML, keeps scores and history in IndexedDB and offers portable backup and restore without a server. On the first visit, stay online until **Device storage** shows **Ready** under **Offline access** for the app and all piano sounds.
 
 For image recognition, publish the server instead and set `ConnectionStrings__PianoMapper` before starting it:
 
 ```bash
-dotnet publish PianoMapper.Server/PianoMapper.Server.csproj --configuration Release
+dotnet publish Pianoer.Server/Pianoer.Server.csproj --configuration Release
 ```
 
 ## Related
 
-- [README quick start](../README.md#-quick-start).
+- [Pianoer overview](../README.md).
 - [Remote access](remote-access.md) for running the app on another machine.

@@ -5,12 +5,12 @@ Validated on 2026-10-08, after a review of the first implementation, a follow-up
 ## Commands run
 
 ```bash
-rtk proxy dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'FullyQualifiedName~Fingering'
-rtk proxy dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'FullyQualifiedName~ScoreFingeringGeneratorTests'
-rtk proxy dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ScoreFingering|FullyQualifiedName~FingeringProfile|FullyQualifiedName~BrowserFingeringProfileStore|FullyQualifiedName~ScoreNoteAddressResolver'
-rtk proxy dotnet build PianoMapper.slnx --configuration Release
-rtk proxy dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --configuration Release --no-build --filter 'Category!=Integration&Category!=LiveApi'
-rtk proxy node --test PianoMapper.Tests/JavaScript/*.test.mjs
+rtk proxy dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'FullyQualifiedName~Fingering'
+rtk proxy dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'FullyQualifiedName~ScoreFingeringGeneratorTests'
+rtk proxy dotnet test Pianoer.Tests/Pianoer.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ScoreFingering|FullyQualifiedName~FingeringProfile|FullyQualifiedName~BrowserFingeringProfileStore|FullyQualifiedName~ScoreNoteAddressResolver'
+rtk proxy dotnet build Pianoer.slnx --configuration Release
+rtk proxy dotnet test Pianoer.Tests/Pianoer.Tests.csproj --configuration Release --no-build --filter 'Category!=Integration&Category!=LiveApi'
+rtk proxy node --test Pianoer.Tests/JavaScript/*.test.mjs
 ```
 
 | Check | Result |
@@ -79,7 +79,7 @@ The suite grew to 705 fingering tests (2,778 in the fast suite), 432 of them one
 | Coordinator tests (added) | 5 | 2 | generate and retry with a too-narrow profile |
 | `fingering-profile.test.mjs` | 5 | 4 | |
 
-Line coverage of the fingering files in `PianoMapper.Core/Music` and `PianoMapper.Web/Practice` (measured with the built-in Microsoft code-coverage collector over the fast suite, no package added) went from 98.5% to 97.1% and branch coverage from 96.9% to 95.8%; the lines no longer run are guards and accessors (an invalid hand assignment, a negative note index in a lock, `GetHand` on an unknown hand, the `JSException` catch in `SaveAsync`, and the coordinator's `FingeringProfile` getter, which has no production caller). Each of these was broken in turn in `ScoreFingeringGenerator`, the profile, settings, session, store and resolver code (the thumb-pass cost and its two supporting terms, tempo scaling of the pass cost, re-strike, lock address mapping, default maximum of 9 and 10, the other-pair limit, `TryEditReach` keeping a rejected value, the lock de-duplication, tie-conflict address, the linear-time search, finger order) and at least one kept test failed each time.
+Line coverage of the fingering files in `Pianoer.Core/Music` and `Pianoer.Web/Practice` (measured with the built-in Microsoft code-coverage collector over the fast suite, no package added) went from 98.5% to 97.1% and branch coverage from 96.9% to 95.8%; the lines no longer run are guards and accessors (an invalid hand assignment, a negative note index in a lock, `GetHand` on an unknown hand, the `JSException` catch in `SaveAsync`, and the coordinator's `FingeringProfile` getter, which has no production caller). Each of these was broken in turn in `ScoreFingeringGenerator`, the profile, settings, session, store and resolver code (the thumb-pass cost and its two supporting terms, tempo scaling of the pass cost, re-strike, lock address mapping, default maximum of 9 and 10, the other-pair limit, `TryEditReach` keeping a rejected value, the lock de-duplication, tie-conflict address, the linear-time search, finger order) and at least one kept test failed each time.
 
 ## Manual checks
 

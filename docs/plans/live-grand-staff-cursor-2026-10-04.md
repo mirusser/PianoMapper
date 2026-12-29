@@ -31,9 +31,9 @@ Project the cursor line out of the live grand-staff scene and expose a small cur
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Rendering/LiveGrandStaffCursorState.cs`
-- `PianoMapper.Tests/UnitTests/PianoTests.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Rendering/LiveGrandStaffCursorState.cs`
+- `Pianoer.Tests/UnitTests/PianoTests.cs`
 
 ### Task 2: Animate the live cursor in the existing DOM overlay
 
@@ -52,9 +52,9 @@ Extend the canvas module and component cursor handoff with a live-cursor mode. M
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/PianoCanvas.razor`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/Components/PianoCanvas.razor`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 ### Task 3: Gate the free-play visualization render
 

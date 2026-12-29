@@ -33,8 +33,8 @@ jobs:
 
       - name: Test
         run: |
-          dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
-          node --test PianoMapper.Tests/JavaScript/*.test.mjs
+          dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+          node --test Pianoer.Tests/JavaScript/*.test.mjs
           python3 -m unittest scripts/tests/test_deploy_aws.py scripts/tests/test_deploy_home.py
 
       - name: Build
@@ -52,7 +52,7 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pianomapper-server:latest"
           docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin <<<"${GITHUB_TOKEN}"
           docker build --pull --tag "${image}" --file deploy/aws/server/Dockerfile \
-              PianoMapper.Server/bin/Release/net11.0/publish-aot
+              Pianoer.Server/bin/Release/net11.0/publish-aot
           docker push "${image}"
 
       - name: Publish the site

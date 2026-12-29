@@ -7,7 +7,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 ## Architecture Decisions
 
 - **Spacebar-clear removes the corresponding entries from `NoteTimeline` outright** (bar disappears immediately) rather than freezing them at their actual stop time. Matches the existing "space stops everything" intent and avoids adding mutable stop-time state to the otherwise-immutable `NoteInstance`.
-- **`PianoMapperWindow` orchestrates the fix**, not `AudioDispatcher`: `AudioDispatcher` stays unaware of `NoteTimeline` (existing, deliberate decoupling from Phase 2). The window already holds references to both `activeNotes`/`activeNotesLock` and `noteTimeline`, so it snapshots the notes being cleared (under `activeNotesLock`) and tells `noteTimeline` to drop them, synchronously — no need to route this through the audio thread's `Enqueue`.
+- **`PianoerWindow` orchestrates the fix**, not `AudioDispatcher`: `AudioDispatcher` stays unaware of `NoteTimeline` (existing, deliberate decoupling from Phase 2). The window already holds references to both `activeNotes`/`activeNotesLock` and `noteTimeline`, so it snapshots the notes being cleared (under `activeNotesLock`) and tells `noteTimeline` to drop them, synchronously — no need to route this through the audio thread's `Enqueue`.
 - **`NoteInstance` becomes a `sealed record`** (still non-positional, same required `init` properties) rather than a plain class — mechanical, low-risk, matches code-standards' DTO guidance. Reviewed for equality-semantics risk: see Risks.
 
 ## Task List
@@ -29,7 +29,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 **Dependencies:** None
 
-**Files likely touched:** `PianoMapper/NoteTimeline.cs`, `PianoMapper/PianoMapperWindow.cs`, `PianoMapper.Tests/UnitTests/NoteTimelineTests.cs`
+**Files likely touched:** `Pianoer/NoteTimeline.cs`, `Pianoer/PianoerWindow.cs`, `Pianoer.Tests/UnitTests/NoteTimelineTests.cs`
 
 **Estimated scope:** S
 
@@ -38,7 +38,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 **Acceptance criteria:**
 - [x] `NoteInstance` is declared as `public sealed record NoteInstance` with the same property shape (no positional-record syntax forced on callers).
-- [x] `PianoMapperWindow.cs`'s `activeNotes.Remove(note)` still removes exactly the intended instance under the record's value-equality semantics (verify, don't assume — see Risks). *(Confirmed via new test `Remove_NotesWithIdenticalMetadataButDifferentSourceId_OnlyRemovesMatchingInstance`: `SourceId`/`BufferId` are unique per note since they come from `AL.GenSource()`/`AL.GenBuffer()`, so value equality never collapses two distinct notes.)*
+- [x] `PianoerWindow.cs`'s `activeNotes.Remove(note)` still removes exactly the intended instance under the record's value-equality semantics (verify, don't assume — see Risks). *(Confirmed via new test `Remove_NotesWithIdenticalMetadataButDifferentSourceId_OnlyRemovesMatchingInstance`: `SourceId`/`BufferId` are unique per note since they come from `AL.GenSource()`/`AL.GenBuffer()`, so value equality never collapses two distinct notes.)*
 
 **Verification:**
 - [x] `dotnet build` succeeds.
@@ -46,7 +46,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 **Dependencies:** None (recommend doing after Task 1 to avoid two in-flight edits to code that constructs `NoteInstance`)
 
-**Files likely touched:** `PianoMapper/NoteInstance.cs`
+**Files likely touched:** `Pianoer/NoteInstance.cs`
 
 **Estimated scope:** XS
 
@@ -64,7 +64,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 **Dependencies:** None
 
-**Files likely touched:** `PianoMapper/Rendering/PianoRollLayout.cs`, `PianoMapper.Tests/UnitTests/PianoRollLayoutTests.cs`
+**Files likely touched:** `Pianoer/Rendering/PianoRollLayout.cs`, `Pianoer.Tests/UnitTests/PianoRollLayoutTests.cs`
 
 **Estimated scope:** S
 
@@ -80,7 +80,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 **Dependencies:** None (touches the same test file as Task 1's new test — sequence after Task 1 to avoid overlapping edits)
 
-**Files likely touched:** `PianoMapper.Tests/UnitTests/NoteTimelineTests.cs`
+**Files likely touched:** `Pianoer.Tests/UnitTests/NoteTimelineTests.cs`
 
 **Estimated scope:** XS
 
@@ -96,7 +96,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 **Dependencies:** None
 
-**Files likely touched:** `PianoMapper/NoteTimeline.cs`, `PianoMapper.Tests/UnitTests/NoteTimelineTests.cs`
+**Files likely touched:** `Pianoer/NoteTimeline.cs`, `Pianoer.Tests/UnitTests/NoteTimelineTests.cs`
 
 **Estimated scope:** S
 
@@ -111,7 +111,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 **Description:** `docs/plans/opentk-synced-visualization.md`'s Task 2.1/2.2 "Files likely touched" lists don't match what was actually built, and Task 2.1's description still says "shared `Stopwatch`" though the implementation uses `TimeProvider`.
 
 **Acceptance criteria:**
-- [x] Task 2.1 "Files likely touched" lists `NoteTimeline.cs` and `PianoMapperWindow.cs`; drops `AudioDispatcher.cs`/`Program.cs` if they remain untouched after Phase 1. *(Confirmed still untouched by Phase 1 remediation.)*
+- [x] Task 2.1 "Files likely touched" lists `NoteTimeline.cs` and `PianoerWindow.cs`; drops `AudioDispatcher.cs`/`Program.cs` if they remain untouched after Phase 1. *(Confirmed still untouched by Phase 1 remediation.)*
 - [x] Task 2.2 "Files likely touched" includes `PianoRollLayout.cs` and `BarRect.cs` alongside `PianoRollRenderer.cs`.
 - [x] Task 2.1's description reflects the actual `TimeProvider`-based clock instead of "shared Stopwatch."
 
@@ -125,13 +125,13 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 **Estimated scope:** XS
 
 #### Task 7: Refresh `README.md`
-**Description:** `README.md` still describes PianoMapper as a console app with `ConsolePlot` waveform plotting and `.NET SDK 9.0` — none of which is current.
+**Description:** `README.md` still describes Pianoer as a console app with `ConsolePlot` waveform plotting and `.NET SDK 9.0` — none of which is current.
 
 **Acceptance criteria:**
 - [x] README describes the current windowed OpenTK app (GameWindow + piano-roll), not a console app.
 - [x] `.NET SDK 9.0` corrected to `10.0`.
 - [x] The `ConsolePlot` line is removed or corrected to reflect current behavior. *(Corrected: still present as `PCM.VisualizeWave`, noted as ad-hoc/not wired into the main loop — confirmed by grep that it's unreferenced elsewhere.)*
-- [x] README documents how to run tests (`dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`).
+- [x] README documents how to run tests (`dotnet test Pianoer.Tests/Pianoer.Tests.csproj`).
 
 **Verification:**
 - [x] Manual proofread against the app's actual current behavior and project files.
@@ -152,7 +152,7 @@ Verification of Phase 2 (`docs/plans/opentk-synced-visualization.md`, Tasks 2.1/
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Converting `NoteInstance` to a `record` switches `List<NoteInstance>.Remove` (used in `PianoMapperWindow.cs` audio cleanup) from reference to value equality | Low-Med | Task 2's acceptance criteria explicitly require confirming `Remove` still targets the correct instance; each note's `StartTime` is effectively unique in practice, but this must be verified, not assumed |
+| Converting `NoteInstance` to a `record` switches `List<NoteInstance>.Remove` (used in `PianoerWindow.cs` audio cleanup) from reference to value equality | Low-Med | Task 2's acceptance criteria explicitly require confirming `Remove` still targets the correct instance; each note's `StartTime` is effectively unique in practice, but this must be verified, not assumed |
 | Fixing the Blocker (Task 1) needs a consistent read of `activeNotes` before `AudioDispatcher.ClearActiveNotes` asynchronously clears it on the audio thread — a race is possible if the snapshot isn't taken correctly | Med | Task 1 must snapshot under `activeNotesLock` before enqueuing the clear; its test must assert no dropped or duplicated removals |
 | Nice-to-have findings (parameter-list smell in `NoteTimeline.Add`, missing constant-rationale comments, `var`-on-primitives style, `activeNotesLock` typed as `object`, flat `NoteColor`, missing fencepost tests) are left unaddressed | Low | Explicitly deferred — see Open Questions |
 

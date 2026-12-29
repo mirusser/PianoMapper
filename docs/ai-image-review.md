@@ -6,7 +6,7 @@ Direct MusicXML imports, the standalone PWA, and the [alternate recognizer](user
 
 ## Using it
 
-1. Create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) just for PianoMapper and give it a low credit limit.
+1. Create an [OpenRouter API key](https://learn.openrouter.ai/courses/first-request/create-an-api-key) just for Pianoer and give it a low credit limit.
 2. Open the HTTPS app on a server you trust. In the **Scores** panel, open **Options** and paste the key into **OpenRouter key**. **Use for one hour** keeps it active until you reload or close the page, the server restarts, or the hour ends. On a private device, you can instead select **Remember on this device** and **Save key**. The app clears the field when you submit it.
 3. Select **AI review for imports** before choosing a file. The choice resets after that file. MusicXML remains available without the server.
 
@@ -139,7 +139,7 @@ The release quality threshold isn't decided yet.
 ## Data handling
 
 - The server receives the raw key over HTTPS on submission and authenticates to OpenRouter using the Bearer header. Keep request bodies, cookies and key headers out of any proxy or diagnostic logs.
-- The page keeps the temporary sealed token or remembered device reference in memory. PianoMapper leaves both out of browser storage and app backups. **Forget** clears the temporary page token. A copied temporary token and its matching cookie can still work until expiry.
+- The page keeps the temporary sealed token or remembered device reference in memory. Pianoer leaves both out of browser storage and app backups. **Forget** clears the temporary page token. A copied temporary token and its matching cookie can still work until expiry.
 - To stop every copy, delete or rotate the key at [openrouter.ai](https://openrouter.ai/settings/keys). The server checks the key with OpenRouter before each import, so a sealed copy of a deleted key stops working.
 - Each import needs a header and the matching random `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Remembering makes the cookie persistent. Protect it like a password because it can restore the reference. Saving in another tab replaces the cookie.
 - With explicit consent, PostgreSQL stores the encrypted key bound to a hash of the device cookie and two expiration times. Expired entries cannot authorize imports. The server removes expired rows when it next looks up or saves a remembered key. **Forget** deletes the matching row and clears the cookie. Clearing site data alone can leave a row until expiry. Database backups can retain older ciphertext. See [OWASP secrets management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
@@ -155,7 +155,7 @@ See the [key submission, restoration, removal and import routes](http-api.md#sco
 
 ## Live evaluation
 
-The [complex PDF corpus](../PianoMapper.Tests/Fixtures/complex-score-import/README.md) contains freely licensed real scores, captured Audiveris output and a separate opt-in live evaluation that actually runs PDF recognition, rendering and model review. It records the original and improved archives and per-case outcomes for manual comparison.
+The [complex PDF corpus](../Pianoer.Tests/Fixtures/complex-score-import/README.md) contains freely licensed real scores, captured Audiveris output and a separate opt-in live evaluation that actually runs PDF recognition, rendering and model review. It records the original and improved archives and per-case outcomes for manual comparison.
 
 The live fixture evaluation runs apart from ordinary tests, calls OpenRouter directly with a key you pass in, and can cost money. Set a credit limit on the key, export `AiScoreReview__Model` (for example with `set -a; . ~/.config/pianomapper-ai.env; set +a`) and the key as `OPENROUTER_API_KEY`, then run:
 
@@ -163,7 +163,7 @@ The live fixture evaluation runs apart from ordinary tests, calls OpenRouter dir
 read -r -s -p 'OpenRouter API key: ' OPENROUTER_API_KEY && printf '\n' && export OPENROUTER_API_KEY
 PIANOMAPPER_LIVE_AI_EVALUATION=1 \
 PIANOMAPPER_AI_EVALUATION_OUTPUT=/tmp/pianomapper-ai-evaluation \
-dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'FullyQualifiedName~LiveAiScoreReviewEvaluationTests' --logger 'console;verbosity=detailed'
+dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'FullyQualifiedName~LiveAiScoreReviewEvaluationTests' --logger 'console;verbosity=detailed'
 ```
 
 - `PIANOMAPPER_AI_EVALUATION_OUTPUT` must be an absolute path. The per-case summary lines appear only with `verbosity=detailed`.

@@ -2,7 +2,7 @@
 
 ## Overview
 
-PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM.GeneratePianoWave`), plays it via OpenAL on a dedicated thread (`AudioDispatcher`), and draws one static ASCII plot of the first 10ms (`PCM.VisualizeWave`) — a snapshot at trigger time, not a live view. The goal is a real window (OpenTK, already a transitive dependency via the `OpenTK` package) showing a piano-roll and an oscilloscope/spectrum that stay in sync with what's actually playing, as a learning tool for music theory and electronic-music sound design.
+Pianoer is currently a console app: a key press generates a PCM buffer (`PCM.GeneratePianoWave`), plays it via OpenAL on a dedicated thread (`AudioDispatcher`), and draws one static ASCII plot of the first 10ms (`PCM.VisualizeWave`) — a snapshot at trigger time, not a live view. The goal is a real window (OpenTK, already a transitive dependency via the `OpenTK` package) showing a piano-roll and an oscilloscope/spectrum that stay in sync with what's actually playing, as a learning tool for music theory and electronic-music sound design.
 
 ## Architecture Decisions
 
@@ -20,7 +20,7 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 **Description:** Create a `GameWindow` subclass that opens a window and runs an update/render loop at a fixed rate, replacing `Program.cs`'s `while(true)` console-polling loop. Console logging (`Console.WriteLine`) can stay for now — window and console coexist fine.
 
 **Acceptance criteria:**
-- [ ] Running the app opens a window (e.g. titled "PianoMapper") that stays open until closed or Escape is pressed.
+- [ ] Running the app opens a window (e.g. titled "Pianoer") that stays open until closed or Escape is pressed.
 - [ ] The existing note pipeline (`AudioDispatcher` → OpenAL playback) still fires from key input, now read via OpenTK instead of `Console.ReadKey`.
 - [ ] Octave switching still works via the new input path.
 
@@ -30,7 +30,7 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 
 **Dependencies:** None
 
-**Files likely touched:** `PianoMapper/Program.cs`, new `PianoMapper/PianoMapperWindow.cs`
+**Files likely touched:** `Pianoer/Program.cs`, new `Pianoer/PianoerWindow.cs`
 
 **Estimated scope:** M
 
@@ -48,7 +48,7 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 
 **Dependencies:** Task 1.1
 
-**Files likely touched:** `PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Consts.cs` (if the key type changes from `ConsoleKey`)
+**Files likely touched:** `Pianoer/PianoerWindow.cs`, `Pianoer/Consts.cs` (if the key type changes from `ConsoleKey`)
 
 **Estimated scope:** S
 
@@ -73,7 +73,7 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 
 **Dependencies:** Phase 1 checkpoint
 
-**Files likely touched:** `PianoMapper/NoteInstance.cs`, `PianoMapper/NoteTimeline.cs`, `PianoMapper/PianoMapperWindow.cs`
+**Files likely touched:** `Pianoer/NoteInstance.cs`, `Pianoer/NoteTimeline.cs`, `Pianoer/PianoerWindow.cs`
 
 **Estimated scope:** S
 
@@ -85,14 +85,14 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 - [ ] Concurrently-held notes render as separate, correctly-positioned bars (visual chord).
 - [ ] Old notes scroll off-screen after the rolling window passes.
 
-*(Implemented: `PianoRollLayout` — pure time/pitch → NDC math, unit-tested (`PianoRollLayoutTests`) for right-edge growth while playing, fixed width after note-end, pitch ordering, and window-based culling — feeds `PianoRollRenderer`, a GL shader/VBO renderer wired into `PianoMapperWindow.OnRenderFrame`. None of the three boxes above are checked because they describe on-screen appearance, which needs an actual GL context; this sandbox has no display (`GLFWException: Failed to detect any supported platform`). Check these off after a manual run.)*
+*(Implemented: `PianoRollLayout` — pure time/pitch → NDC math, unit-tested (`PianoRollLayoutTests`) for right-edge growth while playing, fixed width after note-end, pitch ordering, and window-based culling — feeds `PianoRollRenderer`, a GL shader/VBO renderer wired into `PianoerWindow.OnRenderFrame`. None of the three boxes above are checked because they describe on-screen appearance, which needs an actual GL context; this sandbox has no display (`GLFWException: Failed to detect any supported platform`). Check these off after a manual run.)*
 
 **Verification:**
 - [ ] Manual check: play notes/chords and confirm the piano-roll visually matches what's heard, with no visible drift after ~30s of play. *(Not run — no display available in this environment.)*
 
 **Dependencies:** Task 2.1
 
-**Files likely touched:** new `PianoMapper/Rendering/PianoRollLayout.cs`, new `PianoMapper/Rendering/BarRect.cs`, new `PianoMapper/Rendering/PianoRollRenderer.cs`, `PianoMapper/PianoMapperWindow.cs`
+**Files likely touched:** new `Pianoer/Rendering/PianoRollLayout.cs`, new `Pianoer/Rendering/BarRect.cs`, new `Pianoer/Rendering/PianoRollRenderer.cs`, `Pianoer/PianoerWindow.cs`
 
 **Estimated scope:** M
 
@@ -116,7 +116,7 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 
 **Dependencies:** Phase 2 checkpoint
 
-**Files likely touched:** `PianoMapper/AudioDispatcher.cs` or new `PianoMapper/PlaybackPosition.cs`
+**Files likely touched:** `Pianoer/AudioDispatcher.cs` or new `Pianoer/PlaybackPosition.cs`
 
 **Estimated scope:** S
 
@@ -127,14 +127,14 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 - [ ] While a note plays, the oscilloscope line updates each frame and reflects the note's actual current position (not a static snapshot).
 - [ ] Higher-pitched notes visibly show a tighter/faster waveform than lower-pitched ones.
 
-*(Implemented: `PlaybackPosition.ExtractWindow` — pure sample-window extraction (zero-padded at buffer edges), unit-tested — feeds `OscilloscopeLayout` (pure sample-window → NDC polyline math, confined to a bottom-left inset panel so it doesn't overlap the piano-roll; unit-tested for panel-edge placement and amplitude-to-height mapping in `OscilloscopeLayoutTests`), which in turn feeds `OscilloscopeRenderer`, a GL line-strip renderer wired into `PianoMapperWindow.OnRenderFrame` against the "primary" (most-recently-triggered) note per the Open Questions recommendation. Neither box is checked because they describe on-screen appearance over live audio, which needs an actual GL context and audio device; this sandbox has neither. Check these off after a manual run.)*
+*(Implemented: `PlaybackPosition.ExtractWindow` — pure sample-window extraction (zero-padded at buffer edges), unit-tested — feeds `OscilloscopeLayout` (pure sample-window → NDC polyline math, confined to a bottom-left inset panel so it doesn't overlap the piano-roll; unit-tested for panel-edge placement and amplitude-to-height mapping in `OscilloscopeLayoutTests`), which in turn feeds `OscilloscopeRenderer`, a GL line-strip renderer wired into `PianoerWindow.OnRenderFrame` against the "primary" (most-recently-triggered) note per the Open Questions recommendation. Neither box is checked because they describe on-screen appearance over live audio, which needs an actual GL context and audio device; this sandbox has neither. Check these off after a manual run.)*
 
 **Verification:**
 - [ ] Manual check: play a low note then a high note; confirm the waveform's visual wavelength changes accordingly and tracks in real time. *(Not run — no display/audio device available in this environment.)*
 
 **Dependencies:** Task 3.1
 
-**Files likely touched:** new `PianoMapper/Rendering/OscilloscopeRenderer.cs`, new `PianoMapper/Rendering/OscilloscopeLayout.cs`, `PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Consts.cs`
+**Files likely touched:** new `Pianoer/Rendering/OscilloscopeRenderer.cs`, new `Pianoer/Rendering/OscilloscopeLayout.cs`, `Pianoer/PianoerWindow.cs`, `Pianoer/Consts.cs`
 
 **Estimated scope:** M
 
@@ -151,14 +151,14 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 - [x] FFT of a known pure sine wave (e.g. 440Hz via `PCM.GenerateSineWave`) shows a clear single peak at the correct bin/frequency.
 - [x] Handles the sample window size(s) used by the oscilloscope.
 
-*(Implemented: `PianoMapper/Audio/Fft.cs` — iterative radix-2 Cooley-Tukey over a Hann-windowed input, `ComputeMagnitudes` (throws on non-power-of-two/empty input) and `BinToFrequency`. The oscilloscope and FFT share `Consts.ScopeWindowSize` (1024, a power of two) as the sample window size, so the same window feeds both. Fully unit-tested in `FftTests` — no GL/AL context needed.)*
+*(Implemented: `Pianoer/Audio/Fft.cs` — iterative radix-2 Cooley-Tukey over a Hann-windowed input, `ComputeMagnitudes` (throws on non-power-of-two/empty input) and `BinToFrequency`. The oscilloscope and FFT share `Consts.ScopeWindowSize` (1024, a power of two) as the sample window size, so the same window feeds both. Fully unit-tested in `FftTests` — no GL/AL context needed.)*
 
 **Verification:**
 - [x] Test: generate a 440Hz sine buffer, run FFT, assert peak bin corresponds to ~440Hz within tolerance. `FftTests.ComputeMagnitudes_PureSineWave_PeaksAtBinMatchingFrequency` passes (peak within 1.5 bin-widths of 440Hz at a 2048-sample window).
 
 **Dependencies:** Phase 3 checkpoint
 
-**Files likely touched:** new `PianoMapper/Audio/Fft.cs`, new test file
+**Files likely touched:** new `Pianoer/Audio/Fft.cs`, new test file
 
 **Estimated scope:** S-M
 
@@ -169,14 +169,14 @@ PianoMapper is currently a console app: a key press generates a PCM buffer (`PCM
 - [ ] While a note plays, spectrum bars show a peak at the fundamental and smaller peaks at harmonics, consistent with `PCM.GeneratePianoWave`'s harmonic content.
 - [ ] No visible audio glitches/stutter from FFT cost (kept off the audio thread).
 
-*(Implemented: `SpectrumLayout` — pure magnitude-bins → bar-rects math, confined to a bottom-right inset panel distinct from the oscilloscope's; unit-tested in `SpectrumLayoutTests` for empty/all-zero input, panel-edge placement, and proportional bar height — feeds `SpectrumRenderer`, a GL bar renderer wired into `PianoMapperWindow.OnRenderFrame`, which runs `Fft.ComputeMagnitudes` on the same window the oscilloscope uses. Extracted a shared `ShaderProgram.CreateSolidColorProgram()` helper (used by all three renderers) while adding this, replacing the shader-compile code `PianoRollRenderer` previously duplicated inline. The FFT/render work runs entirely on the render thread and never touches `AudioDispatcher`'s queue, so the "kept off the audio thread" half of the second box is true by construction. Re-verified this session on a machine with a real X display and audio hardware (unlike the earlier no-display sandbox): `dotnet build` is clean with 0 warnings/errors, all 52 tests pass, and a smoke-run of the actual app (`DISPLAY=:1 dotnet run`, real X11 session) opened the window, created the OpenAL context, and rendered continuously for 6s with no exceptions — confirming the `SpectrumRenderer` shader compiles and runs on real GL/AL, not just in tests. No input-injection tool (`xdotool`/`ydotool`/`xte`) was available in this shell to synthesize piano-key presses into the window, so the fully interactive checks — visible fundamental/harmonic peaks while a note plays, and "no stutter" as a felt/heard experience — still need a human at the keyboard. Check the two boxes above off after that manual run.)*
+*(Implemented: `SpectrumLayout` — pure magnitude-bins → bar-rects math, confined to a bottom-right inset panel distinct from the oscilloscope's; unit-tested in `SpectrumLayoutTests` for empty/all-zero input, panel-edge placement, and proportional bar height — feeds `SpectrumRenderer`, a GL bar renderer wired into `PianoerWindow.OnRenderFrame`, which runs `Fft.ComputeMagnitudes` on the same window the oscilloscope uses. Extracted a shared `ShaderProgram.CreateSolidColorProgram()` helper (used by all three renderers) while adding this, replacing the shader-compile code `PianoRollRenderer` previously duplicated inline. The FFT/render work runs entirely on the render thread and never touches `AudioDispatcher`'s queue, so the "kept off the audio thread" half of the second box is true by construction. Re-verified this session on a machine with a real X display and audio hardware (unlike the earlier no-display sandbox): `dotnet build` is clean with 0 warnings/errors, all 52 tests pass, and a smoke-run of the actual app (`DISPLAY=:1 dotnet run`, real X11 session) opened the window, created the OpenAL context, and rendered continuously for 6s with no exceptions — confirming the `SpectrumRenderer` shader compiles and runs on real GL/AL, not just in tests. No input-injection tool (`xdotool`/`ydotool`/`xte`) was available in this shell to synthesize piano-key presses into the window, so the fully interactive checks — visible fundamental/harmonic peaks while a note plays, and "no stutter" as a felt/heard experience — still need a human at the keyboard. Check the two boxes above off after that manual run.)*
 
 **Verification:**
 - [ ] Manual check: play a note, confirm a visible fundamental peak and harmonic structure roughly matching what `PCM.GeneratePianoWave` synthesizes. *(Build/tests/startup re-verified this session on a real display + audio device; the actual play-a-note-and-look check still needs a human, since no synthetic-input tool was available to drive the window from this shell.)*
 
 **Dependencies:** Task 4.1
 
-**Files likely touched:** new `PianoMapper/Rendering/SpectrumRenderer.cs`, `PianoMapper/PianoMapperWindow.cs`
+**Files likely touched:** new `Pianoer/Rendering/SpectrumRenderer.cs`, `Pianoer/PianoerWindow.cs`
 
 **Estimated scope:** M
 

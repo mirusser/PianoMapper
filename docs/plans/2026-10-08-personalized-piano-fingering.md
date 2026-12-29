@@ -11,10 +11,10 @@ Keep the existing deterministic dynamic-programming search. Combine personalized
 ## Repository handoff
 
 - Follow root `AGENTS.md`, `.agents/lessons.md`, and the repo-onboarding, code-standards, writing-tests and run-tests skills. Prefix shell commands with `rtk`. Recheck graph health and callers before implementation.
-- Core: `PianoMapper.Core/Music/ScoreFingeringGenerator.cs`; entry point `Generate(Score)`; important methods `CreateGroups`, `CreateCandidates`, `GetChordCost`, `GetTransitionCost`, `ApplyFingering`.
+- Core: `Pianoer.Core/Music/ScoreFingeringGenerator.cs`; entry point `Generate(Score)`; important methods `CreateGroups`, `CreateCandidates`, `GetChordCost`, `GetTransitionCost`, `ApplyFingering`.
 - Related models/editor: `ScoreNote.cs`, `ScoreFingering.cs`, `ScoreFingeringEditor.cs` in the same directory. `ScoreFingering` currently contains only number and placement; `ScoreNote` carries ties and duration, but no separate voice identifier.
-- Consumers: `PianoMapper.Web/Pages/Piano.razor` and `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs` (`Generate` and `RetryMissed`). Changes must work for imported scores and generated exercises.
-- Tests: `PianoMapper.Tests/UnitTests/ScoreFingeringGeneratorTests.cs`, `ScoreFingeringEditorTests.cs`, and `SightReadingExerciseComposerTests.cs`.
+- Consumers: `Pianoer.Web/Pages/Piano.razor` and `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs` (`Generate` and `RetryMissed`). Changes must work for imported scores and generated exercises.
+- Tests: `Pianoer.Tests/UnitTests/ScoreFingeringGeneratorTests.cs`, `ScoreFingeringEditorTests.cs`, and `SightReadingExerciseComposerTests.cs`.
 - Current behavior: independent hands, same-onset chord groups, fixed mirrored finger offsets, finite stretch penalties, nearest-pitch transitions, no active held-finger state, no tempo-dependent movement cost. Regeneration intentionally replaces existing numbers. Existing tests cover C-major scales, triads, unisons and replacement behavior.
 
 ## Design decisions and boundaries
@@ -152,9 +152,9 @@ Keep the existing deterministic dynamic-programming search. Combine personalized
 Read run-tests before execution and use its prerequisite/category guidance. These commands are planned, not run during this investigation:
 
 ```bash
-rtk proxy dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'FullyQualifiedName~ScoreFingeringGeneratorTests'
-rtk proxy dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
-rtk proxy dotnet build PianoMapper.slnx --configuration Release
+rtk proxy dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'FullyQualifiedName~ScoreFingeringGeneratorTests'
+rtk proxy dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+rtk proxy dotnet build Pianoer.slnx --configuration Release
 ```
 
 - [x] Expand the focused filter to include new profile/lock/coordinator tests as they are added.

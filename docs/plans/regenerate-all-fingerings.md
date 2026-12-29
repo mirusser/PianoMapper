@@ -5,7 +5,7 @@
 
 ## Context
 
-PianoMapper stores fingering on immutable `ScoreNote` records and already refreshes edited scores through the existing fingering-edit flow. Saved scores persist the current score document through the existing **Save changes** action.
+Pianoer stores fingering on immutable `ScoreNote` records and already refreshes edited scores through the existing fingering-edit flow. Saved scores persist the current score document through the existing **Save changes** action.
 
 ## Request
 
@@ -15,7 +15,7 @@ Add one operation that replaces every existing fingering number and fills every 
 
 ### Phase 1: Fingering optimizer
 
-- [x] Add a score-level, cost-based optimizer in `PianoMapper.Core`.
+- [x] Add a score-level, cost-based optimizer in `Pianoer.Core`.
 - [x] Optimize each hand independently across the whole chronological note sequence.
 - [x] Treat simultaneous pitches as chords, assign distinct fingers within playable chords, and reject same-hand chords wider than five distinct keys.
 - [x] Return a new immutable score with every finger number replaced.

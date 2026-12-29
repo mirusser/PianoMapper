@@ -83,11 +83,11 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Components/MetronomeControls.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePresentation.cs`
-- relevant `PianoMapper.Tests/UnitTests/*Exercise*Tests.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Components/MetronomeControls.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Components/SightReadingExercisePresentation.cs`
+- relevant `Pianoer.Tests/UnitTests/*Exercise*Tests.cs`
 
 **Verification:**
 
@@ -110,12 +110,12 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Web/Practice/BrowserPracticeCoordinator.cs`
-- `PianoMapper.Web/Practice/ExercisePlayAlongController.cs`
-- `PianoMapper.Web/Practice/ExerciseClick.cs` (rename or extract only if the shared role is clearer)
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
-- `PianoMapper.Tests/UnitTests/ExercisePlayAlongControllerTests.cs`
+- `Pianoer.Web/Practice/BrowserPracticeCoordinator.cs`
+- `Pianoer.Web/Practice/ExercisePlayAlongController.cs`
+- `Pianoer.Web/Practice/ExerciseClick.cs` (rename or extract only if the shared role is clearer)
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
+- `Pianoer.Tests/UnitTests/ExercisePlayAlongControllerTests.cs`
 
 **Verification:**
 
@@ -138,9 +138,9 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Verification:**
 
@@ -172,12 +172,12 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Web/Playback/BrowserScorePlayback.cs`
-- `PianoMapper.Web/Audio/BrowserMetronome.cs`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Components/*Playback*.razor` or the existing playback markup
-- `PianoMapper.Tests/UnitTests/BrowserScorePlaybackTests.cs`
-- `PianoMapper.Tests/UnitTests/BrowserMetronomeTests.cs`
+- `Pianoer.Web/Playback/BrowserScorePlayback.cs`
+- `Pianoer.Web/Audio/BrowserMetronome.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Components/*Playback*.razor` or the existing playback markup
+- `Pianoer.Tests/UnitTests/BrowserScorePlaybackTests.cs`
+- `Pianoer.Tests/UnitTests/BrowserMetronomeTests.cs`
 
 **Verification:**
 
@@ -200,9 +200,9 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
 - UI/component test files if present
 
 **Verification:**
@@ -248,11 +248,11 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Core/Practice/GradingOptions.cs`
-- `PianoMapper.Core/Practice/PracticeSession.cs` and/or `NoteReadingSession.cs`
-- `PianoMapper.Web/Practice/*TimingCalibration*.cs` (new)
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/wwwroot/js/*timing-calibration*.js` (new, if browser storage interop is needed)
+- `Pianoer.Core/Practice/GradingOptions.cs`
+- `Pianoer.Core/Practice/PracticeSession.cs` and/or `NoteReadingSession.cs`
+- `Pianoer.Web/Practice/*TimingCalibration*.cs` (new)
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/wwwroot/js/*timing-calibration*.js` (new, if browser storage interop is needed)
 - corresponding .NET and JavaScript tests
 
 **Verification:**
@@ -276,11 +276,11 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Core/Music/MetronomeGrid.cs` or a focused adjacent grouping type
-- `PianoMapper.Web/Audio/BrowserMetronome.cs`
-- `PianoMapper.Web/Playback/IBrowserMetronomeAudio.cs`
-- `PianoMapper.Web/Audio/WebAudioSession.cs`
-- `PianoMapper.Web/wwwroot/js/audio.js`
+- `Pianoer.Core/Music/MetronomeGrid.cs` or a focused adjacent grouping type
+- `Pianoer.Web/Audio/BrowserMetronome.cs`
+- `Pianoer.Web/Playback/IBrowserMetronomeAudio.cs`
+- `Pianoer.Web/Audio/WebAudioSession.cs`
+- `Pianoer.Web/wwwroot/js/audio.js`
 - metronome .NET and JavaScript test files
 
 **Verification:**
@@ -304,11 +304,11 @@ Grid ownership + locked exercise settings
 
 **Likely files:**
 
-- `PianoMapper.Web/Components/MetronomeControls.razor`
-- `PianoMapper.Web/Components/TempoFeedback.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/wwwroot/js/audio.js`
-- `PianoMapper.Web/wwwroot/js/*preferences*.js`
+- `Pianoer.Web/Components/MetronomeControls.razor`
+- `Pianoer.Web/Components/TempoFeedback.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/wwwroot/js/audio.js`
+- `Pianoer.Web/wwwroot/js/*preferences*.js`
 - component/.NET/JavaScript tests
 
 **Verification:**

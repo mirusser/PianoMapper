@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes PianoMapper.Server with the browser client compiled ahead of time to WebAssembly (Mono AOT), and with
+# Publishes Pianoer.Server with the browser client compiled ahead of time to WebAssembly (Mono AOT), and with
 # --run starts the server from that published output.
 #
 # AOT needs the `wasm-tools` workload (Emscripten). The system .NET SDK is usually root-owned, so this script
@@ -20,7 +20,7 @@ readonly repo_root
 readonly tools_directory="${repo_root}/.tools"
 readonly dotnet_root="${tools_directory}/dotnet-sdk-${dotnet_sdk_version}"
 readonly local_dotnet="${dotnet_root}/dotnet"
-readonly publish_directory="${repo_root}/PianoMapper.Server/bin/Release/net11.0/publish-aot"
+readonly publish_directory="${repo_root}/Pianoer.Server/bin/Release/net11.0/publish-aot"
 
 # The same development database compose.yaml starts and appsettings.Development.json names. A published app runs in
 # Production, which does not read appsettings.Development.json.
@@ -29,7 +29,7 @@ readonly development_connection_string="Host=localhost;Port=5434;Database=pianom
 require_command() {
     local command_name="$1"
     if ! command -v "${command_name}" >/dev/null 2>&1; then
-        echo "Cannot publish PianoMapper with AOT: '${command_name}' is required." >&2
+        echo "Cannot publish Pianoer with AOT: '${command_name}' is required." >&2
         exit 1
     fi
 }
@@ -38,7 +38,7 @@ install_dotnet_sdk() {
     if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
         echo "Automatic .NET SDK installation supports Linux x86_64 only." >&2
         echo "Install the workload yourself ('sudo dotnet workload install ${workload_id}'), then run:" >&2
-        echo "  dotnet publish PianoMapper.Server/PianoMapper.Server.csproj --configuration Release -p:IntermediateOutputPath=obj/aot/ -p:RunAOTCompilation=true" >&2
+        echo "  dotnet publish Pianoer.Server/Pianoer.Server.csproj --configuration Release -p:IntermediateOutputPath=obj/aot/ -p:RunAOTCompilation=true" >&2
         exit 1
     fi
 
@@ -96,11 +96,11 @@ publish_with_aot() {
     # Fingerprinted framework files from earlier publishes would otherwise pile up in the output directory.
     rm -rf -- "${publish_directory}"
 
-    echo "Publishing PianoMapper with WebAssembly AOT compilation (Release)."
+    echo "Publishing Pianoer with WebAssembly AOT compilation (Release)."
     echo "The first publish takes a few minutes; later publishes reuse unchanged compiled output."
     # AOT strips the IL out of the intermediate assemblies, which a later plain `dotnet publish --configuration Release`
     # would reuse and then fail to start in the browser, so the AOT build keeps its own obj/aot/ intermediates.
-    "${local_dotnet}" publish "${repo_root}/PianoMapper.Server/PianoMapper.Server.csproj" \
+    "${local_dotnet}" publish "${repo_root}/Pianoer.Server/Pianoer.Server.csproj" \
         --configuration Release \
         --output "${publish_directory}" \
         -p:IntermediateOutputPath=obj/aot/ \
@@ -116,11 +116,11 @@ run_published_server() {
     "${local_dotnet}" dev-certs https --quiet
 
     echo "Starting the published app on ${ASPNETCORE_URLS}."
-    echo "If the browser still shows an older build, close every PianoMapper tab and reopen it:"
+    echo "If the browser still shows an older build, close every Pianoer tab and reopen it:"
     echo "the offline service worker only switches to a new build once no tab uses the old one."
 
     cd "${publish_directory}"
-    exec "${local_dotnet}" PianoMapper.Server.dll "$@"
+    exec "${local_dotnet}" Pianoer.Server.dll "$@"
 }
 
 run_server=false

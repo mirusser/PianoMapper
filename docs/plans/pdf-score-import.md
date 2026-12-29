@@ -10,15 +10,15 @@ Status: standard and AI PDF import implemented; Phase 2 live-provider review and
 Onboarding facts, checked against the code on 2026-11-28 (commit `c1cfbcf`):
 
 - **Web client**
-  - `PianoMapper.Web/Components/ScoreFilePicker.razor`: the label reads "MusicXML or score image (maximum 10 MiB)", and the `accept` list covers MusicXML and JPEG/PNG only. Bytes are kept (`imageBytes`/`failedImage`) only when `ScoreFileImporter.IsImageFile` is true, and a kept failed file is what makes the picker offer "Try alternate recognizer".
-  - `PianoMapper.Web/Importing/ScoreFileImporter.cs`: `ReadAsync`, `ReadWithAlternateRecognizerAsync`, `IsImageFile` and `ReadWithAiAsync` all gate on `ScoreImageApi.ImageMediaTypes`.
-  - `PianoMapper.Web/Importing/AiScoreImportFlow.cs`: `Handles` uses `IsImageFile`. `ImportFailedStatus` offers "the alternate recognizer", and `RetryFailedStatus` says "original image".
-  - `PianoMapper.Web/Importing/AiScoreImportStatus.cs`: fixed text per status, which includes "Check the score against the image".
-  - `PianoMapper.Web/Program.cs`: the importer's `HttpClient` already has an infinite timeout.
-- **Core:** `PianoMapper.Core/Scores/ScoreImageApi.cs` holds the routes, headers, `MaximumImageBytes` (10 MiB, documented as "score image or score file"), `ImageMediaTypes` (JPEG/PNG) and `ImprovedTitleSuffix`. Nothing mentions PDF anywhere in code, docs or scripts.
+  - `Pianoer.Web/Components/ScoreFilePicker.razor`: the label reads "MusicXML or score image (maximum 10 MiB)", and the `accept` list covers MusicXML and JPEG/PNG only. Bytes are kept (`imageBytes`/`failedImage`) only when `ScoreFileImporter.IsImageFile` is true, and a kept failed file is what makes the picker offer "Try alternate recognizer".
+  - `Pianoer.Web/Importing/ScoreFileImporter.cs`: `ReadAsync`, `ReadWithAlternateRecognizerAsync`, `IsImageFile` and `ReadWithAiAsync` all gate on `ScoreImageApi.ImageMediaTypes`.
+  - `Pianoer.Web/Importing/AiScoreImportFlow.cs`: `Handles` uses `IsImageFile`. `ImportFailedStatus` offers "the alternate recognizer", and `RetryFailedStatus` says "original image".
+  - `Pianoer.Web/Importing/AiScoreImportStatus.cs`: fixed text per status, which includes "Check the score against the image".
+  - `Pianoer.Web/Program.cs`: the importer's `HttpClient` already has an infinite timeout.
+- **Core:** `Pianoer.Core/Scores/ScoreImageApi.cs` holds the routes, headers, `MaximumImageBytes` (10 MiB, documented as "score image or score file"), `ImageMediaTypes` (JPEG/PNG) and `ImprovedTitleSuffix`. Nothing mentions PDF anywhere in code, docs or scripts.
 - **Server**
-  - `PianoMapper.Server/Program.cs`: Kestrel's global `MaxRequestBodySize` is `MaximumImageBytes`. The standard route `POST /api/score-images/convert` checks the length and the name header only, then runs `IImageScoreConverter` and `AudiverisMusicXmlNormalizer`. The alternate route `ScoreImageApi.AlternateConversionRoute` runs `OemerImageScoreConverter`.
-  - `PianoMapper.Server/Omr/AudiverisImageScoreConverter.cs`
+  - `Pianoer.Server/Program.cs`: Kestrel's global `MaxRequestBodySize` is `MaximumImageBytes`. The standard route `POST /api/score-images/convert` checks the length and the name header only, then runs `IImageScoreConverter` and `AudiverisMusicXmlNormalizer`. The alternate route `ScoreImageApi.AlternateConversionRoute` runs `OemerImageScoreConverter`.
+  - `Pianoer.Server/Omr/AudiverisImageScoreConverter.cs`
     - Accepts only `.jpeg/.jpg/.png`.
     - Always runs `ScoreImagePreprocessor` (ImageSharp, PNG and JPEG decoders only, on purpose; see the csproj `NuGetAuditSuppress` note) and writes `score.png`.
     - Passes `ProcessingSwitches` constants with `-constant`.
@@ -44,14 +44,14 @@ Onboarding facts, checked against the code on 2026-11-28 (commit `c1cfbcf`):
   - **Export:** by default, one `.mxl` per movement ([mxl output reference](https://audiveris.github.io/audiveris/_pages/reference/outputs/mxl)). `org.audiveris.omr.sheet.BookManager.useOpus=true` makes one opus instead.
   - **Indentation switch:** `org.audiveris.omr.sheet.ProcessingSwitches.indentations` ("Use of system indentation") exists. It belongs to the same switch family the converter already sets for fingerings and lyrics.
   - **Bundled runtime:** a jlinked Zulu 25.0.2 at `opt/audiveris/lib/runtime/bin/java`, with `java.base`, `java.desktop`, `java.logging`, `java.xml` and a few more. It has no `jdk.compiler`. No `audiveris` is on `PATH` on this machine, so `make` uses the repo-local copy.
-- **AOT:** `scripts/publish-aot.sh` publishes `PianoMapper.Server` framework-dependent and portable, with `RunAOTCompilation=true`. That affects only the WebAssembly client. The server stays JIT, so a server-only dependency does not touch the AOT client, as long as nothing is added to `PianoMapper.Web` or `PianoMapper.Core`.
+- **AOT:** `scripts/publish-aot.sh` publishes `Pianoer.Server` framework-dependent and portable, with `RunAOTCompilation=true`. That affects only the WebAssembly client. The server stays JIT, so a server-only dependency does not touch the AOT client, as long as nothing is added to `Pianoer.Web` or `Pianoer.Core`.
 - **Launcher:** `scripts/run-web.sh` downloads Audiveris with a checksum, exports `Omr__*`, sources `~/.config/pianomapper-ai.env`, then `exec`s `dotnet run` or `publish-aot.sh --run`, so its exports reach both. Lesson 16 in `.agents/lessons.md` says `make` must not depend on separately installed tools.
 - **Tests**
-  - **Docker:** a bare `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` needs Docker (Testcontainers Postgres). `Category=Integration` marks the database tests.
+  - **Docker:** a bare `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` needs Docker (Testcontainers Postgres). `Category=Integration` marks the database tests.
   - **Live AI:** `LiveAiFactAttribute` (`PIANOMAPPER_LIVE_AI_EVALUATION=1`) gates the live evaluation in `LiveAiScoreReviewEvaluationTests`. It calls `OpenRouterScoreReviewClient.ReviewAsync` directly with a fixture PNG and a stored `-audiveris.mxl` baseline.
   - **Components:** tested with `HtmlRenderer` (`AiScoreComponentsTests`, which asserts "Improve image imports with AI").
   - **Audiveris:** never run by automated tests. `AudiverisImageScoreConverterTests` uses a fake runner.
-  - **Fixtures:** in `PianoMapper.Tests/Fixtures/ai-score-import/` (876 KiB). `generate.py` uses Verovio 6.4.1, CairoSVG 2.9.1 and Pillow.
+  - **Fixtures:** in `Pianoer.Tests/Fixtures/ai-score-import/` (876 KiB). `generate.py` uses Verovio 6.4.1, CairoSVG 2.9.1 and Pillow.
 - **Glossary:** in `CONTEXT.md`, the entries "AI review", "Original and AI-improved version", "Import id" and "Source .mxl" are written in terms of an image (see Task 13).
 
 ## Request
@@ -154,11 +154,11 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [ ] `generate.py` reproduces every new file deterministically. The fixtures README lists each file's role and the new dependency. The new files add less than about 2 MiB in total.
     - [ ] The music and the source MusicXML of new pieces carry the same CC0 dedication as the existing ones.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` (with Docker running): record the totals.
-    - [ ] `python3 -I PianoMapper.Tests/Fixtures/ai-score-import/generate.py`, run twice, gives an unchanged `git status`. Run it in the venv that has the pinned packages.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` (with Docker running): record the totals.
+    - [ ] `python3 -I Pianoer.Tests/Fixtures/ai-score-import/generate.py`, run twice, gives an unchanged `git status`. Run it in the venv that has the pinned packages.
     - [ ] Open each PDF in a viewer and confirm the page counts and content.
   - **Dependencies:** None.
-  - **Files:** `PianoMapper.Tests/Fixtures/ai-score-import/generate.py`, `.../README.md`, the new `*.pdf` and `multipage.musicxml`.
+  - **Files:** `Pianoer.Tests/Fixtures/ai-score-import/generate.py`, `.../README.md`, the new `*.pdf` and `multipage.musicxml`.
   - **Scope:** M.
 
 - [ ] **Task 2: Spike: verify Audiveris PDF behaviour and the PDFBox renderer (no production code)**
@@ -181,7 +181,7 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
       -constant org.audiveris.omr.sheet.ProcessingSwitches.lyrics=false \
       -constant org.audiveris.omr.sheet.ProcessingSwitches.lyricsAboveStaff=false \
       -constant org.audiveris.omr.sheet.ProcessingSwitches.indentations=false \
-      -output "$out" -- PianoMapper.Tests/Fixtures/ai-score-import/multipage.pdf
+      -output "$out" -- Pianoer.Tests/Fixtures/ai-score-import/multipage.pdf
     find "$out" -name '*.mxl'
     ```
   - **Decision gates. Stop and update this plan before Phase 1 if any fails:**
@@ -220,11 +220,11 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] Bytes that are not a PDF but are named `.pdf` fail before Audiveris runs. Two `.mxl` files from a PDF fail with the PDF message. One `.mxl` is returned.
     - [x] The alternate route rejects a PDF without running oemer.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~AudiverisImageScoreConverterTests"` (no Docker needed).
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~AlternateScoreImageEndpointTests"`.
-    - [x] `dotnet build PianoMapper.slnx`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~AudiverisImageScoreConverterTests"` (no Docker needed).
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~AlternateScoreImageEndpointTests"`.
+    - [x] `dotnet build Pianoer.slnx`.
   - **Dependencies:** Task 2.
-  - **Files:** `PianoMapper.Core/Scores/ScoreImageApi.cs`, `PianoMapper.Server/Omr/AudiverisImageScoreConverter.cs`, `PianoMapper.Tests/UnitTests/AudiverisImageScoreConverterTests.cs`, `PianoMapper.Tests/IntegrationTests/AlternateScoreImageEndpointTests.cs`.
+  - **Files:** `Pianoer.Core/Scores/ScoreImageApi.cs`, `Pianoer.Server/Omr/AudiverisImageScoreConverter.cs`, `Pianoer.Tests/UnitTests/AudiverisImageScoreConverterTests.cs`, `Pianoer.Tests/IntegrationTests/AlternateScoreImageEndpointTests.cs`.
   - **Scope:** M.
 
 - [x] **Task 4: Web: the picker and importer load PDFs, with no alternate recognizer**
@@ -241,22 +241,22 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] `IsImageFile("score.pdf")` is false and `IsRecognizedFile("score.pdf")` is true. Uppercase `.PDF` works.
     - [x] The alternate method throws `NotSupportedException` for a PDF without calling the server.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreFileImporterTests|FullyQualifiedName~AiScoreComponentsTests"`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreFileImporterTests|FullyQualifiedName~AiScoreComponentsTests"`.
     - [x] Manual check (Checkpoint 1).
   - **Dependencies:** Task 3 (constants).
-  - **Files:** `PianoMapper.Web/Importing/ScoreFileImporter.cs`, `PianoMapper.Web/Components/ScoreFilePicker.razor`, `PianoMapper.Tests/UnitTests/ScoreFileImporterTests.cs`, `PianoMapper.Tests/UnitTests/AiScoreComponentsTests.cs` (only if an asserted string changes).
+  - **Files:** `Pianoer.Web/Importing/ScoreFileImporter.cs`, `Pianoer.Web/Components/ScoreFilePicker.razor`, `Pianoer.Tests/UnitTests/ScoreFileImporterTests.cs`, `Pianoer.Tests/UnitTests/AiScoreComponentsTests.cs` (only if an asserted string changes).
   - **Scope:** S/M.
 
 ### Checkpoint 1: Standard PDF import works end to end
 
-- [x] `dotnet build PianoMapper.slnx` passes, and the full `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` matches the Task 1 baseline plus the new tests.
+- [x] `dotnet build Pianoer.slnx` passes, and the full `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` matches the Task 1 baseline plus the new tests.
 - [x] `make`, then load `clean.pdf`, `multipage.pdf` and `multipage-scanned.pdf` in the browser. Each loads as one score, page 2's measures follow page 1's, and playback runs through the page boundary.
 - [x] `blank-page.pdf` and `encrypted.pdf` show readable errors, with no "Try alternate recognizer" button.
 - [x] Route check:
   ```bash
   curl -sS -o /tmp/multipage.mxl -w '%{http_code}\n' -H 'Content-Type: application/pdf' \
     -H 'X-PianoMapper-Source-Name: multipage.pdf' \
-    --data-binary @PianoMapper.Tests/Fixtures/ai-score-import/multipage.pdf \
+    --data-binary @Pianoer.Tests/Fixtures/ai-score-import/multipage.pdf \
     http://localhost:5080/api/score-images/convert
   ```
   It answers `200`.
@@ -272,9 +272,9 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] Audiveris and oemer behaviour is otherwise unchanged.
   - **Verification:**
     - [x] A new `AudiverisProcessRunnerTests` sets the variables, runs `/usr/bin/env` through the runner, and asserts the output.
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~AudiverisProcessRunnerTests"`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~AudiverisProcessRunnerTests"`.
   - **Dependencies:** None (can run in parallel with Phase 1).
-  - **Files:** `PianoMapper.Server/Omr/AudiverisProcessRunner.cs`, `PianoMapper.Tests/UnitTests/AudiverisProcessRunnerTests.cs`.
+  - **Files:** `Pianoer.Server/Omr/AudiverisProcessRunner.cs`, `Pianoer.Tests/UnitTests/AudiverisProcessRunnerTests.cs`.
   - **Scope:** S.
 
 - [x] **Task 6: Server: a PDF page renderer (PDFBox `render` child process)**
@@ -295,10 +295,10 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] A missing page, a non-PNG output, exit code 4, a timeout and an unconfigured renderer each produce the documented exception, and the temporary directory is removed every time.
     - [x] The renderer never logs or keeps PDF or page bytes.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~PdfBoxPageRendererTests"`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~PdfBoxPageRendererTests"`.
     - [x] An opt-in real-tool test, skipped unless `PIANOMAPPER_PDF_RENDERER_TESTS=1` and the two settings are set, following the `LiveAiFactAttribute` pattern, renders `multipage.pdf` to 3 pages.
   - **Dependencies:** Task 2 (G2). Task 5 is recommended first.
-  - **Files:** `PianoMapper.Server/Omr/IPdfPageRenderer.cs`, `PianoMapper.Server/Omr/PdfBoxPageRenderer.cs`, `PianoMapper.Server/Omr/PdfRendererOptions.cs` (or a record inside the renderer file), `PianoMapper.Server/Program.cs`, `PianoMapper.Tests/UnitTests/PdfBoxPageRendererTests.cs`.
+  - **Files:** `Pianoer.Server/Omr/IPdfPageRenderer.cs`, `Pianoer.Server/Omr/PdfBoxPageRenderer.cs`, `Pianoer.Server/Omr/PdfRendererOptions.cs` (or a record inside the renderer file), `Pianoer.Server/Program.cs`, `Pianoer.Tests/UnitTests/PdfBoxPageRendererTests.cs`.
   - **Scope:** M.
 
 - [x] **Task 7: Review client: several page images in one request**
@@ -317,10 +317,10 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] A three-page request has, in order: the XML text, then "Page 1 of 3", image 1, "Page 2 of 3", image 2, "Page 3 of 3", image 3, each image as a PNG data URL.
     - [x] An oversized page, a page of type `application/pdf` and an empty list each fail as `UnsupportedInput` without an HTTP call. The log records the page count and never image or XML content.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~OpenRouterScoreReviewClientTests|FullyQualifiedName~ScoreReviewResponseValidatorTests"`.
-    - [x] `dotnet build PianoMapper.slnx`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~OpenRouterScoreReviewClientTests|FullyQualifiedName~ScoreReviewResponseValidatorTests"`.
+    - [x] `dotnet build Pianoer.slnx`.
   - **Dependencies:** None code-wise (can run in parallel with Task 6). Task 2 informs the wording.
-  - **Files:** `PianoMapper.Server/Omr/OpenRouterScoreReviewClient.cs`, `PianoMapper.Server/Omr/ScoreReviewImage.cs`, `PianoMapper.Server/Omr/AiScoreImageImportService.cs` (call site only), `PianoMapper.Tests/UnitTests/OpenRouterScoreReviewClientTests.cs`, `PianoMapper.Tests/IntegrationTests/LiveAiScoreReviewEvaluationTests.cs` (call site only).
+  - **Files:** `Pianoer.Server/Omr/OpenRouterScoreReviewClient.cs`, `Pianoer.Server/Omr/ScoreReviewImage.cs`, `Pianoer.Server/Omr/AiScoreImageImportService.cs` (call site only), `Pianoer.Tests/UnitTests/OpenRouterScoreReviewClientTests.cs`, `Pianoer.Tests/IntegrationTests/LiveAiScoreReviewEvaluationTests.cs` (call site only).
   - **Scope:** M.
 
 - [x] **Task 8: AI endpoint and service accept PDFs and send every rendered page**
@@ -337,9 +337,9 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] Renderer unavailable gives `Unavailable` with the Original saved. A renderer failure or timeout gives `ImprovementFailed` with the Original saved, never 504 and never `ValidationFailed`.
     - [x] A `.pdf` sent as `image/png`, or a `.png` sent as `application/pdf`, is 400. Repeating an Import id with the same PDF returns the saved import and does not call the renderer. Repeating it with another PDF is 409.
   - **Verification:**
-    - [x] With Docker: `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~AiScoreImageEndpointsTests"`.
+    - [x] With Docker: `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~AiScoreImageEndpointsTests"`.
   - **Dependencies:** Tasks 3, 6 and 7.
-  - **Files:** `PianoMapper.Server/Omr/AiScoreImageEndpoints.cs`, `PianoMapper.Server/Omr/AiScoreImageImportService.cs`, `PianoMapper.Tests/IntegrationTests/AiScoreImageEndpointsTests.cs`, `PianoMapper.Tests/IntegrationTests/PianoMapperServerFactory.cs` (only if the fake renderer needs registering there).
+  - **Files:** `Pianoer.Server/Omr/AiScoreImageEndpoints.cs`, `Pianoer.Server/Omr/AiScoreImageImportService.cs`, `Pianoer.Tests/IntegrationTests/AiScoreImageEndpointsTests.cs`, `Pianoer.Tests/IntegrationTests/PianoerServerFactory.cs` (only if the fake renderer needs registering there).
   - **Scope:** M.
 
 - [x] **Task 9: Web: the importer and the AI flow handle PDFs**
@@ -353,9 +353,9 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] A failed PDF AI import returns a status without "alternate recognizer". A failed image import still offers it.
     - [x] `ReadWithAiAsync("score.pdf")` posts `application/pdf` with the Import id header.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~AiScoreImportFlowTests|FullyQualifiedName~ScoreFileImporterTests|FullyQualifiedName~AiScoreImportStatusTests"`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~AiScoreImportFlowTests|FullyQualifiedName~ScoreFileImporterTests|FullyQualifiedName~AiScoreImportStatusTests"`.
   - **Dependencies:** Tasks 4 and 8 (route contract).
-  - **Files:** `PianoMapper.Web/Importing/ScoreFileImporter.cs`, `PianoMapper.Web/Importing/AiScoreImportFlow.cs`, `PianoMapper.Web/Importing/AiScoreImportStatus.cs`, `PianoMapper.Tests/UnitTests/AiScoreImportFlowTests.cs`, `PianoMapper.Tests/UnitTests/ScoreFileImporterTests.cs` (plus `AiScoreImportStatusTests.cs` if wording is asserted).
+  - **Files:** `Pianoer.Web/Importing/ScoreFileImporter.cs`, `Pianoer.Web/Importing/AiScoreImportFlow.cs`, `Pianoer.Web/Importing/AiScoreImportStatus.cs`, `Pianoer.Tests/UnitTests/AiScoreImportFlowTests.cs`, `Pianoer.Tests/UnitTests/ScoreFileImporterTests.cs` (plus `AiScoreImportStatusTests.cs` if wording is asserted).
   - **Scope:** M.
 
 - [x] **Task 10: Web: picker copy and byte handling for AI PDF imports**
@@ -368,10 +368,10 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [x] The component test sees the new label, the PDF cost sentence, and `.pdf` in `accept`. The existing assertions still pass.
     - [x] In the browser, a failed AI PDF import offers "Retry AI import" and no alternate recognizer. A failed AI image import still offers both.
   - **Verification:**
-    - [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~AiScoreComponentsTests"`.
+    - [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~AiScoreComponentsTests"`.
     - [x] Manual check (Checkpoint 2).
   - **Dependencies:** Task 9.
-  - **Files:** `PianoMapper.Web/Components/ScoreFilePicker.razor`, `PianoMapper.Tests/UnitTests/AiScoreComponentsTests.cs`.
+  - **Files:** `Pianoer.Web/Components/ScoreFilePicker.razor`, `Pianoer.Tests/UnitTests/AiScoreComponentsTests.cs`.
   - **Scope:** S.
 
 - [ ] **Task 11: Launcher: provision PDFBox and Java repo-locally**
@@ -397,7 +397,7 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
 
 ### Checkpoint 2: AI review of PDFs works end to end
 
-- [x] The full `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` (with Docker) matches the baseline plus the new tests. `dotnet build PianoMapper.slnx` is clean.
+- [x] The full `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` (with Docker) matches the baseline plus the new tests. `dotnet build Pianoer.slnx` is clean.
 - [ ] With the user's key, a credit limit and their approval for about one review's cost, run `make` and do one AI import of `multipage.pdf`:
   - The server log shows the page count, the tokens and the cost.
   - The Original and AI-improved version open, and "Open original of last AI import" works.
@@ -460,7 +460,7 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [ ] Run the `verify-readme-docs` skill.
     - [ ] `grep -n -i -E "jpe?g|png" README.md docs/make.md`, then review each hit.
   - **Dependencies:** Tasks 4, 10 and 11.
-  - **Files:** `README.md`, `docs/make.md`, `PianoMapper.Tests/Fixtures/ai-score-import/README.md`.
+  - **Files:** `README.md`, `docs/make.md`, `Pianoer.Tests/Fixtures/ai-score-import/README.md`.
   - **Scope:** S/M.
 
 - [ ] **Task 15 (optional, costs money): Live evaluation of PDF fixtures**
@@ -473,15 +473,15 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
     - [ ] The method is skipped without `PIANOMAPPER_LIVE_AI_EVALUATION=1`.
     - [ ] The recorded row has the corrected, introduced and untouched counts, the tokens, the cost and the latency.
   - **Verification:**
-    - [ ] `PIANOMAPPER_LIVE_AI_EVALUATION=1 PIANOMAPPER_AI_EVALUATION_OUTPUT=/abs/path dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~LiveAiScoreReviewEvaluationTests.EvaluatePdfPages" --logger 'console;verbosity=detailed'`.
+    - [ ] `PIANOMAPPER_LIVE_AI_EVALUATION=1 PIANOMAPPER_AI_EVALUATION_OUTPUT=/abs/path dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~LiveAiScoreReviewEvaluationTests.EvaluatePdfPages" --logger 'console;verbosity=detailed'`.
   - **Dependencies:** Checkpoint 2.
-  - **Files:** `PianoMapper.Tests/IntegrationTests/LiveAiScoreReviewEvaluationTests.cs`, the new fixtures, `docs/ai-score-import-models.md`.
+  - **Files:** `Pianoer.Tests/IntegrationTests/LiveAiScoreReviewEvaluationTests.cs`, the new fixtures, `docs/ai-score-import-models.md`.
   - **Scope:** M.
 
 ### Checkpoint: Complete
 
-- [ ] The full `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` (with Docker) matches the baseline plus the new tests.
-- [ ] `dotnet build PianoMapper.slnx` passes, and `make publish-release` succeeds, which shows the WASM AOT client is unaffected.
+- [ ] The full `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` (with Docker) matches the baseline plus the new tests.
+- [ ] `dotnet build Pianoer.slnx` passes, and `make publish-release` succeeds, which shows the WASM AOT client is unaffected.
 - [ ] The manual checks of Checkpoints 1 and 2 pass on the final build.
 - [ ] Every acceptance criterion under "Request" is ticked, and the docs and glossary are updated.
 - [ ] Ready for review. Nothing is committed without the user's request.
@@ -495,7 +495,7 @@ All shell commands below may be prefixed with `rtk` per `AGENTS.md`. Follow `AGE
 
 ## Spike findings
 
-Baseline on 2026-11-28: `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --logger 'console;verbosity=normal'` passed 3,259 tests, skipped the opt-in live AI evaluation, and failed none (3,260 total). Docker was running.
+Baseline on 2026-11-28: `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --logger 'console;verbosity=normal'` passed 3,259 tests, skipped the opt-in live AI evaluation, and failed none (3,260 total). Docker was running.
 
 Fixture generation with Verovio 6.4.1, CairoSVG 2.9.1, Pillow 13.0.0 and pypdf 6.4.2 produced byte-identical new PDFs and MusicXML over two runs; the six PDFs total about 872 KiB. The existing PNGs differ from the checked-in versions in this environment and were restored after generation. PDF page counts are 1 (clean), 3 (multipage and scanned), 3 (blank page), 2 (two pieces), and 1 encrypted page (password `piano`).
 

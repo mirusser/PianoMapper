@@ -1,4 +1,4 @@
-# PianoMapper Domain Context
+# Pianoer Domain Context
 
 This glossary is the canonical language for the piano-learning domain. Code, tests, and documentation should use these terms consistently.
 

@@ -34,10 +34,10 @@ Create one non-interactive cursor element per score canvas and hand its element 
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/PianoCanvas.razor`
-- `PianoMapper.Web/wwwroot/css/app.css`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/Components/PianoCanvas.razor`
+- `Pianoer.Web/wwwroot/css/app.css`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 ### Task 2: Split cursor animation from canvas painting
 
@@ -58,8 +58,8 @@ Use the animation frame to update only the cursor overlay transform while playba
 
 **Files likely touched:**
 
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 ### Task 3: Verify the end-to-end render boundary
 
@@ -81,8 +81,8 @@ Confirm that the existing change-aware .NET tick gate only delivers state change
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/PianoTests.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/PianoTests.cs`
 
 ## Checkpoint: Before completion
 

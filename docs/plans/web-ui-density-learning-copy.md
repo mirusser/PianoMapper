@@ -5,14 +5,14 @@
 
 ## Context
 
-The browser dashboard is implemented in `PianoMapper.Web/Pages/Piano.razor` and styled globally in `PianoMapper.Web/wwwroot/css/app.css`. The timing card currently mixes four fields, a grid-stretched metronome button, feedback, operational notes, and a term glossary. `PianoMapper.Web/Components/PianoCanvas.razor` contains the larger notation glossary. MusicTheory.net provides focused lessons on staff notation, note duration, measures, and time signatures; PianoMapper should link to those lessons without copying their text.
+The browser dashboard is implemented in `Pianoer.Web/Pages/Piano.razor` and styled globally in `Pianoer.Web/wwwroot/css/app.css`. The timing card currently mixes four fields, a grid-stretched metronome button, feedback, operational notes, and a term glossary. `Pianoer.Web/Components/PianoCanvas.razor` contains the larger notation glossary. MusicTheory.net provides focused lessons on staff notation, note duration, measures, and time signatures; Pianoer should link to those lessons without copying their text.
 
 ## Request and assumptions
 
 - Rename `Input timing` to `Show input latency` without changing its diagnostic behavior.
 - Reduce visual crowding while preserving every existing control and keyboard shortcut.
 - Give the metronome button its natural content width instead of a full grid cell.
-- Keep help collapsed by default, rewrite it around what users see and control in PianoMapper, and link to relevant MusicTheory.net lessons for illustrated follow-up material.
+- Keep help collapsed by default, rewrite it around what users see and control in Pianoer, and link to relevant MusicTheory.net lessons for illustrated follow-up material.
 - Preserve runtime behavior, public contracts, and the dark visual theme.
 
 ## Plan
@@ -31,7 +31,7 @@ The browser dashboard is implemented in `PianoMapper.Web/Pages/Piano.razor` and 
 
 ### Phase 2: Improve learning content
 
-- [ ] Rewrite timing definitions with concrete examples and PianoMapper-specific behavior.
+- [ ] Rewrite timing definitions with concrete examples and Pianoer-specific behavior.
 - [ ] Rewrite notation and audio-view explanations to describe what users can identify on screen.
 - [ ] Add clearly labelled links to relevant MusicTheory.net lessons, opening in a new tab.
 - [ ] Simplify nested glossary styling so expanded help reads as a definition list rather than another dashboard of cards.
@@ -50,9 +50,9 @@ The browser dashboard is implemented in `PianoMapper.Web/Pages/Piano.razor` and 
 
 ## Risks and mitigations
 
-- **Theory wording could conflict with app semantics:** describe PianoMapper's selected beat unit explicitly, especially for time signatures.
+- **Theory wording could conflict with app semantics:** describe Pianoer's selected beat unit explicitly, especially for time signatures.
 - **Global glossary CSS affects practice help:** preserve its semantic markup and verify that the simpler styling remains readable there.
-- **External lesson content can change:** link to canonical MusicTheory.net URLs and keep all essential explanations inside PianoMapper.
+- **External lesson content can change:** link to canonical MusicTheory.net URLs and keep all essential explanations inside Pianoer.
 
 ## Open questions
 

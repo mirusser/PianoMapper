@@ -6,26 +6,26 @@
 
 ## Goal
 
-Let PianoMapper import, persist, play back, and render MusicXML notes carrying a `<time-modification>` tuplet ratio (starting with eighth-note triplets) instead of rejecting the whole score with `NotSupportedException: Unsupported MusicXML element <time-modification>`.
+Let Pianoer import, persist, play back, and render MusicXML notes carrying a `<time-modification>` tuplet ratio (starting with eighth-note triplets) instead of rejecting the whole score with `NotSupportedException: Unsupported MusicXML element <time-modification>`.
 
 ## Context
 
 This surfaced while manually testing the score-image import feature end-to-end (upload `gama-C-major.jpg`, a scanned C-major-scale exercise, through the running app at `http://localhost:5080`, driven via headless Firefox BiDi). Two sequential import blockers were found and diagnosed by inspecting the raw Audiveris MusicXML output directly (bypassing the app, running `.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris` standalone):
 
-1. `<articulations>` inside `<notations>` — Audiveris hallucinated `<tenuto>`/`<staccato>`/`<staccatissimo>` marks on ~45 of ~55 notes in the first system (almost certainly misreading the phrase-grouping curves under each beamed group; the source page has no such marks). **Already fixed, uncommitted**, in `PianoMapper.Core/Music/MusicXmlScoreReader.cs`: added an `ArticulationsElementName` const and included it alongside `TechnicalElementName`/`FermataElementName` in the "recognized but ignored" branch inside `HasTieStart`'s `<notations>` loop. This fix is orthogonal to this plan and not part of it.
+1. `<articulations>` inside `<notations>` — Audiveris hallucinated `<tenuto>`/`<staccato>`/`<staccatissimo>` marks on ~45 of ~55 notes in the first system (almost certainly misreading the phrase-grouping curves under each beamed group; the source page has no such marks). **Already fixed, uncommitted**, in `Pianoer.Core/Music/MusicXmlScoreReader.cs`: added an `ArticulationsElementName` const and included it alongside `TechnicalElementName`/`FermataElementName` in the "recognized but ignored" branch inside `HasTieStart`'s `<notations>` loop. This fix is orthogonal to this plan and not part of it.
 2. `<time-modification>` — **the subject of this plan; now implemented.** After the articulations fix, import advanced further and hit a genuine triplet-shaped note group: three consecutive beamed eighth notes (`C6`, `D5`, `E5` — each with a real, distinct pitch), tagged `<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>` plus a `<tuplet type="start"/">`/`type="stop"` pair in `<notations>`. `MusicXmlScoreReader` has no representation for a tuplet ratio anywhere: `<time-modification>` is not in `SupportedNoteElements`, so the note-child loop throws before the ratio is ever read; separately, `<tuplet>` inside `<notations>` is not in the recognized set either, so it would throw there too if reached first.
 
    Note the melodic shape (`C6 → D5` is a downward major-7th leap mid-scale-run) strongly suggests this specific triplet is itself an Audiveris rhythm-segmentation misread of three straight eighth notes, not a real notated triplet on the source page. This plan does **not** claim `gama-C-major.jpg` contains a real triplet — see Task 8 and the Risks table.
 
-   There is already a *different*, narrower triplet-shaped cleanup in `PianoMapper.Server/Omr/AudiverisMusicXmlNormalizer.cs` (`NormalizeFingeringTuplets`): it strips out unbeamed **quarter**-note triplets where **only the middle note has a pitch** (Audiveris misreading a single fingering-digit glyph as three notes) and converts them back into one plain note plus a `<fingering>`. That heuristic correctly leaves the triplet described above alone, because this one is beamed eighths with a real pitch on all three notes — it is a structurally different case. Do not conflate the two; `NormalizeFingeringTuplets` stays as-is.
+   There is already a *different*, narrower triplet-shaped cleanup in `Pianoer.Server/Omr/AudiverisMusicXmlNormalizer.cs` (`NormalizeFingeringTuplets`): it strips out unbeamed **quarter**-note triplets where **only the middle note has a pitch** (Audiveris misreading a single fingering-digit glyph as three notes) and converts them back into one plain note plus a `<fingering>`. That heuristic correctly leaves the triplet described above alone, because this one is beamed eighths with a real pitch on all three notes — it is a structurally different case. Do not conflate the two; `NormalizeFingeringTuplets` stays as-is.
 
-- Root domain gap: `PianoMapper.Core/Music/NoteValue.cs` is `readonly record struct NoteValue(int Denominator, int Dots)`, denominator restricted to `{1, 2, 4, 8, 16}`. There is no tuplet ratio field. `CONTEXT.md`'s `NoteValue` glossary row explicitly scopes it to "a denominator ... and optional dots," excluding everything else.
-- Confirmed chokepoint via codegraph blast-radius query: `MusicalTime.GetBeats(NoteValue, TimeSignature)` → `GetWholeNoteFraction(NoteValue)` (`PianoMapper.Core/Music/MusicalTime.cs`) is the **single** place duration turns into beats. It is used, directly or transitively, by `ScoreNote.BeatOffset` accumulation during import, `GrandStaffLayout` rendering/spacing, `PianoMapper.Core/Music/ScorePlayback.cs`, and `PianoMapper.Core/Music/MetronomeGrid.cs`. Extending the ratio math there — rather than threading a new parameter through every caller — is the lowest-blast-radius way to make beat math, spacing, and playback all tuplet-aware at once.
-- Persistence: `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`'s private `NoteValueDocument(int Denominator, int Dots)` mirrors `NoteValue` for saved-score JSON; it needs the same extension for round-trip fidelity.
-- Rendering: `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs` (and `PianoMapper.Core/Rendering/GrandStaffLayout.cs` / `ScoreNoteLayout`) already compute horizontal spacing from cumulative beats (`MapScoreNotationBeatToX` and friends), so spacing should fall out correctly for free once the beat math is ratio-aware — this plan's rendering task is mostly *additive* (drawing a tuplet numeral), not corrective. `PianoMapper/Rendering/StaffRenderer.cs` is a second, desktop consumer of `ScoreNoteLayout` found by the same blast-radius query — see Open Questions.
+- Root domain gap: `Pianoer.Core/Music/NoteValue.cs` is `readonly record struct NoteValue(int Denominator, int Dots)`, denominator restricted to `{1, 2, 4, 8, 16}`. There is no tuplet ratio field. `CONTEXT.md`'s `NoteValue` glossary row explicitly scopes it to "a denominator ... and optional dots," excluding everything else.
+- Confirmed chokepoint via codegraph blast-radius query: `MusicalTime.GetBeats(NoteValue, TimeSignature)` → `GetWholeNoteFraction(NoteValue)` (`Pianoer.Core/Music/MusicalTime.cs`) is the **single** place duration turns into beats. It is used, directly or transitively, by `ScoreNote.BeatOffset` accumulation during import, `GrandStaffLayout` rendering/spacing, `Pianoer.Core/Music/ScorePlayback.cs`, and `Pianoer.Core/Music/MetronomeGrid.cs`. Extending the ratio math there — rather than threading a new parameter through every caller — is the lowest-blast-radius way to make beat math, spacing, and playback all tuplet-aware at once.
+- Persistence: `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`'s private `NoteValueDocument(int Denominator, int Dots)` mirrors `NoteValue` for saved-score JSON; it needs the same extension for round-trip fidelity.
+- Rendering: `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs` (and `Pianoer.Core/Rendering/GrandStaffLayout.cs` / `ScoreNoteLayout`) already compute horizontal spacing from cumulative beats (`MapScoreNotationBeatToX` and friends), so spacing should fall out correctly for free once the beat math is ratio-aware — this plan's rendering task is mostly *additive* (drawing a tuplet numeral), not corrective. `Pianoer/Rendering/StaffRenderer.cs` is a second, desktop consumer of `ScoreNoteLayout` found by the same blast-radius query — see Open Questions.
 - `RandomMeasureComposer.PossibleNoteValues`, `SightReadingExerciseComposer.QuarterNote`, and `GrandStaffSceneBuilder.supportedLiveNoteValues` all construct `NoteValue` directly and must keep compiling unchanged (precedent: the prior `ScoreStemDirection` plan added its new field as an optional trailing member for exactly this reason).
 - Style/format precedent: `docs/plans/musicxml-stem-direction.md` did the same shape of work (add an optional MusicXML-imported attribute end-to-end through domain → reader → renderer → docs) and is the template this plan follows.
-- Test convention: `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs` loads fixtures from `PianoMapper.Tests/UnitTests/Fixtures/*.musicxml` by filename (see `Fixture(name)` helper), not inline XML strings.
+- Test convention: `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs` loads fixtures from `Pianoer.Tests/UnitTests/Fixtures/*.musicxml` by filename (see `Fixture(name)` helper), not inline XML strings.
 
 ## Restated Request
 
@@ -65,22 +65,22 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicalValueTypesTests"`
-- [x] Build succeeds: `rtk dotnet build PianoMapper.Core/PianoMapper.Core.csproj`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicalValueTypesTests"`
+- [x] Build succeeds: `rtk dotnet build Pianoer.Core/Pianoer.Core.csproj`
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/NoteValue.cs`
-- `PianoMapper.Core/Music/MusicalTime.cs`
-- `PianoMapper.Tests/UnitTests/MusicalValueTypesTests.cs`
+- `Pianoer.Core/Music/NoteValue.cs`
+- `Pianoer.Core/Music/MusicalTime.cs`
+- `Pianoer.Tests/UnitTests/MusicalValueTypesTests.cs`
 
 **Estimated scope:** Small
 
 ### Task 2: Parse and validate `<time-modification>` in MusicXML import
 
-**Description:** Write failing reader tests first (a new `eighth-note-triplet.musicxml` fixture under `PianoMapper.Tests/UnitTests/Fixtures/`), then add `<time-modification>` to `SupportedNoteElements`, parse `<actual-notes>`/`<normal-notes>` in `ParseNoteValue`, add `<tuplet>` to the recognized-and-ignored branch in `HasTieStart`'s notations loop (alongside `TechnicalElementName`/`FermataElementName`/`ArticulationsElementName`), and extend `ValidateDuration` with the ratio multiplier.
+**Description:** Write failing reader tests first (a new `eighth-note-triplet.musicxml` fixture under `Pianoer.Tests/UnitTests/Fixtures/`), then add `<time-modification>` to `SupportedNoteElements`, parse `<actual-notes>`/`<normal-notes>` in `ParseNoteValue`, add `<tuplet>` to the recognized-and-ignored branch in `HasTieStart`'s notations loop (alongside `TechnicalElementName`/`FermataElementName`/`ArticulationsElementName`), and extend `ValidateDuration` with the ratio multiplier.
 
 **Acceptance criteria:**
 
@@ -92,15 +92,15 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs`
-- `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
-- `PianoMapper.Tests/UnitTests/Fixtures/eighth-note-triplet.musicxml` (new)
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs`
+- `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
+- `Pianoer.Tests/UnitTests/Fixtures/eighth-note-triplet.musicxml` (new)
 
 **Estimated scope:** Medium
 
@@ -123,14 +123,14 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreDocumentSerializerTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreDocumentSerializerTests"`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`
-- `PianoMapper.Tests/UnitTests/ScoreDocumentSerializerTests.cs`
+- `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`
+- `Pianoer.Tests/UnitTests/ScoreDocumentSerializerTests.cs`
 
 **Estimated scope:** Small
 
@@ -145,16 +145,16 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScorePlaybackTests|FullyQualifiedName~MetronomeGridTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScorePlaybackTests|FullyQualifiedName~MetronomeGridTests"`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScorePlayback.cs` (only if the hypothesis is wrong)
-- `PianoMapper.Core/Music/MetronomeGrid.cs` (only if the hypothesis is wrong)
-- `PianoMapper.Tests/UnitTests/ScorePlaybackTests.cs`
-- `PianoMapper.Tests/UnitTests/MetronomeGridTests.cs`
+- `Pianoer.Core/Music/ScorePlayback.cs` (only if the hypothesis is wrong)
+- `Pianoer.Core/Music/MetronomeGrid.cs` (only if the hypothesis is wrong)
+- `Pianoer.Tests/UnitTests/ScorePlaybackTests.cs`
+- `Pianoer.Tests/UnitTests/MetronomeGridTests.cs`
 
 **Estimated scope:** Small
 
@@ -168,7 +168,7 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 ### Task 5: Render a triplet numeral in the web grand staff
 
-**Description:** In `GrandStaffSceneBuilder`'s beam-building path (`BuildBeams` and friends in `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`), detect a beam group whose members share a single non-identity tuplet ratio (`TupletActualNotes != TupletNormalNotes`) and add one small numeral glyph (e.g. "3") at the group's horizontal centroid, above or below the beam by stem direction — following the existing minimal-glyph precedent set by fermata rendering rather than a full bracket-line implementation.
+**Description:** In `GrandStaffSceneBuilder`'s beam-building path (`BuildBeams` and friends in `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`), detect a beam group whose members share a single non-identity tuplet ratio (`TupletActualNotes != TupletNormalNotes`) and add one small numeral glyph (e.g. "3") at the group's horizontal centroid, above or below the beam by stem direction — following the existing minimal-glyph precedent set by fermata rendering rather than a full bracket-line implementation.
 
 **Acceptance criteria:**
 
@@ -178,15 +178,15 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
 - [x] Manual screenshot check: load the Task 2 fixture in the running app (headless Firefox via WebDriver BiDi, `--remote-debugging-port`, per this session's working recipe) and visually confirm the "3" and spacing.
 
 **Dependencies:** Tasks 1–2
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** Medium
 
@@ -227,7 +227,7 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 **Acceptance criteria:**
 
 - [x] The import either succeeds, or fails with an error that is demonstrably *not* `<time-modification>`-related (proving this plan's scope is closed, independent of whatever else this specific noisy scan may still trip on).
-- [ ] N/A — import did not succeed (see Actual result below), so there was nothing to screenshot; the ottava passage was not reached. The note about the ottava sign never being recognized as an `<octave-shift>` (a separate, unresolved OMR-recognition gap, not a PianoMapper defect) still stands from the original diagnosis and remains true whenever import does get that far.
+- [ ] N/A — import did not succeed (see Actual result below), so there was nothing to screenshot; the ottava passage was not reached. The note about the ottava sign never being recognized as an `<octave-shift>` (a separate, unresolved OMR-recognition gap, not a Pianoer defect) still stands from the original diagnosis and remains true whenever import does get that far.
 
 **Verification:**
 
@@ -244,8 +244,8 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 ## Final Checkpoint
 
 - [x] Every acceptance criterion above is satisfied with recorded command output.
-- [x] Fast suite passes: `rtk dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"`
-- [x] Release build succeeds: `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] Fast suite passes: `rtk dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"`
+- [x] Release build succeeds: `rtk dotnet build Pianoer.slnx --configuration Release`
 - [x] The final diff contains only tuplet-support model/import/persistence/playback/rendering/tests/docs changes, plus the already-separately-applied `<articulations>` fix.
 - [x] Ready for review.
 
@@ -257,7 +257,7 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 | Unbeamed tuplets have no unambiguous group to anchor a numeral to. | Task 5 could ship an inconsistent or missing indicator for a valid import. | v1 explicitly scopes numeral rendering to beamed tuplets only (see Out of Scope); the note still imports and plays back correctly either way, since Tasks 1–4 don't require beaming. |
 | Floating-point comparison in `ValidateDuration` with an added ratio multiplier could introduce new tolerance edge cases for uncommon ratios (e.g. 5:4, 7:8). | False-positive rejection of a valid tuplet, or false-positive acceptance of an invalid one. | Keep the existing epsilon-based comparison; add explicit test cases beyond 3:2 if general-ratio import is exercised. |
 | The originating `gama-C-major.jpg` triplet may be OMR noise, not a real notated triplet. | This plan could be mistaken for "fixing" that specific image's fidelity, when it only makes the reader accept the ratio Audiveris already produced. | Task 7 explicitly separates "imports without throwing" from "matches the printed page" and records both outcomes distinctly. |
-| Two rendering targets (`PianoMapper.Web` and desktop `PianoMapper/Rendering/StaffRenderer.cs`) consume the same `ScoreNoteLayout`. | Shipping the numeral only in the web client could be an intentional scope cut or an accidental gap, depending on whether the desktop renderer is still actively used. | See Open Questions — confirm desktop renderer status before or during Task 5 rather than silently skipping or silently duplicating the work. |
+| Two rendering targets (`Pianoer.Web` and desktop `Pianoer/Rendering/StaffRenderer.cs`) consume the same `ScoreNoteLayout`. | Shipping the numeral only in the web client could be an intentional scope cut or an accidental gap, depending on whether the desktop renderer is still actively used. | See Open Questions — confirm desktop renderer status before or during Task 5 rather than silently skipping or silently duplicating the work. |
 
 ## Out of Scope
 
@@ -269,5 +269,5 @@ Add tuplet-ratio support (`actual-notes`/`normal-notes`, general at the model/im
 
 ## Open Questions
 
-- Is the desktop `PianoMapper` project (via `PianoMapper/Rendering/StaffRenderer.cs`) still an actively maintained rendering target, or has `PianoMapper.Web` fully superseded it? This determines whether Task 5 needs a desktop counterpart or whether triplet-numeral rendering is intentionally web-only for now. **Not resolved** — implementation took the default (web-only; `StaffRenderer.cs` was not touched). The desktop client still imports, persists, and plays back tuplets correctly (all of that is in shared `PianoMapper.Core`); it just never draws a numeral.
+- Is the desktop `Pianoer` project (via `Pianoer/Rendering/StaffRenderer.cs`) still an actively maintained rendering target, or has `Pianoer.Web` fully superseded it? This determines whether Task 5 needs a desktop counterpart or whether triplet-numeral rendering is intentionally web-only for now. **Not resolved** — implementation took the default (web-only; `StaffRenderer.cs` was not touched). The desktop client still imports, persists, and plays back tuplets correctly (all of that is in shared `Pianoer.Core`); it just never draws a numeral.
 - Should an unbeamed tuplet be rejected at import time with a readable error (consistent with how the prior stem-direction plan rejected MusicXML values the renderer couldn't express), or accepted silently with no visual indicator until a later plan adds unbeamed-numeral placement? **Resolved by default in this implementation:** accepted silently, no numeral (`AddTupletGlyph` only fires from within `AddBeam`, which already requires `group.Count >= 2`). Revisit if that turns out to be the wrong call.

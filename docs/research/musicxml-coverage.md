@@ -27,9 +27,9 @@
 
 ## How import and rendering work today
 
-- **Import**: `MusicXmlScoreReader` (`PianoMapper.Core/Music/MusicXmlScoreReader.cs`) reads `score-partwise` only, exactly one `<part>`, up to two staves, and builds a `Score` (`Score.cs`): one title, **one** `TimeSignature`, **one** `Tempo`, **one** `KeyFifths`, and measures of `ScoreNote`/`ScoreRest`. `<staff>` 1/2 maps to `Staff.Treble`/`Staff.Bass`. Images go through Audiveris and `AudiverisMusicXmlNormalizer` first; hand-supplied MusicXML goes straight to the strict reader.
+- **Import**: `MusicXmlScoreReader` (`Pianoer.Core/Music/MusicXmlScoreReader.cs`) reads `score-partwise` only, exactly one `<part>`, up to two staves, and builds a `Score` (`Score.cs`): one title, **one** `TimeSignature`, **one** `Tempo`, **one** `KeyFifths`, and measures of `ScoreNote`/`ScoreRest`. `<staff>` 1/2 maps to `Staff.Treble`/`Staff.Bass`. Images go through Audiveris and `AudiverisMusicXmlNormalizer` first; hand-supplied MusicXML goes straight to the strict reader.
 - **Strictness**: the measure loop ends in `default: throw Unsupported(name)` (`MusicXmlScoreReader.cs:244`), and every nested parser (`ParseAttributes`, `ValidateNoteElements`, `ValidateBarline`, `ParseTempo`) does the same.
-- **Render**: `GrandStaffSceneBuilder` (`PianoMapper.Web/Rendering/`) builds a scene of lines, glyphs, notes, beams, ties, slurs and arpeggio marks that `canvas.js` draws.
+- **Render**: `GrandStaffSceneBuilder` (`Pianoer.Web/Rendering/`) builds a scene of lines, glyphs, notes, beams, ties, slurs and arpeggio marks that `canvas.js` draws.
   - Clefs are fixed treble over bass (`BuildClefGlyphs`, `GrandStaffSceneBuilder.cs:1600`); the source `<clef>` is skipped.
   - When a score uses both staves, the display staff is **derived from pitch**, not from `<staff>` (`GrandStaffSceneBuilder.cs:217-222`), so the drawn staff can differ from the source engraving.
   - Rests and ties are only drawn for generated exercises (`Piano.razor:2850`: `drawRests = sightReadingExerciseCoordinator.Score is not null`).

@@ -6,11 +6,11 @@
 
 ## Goal
 
-Deliver a browser-hosted PianoMapper that covers the current interactive feature set using client-side WebAssembly and browser-native APIs, while keeping the desktop application working and avoiding a shared lowest-common-denominator UI. The browser application should run as static assets over HTTPS, synthesize audio on the user's device, and, after browser parity stabilizes, support offline use as a PWA.
+Deliver a browser-hosted Pianoer that covers the current interactive feature set using client-side WebAssembly and browser-native APIs, while keeping the desktop application working and avoiding a shared lowest-common-denominator UI. The browser application should run as static assets over HTTPS, synthesize audio on the user's device, and, after browser parity stabilizes, support offline use as a PWA.
 
 ## Context
 
-The current `PianoMapper` executable targets .NET 10 and combines OpenTK windowing/input, OpenGL rendering, OpenAL audio, score playback, and practice orchestration in `PianoMapperWindow`. Music, score, timing, grading, and much of the layout math are platform-neutral but currently live in the same executable assembly and are mostly internal. The browser host cannot use OpenTK or OpenAL directly, so it needs browser adapters for input, audio, rendering, file selection, and lifecycle.
+The current `Pianoer` executable targets .NET 10 and combines OpenTK windowing/input, OpenGL rendering, OpenAL audio, score playback, and practice orchestration in `PianoerWindow`. Music, score, timing, grading, and much of the layout math are platform-neutral but currently live in the same executable assembly and are mostly internal. The browser host cannot use OpenTK or OpenAL directly, so it needs browser adapters for input, audio, rendering, file selection, and lifecycle.
 
 The implementation should fail fast on the highest-risk path: keyboard event -> accurate timestamp -> local Web Audio note-on/note-off -> live canvas note. Large-scale extraction and secondary feature parity should happen only after that path meets the latency checkpoint.
 
@@ -33,7 +33,7 @@ The implementation should fail fast on the highest-risk path: keyboard event -> 
 - Live grand staff, score notation, playback cursor, piano roll, verdict colors, and practice summary.
 - Browser-local piano-style synthesis, oscilloscope, and spectrum.
 - Standalone static deployment, HTTPS compatibility, and published PWA/offline behavior.
-- Incremental extraction of a `PianoMapper.Core` library shared by desktop and web.
+- Incremental extraction of a `Pianoer.Core` library shared by desktop and web.
 
 ### Deliberately out of scope for the first browser release
 
@@ -58,8 +58,8 @@ The implementation should fail fast on the highest-risk path: keyboard event -> 
 ## Architecture Decisions
 
 1. **Use a standalone Blazor WebAssembly host.** No Blazor Server or mandatory backend is needed for current features; input, timing, rendering, and audio stay on the user's device.
-2. **Keep `PianoMapper` as the desktop composition root.** It continues to own OpenTK/OpenAL code and preserves current behavior.
-3. **Introduce `PianoMapper.Core` incrementally.** Move only code required by the next vertical browser slice, retain existing namespaces where practical, and expose the smallest intentional public API between assemblies. Keep implementation types internal and grant test access explicitly rather than making types public only for tests.
+2. **Keep `Pianoer` as the desktop composition root.** It continues to own OpenTK/OpenAL code and preserves current behavior.
+3. **Introduce `Pianoer.Core` incrementally.** Move only code required by the next vertical browser slice, retain existing namespaces where practical, and expose the smallest intentional public API between assemblies. Keep implementation types internal and grant test access explicitly rather than making types public only for tests.
 4. **Keep platform adapters separate.** Desktop `Keys`, OpenAL handles, OpenGL buffers, browser key codes, `AudioContext`, and canvas state do not enter the core project.
 5. **Use coarse-grained JavaScript interop.** Audio and canvas modules receive complete commands, schedules, or scene data rather than one interop call per audio sample, vertex, or FFT bin.
 6. **Use one browser timing domain.** Capture `KeyboardEvent.timeStamp` at the JavaScript boundary and convert it from the `performance.now()` origin to the Web Audio clock using an anchor pair captured in the same JavaScript module. Audio commands, `PerformedNote` timestamps, cursors, and grading consume that mapped time rather than the later .NET callback time.
@@ -109,25 +109,25 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 #### Task 1: Record the baseline and add the shared core project
 
-**Description:** Run the existing unit suite, add an empty `PianoMapper.Core` .NET 10 class library, wire solution/project references, and leave all production types in their current assembly initially.
+**Description:** Run the existing unit suite, add an empty `Pianoer.Core` .NET 10 class library, wire solution/project references, and leave all production types in their current assembly initially.
 
-**Recorded baseline (2026-07-15):** `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` passed 223 tests with 0 warnings before structural changes.
+**Recorded baseline (2026-07-15):** `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj` passed 223 tests with 0 warnings before structural changes.
 
 **Acceptance criteria:**
 
 - [x] The baseline test count and result are recorded before structural changes.
-- [x] `PianoMapper`, `PianoMapper.Core`, and `PianoMapper.Tests` build in the solution.
-- [x] `PianoMapper.Tests` references `PianoMapper.Core` directly, and `PianoMapper.Core` grants `PianoMapper.Tests` access to internal types without widening the production API.
+- [x] `Pianoer`, `Pianoer.Core`, and `Pianoer.Tests` build in the solution.
+- [x] `Pianoer.Tests` references `Pianoer.Core` directly, and `Pianoer.Core` grants `Pianoer.Tests` access to internal types without widening the production API.
 - [x] The desktop executable still starts through its current project path.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 - [ ] Manual smoke: launch the desktop app and play/release one mapped note.
 
 - **Dependencies:** None
-- **Files likely touched:** `PianoMapper.slnx`, `PianoMapper.Core/PianoMapper.Core.csproj`, `PianoMapper/PianoMapper.csproj`, `PianoMapper.Tests/PianoMapper.Tests.csproj`
+- **Files likely touched:** `Pianoer.slnx`, `Pianoer.Core/Pianoer.Core.csproj`, `Pianoer/Pianoer.csproj`, `Pianoer.Tests/Pianoer.Tests.csproj`
 - **Estimated scope:** Medium
 
 #### Task 2: Extract the live-note domain slice
@@ -144,11 +144,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~PitchTests|FullyQualifiedName~NoteTimelineTests|FullyQualifiedName~PlaybackPositionTests|FullyQualifiedName~InstrumentTests"`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~PitchTests|FullyQualifiedName~NoteTimelineTests|FullyQualifiedName~PlaybackPositionTests|FullyQualifiedName~InstrumentTests"`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 - **Dependencies:** Task 1
-- **Files likely touched:** `PianoMapper/Music/NoteLetter.cs`, `PianoMapper/Music/Pitch.cs`, `PianoMapper/PerformedNote.cs`, `PianoMapper/NoteTimeline.cs` and their destinations under `PianoMapper.Core/`, plus `PianoMapper.Tests/UnitTests/NoteTimelineTests.cs`
+- **Files likely touched:** `Pianoer/Music/NoteLetter.cs`, `Pianoer/Music/Pitch.cs`, `Pianoer/PerformedNote.cs`, `Pianoer/NoteTimeline.cs` and their destinations under `Pianoer.Core/`, plus `Pianoer.Tests/UnitTests/NoteTimelineTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 3: Separate physical-key offsets from OpenTK keys
@@ -163,11 +163,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ConstsTests|FullyQualifiedName~PianoKeyboardLayoutTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ConstsTests|FullyQualifiedName~PianoKeyboardLayoutTests"`
 - [ ] Manual desktop check: `A` and `;` still map to the expected boundary pitches.
 
 - **Dependencies:** Task 2
-- **Files likely touched:** `PianoMapper.Core/Input/PianoKeyboardLayout.cs`, `PianoMapper/Consts.cs`, `PianoMapper.Tests/UnitTests/ConstsTests.cs`, `PianoMapper.Tests/UnitTests/PianoKeyboardLayoutTests.cs`
+- **Files likely touched:** `Pianoer.Core/Input/PianoKeyboardLayout.cs`, `Pianoer/Consts.cs`, `Pianoer.Tests/UnitTests/ConstsTests.cs`, `Pianoer.Tests/UnitTests/PianoKeyboardLayoutTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 4: Add the minimal standalone Blazor WebAssembly shell
@@ -176,20 +176,20 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Acceptance criteria:**
 
-- [x] `PianoMapper.Web` references `PianoMapper.Core` but not the desktop project or OpenTK packages.
-- [x] `PianoMapper.Tests` can reference internal browser orchestration types through an explicit project reference and `InternalsVisibleTo`; no browser type is made public only for testing.
-- [x] The web project loads a minimal PianoMapper page and reports that audio is not yet initialized.
+- [x] `Pianoer.Web` references `Pianoer.Core` but not the desktop project or OpenTK packages.
+- [x] `Pianoer.Tests` can reference internal browser orchestration types through an explicit project reference and `InternalsVisibleTo`; no browser type is made public only for testing.
+- [x] The web project loads a minimal Pianoer page and reports that audio is not yet initialized.
 - [x] The play surface is focusable, visibly labelled, and does not install a document-global keyboard listener.
 - [x] The solution builds without changing desktop startup behavior.
 
 **Verification:**
 
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
-- [x] `rtk dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
+- [x] `rtk dotnet run --project Pianoer.Web/Pianoer.Web.csproj`
 - [ ] Manual browser check: the play page renders with no console exceptions.
 
 - **Dependencies:** Task 1
-- **Files likely touched:** `PianoMapper.slnx`, `PianoMapper.Web/PianoMapper.Web.csproj`, `PianoMapper.Web/Program.cs`, `PianoMapper.Web/App.razor`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/PianoMapper.Tests.csproj`
+- **Files likely touched:** `Pianoer.slnx`, `Pianoer.Web/Pianoer.Web.csproj`, `Pianoer.Web/Program.cs`, `Pianoer.Web/App.razor`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/Pianoer.Tests.csproj`
 - **Estimated scope:** Medium
 
 ### Checkpoint: Desktop Baseline and Project Boundaries
@@ -219,7 +219,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [x] Browser console contains no unhandled promise rejections.
 
 - **Dependencies:** Tasks 2 and 4
-- **Files likely touched:** `PianoMapper.Web/Audio/WebAudioSession.cs`, `PianoMapper.Web/wwwroot/js/audio.js`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/WebAudioSessionTests.cs`
+- **Files likely touched:** `Pianoer.Web/Audio/WebAudioSession.cs`, `Pianoer.Web/wwwroot/js/audio.js`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/WebAudioSessionTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 6: Complete keyboard note-on/note-off with browser-safe controls
@@ -243,7 +243,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] If the JS -> .NET -> JS path misses the approved target, keep the latency-sensitive key-to-audio dispatch inside the JavaScript audio module, install or refresh the C#-generated code-to-pitch table at initialization and octave changes, and report the same mapped event to .NET; do not maintain a second handwritten pitch map.
 
 - **Dependencies:** Tasks 3 and 5
-- **Files likely touched:** `PianoMapper.Web/Input/BrowserKeyBindings.cs`, `PianoMapper.Web/Audio/WebAudioSession.cs`, `PianoMapper.Web/wwwroot/js/keyboard.js`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/BrowserKeyBindingsTests.cs`
+- **Files likely touched:** `Pianoer.Web/Input/BrowserKeyBindings.cs`, `Pianoer.Web/Audio/WebAudioSession.cs`, `Pianoer.Web/wwwroot/js/keyboard.js`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/BrowserKeyBindingsTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 7: Complete the minimal keyboard-to-audio-to-canvas slice
@@ -263,7 +263,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [x] Browser profiling records event-to-audio scheduling and event-to-canvas presentation measurements used by Checkpoint A.
 
 - **Dependencies:** Task 6
-- **Files likely touched:** `PianoMapper.Web/Rendering/LiveNoteSceneBuilder.cs`, `PianoMapper.Web/Components/PianoCanvas.razor`, `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/LiveNoteSceneBuilderTests.cs`
+- **Files likely touched:** `Pianoer.Web/Rendering/LiveNoteSceneBuilder.cs`, `Pianoer.Web/Components/PianoCanvas.razor`, `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/LiveNoteSceneBuilderTests.cs`
 - **Estimated scope:** Medium
 
 ### Checkpoint A: Browser Feasibility Gate
@@ -292,10 +292,10 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~NoteValueTests|FullyQualifiedName~TempoTests|FullyQualifiedName~TimeSignatureTests|FullyQualifiedName~MusicalTimeTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~NoteValueTests|FullyQualifiedName~TempoTests|FullyQualifiedName~TimeSignatureTests|FullyQualifiedName~MusicalTimeTests"`
 
 - **Dependencies:** Task 2
-- **Files likely touched:** `PianoMapper/Music/NoteValue.cs`, `PianoMapper/Music/Tempo.cs`, `PianoMapper/Music/TimeSignature.cs`, `PianoMapper/Music/MusicalTime.cs` and their destinations under `PianoMapper.Core/`
+- **Files likely touched:** `Pianoer/Music/NoteValue.cs`, `Pianoer/Music/Tempo.cs`, `Pianoer/Music/TimeSignature.cs`, `Pianoer/Music/MusicalTime.cs` and their destinations under `Pianoer.Core/`
 - **Estimated scope:** Medium
 
 #### Task 9: Extract the score aggregate
@@ -310,11 +310,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreTests"`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreTests"`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 - **Dependencies:** Task 8
-- **Files likely touched:** `PianoMapper/Music/Staff.cs`, `PianoMapper/Music/Score.cs`, `PianoMapper/Music/ScoreMeasure.cs`, `PianoMapper/Music/ScoreNote.cs`, `PianoMapper/Music/ScoreRest.cs` and their destinations under `PianoMapper.Core/`
+- **Files likely touched:** `Pianoer/Music/Staff.cs`, `Pianoer/Music/Score.cs`, `Pianoer/Music/ScoreMeasure.cs`, `Pianoer/Music/ScoreNote.cs`, `Pianoer/Music/ScoreRest.cs` and their destinations under `Pianoer.Core/`
 - **Estimated scope:** Medium
 
 #### Task 10: Extract score derivation and playback scheduling
@@ -329,11 +329,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScorePlaybackTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScorePlaybackTests"`
 - [ ] Manual desktop check: load a fixture and start score playback.
 
 - **Dependencies:** Task 9
-- **Files likely touched:** `PianoMapper/Music/ScoreEvent.cs`, `PianoMapper/Music/ScheduledScoreEvent.cs`, `PianoMapper/Music/ScoreDerivation.cs`, `PianoMapper/Music/ScorePlayback.cs` and their destinations under `PianoMapper.Core/`
+- **Files likely touched:** `Pianoer/Music/ScoreEvent.cs`, `Pianoer/Music/ScheduledScoreEvent.cs`, `Pianoer/Music/ScoreDerivation.cs`, `Pianoer/Music/ScorePlayback.cs` and their destinations under `Pianoer.Core/`
 - **Estimated scope:** Medium
 
 #### Task 11: Add stream-based MusicXML import and browser file selection
@@ -350,16 +350,16 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~ScoreCommandLineTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~ScoreCommandLineTests"`
 - [ ] Manual browser check: load a supported fixture, then a malformed and unsupported fixture.
 
 - **Dependencies:** Task 9
-- **Files likely touched:** `PianoMapper/Music/MusicXmlScoreReader.cs` and its destination under `PianoMapper.Core/`, `PianoMapper/ScoreCommandLine.cs`, `PianoMapper.Web/Components/ScoreFilePicker.razor`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
+- **Files likely touched:** `Pianoer/Music/MusicXmlScoreReader.cs` and its destination under `Pianoer.Core/`, `Pianoer/ScoreCommandLine.cs`, `Pianoer.Web/Components/ScoreFilePicker.razor`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
 - **Estimated scope:** Medium
 
 ### Checkpoint: Shared Score Model and Import
 
-- [x] Rhythm, Score, scheduling, and MusicXML tests pass from `PianoMapper.Core`.
+- [x] Rhythm, Score, scheduling, and MusicXML tests pass from `Pianoer.Core`.
 - [x] The desktop loads every supported fixture and rejects existing unsupported fixtures with unchanged error categories.
 - [ ] The browser selects a supported fixture and reports malformed/unsupported input without retaining partial score state.
 - [x] A Release solution build remains green before rendering extraction continues.
@@ -376,11 +376,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~PianoRollLayoutTests"`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~PianoRollLayoutTests"`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 - **Dependencies:** Task 2
-- **Files likely touched:** `PianoMapper/Rendering/BarRect.cs`, `PianoMapper/Rendering/PianoRollLayout.cs` and their destinations under `PianoMapper.Core/`, `PianoMapper.Tests/UnitTests/PianoRollLayoutTests.cs`
+- **Files likely touched:** `Pianoer/Rendering/BarRect.cs`, `Pianoer/Rendering/PianoRollLayout.cs` and their destinations under `Pianoer.Core/`, `Pianoer.Tests/UnitTests/PianoRollLayoutTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 13: Extract grand-staff layout contracts
@@ -395,11 +395,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffLayoutTests"`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffLayoutTests"`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 - **Dependencies:** Tasks 9 and 12
-- **Files likely touched:** `PianoMapper/Rendering/StaffPlacement.cs`, `PianoMapper/Rendering/StaffPosition.cs`, `PianoMapper/Rendering/ScoreNoteLayout.cs`, `PianoMapper/Rendering/NoteHeadStyle.cs`, `PianoMapper/Rendering/StemDirection.cs` and their destinations under `PianoMapper.Core/`
+- **Files likely touched:** `Pianoer/Rendering/StaffPlacement.cs`, `Pianoer/Rendering/StaffPosition.cs`, `Pianoer/Rendering/ScoreNoteLayout.cs`, `Pianoer/Rendering/NoteHeadStyle.cs`, `Pianoer/Rendering/StemDirection.cs` and their destinations under `Pianoer.Core/`
 - **Estimated scope:** Medium
 
 #### Task 14: Render live notes on a browser grand staff
@@ -419,7 +419,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] Manual visual comparison against the desktop for the same note sequence.
 
 - **Dependencies:** Tasks 7 and 13
-- **Files likely touched:** `PianoMapper/Rendering/GrandStaffLayout.cs` and its destination under `PianoMapper.Core/`, `PianoMapper.Web/Rendering/LiveNoteSceneBuilder.cs` renamed to `GrandStaffSceneBuilder.cs`, `PianoMapper.Web/Components/PianoCanvas.razor`, `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- **Files likely touched:** `Pianoer/Rendering/GrandStaffLayout.cs` and its destination under `Pianoer.Core/`, `Pianoer.Web/Rendering/LiveNoteSceneBuilder.cs` renamed to `GrandStaffSceneBuilder.cs`, `Pianoer.Web/Components/PianoCanvas.razor`, `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 - **Estimated scope:** Medium
 
 ### Checkpoint: Shared Layout and Live Staff
@@ -445,7 +445,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] Manual comparison using `grand-staff-demo.musicxml` and `musescore-export.musicxml`.
 
 - **Dependencies:** Tasks 11 and 14
-- **Files likely touched:** `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`, `PianoMapper.Web/Components/ScoreControls.razor`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- **Files likely touched:** `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`, `Pianoer.Web/Components/ScoreControls.razor`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 16: Schedule score playback on the Web Audio clock
@@ -467,7 +467,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [x] Background/foreground check documents expected behavior and confirms the cursor catches up after visibility restoration.
 
 - **Dependencies:** Tasks 10, 11, and 15
-- **Files likely touched:** `PianoMapper.Web/Playback/BrowserScorePlayback.cs`, `PianoMapper.Web/Audio/WebAudioSession.cs`, `PianoMapper.Web/wwwroot/js/audio.js`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/BrowserScorePlaybackTests.cs`
+- **Files likely touched:** `Pianoer.Web/Playback/BrowserScorePlayback.cs`, `Pianoer.Web/Audio/WebAudioSession.cs`, `Pianoer.Web/wwwroot/js/audio.js`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/BrowserScorePlaybackTests.cs`
 - **Estimated scope:** Medium
 
 ### Checkpoint B: Score Slice Complete
@@ -492,10 +492,10 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GraderTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GraderTests"`
 
 - **Dependencies:** Tasks 2 and 10
-- **Files likely touched:** `PianoMapper/Practice/Verdict.cs`, `PianoMapper/Practice/GradingOptions.cs`, `PianoMapper/Practice/GradedEvent.cs`, `PianoMapper/Practice/GradingResult.cs`, `PianoMapper/Practice/GradingSummary.cs` and their destinations under `PianoMapper.Core/`
+- **Files likely touched:** `Pianoer/Practice/Verdict.cs`, `Pianoer/Practice/GradingOptions.cs`, `Pianoer/Practice/GradedEvent.cs`, `Pianoer/Practice/GradingResult.cs`, `Pianoer/Practice/GradingSummary.cs` and their destinations under `Pianoer.Core/`
 - **Estimated scope:** Medium
 
 #### Task 18: Extract the grader and practice-session state machine
@@ -510,11 +510,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GraderTests|FullyQualifiedName~PracticeSessionTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GraderTests|FullyQualifiedName~PracticeSessionTests"`
 - [ ] Manual desktop practice smoke using a supported fixture.
 
 - **Dependencies:** Tasks 8, 10, and 17
-- **Files likely touched:** `PianoMapper/Practice/Grader.cs`, `PianoMapper/Practice/PracticeSessionState.cs`, `PianoMapper/Practice/PracticeSession.cs`, `PianoMapper.Tests/UnitTests/GraderTests.cs`, `PianoMapper.Tests/UnitTests/PracticeSessionTests.cs` and corresponding core destinations
+- **Files likely touched:** `Pianoer/Practice/Grader.cs`, `Pianoer/Practice/PracticeSessionState.cs`, `Pianoer/Practice/PracticeSession.cs`, `Pianoer.Tests/UnitTests/GraderTests.cs`, `Pianoer.Tests/UnitTests/PracticeSessionTests.cs` and corresponding core destinations
 - **Estimated scope:** Medium
 
 #### Task 19: Add the complete browser practice flow
@@ -537,7 +537,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [x] Reserved-key regression check from Task 6 still passes.
 
 - **Dependencies:** Tasks 6, 16, and 18
-- **Files likely touched:** `PianoMapper.Web/Practice/BrowserPracticeCoordinator.cs`, `PianoMapper.Web/Components/PracticePanel.razor`, `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
+- **Files likely touched:** `Pianoer.Web/Practice/BrowserPracticeCoordinator.cs`, `Pianoer.Web/Components/PracticePanel.razor`, `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
 - **Estimated scope:** Medium
 
 ### Checkpoint: Practice Slice Complete
@@ -564,7 +564,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] Manual view-switch check during a sustained chord and score playback.
 
 - **Dependencies:** Tasks 6, 12, and 14
-- **Files likely touched:** `PianoMapper.Web/Rendering/PianoRollSceneBuilder.cs`, `PianoMapper.Web/Components/PianoCanvas.razor`, `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Tests/UnitTests/PianoRollLayoutTests.cs`
+- **Files likely touched:** `Pianoer.Web/Rendering/PianoRollSceneBuilder.cs`, `Pianoer.Web/Components/PianoCanvas.razor`, `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Tests/UnitTests/PianoRollLayoutTests.cs`
 - **Estimated scope:** Medium
 
 #### Task 21: Add random-measure playback
@@ -586,7 +586,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] Manual browser check: generate and play multiple measures, then resume loaded-score playback.
 
 - **Dependencies:** Tasks 8 and 16
-- **Files likely touched:** `PianoMapper/Music/RandomMeasure.cs`, `PianoMapper/Music/RandomMeasureEvent.cs`, `PianoMapper/Music/RandomMeasureComposer.cs`, `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Tests/UnitTests/RandomMeasureComposerTests.cs` and corresponding core destinations
+- **Files likely touched:** `Pianoer/Music/RandomMeasure.cs`, `Pianoer/Music/RandomMeasureEvent.cs`, `Pianoer/Music/RandomMeasureComposer.cs`, `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Tests/UnitTests/RandomMeasureComposerTests.cs` and corresponding core destinations
 - **Estimated scope:** Medium
 
 #### Task 22: Add the browser oscilloscope
@@ -605,7 +605,7 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] Manual check across note-on, note-off, clear, score playback, and view switching.
 
 - **Dependencies:** Tasks 5 and 14
-- **Files likely touched:** `PianoMapper.Web/Audio/WebAudioSession.cs`, `PianoMapper.Web/wwwroot/js/audio.js`, `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Web/Components/PianoCanvas.razor`
+- **Files likely touched:** `Pianoer.Web/Audio/WebAudioSession.cs`, `Pianoer.Web/wwwroot/js/audio.js`, `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Web/Components/PianoCanvas.razor`
 - **Estimated scope:** Medium
 
 #### Task 23: Add the browser spectrum
@@ -624,14 +624,14 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 - [ ] Manual browser comparison for low and high notes confirms the dominant band moves as expected.
 
 - **Dependencies:** Task 22
-- **Files likely touched:** `PianoMapper/Rendering/SpectrumLayout.cs` and its destination under `PianoMapper.Core/`, `PianoMapper.Web/Rendering/SpectrumSceneBuilder.cs`, `PianoMapper.Web/wwwroot/js/audio.js`, `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Tests/UnitTests/SpectrumLayoutTests.cs`
+- **Files likely touched:** `Pianoer/Rendering/SpectrumLayout.cs` and its destination under `Pianoer.Core/`, `Pianoer.Web/Rendering/SpectrumSceneBuilder.cs`, `Pianoer.Web/wwwroot/js/audio.js`, `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Tests/UnitTests/SpectrumLayoutTests.cs`
 - **Estimated scope:** Medium
 
 ### Checkpoint C: Current Feature Parity
 
 - [x] Desktop and browser builds pass together.
 - [ ] Live staff, loaded score, score playback, practice, piano roll, random measure, oscilloscope, and spectrum work in one browser session.
-- [x] No feature depends on OpenTK/OpenAL from `PianoMapper.Web` or browser types from `PianoMapper.Core`.
+- [x] No feature depends on OpenTK/OpenAL from `Pianoer.Web` or browser types from `Pianoer.Core`.
 - [x] Audio/canvas profiling shows no growing node, listener, timer, or animation-frame leaks.
 - [ ] Human review accepts functional parity before packaging work.
 
@@ -650,12 +650,12 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 
 **Verification:**
 
-- [x] `rtk dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release`
+- [x] `rtk dotnet publish Pianoer.Web/Pianoer.Web.csproj --configuration Release`
 - [x] Serve the publish directory over HTTPS and verify offline reload; verify installation only in browsers that expose PWA installation.
 - [ ] Verify a new publish activates predictably after closing prior tabs.
 
 - **Dependencies:** Checkpoint C
-- **Files likely touched:** `PianoMapper.Web/PianoMapper.Web.csproj`, `PianoMapper.Web/wwwroot/manifest.webmanifest`, `PianoMapper.Web/wwwroot/service-worker.js`, `PianoMapper.Web/wwwroot/service-worker.published.js`, `PianoMapper.Web/wwwroot/index.html` and icon assets
+- **Files likely touched:** `Pianoer.Web/Pianoer.Web.csproj`, `Pianoer.Web/wwwroot/manifest.webmanifest`, `Pianoer.Web/wwwroot/service-worker.js`, `Pianoer.Web/wwwroot/service-worker.published.js`, `Pianoer.Web/wwwroot/index.html` and icon assets
 - **Estimated scope:** Medium
 
 #### Task 25: Harden focus, accessibility, and the supported browser matrix
@@ -671,11 +671,11 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 **Verification:**
 
 - [ ] Run the manual browser matrix for audio unlock, polyphony, blur cleanup, file import, playback, practice, resize, and offline start.
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 - **Dependencies:** Task 24
-- **Files likely touched:** `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Web/Layout/MainLayout.razor`, `PianoMapper.Web/wwwroot/css/app.css`, `PianoMapper.Web/wwwroot/js/keyboard.js`, `docs/browser-test-matrix.md`
+- **Files likely touched:** `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Web/Layout/MainLayout.razor`, `Pianoer.Web/wwwroot/css/app.css`, `Pianoer.Web/wwwroot/js/keyboard.js`, `docs/browser-test-matrix.md`
 - **Estimated scope:** Medium
 
 #### Task 26: Update user documentation and run final verification
@@ -691,9 +691,9 @@ Keyboard listeners are scoped to the focused play surface, ignore input/textarea
 **Verification:**
 
 - [ ] Execute every documented build/run/publish command exactly as written.
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
-- [x] `rtk dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
+- [x] `rtk dotnet publish Pianoer.Web/Pianoer.Web.csproj --configuration Release`
 - [x] `rtk git diff --check`
 
 - **Dependencies:** Task 25

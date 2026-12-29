@@ -1,4 +1,4 @@
-# PianoMapper user guide
+# Pianoer user guide
 
 The details behind the [README](../README.md): how exercises judge timing, what score import supports, and how fingering works.
 
@@ -95,13 +95,13 @@ Timed exercises have an adjustable tempo and a click, which the metronome above 
 
 A timing gauge above the staff shows how far off the beat your latest notes landed.
 
-How PianoMapper judges a key:
+How Pianoer judges a key:
 
 - The click never moves once it starts. The grading anchor owns it for the whole run, so changing controls can't re-phase it mid-exercise.
 - Each key is judged against the nearest matching position within a main beat, at most half a beat early or late, keeping the note's written subdivision.
 - In 6/8 the main beat is a dotted quarter. The metronome swings twice per bar and lights up less for the eighth notes between, and both main beats get visual and audible emphasis.
 - A key that lands a whole number of main beats away from the previous key (a held note cut short, a skipped beat, a pause) is a wrong beat. The note turns early/late orange and counts as a timing mistake, and the gauge and the review say "a beat late" or "2 beats early". **Note checking** of a loaded score has no gauge, so a message at the top says it there.
-- If you stay a whole beat behind, PianoMapper marks it once, where you slipped. Playing on the wrong subdivision counts as a timing error on every note.
+- If you stay a whole beat behind, Pianoer marks it once, where you slipped. Playing on the wrong subdivision counts as a timing error on every note.
 
 Score playback can share the same click anchor.
 
@@ -136,9 +136,9 @@ Time-signature changes at measure boundaries preserve the written bar lengths. N
 
 ### Repeats, endings and jumps
 
-PianoMapper draws repeat signs, ending brackets, segno and coda signs, and words such as "D.C. al Fine" as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Follow repeats and jumps** to play the selected range straight through.
+Pianoer draws repeat signs, ending brackets, segno and coda signs, and words such as "D.C. al Fine" as saved. In the browser, playback, timed practice, and note checking follow them by default; turn off **Follow repeats and jumps** to play the selected range straight through.
 
-| Mark | What PianoMapper does |
+| Mark | What Pianoer does |
 |---|---|
 | D.C., Da Capo | Goes back to the beginning. |
 | D.S., Dal Segno | Goes back to the nearest segno sign before it, or to the one the file names. |
@@ -149,7 +149,7 @@ PianoMapper draws repeat signs, ending brackets, segno and coda signs, and words
 - After a D.C. or D.S., repeats are not taken again and the last ending is played. "Con repetizione" or "with repeats" after the words takes them again. The coda's own repeats always count.
 - D.C., D.S., To Coda and Fine act at the end of the measure they stand in, wherever in it they are printed, and their words are drawn up to its barline, or a little before it when the next measure starts with a mark of its own, such as a coda sign. Segno and coda signs stand for the start of their measure. A Fine in the middle of a measure therefore plays that measure to its end.
 - The wording has to be a standard one. A longer sentence, such as "Menuetto D.C.", is drawn but followed only when the file also marks the jump for playback. A jump that names a missing segno, Fine or coda is listed as "jump instruction" under **Simplified on import**. A D.S. without a segno is not taken; without the Fine or coda the piece goes on to its end.
-- PianoMapper follows a repeated section only when its start and last backward repeat are inside the selected range, and a D.C. or D.S. only when it, the measure it goes back to and its coda are.
+- Pianoer follows a repeated section only when its start and last backward repeat are inside the selected range, and a D.C. or D.S. only when it, the measure it goes back to and its coda are.
 - If you pick another meter, repeats, endings and jumps stay only when every one of them still lands on a barline. Otherwise none is drawn or followed, and saving keeps the score in its own meter so you lose none.
 - Scores you saved earlier are followed too, by their printed signs and words. Import the file again if its jumps are marked for playback only.
 
@@ -189,7 +189,7 @@ Open **Staff view** next to **Color key** above the Grand staff. It holds the ap
 
 ### Saved scores
 
-A new library starts with five scores, from very easy to very hard: *Ode to Joy*, Beyer's Op. 101 No. 38, Burgmüller's *Arabesque*, Czerny's Op. 299 No. 1 and Chopin's *Revolutionary Étude*. They behave like scores you saved yourself. Any you delete stay deleted. A library that already holds scores doesn't get them. [ATTRIBUTION.txt](../PianoMapper.Web/wwwroot/scores/ATTRIBUTION.txt) lists their sources.
+A new library starts with five scores, from very easy to very hard: *Ode to Joy*, Beyer's Op. 101 No. 38, Burgmüller's *Arabesque*, Czerny's Op. 299 No. 1 and Chopin's *Revolutionary Étude*. They behave like scores you saved yourself. Any you delete stay deleted. A library that already holds scores doesn't get them. [ATTRIBUTION.txt](../Pianoer.Web/wwwroot/scores/ATTRIBUTION.txt) lists their sources.
 
 Select a score to open it. The page then scrolls up to the staff. A score from a file leaves the page where it is, so that you can check the import and save it.
 

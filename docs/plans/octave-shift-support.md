@@ -44,11 +44,11 @@ This was checked against **every actual consumer of `ScoreNote.Pitch`** in the c
 
 | Consumer | File | Uses sounding pitch correctly with **zero changes**? |
 |---|---|---|
-| Grading (`WrongPitch` MIDI match) | `PianoMapper.Core/Practice/Grader.cs:105,129` | Yes — the student physically presses the key that *sounds*, which is exactly what grading must match. |
-| Tie-continuation matching (`candidate.Pitch == tiedNote.Pitch`) | `PianoMapper.Core/Music/ScoreDerivation.cs:61` | Yes — a real tie never crosses an octave-shift start/stop boundary inconsistently; sounding-pitch equality is exactly right. |
-| Note-reading-session pitch matching | `PianoMapper.Core/Practice/NoteReadingSession.cs` (many `Pitch.MidiNumber` uses) | Yes — same reasoning as grading. |
-| Audio scheduling (`Pitch.Frequency`) | `PianoMapper.Web/Playback/BrowserScorePlayback.cs`, `BrowserRandomMeasureScheduler.cs`, desktop `Instrument`/`AudioDispatcher` | Yes — the frequency that should actually sound. |
-| Auto-fingering generator (`Pitch.MidiNumber` grouping/ordering) | `PianoMapper.Core/Music/ScoreFingeringGenerator.cs:152,164` | Yes — fingering describes which physical finger plays which physical key = sounding pitch. |
+| Grading (`WrongPitch` MIDI match) | `Pianoer.Core/Practice/Grader.cs:105,129` | Yes — the student physically presses the key that *sounds*, which is exactly what grading must match. |
+| Tie-continuation matching (`candidate.Pitch == tiedNote.Pitch`) | `Pianoer.Core/Music/ScoreDerivation.cs:61` | Yes — a real tie never crosses an octave-shift start/stop boundary inconsistently; sounding-pitch equality is exactly right. |
+| Note-reading-session pitch matching | `Pianoer.Core/Practice/NoteReadingSession.cs` (many `Pitch.MidiNumber` uses) | Yes — same reasoning as grading. |
+| Audio scheduling (`Pitch.Frequency`) | `Pianoer.Web/Playback/BrowserScorePlayback.cs`, `BrowserRandomMeasureScheduler.cs`, desktop `Instrument`/`AudioDispatcher` | Yes — the frequency that should actually sound. |
+| Auto-fingering generator (`Pitch.MidiNumber` grouping/ordering) | `Pianoer.Core/Music/ScoreFingeringGenerator.cs:152,164` | Yes — fingering describes which physical finger plays which physical key = sounding pitch. |
 | Note-name label text (`note.Pitch.ToString()`) | `GrandStaffSceneBuilder.cs:250` (Score path) | Yes, and for free — the label already shows what the student should actually play, consistent with what grading rewards. |
 | Accidental glyph choice (`GetAccidentalGlyph`/`GetScoreAccidentalGlyph`) | `GrandStaffSceneBuilder.cs:954,283,1691-1703` | Yes, unaffected either way — both only read `Pitch.Letter`/`Pitch.Alter`, never `Octave`. |
 | Chord-second collision check (`Pitch.DiatonicIndex` difference) | `GrandStaffSceneBuilder.cs:827` | Yes, unaffected either way — a uniform octave shift adds a constant to both compared notes' `DiatonicIndex`, so their *difference* (what's tested) doesn't change. |
@@ -65,7 +65,7 @@ All three should derive from one new small helper, `GrandStaffLayout.GetNotatedP
 
 Per the request and matching `docs/plans/tuplet-support.md`/`docs/plans/configurable-measures-per-page.md`'s identical fork: the **Live/free-play** grand staff (`GrandStaffLayout.GetLivePosition`, `GrandStaffSceneBuilder.Build(IReadOnlyList<PerformedNote>, ...)`) is untouched. A live-played note has no "notated" position — the performer is playing an actual key, which is exactly what `GetLivePosition` already shows.
 
-The **desktop client** (`PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Rendering/StaffRenderer.cs`) gets a genuinely different outcome than in the prior two plans, confirmed by reading it directly: `StaffRenderer.cs:100` calls `GrandStaffLayout.GetScoreNoteLayout(note, ...)` — the same **shared, Core** function this plan fixes. Desktop has no pitch-based staff-auto-selection heuristic of its own (it just uses `note.Staff` as imported), so it needs no separate fix for that. This means: **once `GetScoreNoteLayout` is fixed, the desktop client automatically renders octave-shifted notes at the correct, compact, notated position — for free, with zero desktop-specific code changes.** What desktop will **not** get is the dashed bracket + numeral (new code lives entirely in `GrandStaffSceneBuilder.cs`/`canvas.js`, Web-only, matching the prior plans' precedent for new visual notation). So desktop shows the right notes with no explanation of *why* they're positioned that way — flagged explicitly in Open Questions rather than assumed acceptable.
+The **desktop client** (`Pianoer/PianoerWindow.cs`, `Pianoer/Rendering/StaffRenderer.cs`) gets a genuinely different outcome than in the prior two plans, confirmed by reading it directly: `StaffRenderer.cs:100` calls `GrandStaffLayout.GetScoreNoteLayout(note, ...)` — the same **shared, Core** function this plan fixes. Desktop has no pitch-based staff-auto-selection heuristic of its own (it just uses `note.Staff` as imported), so it needs no separate fix for that. This means: **once `GetScoreNoteLayout` is fixed, the desktop client automatically renders octave-shifted notes at the correct, compact, notated position — for free, with zero desktop-specific code changes.** What desktop will **not** get is the dashed bracket + numeral (new code lives entirely in `GrandStaffSceneBuilder.cs`/`canvas.js`, Web-only, matching the prior plans' precedent for new visual notation). So desktop shows the right notes with no explanation of *why* they're positioned that way — flagged explicitly in Open Questions rather than assumed acceptable.
 
 ### Rendering precedent already in this codebase
 
@@ -80,7 +80,7 @@ The **desktop client** (`PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Renderi
 
 ### Test-fixture convention
 
-Two conventions coexist: inline heredoc fixtures (`ReadNotes("""...""")`, seen throughout `MusicXmlScoreReaderTests.cs` for small single-note cases and error-path tests) and standalone files under `PianoMapper.Tests/Fixtures/*.musicxml` for larger, multi-element, realistic scenarios (e.g. `eighth-note-triplet.musicxml`, read via the `Fixture(name)` helper). Since the request specifically wants a fixture that "round-trips a real `<octave-shift type="down" size="8">...<octave-shift type="stop" size="8">` pair" spanning several notes — the true 8va case matching `gama-C-major.jpg` — this belongs in the **Fixtures file** convention, not a heredoc. Small error-path/edge-case tests (bad `size`, `type="continue"`, mismatched stop `number`) fit the existing heredoc convention instead.
+Two conventions coexist: inline heredoc fixtures (`ReadNotes("""...""")`, seen throughout `MusicXmlScoreReaderTests.cs` for small single-note cases and error-path tests) and standalone files under `Pianoer.Tests/Fixtures/*.musicxml` for larger, multi-element, realistic scenarios (e.g. `eighth-note-triplet.musicxml`, read via the `Fixture(name)` helper). Since the request specifically wants a fixture that "round-trips a real `<octave-shift type="down" size="8">...<octave-shift type="stop" size="8">` pair" spanning several notes — the true 8va case matching `gama-C-major.jpg` — this belongs in the **Fixtures file** convention, not a heredoc. Small error-path/edge-case tests (bad `size`, `type="continue"`, mismatched stop `number`) fit the existing heredoc convention instead.
 
 ### A pre-existing constraint this plan does not lift
 
@@ -120,19 +120,19 @@ Parse `<octave-shift>` spans in imported MusicXML and render them on the **web**
 
 ### Task 1: Add `SoundingOctavesAboveNotated` to `ScoreNote`
 
-**Description:** Add `int SoundingOctavesAboveNotated = 0` as a new trailing optional parameter on the `ScoreNote` record (`PianoMapper.Core/Music/ScoreNote.cs`), after `Glissando`. Update the `ScoreNote` row in `CONTEXT.md`'s domain glossary to mention octave-shift (a sounding-vs-notated pitch offset), matching how the row already lists every other optional per-note mark.
+**Description:** Add `int SoundingOctavesAboveNotated = 0` as a new trailing optional parameter on the `ScoreNote` record (`Pianoer.Core/Music/ScoreNote.cs`), after `Glissando`. Update the `ScoreNote` row in `CONTEXT.md`'s domain glossary to mention octave-shift (a sounding-vs-notated pitch offset), matching how the row already lists every other optional per-note mark.
 
 **Acceptance criteria:**
 - [x] `ScoreNote` compiles with the new field; every existing call site that doesn't pass it keeps compiling (trailing optional parameter, matching every other optional mark already on this record).
 - [x] A direct-construction unit test proves the field defaults to `0` and round-trips through record equality/`with`.
 - [x] `CONTEXT.md`'s `ScoreNote` row mentions the new field.
 
-**Files likely touched:** `PianoMapper.Core/Music/ScoreNote.cs`, `CONTEXT.md`, `PianoMapper.Tests/UnitTests/MusicalValueTypesTests.cs` (or wherever bare `ScoreNote` construction is already tested).
+**Files likely touched:** `Pianoer.Core/Music/ScoreNote.cs`, `CONTEXT.md`, `Pianoer.Tests/UnitTests/MusicalValueTypesTests.cs` (or wherever bare `ScoreNote` construction is already tested).
 
 **Estimated scope:** Small (1-2 files)
 
 ### Checkpoint: Phase 1
-- [x] `dotnet build PianoMapper.slnx` succeeds.
+- [x] `dotnet build Pianoer.slnx` succeeds.
 - [x] Existing fast test suite still passes (no behavior changed yet).
 
 ## Phase 2: MusicXML reader
@@ -154,7 +154,7 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - [x] Heredoc/fixture tests (new small `.musicxml` fixtures or `ReadNotes`-heredoc, matching this file's existing error-path test style) cover: `size="10"` (unsupported), `type="continue"` (unsupported), `type="stop"` with no active shift (invalid data), a `type="stop"` `number` that doesn't match the active start's `number` (invalid data), and a second `type="down"` start while one is already active (unsupported).
 - [x] A `<direction>` with `<sound tempo="96"/>` still parses exactly as before (regression: this task doesn't touch `ParseTempo`'s own behavior).
 
-**Files likely touched:** `PianoMapper.Core/Music/MusicXmlScoreReader.cs`, `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`, new fixtures under `PianoMapper.Tests/Fixtures/` if the heredoc pattern doesn't fit an error case cleanly.
+**Files likely touched:** `Pianoer.Core/Music/MusicXmlScoreReader.cs`, `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`, new fixtures under `Pianoer.Tests/Fixtures/` if the heredoc pattern doesn't fit an error case cleanly.
 
 **Estimated scope:** Medium (2-3 files, several small error-path tests)
 
@@ -162,7 +162,7 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 
 ### Task 3: Attach active-shift metadata without transposing notes; the real 8va/8vb fixture
 
-**Description:** Thread `activeOctaveShiftOctaves` (by value, not `ref` — only the `"direction"` case mutates it) into `ParseNote`. Preserve the sounding pitch read from MusicXML `<pitch>` unchanged, and set `SoundingOctavesAboveNotated: activeOctaveShiftOctaves` on the constructed `ScoreNote`. Rendering subtracts that offset to recover the written staff position. Add `PianoMapper.Tests/Fixtures/octave-shift-8va.musicxml`: one measure, an unshifted note, then `<octave-shift type="down" size="8" number="1"/>`, three or four shifted notes whose `<pitch>` values are already the higher performed pitches, `<octave-shift type="stop" size="8" number="1"/>`, then an unshifted closing note. Add a second fixture for the mirror-image `type="up"` (8va-bassa) direction whose `<pitch>` values are already the lower performed pitches, proving the sign is not backwards.
+**Description:** Thread `activeOctaveShiftOctaves` (by value, not `ref` — only the `"direction"` case mutates it) into `ParseNote`. Preserve the sounding pitch read from MusicXML `<pitch>` unchanged, and set `SoundingOctavesAboveNotated: activeOctaveShiftOctaves` on the constructed `ScoreNote`. Rendering subtracts that offset to recover the written staff position. Add `Pianoer.Tests/Fixtures/octave-shift-8va.musicxml`: one measure, an unshifted note, then `<octave-shift type="down" size="8" number="1"/>`, three or four shifted notes whose `<pitch>` values are already the higher performed pitches, `<octave-shift type="stop" size="8" number="1"/>`, then an unshifted closing note. Add a second fixture for the mirror-image `type="up"` (8va-bassa) direction whose `<pitch>` values are already the lower performed pitches, proving the sign is not backwards.
 
 **Acceptance criteria:**
 - [x] `octave-shift-8va.musicxml`: notes before the shift have `SoundingOctavesAboveNotated == 0`; notes inside the shift preserve their higher, sounding MusicXML `<pitch>` and have `SoundingOctavesAboveNotated == 1`; notes after the stop revert to offset `0`.
@@ -170,27 +170,27 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - [x] `size="15"`/`size="22"` cases (heredoc, one each) produce `SoundingOctavesAboveNotated` of `±2`/`±3`.
 - [x] New end-to-end tests prove a shifted note's preserved `Pitch.MidiNumber` is what `Grader.Classify`/`ScoreDerivation.Flatten` grades as correct and that browser playback schedules the exact frequency of that sounding pitch. Grading and audio logic need zero changes.
 
-**Files likely touched:** `PianoMapper.Core/Music/MusicXmlScoreReader.cs`, `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`, `PianoMapper.Tests/Fixtures/octave-shift-8va.musicxml`, `PianoMapper.Tests/Fixtures/octave-shift-8vb.musicxml` (or equivalent).
+**Files likely touched:** `Pianoer.Core/Music/MusicXmlScoreReader.cs`, `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`, `Pianoer.Tests/Fixtures/octave-shift-8va.musicxml`, `Pianoer.Tests/Fixtures/octave-shift-8vb.musicxml` (or equivalent).
 
 **Estimated scope:** Medium (2-3 files)
 
 **Dependencies:** Task 2.
 
 ### Checkpoint: Phase 2
-- [x] `dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"` passes, including all new octave-shift reader tests.
+- [x] `dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"` passes, including all new octave-shift reader tests.
 - [x] Manual read-through: every acceptance criterion for Tasks 2-3 has a corresponding passing test, not just "should work."
 
 ## Phase 3: Persistence
 
 ### Task 4: Round-trip `SoundingOctavesAboveNotated` through saved scores
 
-**Description:** In `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`, add `SoundingOctavesAboveNotated` as a trailing `int ... = 0` field on the private `ScoreNoteDocument` record and thread it through `ToDocument`/`FromDocument`, matching exactly how `Arpeggio` (a bare enum, not wrapped) and `Slur`/`Glissando` (wrapped records) were added — trailing, defaulted, so old saved-score JSON with no such field still deserializes.
+**Description:** In `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`, add `SoundingOctavesAboveNotated` as a trailing `int ... = 0` field on the private `ScoreNoteDocument` record and thread it through `ToDocument`/`FromDocument`, matching exactly how `Arpeggio` (a bare enum, not wrapped) and `Slur`/`Glissando` (wrapped records) were added — trailing, defaulted, so old saved-score JSON with no such field still deserializes.
 
 **Acceptance criteria:**
 - [x] A round-trip test (`Serialize` → `Deserialize`) proves a shifted note's `SoundingOctavesAboveNotated` survives.
 - [x] A test deserializing a JSON string that predates this field (no `soundingOctavesAboveNotated` key) still succeeds and defaults to `0`, matching the existing "old saved scores still deserialize" pattern already tested for other optional fields.
 
-**Files likely touched:** `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`, `PianoMapper.Tests/UnitTests/ScoreDocumentSerializerTests.cs`.
+**Files likely touched:** `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`, `Pianoer.Tests/UnitTests/ScoreDocumentSerializerTests.cs`.
 
 **Estimated scope:** Small (1-2 files)
 
@@ -210,7 +210,7 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - [x] A companion test proves that same shifted note's `Pitch` (used for anything *other* than `GetScoreNoteLayout`) is still the unmodified sounding pitch — the field isn't mutated, only read differently by rendering.
 - [x] Every existing `GrandStaffLayoutTests.cs`/`GrandStaffSceneBuilderTests.cs` case for `SoundingOctavesAboveNotated == 0` notes is byte-identical to before (regression).
 
-**Files likely touched:** `PianoMapper.Core/Rendering/GrandStaffLayout.cs`, `PianoMapper.Tests/UnitTests/GrandStaffLayoutTests.cs`.
+**Files likely touched:** `Pianoer.Core/Rendering/GrandStaffLayout.cs`, `Pianoer.Tests/UnitTests/GrandStaffLayoutTests.cs`.
 
 **Estimated scope:** Small (1-2 files)
 
@@ -224,7 +224,7 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - [x] A new `GrandStaffSceneBuilderTests.cs` case: a note notated near the treble/bass boundary (e.g. notated B3) that sounds well into treble range under an 8va shift (sounding B4) is still auto-assigned to the staff its *notated* position would pick, not its sounding position — constructed to actually differ between the two, so the test would fail without this task's fix.
 - [x] Every existing (non-shifted) staff-auto-selection test is unaffected (regression).
 
-**Files likely touched:** `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`, `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`.
+**Files likely touched:** `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`, `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`.
 
 **Estimated scope:** Small (1-2 files)
 
@@ -246,7 +246,7 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - [x] `GrandStaffSceneContractTests.cs`/`scene-contract.test.mjs` gain a case for the two new ordinal values, proving the C#-to-JS ordinal mapping stays in sync (matching this project's existing pinning discipline for these two enums).
 - [x] The two immediately-adjacent-same-magnitude-spans edge case (Out of Scope, below) is left unhandled and not silently "fixed" by accident — a note documenting why, next to the grouping logic.
 
-**Files likely touched:** `PianoMapper.Web/Rendering/GrandStaffLineKind.cs`, `PianoMapper.Web/Rendering/GrandStaffGlyphKind.cs`, `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`, `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`, `PianoMapper.Tests/UnitTests/GrandStaffSceneContractTests.cs`, `PianoMapper.Tests/JavaScript/scene-contract.test.mjs`.
+**Files likely touched:** `Pianoer.Web/Rendering/GrandStaffLineKind.cs`, `Pianoer.Web/Rendering/GrandStaffGlyphKind.cs`, `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`, `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`, `Pianoer.Tests/UnitTests/GrandStaffSceneContractTests.cs`, `Pianoer.Tests/JavaScript/scene-contract.test.mjs`.
 
 **Estimated scope:** Medium (4-6 files)
 
@@ -260,15 +260,15 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - [x] `canvas.test.mjs` gains a case asserting `setLineDash` is called with a non-empty pattern for an `octaveShiftLineKind` line and reset to `[]` afterward (mock-canvas-context assertion, matching this file's existing style for other `drawX` functions).
 - [x] Every existing `canvas.test.mjs` case for other line kinds still passes unmodified (proves the dash reset doesn't leak into other lines).
 
-**Files likely touched:** `PianoMapper.Web/wwwroot/js/canvas.js`, `PianoMapper.Tests/JavaScript/canvas.test.mjs`.
+**Files likely touched:** `Pianoer.Web/wwwroot/js/canvas.js`, `Pianoer.Tests/JavaScript/canvas.test.mjs`.
 
 **Estimated scope:** Small (1-2 files)
 
 **Dependencies:** Task 7.
 
 ### Checkpoint: Phase 5
-- [x] `dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"` passes.
-- [x] `node --test PianoMapper.Tests/JavaScript/*.test.mjs` passes.
+- [x] `dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"` passes.
+- [x] `node --test Pianoer.Tests/JavaScript/*.test.mjs` passes.
 
 ## Phase 6: Docs and verification
 
@@ -307,9 +307,9 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 ### Final Checkpoint
 
 - [x] Every acceptance criterion in this plan is satisfied with recorded command/test output, not assumed.
-- [x] `dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"` passes in full.
-- [x] `node --test PianoMapper.Tests/JavaScript/*.test.mjs` passes in full.
-- [x] `dotnet build PianoMapper.slnx --configuration Release` succeeds.
+- [x] `dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"` passes in full.
+- [x] `node --test Pianoer.Tests/JavaScript/*.test.mjs` passes in full.
+- [x] `dotnet build Pianoer.slnx --configuration Release` succeeds.
 - [x] Visual verification (Task 10) is either complete with screenshot evidence, or explicitly flagged as not yet done — never silently claimed.
 
 ## Risks and Mitigations
@@ -333,7 +333,7 @@ Back in `Read()`'s `"direction"` case, apply the parsed directive to `activeOcta
 - Two simultaneous, independent octave-shift spans on different staves (single global active-shift state, "at most one at a time," not per-staff).
 - Two immediately-adjacent same-magnitude octave-shift spans rendering as two separate brackets instead of one continuous one (contiguous-value-run grouping, no boundary-marker tracking).
 - A bracket end-tick (the small vertical stroke some engravings add where the bracket stops) or any other engraving polish beyond a dashed line + numeral — matches `docs/plans/tuplet-support.md`'s "a full tuplet bracket line" deferral precedent (numeral/line only, not full engraving fidelity).
-- Desktop bracket rendering (`PianoMapper/Rendering/StaffRenderer.cs` draws no dashed line/numeral) — though desktop note *positioning* is fixed for free via the shared `GrandStaffLayout.GetScoreNoteLayout` change (see Context/Open Questions for the nuance).
+- Desktop bracket rendering (`Pianoer/Rendering/StaffRenderer.cs` draws no dashed line/numeral) — though desktop note *positioning* is fixed for free via the shared `GrandStaffLayout.GetScoreNoteLayout` change (see Context/Open Questions for the nuance).
 - The Live/free-play grand staff — no "notated vs. sounding" distinction applies to a note being played right now.
 - Any change to Grader.cs, ScoreDerivation.cs, NoteReadingSession.cs, audio scheduling, or fingering generation — all already correct against the sounding `Pitch` with zero changes (Context table).
 

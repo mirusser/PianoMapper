@@ -1,4 +1,4 @@
-# PianoMapper.Server on a PC at home
+# Pianoer.Server on a PC at home
 
 Image import and AI review run in a VM on a Proxmox VE host at home. The site itself is on S3 and CloudFront: see [the deployment guide](../../docs/deployment.md).
 
@@ -68,7 +68,7 @@ For the trial, the image comes straight from the desktop:
 ```bash
 make publish-release
 docker build --tag ghcr.io/OWNER/pianomapper-server:latest --file deploy/aws/server/Dockerfile \
-    PianoMapper.Server/bin/Release/net11.0/publish-aot
+    Pianoer.Server/bin/Release/net11.0/publish-aot
 ssh pianomapper-vm "cloud-init status --wait; sudo apt-get update && sudo apt-get install --yes podman"
 docker save ghcr.io/OWNER/pianomapper-server:latest | gzip | ssh pianomapper-vm "gunzip | sudo podman load"
 scp deploy/home/setup-vm.sh pianomapper-vm:
@@ -124,7 +124,7 @@ It does not update itself. **To put a version online**, the first one or a newer
 
 ```bash
 make publish-release
-published=PianoMapper.Server/bin/Release/net11.0/publish-aot
+published=Pianoer.Server/bin/Release/net11.0/publish-aot
 docker build --tag localhost/pianomapper-server:home --file deploy/aws/server/Dockerfile "$published"
 docker build --tag localhost/pianomapper-app:latest --file - "$published/wwwroot" <<'EOF'
 FROM localhost/pianomapper-server:home
@@ -138,7 +138,7 @@ docker save localhost/pianomapper-app:latest | gzip | ssh pianomapper-vm "gunzip
 ```bash
 ssh pianomapper-vm sudo bash <<'EOF'
 cd /etc/containers/systemd
-sed -e 's/^Description=.*/Description=Temporary: the whole PianoMapper app, until AWS serves the site/' \
+sed -e 's/^Description=.*/Description=Temporary: the whole Pianoer app, until AWS serves the site/' \
     -e 's/^ContainerName=.*/ContainerName=pianomapper-app/' -e 's#^Image=.*#Image=localhost/pianomapper-app:latest#' \
     -e '/^AutoUpdate=/d' -e '/^Secret=/d' -e 's/^PublishPort=.*/PublishPort=127.0.0.1:8081:8080/' \
     -e '/^Volume=/a Environment="ForwardedHeaders__ForwardedHeaders=XForwardedFor, XForwardedHost, XForwardedProto" ForwardedHeaders__ForwardedProtoHeaderName=X-Forwarded-Proto' \

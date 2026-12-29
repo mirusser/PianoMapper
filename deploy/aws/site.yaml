@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  PianoMapper as a static HTTPS site: a private S3 bucket behind CloudFront, on the $0 flat-rate plan by default. A
+  Pianoer as a static HTTPS site: a private S3 bucket behind CloudFront, on the $0 flat-rate plan by default. A
   server at home, which has a public address through Tailscale Funnel, answers /api/* with image import and AI review.
   Deploy it in us-east-1, the only Region for CloudFront certificates, web ACLs and pricing plans. See docs/deployment.md.
 
@@ -90,14 +90,14 @@ Resources:
         SigningProtocol: sigv4
 
   # The Free plan has no custom response headers policies, but it includes functions. The first three headers are the
-  # ones PianoMapper.Server sends (Program.cs); scripts/tests/test_deploy_aws.py compares the content security policies.
+  # ones Pianoer.Server sends (Program.cs); scripts/tests/test_deploy_aws.py compares the content security policies.
   SecurityHeadersFunction:
     Type: AWS::CloudFront::Function
     Properties:
       Name: !Sub "${AWS::StackName}-security-headers"
       AutoPublish: true
       FunctionConfig:
-        Comment: Adds the security headers PianoMapper.Server sends
+        Comment: Adds the security headers Pianoer.Server sends
         Runtime: cloudfront-js-2.0
       FunctionCode: |
         function handler(event) {
@@ -119,7 +119,7 @@ Resources:
       Name: !Sub "${AWS::StackName}-server-host"
       AutoPublish: true
       FunctionConfig:
-        Comment: Tells PianoMapper.Server which address the browser used and which one it has
+        Comment: Tells Pianoer.Server which address the browser used and which one it has
         Runtime: cloudfront-js-2.0
       FunctionCode: |
         function handler(event) {
@@ -139,7 +139,7 @@ Resources:
         Allow: {}
       VisibilityConfig:
         CloudWatchMetricsEnabled: false
-        MetricName: PianoMapperSite
+        MetricName: PianoerSite
         SampledRequestsEnabled: false
       Rules:
         # A first visit makes about 450 requests, so this leaves room for 20 people behind one address at a demo.
@@ -162,7 +162,7 @@ Resources:
     Type: AWS::CloudFront::Distribution
     Properties:
       DistributionConfig:
-        Comment: PianoMapper
+        Comment: Pianoer
         Enabled: true
         DefaultRootObject: index.html
         HttpVersion: http2and3
@@ -189,7 +189,7 @@ Resources:
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
-              # PianoMapper.Server sends something every 20 seconds during a long import (DelayedAnswerMiddleware.cs).
+              # Pianoer.Server sends something every 20 seconds during a long import (DelayedAnswerMiddleware.cs).
               OriginReadTimeout: 60
             # The server's own address has no web firewall, so the server only answers what came this way.
             # CloudFront replaces a header of this name that a visitor sends.
@@ -295,7 +295,7 @@ Resources:
   DeployRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Publishes PianoMapper from GitHub Actions
+      Description: Publishes Pianoer from GitHub Actions
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:

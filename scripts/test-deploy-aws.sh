@@ -13,7 +13,7 @@ readonly port="${AWS_EMULATOR_PORT:-9297}"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly repo_root
-readonly published="PianoMapper.Server/bin/Release/net11.0/publish-aot"
+readonly published="Pianoer.Server/bin/Release/net11.0/publish-aot"
 
 fail() {
     echo "FAILED: $1" >&2
@@ -62,7 +62,7 @@ expect "the account is the emulator's" "$(aws sts get-caller-identity --query Ac
 
 # The emulator does not know the FreePlan resource yet, so the rehearsal leaves it out. It also mixes up the ARN of an
 # identity provider that a stack creates, so the account gets GitHub's beforehand.
-readonly samples="PianoMapper.Tests/Fixtures/ai-score-import"
+readonly samples="Pianoer.Tests/Fixtures/ai-score-import"
 mkdir -p "${work}/scripts" "${work}/deploy/aws" "${work}/${published}"
 cp "${repo_root}/scripts/deploy-aws.sh" "${work}/scripts"
 sed '/^  FreePlan:$/,/^$/d' "${repo_root}/deploy/aws/site.yaml" >"${work}/deploy/aws/site.yaml"

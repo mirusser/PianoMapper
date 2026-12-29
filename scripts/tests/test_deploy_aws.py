@@ -93,7 +93,7 @@ class DeployAwsTests(unittest.TestCase):
         return [call for call in calls if call[:len(command.split())] == command.split()]
 
     def publish(self, files):
-        site = self.repository / "PianoMapper.Server/bin/Release/net11.0/publish-aot/wwwroot"
+        site = self.repository / "Pianoer.Server/bin/Release/net11.0/publish-aot/wwwroot"
         for name, content in {"index.html": "page", "audio/salamander/a0.mp3": "sample", **files}.items():
             path = site / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -324,13 +324,13 @@ class DeployAwsTests(unittest.TestCase):
     # A wrong name here would go unnoticed: the server would take every visitor for the same one, or refuse them all.
     def test_template_speaks_the_import_line_s_language(self):
         template = TEMPLATE.read_text()
-        contract = (REPOSITORY / "PianoMapper.Core" / "Scores" / "ScoreImageApi.cs").read_text()
+        contract = (REPOSITORY / "Pianoer.Core" / "Scores" / "ScoreImageApi.cs").read_text()
         headers = dict(re.findall(r'const string (VisitorAddressHeader|ProxySecretHeader) = "(.*)";', contract))
         self.assertIn(f'headers["{headers["VisitorAddressHeader"].lower()}"] = {{ value: event.viewer.ip }};', template)
         self.assertRegex(
             template, rf"HeaderName: {headers['ProxySecretHeader']}\n\s+HeaderValue: !Ref ProxySecret\n")
 
-        options = (REPOSITORY / "PianoMapper.Server" / "Omr" / "ScoreImportOptions.cs").read_text()
+        options = (REPOSITORY / "Pianoer.Server" / "Omr" / "ScoreImportOptions.cs").read_text()
         [section] = re.findall(r'SectionName = "(.*)"', options)
         [parameters] = re.findall(r"record ScoreImportOptions\(([^)]*)\)", options)
         settings = {
@@ -342,7 +342,7 @@ class DeployAwsTests(unittest.TestCase):
     # Every server that visitors share needs them.
     def test_image_limits_what_one_import_may_use(self):
         dockerfile = SERVER_IMAGE.read_text()
-        program = (REPOSITORY / "PianoMapper.Server" / "Program.cs").read_text()
+        program = (REPOSITORY / "Pianoer.Server" / "Program.cs").read_text()
         for name in re.findall(r"\bOmr__(\w+)=", dockerfile):
             with self.subTest(name=name):
                 self.assertIn(f'"Omr:{name}"', program)
@@ -364,7 +364,7 @@ class DeployAwsTests(unittest.TestCase):
 
     def test_template_has_the_security_policy_of_the_server(self):
         policy = re.compile(r"default-src 'self';[^\"]*")
-        program = (REPOSITORY / "PianoMapper.Server" / "Program.cs").read_text()
+        program = (REPOSITORY / "Pianoer.Server" / "Program.cs").read_text()
         [server] = policy.findall(re.sub(r'" \+\s+"', "", program))
 
         self.assertEqual([server], policy.findall(TEMPLATE.read_text()))

@@ -54,8 +54,8 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 **Dependencies:** None  
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScoreFingeringEditor.cs` (new)
-- `PianoMapper.Tests/UnitTests/ScoreFingeringEditorTests.cs` (new)
+- `Pianoer.Core/Music/ScoreFingeringEditor.cs` (new)
+- `Pianoer.Tests/UnitTests/ScoreFingeringEditorTests.cs` (new)
 
 **Estimated scope:** Small
 
@@ -77,10 +77,10 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 **Dependencies:** Task 1  
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/ScoreNoteAddress.cs` (new)
-- `PianoMapper.Web/Rendering/GrandStaffNote.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/ScoreNoteAddress.cs` (new)
+- `Pianoer.Web/Rendering/GrandStaffNote.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** Medium
 
@@ -88,7 +88,7 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 
 - [x] A unit test can select one member of a chord and change only that note's fingering.
 - [x] Scene JSON has a stable, nullable address for score notes without changing saved-score JSON.
-- [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreFingeringEditorTests|FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~GrandStaffSceneCacheTests"` passes.
+- [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreFingeringEditorTests|FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~GrandStaffSceneCacheTests"` passes.
 
 ### Phase 2: Selection and editing interaction
 
@@ -105,13 +105,13 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 **Verification:**
 
 - [x] JavaScript tests cover hits, misses, chord disambiguation, scaling, and selected-ring drawing.
-- [x] `node --test PianoMapper.Tests/JavaScript/canvas.test.mjs` passes.
+- [x] `node --test Pianoer.Tests/JavaScript/canvas.test.mjs` passes.
 
 **Dependencies:** Task 2  
 **Files likely touched:**
 
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 **Estimated scope:** Small
 
@@ -133,8 +133,8 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 **Dependencies:** Task 3  
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/PianoCanvas.razor`
-- `PianoMapper.Web/wwwroot/css/app.css`
+- `Pianoer.Web/Components/PianoCanvas.razor`
+- `Pianoer.Web/wwwroot/css/app.css`
 
 **Estimated scope:** Small
 
@@ -157,8 +157,8 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 **Dependencies:** Tasks 1 and 4  
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/PianoTests.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/PianoTests.cs`
 - A small Web helper and matching unit test only if extracting address-to-ordinal mapping is necessary for deterministic testing
 
 **Estimated scope:** Medium
@@ -193,15 +193,15 @@ The proposed first version edits only fingering numbers. It does not edit pitch,
 
 - `README.md`
 - `docs/browser-test-matrix.md`
-- `PianoMapper.Tests/UnitTests/ScoreDocumentSerializerTests.cs` only if a persistence gap is found
+- `Pianoer.Tests/UnitTests/ScoreDocumentSerializerTests.cs` only if a persistence gap is found
 
 **Estimated scope:** Small
 
 ### Checkpoint: Complete
 
-- [x] `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` passes.
-- [x] `node --test PianoMapper.Tests/JavaScript/*.test.mjs` passes.
-- [x] `dotnet build PianoMapper.slnx --configuration Release` succeeds without warnings introduced by the change.
+- [x] `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` passes.
+- [x] `node --test Pianoer.Tests/JavaScript/*.test.mjs` passes.
+- [x] `dotnet build Pianoer.slnx --configuration Release` succeeds without warnings introduced by the change.
 - [ ] Hosted and standalone browser checks pass at narrow and wide canvas sizes.
 - [x] README and manual browser test documentation match the implemented behavior.
 

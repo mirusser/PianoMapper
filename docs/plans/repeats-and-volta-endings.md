@@ -22,7 +22,7 @@ Nothing needs re-importing: the data is already saved.
 
 ### Assumptions
 
-- Browser app only. The OpenTK desktop client (`PianoMapper/`) keeps playing linearly and drawing plain barlines; it must only keep compiling and passing its tests.
+- Browser app only. The OpenTK desktop client (`Pianoer/`) keeps playing linearly and drawing plain barlines; it must only keep compiling and passing its tests.
 - No change to the saved-score format, the database, the MusicXML reader's output, or the AI contract.
 - The canvas does not print measure numbers today and this plan does not add them. The PDF's numbers are used only to find the measures.
 
@@ -91,13 +91,13 @@ Measured from the PDF at 300-400 dpi, in staff spaces (sp). These are the target
 
 ### Verification commands
 
-`PianoMapper.Tests.csproj` copies `../mia_sebastians_theme_ivanovskaya_transcription.musicxml`, which moved to gitignored `score/`. Do not fix that here. Use this targets file outside the repo (tried on 2026-11-29):
+`Pianoer.Tests.csproj` copies `../mia_sebastians_theme_ivanovskaya_transcription.musicxml`, which moved to gitignored `score/`. Do not fix that here. Use this targets file outside the repo (tried on 2026-11-29):
 
 ```bash
 S=$(mktemp -d)
 cat > "$S/fixture.targets" <<'EOF'
 <Project>
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'PianoMapper.Tests'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Pianoer.Tests'">
     <Content Remove="..\mia_sebastians_theme_ivanovskaya_transcription.musicxml" />
     <Content Include="$(MSBuildProjectDirectory)\..\score\mia_sebastians_theme_ivanovskaya_transcription.musicxml"
              Link="Fixtures\mia_sebastians_theme_ivanovskaya_transcription.musicxml"
@@ -106,8 +106,8 @@ cat > "$S/fixture.targets" <<'EOF'
 </Project>
 EOF
 # all .NET tests; add --filter 'Category!=Integration' when Docker is not available
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets"
-rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets"
+rtk node --test Pianoer.Tests/JavaScript/*.test.mjs
 ```
 
 Baseline on 2026-11-29: 3,284 .NET tests pass and 2 skip without the integration category; 193 JavaScript tests pass.
@@ -235,7 +235,7 @@ All tasks are test-first. Sizes: S = 1-2 files, M = 3-5 files, tests included.
 ### Task 2: The scene places repeat signs
 
 - **Goal:** replace the plain barline with the right sign wherever the score has a repeat.
-- **Files:** new `PianoMapper.Web/Rendering/GrandStaffBarlineSigns.cs` (pure: which sign a boundary of a window gets), `GrandStaffSceneBuilder.cs` (barline loop only), new `GrandStaffSceneBuilderBarlineTests.cs`.
+- **Files:** new `Pianoer.Web/Rendering/GrandStaffBarlineSigns.cs` (pure: which sign a boundary of a window gets), `GrandStaffSceneBuilder.cs` (barline loop only), new `GrandStaffSceneBuilderBarlineTests.cs`.
 - **Depends on:** Task 1.
 - **Acceptance criteria:**
   - A row's first boundary shows only a forward repeat, its last boundary only a backward repeat; an interior boundary merges both measures, and backward plus forward gives `RepeatBoth`.
@@ -275,7 +275,7 @@ All tasks are test-first. Sizes: S = 1-2 files, M = 3-5 files, tests included.
 ### Task 5: Find the ending brackets of a score
 
 - **Goal:** one tested answer to "which brackets does this score have and how do they look".
-- **Files:** new `PianoMapper.Core/Music/ScoreEndingBracket.cs` (first and last measure, label, left hook, right hook), new `ScoreEndingBracketTests.cs`.
+- **Files:** new `Pianoer.Core/Music/ScoreEndingBracket.cs` (first and last measure, label, left hook, right hook), new `ScoreEndingBracketTests.cs`.
 - **Depends on:** nothing.
 - **Acceptance criteria:**
   - A bracket runs from a `Start` to its own `Stop` or `Discontinue`. A missing end closes it at the first of: a backward repeat, the measure before the next `Start` or forward repeat, the last measure. An orphan end draws nothing.
@@ -351,7 +351,7 @@ Phase 1 implementation notes (2026-11-29):
 ### Task 9: `ScorePlayOrder`
 
 - **Goal:** the written measure indexes in the order they are played, for a From/To range.
-- **Files:** new `PianoMapper.Core/Music/ScorePlayOrder.cs`, new `ScorePlayOrderTests.cs`.
+- **Files:** new `Pianoer.Core/Music/ScorePlayOrder.cs`, new `ScorePlayOrderTests.cs`.
 - **Depends on:** nothing. Decisions D3 and D7.
 - **Acceptance criteria:**
   - All rules and every test vector above, including both saved scores' ending numbers.
@@ -363,7 +363,7 @@ Phase 1 implementation notes (2026-11-29):
 ### Task 10: `ScorePerformance`
 
 - **Goal:** the seam: played score, segments and the maps back.
-- **Files:** new `PianoMapper.Core/Music/ScorePerformance.cs` (with the small segment record), new `ScorePerformanceTests.cs`.
+- **Files:** new `Pianoer.Core/Music/ScorePerformance.cs` (with the small segment record), new `ScorePerformanceTests.cs`.
 - **Depends on:** Task 9.
 - **Acceptance criteria:**
   - Built from the loaded score (for the sections), the selected score and its range; `Played` has the repeated measures with renumbered notes and rests. Its key marks are copied as they are: `Played` is never drawn, and no engine reads keys (pitches are sounding pitches).

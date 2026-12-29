@@ -32,8 +32,8 @@ Replace the accept-and-discard handling of MusicXML `<stem>` with bounded, test-
 
 ## Assumptions and Architecture Decisions
 
-- Add a music-domain `ScoreStemDirection` enum (`Up`, `Down`) and an optional `StemDirection` value at the end of `ScoreNote`'s positional record. Do not make `PianoMapper.Music` depend on `PianoMapper.Rendering`, and do not move the existing public rendering enum.
-- `ScoreStemDirection` is imported notation intent; `PianoMapper.Rendering.StemDirection` remains the resolved render value. `GrandStaffLayout` is the single mapping boundary between them, using an exhaustive switch and the existing heuristic for `null`.
+- Add a music-domain `ScoreStemDirection` enum (`Up`, `Down`) and an optional `StemDirection` value at the end of `ScoreNote`'s positional record. Do not make `Pianoer.Music` depend on `Pianoer.Rendering`, and do not move the existing public rendering enum.
+- `ScoreStemDirection` is imported notation intent; `Pianoer.Rendering.StemDirection` remains the resolved render value. `GrandStaffLayout` is the single mapping boundary between them, using an exhaustive switch and the existing heuristic for `null`.
 - For a beam group, no explicit directions means the existing average-position rule. One distinct explicit direction, even if some group members omit `<stem>`, controls the group. Both `Up` and `Down` in the same group are outside the supported subset and are rejected by the MusicXML reader.
 - Valid MusicXML values `none` and `double` remain unsupported because they require stem suppression or dual-stem geometry, not just direction selection. Arbitrary values are invalid input. Both cases must name `<stem>` and the value in the user-facing error.
 - This change preserves engraving intent; it does not attempt MusicXML round-tripping or preservation of unrelated layout metadata.
@@ -52,14 +52,14 @@ Replace the accept-and-discard handling of MusicXML `<stem>` with bounded, test-
 
 **Verification:**
 
-- [x] Build succeeds: `rtk dotnet build PianoMapper.Core/PianoMapper.Core.csproj`
+- [x] Build succeeds: `rtk dotnet build Pianoer.Core/Pianoer.Core.csproj`
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScoreStemDirection.cs`
-- `PianoMapper.Core/Music/ScoreNote.cs`
+- `Pianoer.Core/Music/ScoreStemDirection.cs`
+- `Pianoer.Core/Music/ScoreNote.cs`
 
 **Estimated scope:** Small
 
@@ -75,14 +75,14 @@ Replace the accept-and-discard handling of MusicXML `<stem>` with bounded, test-
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs`
-- `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs`
+- `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
 
 **Estimated scope:** Medium
 
@@ -107,14 +107,14 @@ Replace the accept-and-discard handling of MusicXML `<stem>` with bounded, test-
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffLayoutTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffLayoutTests"`
 
 **Dependencies:** Tasks 1-2
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Rendering/GrandStaffLayout.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffLayoutTests.cs`
+- `Pianoer.Core/Rendering/GrandStaffLayout.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffLayoutTests.cs`
 
 **Estimated scope:** Small
 
@@ -130,14 +130,14 @@ Replace the accept-and-discard handling of MusicXML `<stem>` with bounded, test-
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
 
 **Dependencies:** Task 3
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** Small
 
@@ -162,9 +162,9 @@ Replace the accept-and-discard handling of MusicXML `<stem>` with bounded, test-
 
 **Verification:**
 
-- [x] Focused suites pass together: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~GrandStaffLayoutTests|FullyQualifiedName~GrandStaffSceneBuilderTests"`
-- [x] Fast suite passes: `rtk dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"`
-- [x] Release build succeeds: `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] Focused suites pass together: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~GrandStaffLayoutTests|FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] Fast suite passes: `rtk dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"`
+- [x] Release build succeeds: `rtk dotnet build Pianoer.slnx --configuration Release`
 - [x] Manual browser check: select `Hot-Cross-Buns.mxl`, confirm the loaded status reports four measures, and confirm the score renders without a component error.
 
 **Dependencies:** Tasks 1-4

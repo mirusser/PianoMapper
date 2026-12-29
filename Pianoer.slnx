@@ -1,0 +1,6 @@
+<Solution xmlns="http://schemas.microsoft.com/visualstudio/2010/solution">
+  <Project Path="Pianoer.Core/Pianoer.Core.csproj" xmlns="" />
+  <Project Path="Pianoer.Server/Pianoer.Server.csproj" xmlns="" />
+  <Project Path="Pianoer.Tests/Pianoer.Tests.csproj" xmlns="" />
+  <Project Path="Pianoer.Web/Pianoer.Web.csproj" xmlns="" />
+</Solution>

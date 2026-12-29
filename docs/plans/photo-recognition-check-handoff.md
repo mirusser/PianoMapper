@@ -4,7 +4,7 @@ Written 2026-12-20 for the next agent. The user's request, word for word: "creat
 
 ## What to do
 
-The import of PDFs made by notation software was measured and improved on 2026-12-20 (see `docs/plans/pdf-recognition-accuracy.md` and `PianoMapper.Tests/Fixtures/complex-score-import/README.md`). Photos and scans were not measured. Find out how well the app reads them now, which of the new repairs help or hurt them, and what would make them better.
+The import of PDFs made by notation software was measured and improved on 2026-12-20 (see `docs/plans/pdf-recognition-accuracy.md` and `Pianoer.Tests/Fixtures/complex-score-import/README.md`). Photos and scans were not measured. Find out how well the app reads them now, which of the new repairs help or hurt them, and what would make them better.
 
 The user asked for a check. Report what you find and propose fixes; ask the user before you change the app. Read `AGENTS.md`, `.agents/lessons.md` and the `writing-tests` skill first.
 
@@ -18,7 +18,7 @@ On 2026-12-20 I checked the image fixtures and the local photos (details below).
 
 The repair still lowers the screenshot's total from 57 to 34 errors, because it mends other bars, but it must not break correct ones. All three bars are listed under "Simplified on import", so nothing is hidden, but the notes are gone.
 
-**Cause:** `PageInk.IsPieceOfBeam` (`PianoMapper.Server/Omr/PageInk.cs`) treats a filled notehead whose box is more than 96% black (`BeamFill`) as a piece of beam. `AudiverisPageRepair.Repair` passes it to `BarRebuild` as `IsInvented`, which drops the head. That threshold was tuned on 5,618 heads of the four PDF test scores. In this screenshot, 14 of the 152 filled heads are above it, all with grades of 0.67 to 0.80. Doubling the image does not help (13 of 157). In the four rendered fixtures and in the passacaglia photo, no head is above it. So it depends on how the heads are drawn, not only on the size of the image, and it can hit any image or scanned PDF. PDFs made by notation software are not affected, because there the PDF's own symbols decide what is invented.
+**Cause:** `PageInk.IsPieceOfBeam` (`Pianoer.Server/Omr/PageInk.cs`) treats a filled notehead whose box is more than 96% black (`BeamFill`) as a piece of beam. `AudiverisPageRepair.Repair` passes it to `BarRebuild` as `IsInvented`, which drops the head. That threshold was tuned on 5,618 heads of the four PDF test scores. In this screenshot, 14 of the 152 filled heads are above it, all with grades of 0.67 to 0.80. Doubling the image does not help (13 of 157). In the four rendered fixtures and in the passacaglia photo, no head is above it. So it depends on how the heads are drawn, not only on the size of the image, and it can hit any image or scanned PDF. PDFs made by notation software are not affected, because there the PDF's own symbols decide what is invented.
 
 Show this with a test before anything else, then propose a safer rule (for example combining the fill with grade, shape or the beams Audiveris found).
 
@@ -81,8 +81,8 @@ C58 C58 D58 D54 C58 | F28 C38 F38 C38 F38 A28
 
 Only one real photo exists, and it has no reference. The rendered fixtures are clean engravings, not photos. Real photos with known notes are needed. The cheapest way: ask the user to print and photograph pages whose notes are already known, under ordinary light, held by hand or lying on a table:
 
-- `PianoMapper.Tests/Fixtures/complex-score-import/*.pdf` (Bach, Beethoven page 1, Chopin, Mozart), compared with `PrintedScore.Read` and `PdfRecognitionAccuracy`.
-- `PianoMapper.Tests/Fixtures/ai-score-import/multipage.pdf`, compared with `multipage.musicxml`.
+- `Pianoer.Tests/Fixtures/complex-score-import/*.pdf` (Bach, Beethoven page 1, Chopin, Mozart), compared with `PrintedScore.Read` and `PdfRecognitionAccuracy`.
+- `Pianoer.Tests/Fixtures/ai-score-import/multipage.pdf`, compared with `multipage.musicxml`.
 
 Ask the user for these early; it is the one thing you cannot do yourself. You can also make photo-like images from those PDFs (perspective, uneven light, curved page, JPEG), but say clearly that they are a stand-in.
 
@@ -91,11 +91,11 @@ Ask the user for these early; it is the one thing you cannot do yourself. You ca
 No database, AI off, a free port. The server starts without a database; the routes that save scores need one, and `/api/score-images/convert` doesn't.
 
 ```bash
-R=/home/mirusser/MyRepos/PianoMapper
+R=/home/mirusser/MyRepos/Pianoer
 export ConnectionStrings__PianoMapper="Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2"
 export Omr__AudiverisExecutable=$R/.tools/audiveris-5.10.2/opt/audiveris/bin/Audiveris
 export TESSDATA_PREFIX=$R/.tools/tessdata-4.1.0 AiScoreReview__Enabled=false ASPNETCORE_URLS=http://127.0.0.1:5937
-cd $R/PianoMapper.Server && dotnet build && dotnet bin/Debug/net11.0/PianoMapper.Server.dll &
+cd $R/Pianoer.Server && dotnet build && dotnet bin/Debug/net11.0/Pianoer.Server.dll &
 curl -s -D headers.txt -o out.mxl -H "X-PianoMapper-Source-Name: score.png" \
   -H 'Content-Type: application/octet-stream' --data-binary @image.png http://127.0.0.1:5937/api/score-images/convert
 ```

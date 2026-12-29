@@ -1,4 +1,4 @@
-# PianoMapper.Server with everything image and PDF import needs, for the VM of ../../home. The build context is the output of
+# Pianoer.Server with everything image and PDF import needs, for the VM of ../../home. The build context is the output of
 # `make publish-release`. The browser app itself is not in it: S3 and CloudFront serve that.
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute AS tools
 
@@ -13,7 +13,7 @@ ARG tessdata_version="4.1.0"
 ARG tessdata_sha256="daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047"
 
 ADD https://github.com/Audiveris/audiveris/releases/download/${audiveris_version}/Audiveris-${audiveris_version}-ubuntu24.04-x86_64.deb /download/audiveris.deb
-ADD https://archive.apache.org/dist/pdfbox/${pdfbox_version}/pdfbox-app-${pdfbox_version}.jar /tools/pdfbox/pdfbox-app.jar
+ADD https://repo.maven.apache.org/maven2/org/apache/pdfbox/pdfbox-app/${pdfbox_version}/pdfbox-app-${pdfbox_version}.jar /tools/pdfbox/pdfbox-app.jar
 ADD https://repo.maven.apache.org/maven2/org/apache/pdfbox/jbig2-imageio/${jbig2_version}/jbig2-imageio-${jbig2_version}.jar /tools/pdfbox/jbig2-imageio.jar
 ADD https://github.com/tesseract-ocr/tessdata/raw/${tessdata_version}/eng.traineddata /tools/tessdata/eng.traineddata
 
@@ -52,4 +52,4 @@ ENV ScoreImports__TimeLimitSeconds=300 \
 COPY . /app
 WORKDIR /app
 USER $APP_UID
-ENTRYPOINT ["dotnet", "PianoMapper.Server.dll"]
+ENTRYPOINT ["dotnet", "Pianoer.Server.dll"]

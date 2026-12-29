@@ -1,13 +1,13 @@
-# 🎹 PianoMapper
+# 🎹 Pianoer
 
-PianoMapper is a local-first piano practice studio for learning to read sheet music and play the pieces you love.
+Pianoer is a local-first piano practice studio for learning to read sheet music and play the pieces you love.
 
 > Load MusicXML, a photo, or a PDF of your sheet music\
 > Play it on a MIDI piano or the on-screen 88 keys\
 > Read notes on a live grand staff, practice pitch, timing and note length\
 > Work through guided exercises
 
-[![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square&logo=dotnet)](PianoMapper.Web/PianoMapper.Web.csproj) [![Blazor](https://img.shields.io/badge/Blazor-WebAssembly%20PWA-512bd4?style=flat-square&logo=blazor)](PianoMapper.Web/) [![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?style=flat-square&logo=docker)](compose.yaml) [![Audiveris](https://img.shields.io/badge/Audiveris-OMR-2e7d32?style=flat-square)](docs/user-guide.md#image-and-pdf-import) [![Web MIDI](https://img.shields.io/badge/Web%20MIDI-USB%20piano-black?style=flat-square)](docs/user-guide.md#browser)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square&logo=dotnet)](Pianoer.Web/Pianoer.Web.csproj) [![Blazor](https://img.shields.io/badge/Blazor-WebAssembly%20PWA-512bd4?style=flat-square&logo=blazor)](Pianoer.Web/) [![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?style=flat-square&logo=docker)](compose.yaml) [![Audiveris](https://img.shields.io/badge/Audiveris-OMR-2e7d32?style=flat-square)](docs/user-guide.md#image-and-pdf-import) [![Web MIDI](https://img.shields.io/badge/Web%20MIDI-USB%20piano-black?style=flat-square)](docs/user-guide.md#browser)
 
 ## 🎓 Practice and play
 
@@ -26,76 +26,40 @@ Import MusicXML (`.mxl`, `.musicxml`, `.xml`) or use the hosted app to recognize
 
 Optional [AI review](docs/ai-image-review.md) can help correct recognized scores. See [supported notation](docs/user-guide.md#what-musicxml-import-covers), [image and PDF import](docs/user-guide.md#image-and-pdf-import) and the [boundaries](#-boundaries) before importing.
 
-## ⚡ Quick start
-
-For the complete browser app on Linux x86_64, you'll need the .NET 11 SDK, Bash, Make, a running Docker installation with the Compose plugin, and the [first-run utilities](docs/make.md#prerequisites). Use a current desktop browser with WebAssembly, Web Audio and Canvas 2D support.
-
-> [!IMPORTANT]
-> The development launcher listens on all network interfaces and has no account authentication. Run it on a trusted network. See [remote access](docs/remote-access.md) and [server security guidance](docs/http-api.md#operating-the-score-routes) before making it available remotely.
-
-From the repository root, trust the local HTTPS development certificate and start the app.
-
-```bash
-dotnet dev-certs https --trust
-make
-```
-
-The launcher starts PostgreSQL in Docker and sets up Audiveris and PDF screening tools when needed. Open <https://localhost:5443>. If the browser rejects the certificate, see [HTTPS setup](docs/make.md#https).
-
-1. If your browser requires an interaction to start audio, your first click, tap or computer key press will turn it on.
-2. Optionally select the MIDI connection status next to **Audio** to play using a USB MIDI keyboard. Web MIDI requires a compatible browser and a secure context (HTTPS or localhost).
-3. Open **Ode to Joy (very easy)** under **Scores** and select **Play score** above the grand staff. You should see the playback cursor move across the grand staff and hear the score.
-
-When you're ready to practice, open **Practice** and select **Start recommended** under **Note reading** to begin the guided path.
-
-See the [make guide](docs/make.md) for installing Audiveris on other platforms, using an existing PostgreSQL instance, and publishing the app.
-
 ## 💾 Offline practice and storage
 
 Your score library, practice history and settings are stored in the browser profile. Use **Device storage** to export or restore a portable backup, including when moving to another browser or device. PostgreSQL stores the hosted app's AI import retry records and remembered OpenRouter keys.
 
-For an installable progressive web app (PWA) with offline startup, run the published build on Linux x86_64.
-
-```bash
-make run-release
-```
-
-Open <https://localhost:5443>, show **Device storage** from the ☰ menu, and wait until it shows **Ready** under **Offline access** before disconnecting. MusicXML import, saved scores, practice and piano sounds work offline. Image and PDF recognition needs the running server. The published launcher binds to localhost by default.
-
-For MusicXML practice without Docker or image recognition, run the standalone browser app locally.
-
-```bash
-dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj --urls http://127.0.0.1:5080
-```
-
-Open <http://localhost:5080>. See [deployment](docs/deployment.md) to put this app online on AWS for a few cents a month, with a PC at home as the server for image import, [publishing by hand](docs/make.md#publishing-by-hand) for the standalone offline PWA, and [backup and recovery](docs/user-guide.md#backup-and-recovery) for moving your library between site addresses or devices.
+The published app supports offline practice, MusicXML import and piano sounds. Image and PDF recognition requires the server. See [offline use](docs/user-guide.md#offline-and-remote-use) and [backup and recovery](docs/user-guide.md#backup-and-recovery) for details.
 
 ## 🧪 Development
 
 | Project | Purpose |
 | --- | --- |
-| [PianoMapper.Core](PianoMapper.Core/) | Music model, MusicXML import, layout, playback and grading |
-| [PianoMapper.Web](PianoMapper.Web/) | Blazor WebAssembly PWA, MIDI, audio, canvas and browser storage |
-| [PianoMapper.Server](PianoMapper.Server/) | ASP.NET Core host and score recognition APIs |
-| [PianoMapper.Tests](PianoMapper.Tests/) | .NET and browser tests |
+| [Pianoer.Core](Pianoer.Core/) | Music model, MusicXML import, layout, playback and grading |
+| [Pianoer.Web](Pianoer.Web/) | Blazor WebAssembly PWA, MIDI, audio, canvas and browser storage |
+| [Pianoer.Server](Pianoer.Server/) | ASP.NET Core host and score recognition APIs |
+| [Pianoer.Tests](Pianoer.Tests/) | .NET and browser tests |
+
+See the [make guide](docs/make.md) for local setup and [deployment](docs/deployment.md) for hosting.
 
 Run the .NET test suite with Docker running, excluding paid live AI evaluations.
 
 ```bash
-dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=LiveApi'
+dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=LiveApi'
 ```
 
 Without Docker, run the non-integration tests.
 
 ```bash
-dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
 ```
 
 Run the JavaScript tests with Node.js and verify a release build.
 
 ```bash
-node --test PianoMapper.Tests/JavaScript/*.test.mjs
-dotnet build PianoMapper.slnx --configuration Release
+node --test Pianoer.Tests/JavaScript/*.test.mjs
+dotnet build Pianoer.slnx --configuration Release
 ```
 
 - [Browser test matrix](docs/browser-test-matrix.md)

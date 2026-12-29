@@ -5,7 +5,7 @@
 
 ## Context
 
-MusicXML files and score images already converge into the canonical `Score` model before `Piano.razor` activates playback and rendering. `PianoMapper.Server` hosts the Blazor WebAssembly client and is the only process that can safely connect to PostgreSQL.
+MusicXML files and score images already converge into the canonical `Score` model before `Piano.razor` activates playback and rendering. `Pianoer.Server` hosts the Blazor WebAssembly client and is the only process that can safely connect to PostgreSQL.
 
 ## Request
 

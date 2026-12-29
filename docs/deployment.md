@@ -1,6 +1,6 @@
-# Putting PianoMapper online
+# Putting Pianoer online
 
-The browser app runs on AWS as a static site: a private S3 bucket behind CloudFront. It is always online, at a trusted HTTPS address such as `https://d111111abcdef8.cloudfront.net`, which is what Web MIDI and the offline app need. Image import and AI review need `PianoMapper.Server`, which runs [on a PC at home](../deploy/home/README.md).
+The browser app runs on AWS as a static site: a private S3 bucket behind CloudFront. It is always online, at a trusted HTTPS address such as `https://d111111abcdef8.cloudfront.net`, which is what Web MIDI and the offline app need. Image import and AI review need `Pianoer.Server`, which runs [on a PC at home](../deploy/home/README.md).
 
 | Always online | Only while the PC at home is on |
 | --- | --- |

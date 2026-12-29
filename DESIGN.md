@@ -1,5 +1,5 @@
 ---
-name: PianoMapper
+name: Pianoer
 description: A local-first piano practice studio in a deep violet room, where the keys and the grades light up.
 colors:
   spotlight-magenta: "#bd338f"
@@ -215,7 +215,7 @@ components:
     rounded: "{rounded.tile}"
 ---
 
-# Design System: PianoMapper
+# Design System: Pianoer
 
 ## Overview
 
@@ -267,7 +267,7 @@ A night palette: violet neutrals with a faint red-purple cast, three stage-light
 - **Alarm Red** (#c92a2a): the delete button only.
 
 ### Staff and grades
-The staff has its own palette in `PianoMapper.Web/wwwroot/js/canvas.js` (dark and light versions, chosen with the staff's Light mode option). Paper is #ffffff with ink #111827; dark paper is #030712 with ink #e2e8f0 and staff lines #94a3b8. Barlines are dark and beat lines gray. The playback cursor is Cursor Rose (#fb7185, light #dc2626), and the note playing now is Playback Violet (#a78bfa, light #6c3faf). Note-length bars use one hue per pitch class, in a rainbow from C round to B (`pitch-class-colors.js`, which the 88-key piano's key colors share).
+The staff has its own palette in `Pianoer.Web/wwwroot/js/canvas.js` (dark and light versions, chosen with the staff's Light mode option). Paper is #ffffff with ink #111827; dark paper is #030712 with ink #e2e8f0 and staff lines #94a3b8. Barlines are dark and beat lines gray. The playback cursor is Cursor Rose (#fb7185, light #dc2626), and the note playing now is Playback Violet (#a78bfa, light #6c3faf). Note-length bars use one hue per pitch class, in a rainbow from C round to B (`pitch-class-colors.js`, which the 88-key piano's key colors share).
 
 Grades, as dark/light pairs: correct #5ed99e / #007650 (a bluish green), wrong pitch #ea6a64 / #a21a1e, early or late #f2994e / #ca6719, too short or too long #f2d76c / #816500, missed #878c96 / #6f757e, extra #ed8ec0 / #911b6a. Review rings reuse these colors and add line weight and dashes: 3px for pitch, dashed for missed.
 
@@ -350,7 +350,7 @@ Solid and flat; you press them, they don't lift.
 The whole label is the target, and the checkbox sits on the left. A Curtain Violet tile with a Hairline Violet border, 0.65rem corners, at least 2.55rem tall, holds a 1.25rem square (2px #7a679b border, 0.35rem corners). Ticked: the tile's border turns Spotlight Magenta Glow and its fill becomes `ticked-tint`, while the square fills Spotlight Magenta with a white SVG tick. Every checkbox in the app uses this tile (`.control-checkbox`).
 
 ### Drop zone
-Scores loads a file through one zone (`.score-drop-zone`), not a bare file input: Box Veil, a 1px dashed Edge Violet border, 0.7rem corners and 0.7rem × 0.85rem padding around a centered row with a Muted Lilac upload icon, "Import your score" and a smaller "MusicXML, image or PDF, up to 10 MiB" line. The file input fills the zone unseen, so a click anywhere opens the file chooser and a dropped file is read the same way. The visible line names the input and the note describes it, so voice control can use the words on screen. A file dropped anywhere else on the page is refused (`PianoMapper.Web/wwwroot/js/file-drop-guard.js`), so a near miss never opens the file in place of the app. Hover brightens the border to #8d79ad, and a dragged file turns it solid Spotlight Magenta Glow over `ticked-tint`. It takes the amber focus ring. It is a control, like a tile, so it keeps its border on phones.
+Scores loads a file through one zone (`.score-drop-zone`), not a bare file input: Box Veil, a 1px dashed Edge Violet border, 0.7rem corners and 0.7rem × 0.85rem padding around a centered row with a Muted Lilac upload icon, "Import your score" and a smaller "MusicXML, image or PDF, up to 10 MiB" line. The file input fills the zone unseen, so a click anywhere opens the file chooser and a dropped file is read the same way. The visible line names the input and the note describes it, so voice control can use the words on screen. A file dropped anywhere else on the page is refused (`Pianoer.Web/wwwroot/js/file-drop-guard.js`), so a near miss never opens the file in place of the app. Hover brightens the border to #8d79ad, and a dragged file turns it solid Spotlight Magenta Glow over `ticked-tint`. It takes the amber focus ring. It is a control, like a tile, so it keeps its border on phones.
 
 While a score loads, its progress stands in the zone in place of the prompt, which keeps its room, so nothing moves: the loading spinner at the icon's size, "Importing score…" and, as a note, the file's name or why it can take long. An import that waits for the server says "Waiting in line…" and "2 ahead of you", or "You're next". One that runs on the server has a quiet Cancel button over the zone's right end (`.score-import-cancel`), beside the label and not in it, where a press would also reach the file input. The progress makes room for it. The zone's border fades to Hairline Violet and its text keeps full strength, while the AI tile, the key and their buttons take the disabled look. The result has a row of its own under them: a #5ed99e check, a bold line with the title and length, and a note for what was simplified. If the learner is playing when a server import ends, the row says "… is ready" instead, with an Open score button under it, and the message in the header says so too: a score never ends an exercise, a run or playback by itself. The result goes once the score is saved or another one is opened. The changes an AI review leaves to make by hand are listed under it; they stay after a save and go when another score is opened. A failed import is an inline alert instead. When the server stopped it, the alert says what to import instead, and no second attempt is offered under it.
 

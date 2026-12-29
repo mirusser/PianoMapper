@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates the VM for PianoMapper.Server on a Proxmox VE host. The VM gets a network of its own, from which it reaches the
+# Creates the VM for Pianoer.Server on a Proxmox VE host. The VM gets a network of its own, from which it reaches the
 # internet but not the host, the home network or other VMs. See deploy/home/README.md.
 #
 # Usage, as root on the Proxmox host:
@@ -149,7 +149,7 @@ RULES
 network_service() {
     cat <<SERVICE
 [Unit]
-Description=Network of the PianoMapper VM
+Description=Network of the Pianoer VM
 After=network.target nftables.service netfilter-persistent.service
 Before=pve-guests.service
 
@@ -191,7 +191,7 @@ create() {
     # With less than a fifth of the host's memory free, Proxmox takes back up to 4 GB from this VM, and in a contest for
     # the processor the other VMs get twice as much.
     echo "${vm_id}" >"${files}/vm-id"
-    qm create "${vm_id}" --name "${name}" --description "PianoMapper.Server. Undo: bash proxmox-vm.sh remove" \
+    qm create "${vm_id}" --name "${name}" --description "Pianoer.Server. Undo: bash proxmox-vm.sh remove" \
         --ostype l26 --cores 8 --cpu x86-64-v3 --cpuunits 50 --memory "${memory}" --balloon 4096 \
         --net0 "virtio,bridge=${bridge}" --ipconfig0 "ip=${vm_address}/30,gw=${host_address}" --nameserver "1.1.1.1 9.9.9.9" \
         --ciuser "${name}" --sshkeys "${key}" --ide2 "${storage}:cloudinit" \
@@ -220,7 +220,7 @@ remove() {
     [[ -z "${id}" ]] || config="$(qm config "${id}" 2>/dev/null || true)"
     [[ -z "${config}" ]] || grep --quiet --line-regexp "name: ${name}" <<<"${config}" ||
         fail "VM ${id} is not called ${name}, so it may be another one. Nothing was changed."
-    confirm "delete ${config:+VM ${id} with its disk, and }the network of the PianoMapper VM"
+    confirm "delete ${config:+VM ${id} with its disk, and }the network of the Pianoer VM"
 
     if [[ -n "${config}" ]]; then
         qm stop "${id}"

@@ -166,7 +166,7 @@ The test project copies `../mia_sebastians_theme_ivanovskaya_transcription.music
 S=$(mktemp -d)
 cat > "$S/fixture.targets" <<'EOF'
 <Project>
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'PianoMapper.Tests'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Pianoer.Tests'">
     <Content Remove="..\mia_sebastians_theme_ivanovskaya_transcription.musicxml" />
     <Content Include="$(MSBuildProjectDirectory)\..\score\mia_sebastians_theme_ivanovskaya_transcription.musicxml"
              Link="Fixtures\mia_sebastians_theme_ivanovskaya_transcription.musicxml"
@@ -175,18 +175,18 @@ cat > "$S/fixture.targets" <<'EOF'
 </Project>
 EOF
 # one class
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets" --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets" --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"
 # NET: all .NET tests that need no Docker
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets" --filter "Category!=Integration"
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets" --filter "Category!=Integration"
 # FULL: integration tests included, needs Docker
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets"
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj -p:CustomAfterMicrosoftCommonTargets="$S/fixture.targets"
 # JS
-rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs
+rtk node --test Pianoer.Tests/JavaScript/*.test.mjs
 ```
 
 Baseline, run on 2026-12-01 on a scratch copy of the working tree: NET 3,734 passed, 2 skipped; FULL 3,889 passed, 3 skipped; JS 232 passed; no failures.
 
-**PIXELS** (pixel check): build `PianoMapper.Web` in a scratch copy, run it standalone on a free port (`dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj --no-build --urls http://127.0.0.1:5199`), drive headless Firefox over WebDriver BiDi with a fresh profile, and pick the MusicXML file through the file input. Nothing is saved, so the library is not touched. `--window-size` has no effect; use `browsingContext.setViewport`: width 1011 gives a 938x240 canvas, 1893 gives 1803x304. Set **Note checking** to Off first, otherwise Previous/Next snap back, and reach a measure with the **From** select. Four shots per case: both sizes, light and dark. Stop the server and Firefox by port afterwards.
+**PIXELS** (pixel check): build `Pianoer.Web` in a scratch copy, run it standalone on a free port (`dotnet run --project Pianoer.Web/Pianoer.Web.csproj --no-build --urls http://127.0.0.1:5199`), drive headless Firefox over WebDriver BiDi with a fresh profile, and pick the MusicXML file through the file input. Nothing is saved, so the library is not touched. `--window-size` has no effect; use `browsingContext.setViewport`: width 1011 gives a 938x240 canvas, 1893 gives 1803x304. Set **Note checking** to Off first, otherwise Previous/Next snap back, and reach a measure with the **From** select. Four shots per case: both sizes, light and dark. Stop the server and Firefox by port afterwards.
 
 Automated tests must not read `score/` (gitignored): they build small scores in code or use MusicXML snippets.
 

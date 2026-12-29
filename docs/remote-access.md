@@ -1,4 +1,4 @@
-# Running PianoMapper Remotely (archie via laptop)
+# Running Pianoer Remotely (archie via laptop)
 
 ## Browser app: local input and audio on the laptop
 
@@ -7,7 +7,7 @@ The browser build downloads WebAssembly and static assets from `archie`, then ha
 Start the development host on `archie` from the repository root:
 
 ```bash
-dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj --urls http://127.0.0.1:5080
+dotnet run --project Pianoer.Web/Pianoer.Web.csproj --urls http://127.0.0.1:5080
 ```
 
 Forward it from the laptop:

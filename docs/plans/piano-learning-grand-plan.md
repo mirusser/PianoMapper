@@ -2,7 +2,7 @@
 
 ## Overview
 
-Evolve PianoMapper from a keyboard-synth toy into a piano learning app in five phases: (1) replace the stringly-typed pitch model with a spelled `Pitch` value type, (2) render played notes live on a grand staff (treble + bass clef), (3) make musical time (note values / tempo / meter) first-class and capture key releases so held duration is *measured* instead of synthesized, (4) import sheet music from MusicXML into our own `Score` model and display/play it, (5) grade a play-along performance against the score (right pitch, right time, right duration) with live visual feedback.
+Evolve Pianoer from a keyboard-synth toy into a piano learning app in five phases: (1) replace the stringly-typed pitch model with a spelled `Pitch` value type, (2) render played notes live on a grand staff (treble + bass clef), (3) make musical time (note values / tempo / meter) first-class and capture key releases so held duration is *measured* instead of synthesized, (4) import sheet music from MusicXML into our own `Score` model and display/play it, (5) grade a play-along performance against the score (right pitch, right time, right duration) with live visual feedback.
 
 Each refactor phase is a **deepening** move: concentrating behavior that is currently re-derived at several call sites behind one small interface, so later phases consume one tested module instead of re-implementing pitch/time/audio logic. The repo's existing pattern — pure, unit-tested Layout classes + thin GL Renderers — is preserved for every new visual.
 
@@ -34,12 +34,12 @@ These terms seed `CONTEXT.md` (Task 0.1) and are used consistently in code, test
 
 ## Architecture Decisions
 
-- **AD1 — `Pitch` is a spelled value type** (`readonly record struct`: NoteLetter, Alter, Octave) in `PianoMapper/Music/`. MIDI number, frequency (12-TET, A4 = 440 Hz), display name, and diatonic index are derived get-only properties; `TryParse`/`ToString` round-trip scientific names ("C#4", "Db4"). Equality is spelling equality; enharmonic comparison goes through `MidiNumber`. *Rationale:* staff placement needs spelling; today pitch identity is a string + float that can and does disagree (the M-key palette labels 440 Hz as "C"), and every consumer re-derives semantics (`NoteColors` parses strings, `PianoRollLayout` log2's frequency). One deep module ends that. Derived properties and static parse factories are the BCL value-type idiom and stay within the "records are behavior-free" standard — any mutable or stateful behavior would force a class.
+- **AD1 — `Pitch` is a spelled value type** (`readonly record struct`: NoteLetter, Alter, Octave) in `Pianoer/Music/`. MIDI number, frequency (12-TET, A4 = 440 Hz), display name, and diatonic index are derived get-only properties; `TryParse`/`ToString` round-trip scientific names ("C#4", "Db4"). Equality is spelling equality; enharmonic comparison goes through `MidiNumber`. *Rationale:* staff placement needs spelling; today pitch identity is a string + float that can and does disagree (the M-key palette labels 440 Hz as "C"), and every consumer re-derives semantics (`NoteColors` parses strings, `PianoRollLayout` log2's frequency). One deep module ends that. Derived properties and static parse factories are the BCL value-type idiom and stay within the "records are behavior-free" standard — any mutable or stateful behavior would force a class.
 - **AD2 — Musical time is first-class.** `NoteValue`, `TimeSignature`, `Tempo` value types plus one conversion module (musical duration ↔ `TimeSpan`). The two confusable `PCM.GetTimedNoteDuration` overloads are deleted; `PCM` keeps only the synthesis-domain concern (natural decay length for a frequency). *Rationale:* which overload fires today depends on C# overload-resolution tie-breakers — the interface is as complex as the implementation. Notation needs note values as data; grading needs expected duration in musical time.
 - **AD3 — Layout + Renderer pattern preserved.** `GrandStaffLayout` is pure, GL-free, fully unit-tested; `StaffRenderer` is a thin GL adapter drawing lines/quads like `PianoRollRenderer`. Notation glyphs follow the existing hand-authored pixel-glyph idiom — accidentals in `BitmapFont`, clefs in a sibling fixed-size `StaffGlyphs` table (the 3×5 char grid is too coarse for clefs; see Task 2.2); a SMuFL/Bravura texture atlas is explicitly out of scope.
 - **AD4 — `Score` is our model; the MusicXML reader is one concrete adapter.** `MusicXmlScoreReader` is a plain class — **no `IScoreReader` interface until a second reader exists** (one adapter = hypothetical seam; simplicity-first per AGENTS.md). The `Score` type itself is the seam every consumer depends on.
 - **AD5 — Input becomes NoteOn/NoteOff events.** Key-down starts a note, key-up ends it (OpenTK `IsKeyDown`/`IsKeyReleased`), so held duration is measured. The keyboard is the only adapter for now; a future MIDI-in device would be the second. The seam is the Instrument's NoteOn/NoteOff surface, not a speculative input interface.
-- **AD6 — Instrument module extracted from `PianoMapperWindow`.** Synthesis dispatch, AL buffer/source lifecycle, polyphony gain policy, cleanup scheduling, and timeline registration move behind a small interface in `PianoMapper/Audio/`. *Rationale (deletion test):* score playback (Task 4.5) and the count-in metronome (Task 5.2) need to sound notes programmatically — without the extraction, `PlayNoteAsync`'s ~80 lines get a second and third copy. The window shrinks toward composition root + input routing, the only part that genuinely can't be unit-tested.
+- **AD6 — Instrument module extracted from `PianoerWindow`.** Synthesis dispatch, AL buffer/source lifecycle, polyphony gain policy, cleanup scheduling, and timeline registration move behind a small interface in `Pianoer/Audio/`. *Rationale (deletion test):* score playback (Task 4.5) and the count-in metronome (Task 5.2) need to sound notes programmatically — without the extraction, `PlayNoteAsync`'s ~80 lines get a second and third copy. The window shrinks toward composition root + input routing, the only part that genuinely can't be unit-tested.
 - **AD7 — `PerformedNote` is purified.** The timeline tracks pitch + onset + release only. OpenAL handles and PCM sample buffers stay on the audio side (dispatcher/instrument-owned bookkeeping keyed by note identity); the oscilloscope gets its sample window through that audio seam instead of every timeline entry carrying its buffer. *Rationale:* the grader and both visual layouts must be testable with `FakeTimeProvider` and zero OpenAL.
 - **AD8 — Time is observed only through `TimeProvider`** (existing repo pattern), tested with `FakeTimeProvider`. No `DateTime.Now`/`Stopwatch` in testable modules.
 - **AD9 — Code standards applied throughout:** file-scoped namespaces; camelCase private fields without `_`; `sealed` by default; `internal` + existing `InternalsVisibleTo` for non-public surfaces; `IReadOnlyList<T>` on API surfaces; one meaningful type per file (new `Music/`, `Practice/` folders, no grab-bag files); tests one-class-per-type named `{Type}Tests` with `Method_State_ExpectedResult` naming and `[Theory]`/`[InlineData]` over duplicated facts; options for grading tolerances live in an options record.
@@ -66,15 +66,15 @@ Phase 4   Score model ← Pitch + musical time
 Phase 5   Grader ← Score + PerformedNote        Practice mode UX ← all of the above
 ```
 
-**Parallelization note:** after Checkpoint 1, Phase 2 (staff view) and Phase 3 (musical time + input) are logically independent and can proceed in parallel sessions — but not in disjoint files: 2.3, 3.1, and 3.4 all edit `PianoMapperWindow.cs`, and 3.2 touches the layout files. Sequence those merges deliberately (see 3.2's dependency note and the risk table). Phase 4 needs both; Phase 5 needs Phase 4.
+**Parallelization note:** after Checkpoint 1, Phase 2 (staff view) and Phase 3 (musical time + input) are logically independent and can proceed in parallel sessions — but not in disjoint files: 2.3, 3.1, and 3.4 all edit `PianoerWindow.cs`, and 3.2 touches the layout files. Sequence those merges deliberately (see 3.2's dependency note and the risk table). Phase 4 needs both; Phase 5 needs Phase 4.
 
 ## Task List
 
 Global verification for every task (AGENTS.md rule 5 — show evidence, don't claim):
 
-- Build: `dotnet build PianoMapper.slnx`
-- Tests: `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`
-- Run: `dotnet run --project PianoMapper/PianoMapper.csproj`
+- Build: `dotnet build Pianoer.slnx`
+- Tests: `dotnet test Pianoer.Tests/Pianoer.Tests.csproj`
+- Run: `dotnet run --project Pianoer/Pianoer.csproj`
 
 ### Phase 0 — Domain language
 
@@ -97,7 +97,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 
 #### Task 1.1: `Pitch` value type
 
-**Description:** Add `PianoMapper/Music/Pitch.cs` — a `readonly record struct` with `NoteLetter` (enum C…B, new file), `Alter` (int, −2…+2), `Octave` (int, scientific pitch notation, C4 = middle C). Derived get-only members: `MidiNumber`, `Frequency` (12-TET, A4 = 440.0), `DiatonicIndex` (letter+octave → diatonic step count, the input for staff math), `ToString()` producing "C#4"/"Db4"/"C4", and `static bool TryParse(string, out Pitch)` accepting the same forms. Spelling equality is the record default; document that enharmonic comparison goes through `MidiNumber`. MusicXML `alter` can carry ±2 (double accidentals) into `Pitch` via the Phase 4 reader, so give `ToString` a documented form for them (e.g. "Cx4"/"Cbb4"); `TryParse` support for double accidentals is optional.
+**Description:** Add `Pianoer/Music/Pitch.cs` — a `readonly record struct` with `NoteLetter` (enum C…B, new file), `Alter` (int, −2…+2), `Octave` (int, scientific pitch notation, C4 = middle C). Derived get-only members: `MidiNumber`, `Frequency` (12-TET, A4 = 440.0), `DiatonicIndex` (letter+octave → diatonic step count, the input for staff math), `ToString()` producing "C#4"/"Db4"/"C4", and `static bool TryParse(string, out Pitch)` accepting the same forms. Spelling equality is the record default; document that enharmonic comparison goes through `MidiNumber`. MusicXML `alter` can carry ±2 (double accidentals) into `Pitch` via the Phase 4 reader, so give `ToString` a documented form for them (e.g. "Cx4"/"Cbb4"); `TryParse` support for double accidentals is optional.
 
 **Acceptance criteria:**
 - [x] Known anchors hold: C4 → MIDI 60, ≈261.626 Hz; A4 → MIDI 69, 440 Hz; C#4 and Db4 → same MidiNumber, *unequal* Pitch values, different DiatonicIndex.
@@ -108,7 +108,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] New `PitchTests` (Theory-heavy) pass; full suite green.
 
 **Dependencies:** None (0.1 recommended first)
-**Files likely touched:** `PianoMapper/Music/Pitch.cs` (new), `PianoMapper/Music/NoteLetter.cs` (new), `PianoMapper.Tests/UnitTests/PitchTests.cs` (new)
+**Files likely touched:** `Pianoer/Music/Pitch.cs` (new), `Pianoer/Music/NoteLetter.cs` (new), `Pianoer.Tests/UnitTests/PitchTests.cs` (new)
 **Estimated scope:** S
 
 #### Task 1.2: Retrofit the note flow to `Pitch`
@@ -124,7 +124,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] Suite green; run the app — keys play the same notes with the same labels as before.
 
 **Dependencies:** 1.1
-**Files likely touched:** `PianoMapper/Consts.cs`, `PianoMapper/NoteInstance.cs`, `PianoMapper/NoteTimeline.cs`, `PianoMapper/PianoMapperWindow.cs`, `PianoMapper.Tests/UnitTests/NoteTimelineTests.cs`
+**Files likely touched:** `Pianoer/Consts.cs`, `Pianoer/NoteInstance.cs`, `Pianoer/NoteTimeline.cs`, `Pianoer/PianoerWindow.cs`, `Pianoer.Tests/UnitTests/NoteTimelineTests.cs`
 **Estimated scope:** M
 
 #### Task 1.3: Colors and roll layout consume `Pitch`
@@ -139,7 +139,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] Updated `NoteColorsTests` / `PianoRollLayoutTests` pass; run the app — visuals indistinguishable from before.
 
 **Dependencies:** 1.2
-**Files likely touched:** `PianoMapper/Rendering/NoteColors.cs`, `PianoMapper/Rendering/PianoRollLayout.cs`, their test files
+**Files likely touched:** `Pianoer/Rendering/NoteColors.cs`, `Pianoer/Rendering/PianoRollLayout.cs`, their test files
 **Estimated scope:** S
 
 ### Checkpoint 1 — Pitch foundation
@@ -151,7 +151,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 
 #### Task 2.1: `GrandStaffLayout` — staff geometry and pitch placement
 
-**Description:** New pure module `PianoMapper/Rendering/GrandStaffLayout.cs`: Y coordinates for the 10 staff lines (treble E4–F5, bass G2–A3) within the existing upper band (`BandY0`/`BandY1` region); `Pitch → StaffPosition` via `DiatonicIndex` relative to each staff; ledger-line computation (count and Y positions, middle C = first ledger below treble / above bass); the live-input staff-split rule (MidiNumber ≥ 60 → treble, else bass — imported scores will carry explicit staff assignment instead); time→X reusing the same rolling-window mapping as the roll (`PianoRollLayout.MapTimeToX` is currently `private` — make it `internal`, or extract a small shared time-window mapper, rather than duplicating it). Accidental need (`Alter ≠ 0`) is exposed per placed note for the renderer.
+**Description:** New pure module `Pianoer/Rendering/GrandStaffLayout.cs`: Y coordinates for the 10 staff lines (treble E4–F5, bass G2–A3) within the existing upper band (`BandY0`/`BandY1` region); `Pitch → StaffPosition` via `DiatonicIndex` relative to each staff; ledger-line computation (count and Y positions, middle C = first ledger below treble / above bass); the live-input staff-split rule (MidiNumber ≥ 60 → treble, else bass — imported scores will carry explicit staff assignment instead); time→X reusing the same rolling-window mapping as the roll (`PianoRollLayout.MapTimeToX` is currently `private` — make it `internal`, or extract a small shared time-window mapper, rather than duplicating it). Accidental need (`Alter ≠ 0`) is exposed per placed note for the renderer.
 
 **Acceptance criteria:**
 - [x] Anchor pitches place correctly in tests: E4 = bottom treble line, F5 = top treble line, A4 = second treble space, C4 = one ledger between staves (reachable from both), G2 = bottom bass line, E2 = first ledger below bass.
@@ -162,7 +162,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] New `GrandStaffLayoutTests` (Theory tables of pitch → expected line/space/ledger) pass.
 
 **Dependencies:** 1.1 (Pitch); independent of 1.2/1.3 for the math, but schedule after Checkpoint 1
-**Files likely touched:** `PianoMapper/Rendering/GrandStaffLayout.cs` (new), `PianoMapper/Rendering/StaffPosition.cs` (new), `PianoMapper.Tests/UnitTests/GrandStaffLayoutTests.cs` (new)
+**Files likely touched:** `Pianoer/Rendering/GrandStaffLayout.cs` (new), `Pianoer/Rendering/StaffPosition.cs` (new), `Pianoer.Tests/UnitTests/GrandStaffLayoutTests.cs` (new)
 **Estimated scope:** M
 
 #### Task 2.2: Notation glyphs in `BitmapFont`
@@ -177,12 +177,12 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] `BitmapFontTests` extended and new `StaffGlyphsTests` green.
 
 **Dependencies:** None (parallel with 2.1)
-**Files likely touched:** `PianoMapper/Rendering/BitmapFont.cs`, `PianoMapper/Rendering/StaffGlyphs.cs` (new), `PianoMapper.Tests/UnitTests/BitmapFontTests.cs`, `PianoMapper.Tests/UnitTests/StaffGlyphsTests.cs` (new)
+**Files likely touched:** `Pianoer/Rendering/BitmapFont.cs`, `Pianoer/Rendering/StaffGlyphs.cs` (new), `Pianoer.Tests/UnitTests/BitmapFontTests.cs`, `Pianoer.Tests/UnitTests/StaffGlyphsTests.cs` (new)
 **Estimated scope:** S
 
 #### Task 2.3: `StaffRenderer` + view toggle
 
-**Description:** New thin GL renderer drawing: 10 staff lines (thin quads), clef glyphs, per-note filled notehead quads at `StaffPosition` Y and rolling-window X, ledger-line segments under/over noteheads that need them, and accidental glyph left of the head when `Alter ≠ 0`. Wire into `PianoMapperWindow`: Tab toggles the upper band between grand staff (default on launch) and piano-roll; oscilloscope/spectrum band untouched. Same construction/disposal discipline as the other renderers (create in `OnLoad`, dispose in `OnUnload`).
+**Description:** New thin GL renderer drawing: 10 staff lines (thin quads), clef glyphs, per-note filled notehead quads at `StaffPosition` Y and rolling-window X, ledger-line segments under/over noteheads that need them, and accidental glyph left of the head when `Alter ≠ 0`. Wire into `PianoerWindow`: Tab toggles the upper band between grand staff (default on launch) and piano-roll; oscilloscope/spectrum band untouched. Same construction/disposal discipline as the other renderers (create in `OnLoad`, dispose in `OnUnload`).
 
 **Acceptance criteria:**
 - [ ] On launch the grand staff shows; playing keys places noteheads on correct lines/spaces, scrolling like the roll; sharps show ♯.
@@ -193,7 +193,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] Manual run-through: play C4, E4, G4, A4, C#5 and low C3/G2 across octaves — verify against the anchor table from 2.1; toggle repeatedly; Spacebar clear still works in both views.
 
 **Dependencies:** 2.1, 2.2, Checkpoint 1
-**Files likely touched:** `PianoMapper/Rendering/StaffRenderer.cs` (new), `PianoMapper/PianoMapperWindow.cs`
+**Files likely touched:** `Pianoer/Rendering/StaffRenderer.cs` (new), `Pianoer/PianoerWindow.cs`
 **Estimated scope:** M
 
 ### Checkpoint 2 — Live notation
@@ -206,7 +206,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 
 #### Task 3.1: Musical time module
 
-**Description:** New value types in `PianoMapper/Music/`: `NoteValue` (denominator 1/2/4/8/16 + dots), `TimeSignature` (numerator, beat NoteValue), `Tempo` (BPM). One conversion module (`MusicalTime`) turning (NoteValue, TimeSignature, Tempo) into `TimeSpan` and beats. Delete **both** `PCM.GetTimedNoteDuration` overloads (the overload-resolution trap goes away); `PCM` keeps only `NaturalDecaySeconds(frequency)` with the decay constants defined once. The two call sites (`OnUpdateFrame` key handler, `PlayRandomMeasureAsync`) compute duration as `min(NaturalDecaySeconds, MusicalTime duration)` explicitly. Note: `PCM.GetNoteDuration(frequency)` — the variant that clamps to [1.2, 6.0] s — has zero callers today; delete it in the same move. `NaturalDecaySeconds` pins the *unclamped* decay the live `GetTimedNoteDuration` paths actually compute (the clamp was never live behavior, and adopting it would change note lengths below ~78 Hz and above ~4.4 kHz).
+**Description:** New value types in `Pianoer/Music/`: `NoteValue` (denominator 1/2/4/8/16 + dots), `TimeSignature` (numerator, beat NoteValue), `Tempo` (BPM). One conversion module (`MusicalTime`) turning (NoteValue, TimeSignature, Tempo) into `TimeSpan` and beats. Delete **both** `PCM.GetTimedNoteDuration` overloads (the overload-resolution trap goes away); `PCM` keeps only `NaturalDecaySeconds(frequency)` with the decay constants defined once. The two call sites (`OnUpdateFrame` key handler, `PlayRandomMeasureAsync`) compute duration as `min(NaturalDecaySeconds, MusicalTime duration)` explicitly. Note: `PCM.GetNoteDuration(frequency)` — the variant that clamps to [1.2, 6.0] s — has zero callers today; delete it in the same move. `NaturalDecaySeconds` pins the *unclamped* decay the live `GetTimedNoteDuration` paths actually compute (the clamp was never live behavior, and adopting it would change note lengths below ~78 Hz and above ~4.4 kHz).
 
 **Acceptance criteria:**
 - [x] No `GetTimedNoteDuration` remains; grep-clean. Duration behavior at both call sites is regression-pinned (whole note at 90 BPM ≈ 2.667 s capped by decay — the current effective behavior).
@@ -217,7 +217,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] New `MusicalTimeTests` (+ `NoteValueTests` etc. as needed) pass; run the app — key notes and M-key measures sound the same length as before.
 
 **Dependencies:** Checkpoint 1 (parallel with Phase 2)
-**Files likely touched:** `PianoMapper/Music/NoteValue.cs`, `TimeSignature.cs`, `Tempo.cs`, `MusicalTime.cs` (new), `PianoMapper/PCM.cs`, `PianoMapper/PianoMapperWindow.cs`, new test files
+**Files likely touched:** `Pianoer/Music/NoteValue.cs`, `TimeSignature.cs`, `Tempo.cs`, `MusicalTime.cs` (new), `Pianoer/PCM.cs`, `Pianoer/PianoerWindow.cs`, new test files
 **Estimated scope:** M
 
 #### Task 3.2: Split `PerformedNote` from audio-engine bookkeeping
@@ -233,15 +233,15 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] Updated `NoteTimelineTests`, `PianoRollLayoutTests`, `PlaybackPositionTests` green; manual run for scope/spectrum behavior.
 
 **Dependencies:** 3.1 not required — depends on Checkpoint 1; touches layout code so coordinate with Phase 2 if run in parallel (prefer after 2.3 or before 2.1, not interleaved)
-**Files likely touched:** `PianoMapper/NoteInstance.cs` → `PianoMapper/PerformedNote.cs`, `PianoMapper/NoteTimeline.cs`, `PianoMapper/AudioDispatcher.cs`, `PianoMapper/PlaybackPosition.cs`, `PianoMapper/PianoMapperWindow.cs`, both layout files, test files
+**Files likely touched:** `Pianoer/NoteInstance.cs` → `Pianoer/PerformedNote.cs`, `Pianoer/NoteTimeline.cs`, `Pianoer/AudioDispatcher.cs`, `Pianoer/PlaybackPosition.cs`, `Pianoer/PianoerWindow.cs`, both layout files, test files
 **Estimated scope:** L — the widest refactor in the plan; the two-step landing above keeps each step compiling and green
 
 #### Task 3.3: Extract the `Instrument` module
 
-**Description:** Move the body of `PianoMapperWindow.PlayNoteAsync` (synthesis dispatch, buffer/source creation, polyphony gain policy, playback, cleanup scheduling, timeline + primary-note registration) into `PianoMapper/Audio/Instrument.cs` with a small surface: `Play(Pitch, TimeSpan duration)` returning the `PerformedNote`/completion task, plus `ClearAll()`. The window's key handler and `PlayRandomMeasureAsync` become one-line callers. The pure gain rule (`1/√polyphony`, clamped) becomes an internal static testable function.
+**Description:** Move the body of `PianoerWindow.PlayNoteAsync` (synthesis dispatch, buffer/source creation, polyphony gain policy, playback, cleanup scheduling, timeline + primary-note registration) into `Pianoer/Audio/Instrument.cs` with a small surface: `Play(Pitch, TimeSpan duration)` returning the `PerformedNote`/completion task, plus `ClearAll()`. The window's key handler and `PlayRandomMeasureAsync` become one-line callers. The pure gain rule (`1/√polyphony`, clamped) becomes an internal static testable function.
 
 **Acceptance criteria:**
-- [x] `PianoMapperWindow` contains no `AL.*` calls; it composes Instrument + renderers + input routing only.
+- [x] `PianoerWindow` contains no `AL.*` calls; it composes Instrument + renderers + input routing only.
 - [x] Gain policy unit-tested (1 → 1.0; 4 → 0.5; monotone non-increasing).
 - [ ] Spacebar clear and app shutdown dispose cleanly (no AL errors logged on exit).
 
@@ -249,7 +249,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] Suite green incl. new `InstrumentTests` for the pure parts; manual run — chords, fast runs, clear, exit.
 
 **Dependencies:** 3.2
-**Files likely touched:** `PianoMapper/Audio/Instrument.cs` (new), `PianoMapper/PianoMapperWindow.cs`, `PianoMapper/AudioDispatcher.cs`, `PianoMapper.Tests/UnitTests/InstrumentTests.cs` (new)
+**Files likely touched:** `Pianoer/Audio/Instrument.cs` (new), `Pianoer/PianoerWindow.cs`, `Pianoer/AudioDispatcher.cs`, `Pianoer.Tests/UnitTests/InstrumentTests.cs` (new)
 **Estimated scope:** M
 
 #### Task 3.4: NoteOn/NoteOff — measured key durations
@@ -265,7 +265,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] Suite green; manual run: hold/tap comparison on staff and roll views.
 
 **Dependencies:** 3.2, 3.3
-**Files likely touched:** `PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Audio/Instrument.cs`, `PianoMapper/NoteTimeline.cs`, test files
+**Files likely touched:** `Pianoer/PianoerWindow.cs`, `Pianoer/Audio/Instrument.cs`, `Pianoer/NoteTimeline.cs`, test files
 **Estimated scope:** M
 
 ### Checkpoint 3 — Honest performance capture
@@ -278,7 +278,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 
 #### Task 4.1: `Score` model
 
-**Description:** New types in `PianoMapper/Music/`: `Score` (title, `TimeSignature`, `Tempo`, key signature as fifths int — stored, not yet displayed), measures of `ScoreNote`s and rests. `ScoreNote`: `Pitch`, `NoteValue`, onset (measure index + beat offset), `Staff` (Treble/Bass), tie-to-next flag; chord members share an onset. Derived: flattened absolute-beat event list (what playback and grading consume). Hand-built fixture scores in tests exercise onset math incl. dotted values and ties (tied pairs merge into one sounding event in the flattened list).
+**Description:** New types in `Pianoer/Music/`: `Score` (title, `TimeSignature`, `Tempo`, key signature as fifths int — stored, not yet displayed), measures of `ScoreNote`s and rests. `ScoreNote`: `Pitch`, `NoteValue`, onset (measure index + beat offset), `Staff` (Treble/Bass), tie-to-next flag; chord members share an onset. Derived: flattened absolute-beat event list (what playback and grading consume). Hand-built fixture scores in tests exercise onset math incl. dotted values and ties (tied pairs merge into one sounding event in the flattened list).
 
 **Acceptance criteria:**
 - [x] Absolute-onset derivation tested for: 4/4 and 3/4 measures, dotted values, a tie across a barline (one sounding event of combined duration), a two-note chord (same onset, two pitches).
@@ -288,12 +288,12 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] New `ScoreTests` pass.
 
 **Dependencies:** 1.1, 3.1
-**Files likely touched:** `PianoMapper/Music/Score.cs`, `ScoreNote.cs`, `Staff.cs` (new), a derivation module, `PianoMapper.Tests/UnitTests/ScoreTests.cs` (new)
+**Files likely touched:** `Pianoer/Music/Score.cs`, `ScoreNote.cs`, `Staff.cs` (new), a derivation module, `Pianoer.Tests/UnitTests/ScoreTests.cs` (new)
 **Estimated scope:** M
 
 #### Task 4.2: MusicXML subset reader — core (single staff)
 
-**Description:** `PianoMapper/Music/MusicXmlScoreReader.cs` (System.Xml, zero new packages) parsing uncompressed `.musicxml`/`.xml`, `score-partwise` only, first part only: `attributes` (divisions, key fifths, time), `note` (`pitch` step/alter/octave, `duration` in divisions, `type`, `dot`, `rest`), `direction/sound@tempo` (default 120 if absent). Divisions-based durations convert to `NoteValue`s. **Unsupported *semantic* elements fail loudly**: anything that would change pitches or timing if ignored (grace notes, tuplets/`time-modification`, additional parts, `score-timewise`, `transpose`, …) throws a clear exception naming the element — never a silent misrender. Presentation and metadata elements that cannot affect pitch or time (`work`, `identification`, `defaults`, `credit`, `print`, non-`sound` directions, dynamics, lyrics) are skipped via one documented ignore list — without this split no real exporter output would ever load (MuseScore always emits `print`/`credit`/`defaults`) and Checkpoint 4's real-file test would be unreachable. Test fixtures: small hand-written MusicXML files checked into the test project, plus one trimmed real MuseScore export that keeps its presentation metadata.
+**Description:** `Pianoer/Music/MusicXmlScoreReader.cs` (System.Xml, zero new packages) parsing uncompressed `.musicxml`/`.xml`, `score-partwise` only, first part only: `attributes` (divisions, key fifths, time), `note` (`pitch` step/alter/octave, `duration` in divisions, `type`, `dot`, `rest`), `direction/sound@tempo` (default 120 if absent). Divisions-based durations convert to `NoteValue`s. **Unsupported *semantic* elements fail loudly**: anything that would change pitches or timing if ignored (grace notes, tuplets/`time-modification`, additional parts, `score-timewise`, `transpose`, …) throws a clear exception naming the element — never a silent misrender. Presentation and metadata elements that cannot affect pitch or time (`work`, `identification`, `defaults`, `credit`, `print`, non-`sound` directions, dynamics, lyrics) are skipped via one documented ignore list — without this split no real exporter output would ever load (MuseScore always emits `print`/`credit`/`defaults`) and Checkpoint 4's real-file test would be unreachable. Test fixtures: small hand-written MusicXML files checked into the test project, plus one trimmed real MuseScore export that keeps its presentation metadata.
 
 **Acceptance criteria:**
 - [x] A single-staff C-major melody fixture round-trips: correct pitches (incl. an altered note), NoteValues, rests, time signature, tempo. A real-export fixture parses despite its `print`/`credit`/`defaults` metadata.
@@ -304,7 +304,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] New `MusicXmlScoreReaderTests` with fixtures pass.
 
 **Dependencies:** 4.1
-**Files likely touched:** `PianoMapper/Music/MusicXmlScoreReader.cs` (new), `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs` + `PianoMapper.Tests/Fixtures/*.musicxml` (new)
+**Files likely touched:** `Pianoer/Music/MusicXmlScoreReader.cs` (new), `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs` + `Pianoer.Tests/Fixtures/*.musicxml` (new)
 **Estimated scope:** M
 
 #### Task 4.3: MusicXML subset reader — piano essentials (two staves, chords, ties)
@@ -320,7 +320,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] Extended reader tests green.
 
 **Dependencies:** 4.2
-**Files likely touched:** `PianoMapper/Music/MusicXmlScoreReader.cs`, tests + fixtures
+**Files likely touched:** `Pianoer/Music/MusicXmlScoreReader.cs`, tests + fixtures
 **Estimated scope:** M
 
 #### Task 4.4: Score view — notation layout and rendering
@@ -333,10 +333,10 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] Bad path / bad file → readable console error, app still usable.
 
 **Verification:**
-- [ ] `GrandStaffLayoutTests` extended and green; manual: `dotnet run --project PianoMapper/PianoMapper.csproj -- --score PianoMapper.Tests/Fixtures/grand-staff-demo.musicxml`.
+- [ ] `GrandStaffLayoutTests` extended and green; manual: `dotnet run --project Pianoer/Pianoer.csproj -- --score Pianoer.Tests/Fixtures/grand-staff-demo.musicxml`.
 
 **Dependencies:** 4.3, Checkpoint 2
-**Files likely touched:** `PianoMapper/Rendering/GrandStaffLayout.cs`, `StaffRenderer.cs`, `PianoMapper/Program.cs`, `PianoMapper/PianoMapperWindow.cs`, tests
+**Files likely touched:** `Pianoer/Rendering/GrandStaffLayout.cs`, `StaffRenderer.cs`, `Pianoer/Program.cs`, `Pianoer/PianoerWindow.cs`, tests
 **Estimated scope:** M
 
 #### Task 4.5: Score playback through the Instrument
@@ -352,7 +352,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] New scheduling tests green; manual listen-through of the fixture.
 
 **Dependencies:** 4.4, Checkpoint 3
-**Files likely touched:** `PianoMapper/Music/ScorePlayback.cs` (new, pure scheduling), `PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Rendering/StaffRenderer.cs`, tests
+**Files likely touched:** `Pianoer/Music/ScorePlayback.cs` (new, pure scheduling), `Pianoer/PianoerWindow.cs`, `Pianoer/Rendering/StaffRenderer.cs`, tests
 **Estimated scope:** M
 
 ### Checkpoint 4 — Sheet music in and audible
@@ -365,7 +365,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 
 #### Task 5.1: Grader — pure performance-vs-score assessment
 
-**Description:** New `PianoMapper/Practice/` module. Inputs: the score's flattened expected events, an `IReadOnlyList<PerformedNote>`, the practice anchor time, and a `GradingOptions` record (defaults: onset tolerance ±200 ms; duration ratio window 0.5–1.5; all tunable). Matching: for each expected event, the nearest unmatched performed note whose onset falls inside the tolerance window, preferring pitch-equal candidates over nearer wrong-pitch ones (a correct-but-late C4 must not lose its match to a closer D4); pitch compared by `MidiNumber` (the player's keyboard carries no spelling). Verdicts per the Domain Language: Correct / WrongPitch / Early / Late / TooShort / TooLong / Missed, plus Extra for unmatched performed notes; chords match as sets within the window. Output: per-event verdicts + a summary (accuracy %, per-verdict counts).
+**Description:** New `Pianoer/Practice/` module. Inputs: the score's flattened expected events, an `IReadOnlyList<PerformedNote>`, the practice anchor time, and a `GradingOptions` record (defaults: onset tolerance ±200 ms; duration ratio window 0.5–1.5; all tunable). Matching: for each expected event, the nearest unmatched performed note whose onset falls inside the tolerance window, preferring pitch-equal candidates over nearer wrong-pitch ones (a correct-but-late C4 must not lose its match to a closer D4); pitch compared by `MidiNumber` (the player's keyboard carries no spelling). Verdicts per the Domain Language: Correct / WrongPitch / Early / Late / TooShort / TooLong / Missed, plus Extra for unmatched performed notes; chords match as sets within the window. Output: per-event verdicts + a summary (accuracy %, per-verdict counts).
 
 **Acceptance criteria:**
 - [x] Table-driven Theory tests cover: exact hit, early/late inside vs outside tolerance, wrong pitch at the right time, too-short/too-long holds, missed note, extra note, a chord with one wrong member, two same-pitch notes in close succession (nearest-onset matching disambiguates), and a wrong-pitch note closer to the expected onset than the correct-pitch one (pitch-equal preference wins).
@@ -376,7 +376,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [x] New `GraderTests` pass.
 
 **Dependencies:** 4.1 (expected events), 3.2 (PerformedNote); implementable in parallel with 4.4/4.5
-**Files likely touched:** `PianoMapper/Practice/Grader.cs`, `GradingOptions.cs`, `Verdict.cs` (new), `PianoMapper.Tests/UnitTests/GraderTests.cs` (new)
+**Files likely touched:** `Pianoer/Practice/Grader.cs`, `GradingOptions.cs`, `Verdict.cs` (new), `Pianoer.Tests/UnitTests/GraderTests.cs` (new)
 **Estimated scope:** M
 
 #### Task 5.2: Practice session — count-in, cursor, live feedback, summary
@@ -392,7 +392,7 @@ Global verification for every task (AGENTS.md rule 5 — show evidence, don't cl
 - [ ] New `PracticeSessionTests` green; manual full practice run on the fixture piece, deliberately playing one wrong note, one late note, and one cut-short note — verdicts match intent.
 
 **Dependencies:** 5.1, 4.5
-**Files likely touched:** `PianoMapper/Practice/PracticeSession.cs` (new), `PianoMapper/PianoMapperWindow.cs`, `PianoMapper/Rendering/StaffRenderer.cs`, `PianoMapper/Rendering/GrandStaffLayout.cs`, tests
+**Files likely touched:** `Pianoer/Practice/PracticeSession.cs` (new), `Pianoer/PianoerWindow.cs`, `Pianoer/Rendering/StaffRenderer.cs`, `Pianoer/Rendering/GrandStaffLayout.cs`, tests
 **Estimated scope:** M
 
 ### Checkpoint 5 — Grand plan complete

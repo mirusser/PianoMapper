@@ -1,6 +1,6 @@
 # Piano and Music Basics
 
-A beginner's tour of notes, notation and rhythm, tied to how PianoMapper models them. The structure follows the domain terms in [`CONTEXT.md`](../CONTEXT.md). The music theory is general knowledge, not taken from any single source. Code references point at the current source.
+A beginner's tour of notes, notation and rhythm, tied to how Pianoer models them. The structure follows the domain terms in [`CONTEXT.md`](../CONTEXT.md). The music theory is general knowledge, not taken from any single source. Code references point at the current source.
 
 ## 1. The keyboard: 12 notes, repeating
 
@@ -19,7 +19,7 @@ white:   C   D   E   F   G   A   B   C ...
 - **Octave:** the same letter 12 semitones up. The pitch doubles in frequency.
 - **Numbering:** a full piano has 88 keys, from A0 to C8. **Middle C is C4**, near the centre.
 
-In the code, a `Pitch` is **letter + alteration + octave** (`PianoMapper.Core/Music/Pitch.cs`). C#4 and Db4 are deliberately different `Pitch`es, because the spelling matters on a staff. Each one derives:
+In the code, a `Pitch` is **letter + alteration + octave** (`Pianoer.Core/Music/Pitch.cs`). C#4 and Db4 are deliberately different `Pitch`es, because the spelling matters on a staff. Each one derives:
 
 - a **MIDI number** (`Pitch.cs:27`). C4 = 60 and A4 = 69, which is what a MIDI keyboard sends over USB.
 - a **frequency** (`Pitch.cs:29`): `440 × 2^((midi−69)/12)`. A4 is 440 Hz, and middle C comes out at about 261.6 Hz.
@@ -68,7 +68,7 @@ The piano uses a **grand staff**: a **treble clef** staff for the right hand (us
  G2 ━━━━━━━━━━━━━━━━━━  ┘  ← bottom line
 ```
 
-The repo anchors the two staves exactly this way: treble bottom line = E4, bass bottom line = G2 (`PianoMapper.Core/Rendering/GrandStaffLayout.cs:43-44`). A note's position is just its distance in letter-steps from that bottom line.
+The repo anchors the two staves exactly this way: treble bottom line = E4, bass bottom line = G2 (`Pianoer.Core/Rendering/GrandStaffLayout.cs:43-44`). A note's position is just its distance in letter-steps from that bottom line.
 
 - **Ledger lines** extend the staff for notes above or below it. Middle C sits one ledger line below the treble staff and one above the bass staff. It is the same key either way, and the staff choice only changes how it is written.
 - **Live-play heuristic:** when you play freely, the app draws MIDI 60 and up on treble and everything lower on bass (`GrandStaffLayout.cs:53`). Imported scores keep the composer's explicit staff.
@@ -98,7 +98,7 @@ Modifiers (these are exactly the fields of `NoteValue`):
 
 - 4/4 means four quarter-note beats per measure.
 - 3/4 means three quarter-note beats (a waltz).
-- 6/8 means six eighth-note beats, but they are felt as **two groups of three**. That is *compound* time, and the metronome code accounts for it (`PianoMapper.Core/Music/MetronomeGrid.cs:13`: 6/8, 9/8 and 12/8 click every 3).
+- 6/8 means six eighth-note beats, but they are felt as **two groups of three**. That is *compound* time, and the metronome code accounts for it (`Pianoer.Core/Music/MetronomeGrid.cs:13`: 6/8, 9/8 and 12/8 click every 3).
 
 **Tempo** is beats per minute. Duration in seconds = `beats × 60 / BPM`. MusicXML tempo marks are given per quarter note, so in 6/8 they must be converted to the eighth-note beat.
 

@@ -1,0 +1,3 @@
+namespace Pianoer.Web.Storage;
+
+internal sealed record LocalStorageStatus(bool IsAvailable, bool IsPersistent, long? Usage, long? Quota, string? Error);

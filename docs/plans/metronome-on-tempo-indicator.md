@@ -23,7 +23,7 @@ against the beat grid is therefore exact arithmetic.
   `|deviation| <= OnTimeTolerance`. Exposed in the UI as presets: **Strict 30 ms / Normal 60 ms /
   Relaxed 100 ms** (default Normal). The same dead zone is added to `Grader.Classify`, fixing an
   existing quirk where only an *exactly* equal onset yields `Verdict.Correct`
-  (PianoMapper.Core/Practice/Grader.cs:135-143) — real input is currently always Early/Late.
+  (Pianoer.Core/Practice/Grader.cs:135-143) — real input is currently always Early/Late.
   One shared setting is used by both the free-play indicator and practice grading.
 - **C3 — Phased indicator.** HTML first (beat pulse + last-note deviation chip + rolling stats in
   the Timing area); canvas rendering (beat grid lines, note coloring in piano roll) is a listed
@@ -31,7 +31,7 @@ against the beat grid is therefore exact arithmetic.
 - **Verdict reuse.** Beat alignment classifies into the existing `Verdict` enum
   (`Correct`/`Early`/`Late` subset) instead of a new enum, so the existing verdict color scheme and
   future canvas coloring work unchanged.
-- **Web-first, logic in Core.** Grid math and classification live in `PianoMapper.Core` so the
+- **Web-first, logic in Core.** Grid math and classification live in `Pianoer.Core` so the
   desktop OpenTK app can adopt them later. Click emission, interop, and UI are web-only.
 - **Timing changes restart the grid.** Consistent with existing behavior ("a change stops
   scheduled playback"), changing tempo/meter while the metronome runs stops it and restarts it on
@@ -61,10 +61,10 @@ MetronomeGrid + BeatAlignment (Core, pure)          Grader dead zone (Core, inde
 
 ## Task 1: `MetronomeGrid` and `BeatAlignment` in Core
 
-**Description:** Add an immutable `MetronomeGrid` record (`PianoMapper.Music`) capturing anchor
+**Description:** Add an immutable `MetronomeGrid` record (`Pianoer.Music`) capturing anchor
 `TimeSpan`, `Tempo`, and `TimeSignature`, with beat math built on `MusicalTime`:
 `BeatDuration`, beats-elapsed at a given time, nearest-beat index, and signed deviation
-(`TimeSpan`, negative = early). Add `BeatAlignment` (`PianoMapper.Practice`): given a note onset,
+(`TimeSpan`, negative = early). Add `BeatAlignment` (`Pianoer.Practice`): given a note onset,
 a grid, and an `OnTimeTolerance`, returns the nearest beat index, signed deviation, and a
 `Verdict` (`Correct` when `|deviation| <= tolerance`, else `Early`/`Late`). Also identifies the
 downbeat (beat index modulo numerator) for later display use. Add `MetronomeGrid` and
@@ -83,10 +83,10 @@ practice-grading outcome — to cover beat alignment.
 **Dependencies:** None
 
 **Files likely touched:**
-- `PianoMapper.Core/Music/MetronomeGrid.cs` (new)
-- `PianoMapper.Core/Practice/BeatAlignment.cs` (new)
-- `PianoMapper.Tests/UnitTests/MetronomeGridTests.cs` (new)
-- `PianoMapper.Tests/UnitTests/BeatAlignmentTests.cs` (new)
+- `Pianoer.Core/Music/MetronomeGrid.cs` (new)
+- `Pianoer.Core/Practice/BeatAlignment.cs` (new)
+- `Pianoer.Tests/UnitTests/MetronomeGridTests.cs` (new)
+- `Pianoer.Tests/UnitTests/BeatAlignmentTests.cs` (new)
 - `CONTEXT.md`
 
 **Estimated scope:** S–M
@@ -116,9 +116,9 @@ lands in Task 8.
 **Dependencies:** None (independent of Task 1)
 
 **Files likely touched:**
-- `PianoMapper.Core/Practice/GradingOptions.cs`
-- `PianoMapper.Core/Practice/Grader.cs`
-- `PianoMapper.Tests/UnitTests/GraderTests.cs`
+- `Pianoer.Core/Practice/GradingOptions.cs`
+- `Pianoer.Core/Practice/Grader.cs`
+- `Pianoer.Tests/UnitTests/GraderTests.cs`
 
 **Estimated scope:** S
 
@@ -152,7 +152,7 @@ Each scheduled click also arms a `setTimeout` at click time that pulses a CSS cl
 **Dependencies:** None (JS-only; interop lands in Task 4)
 
 **Files likely touched:**
-- `PianoMapper.Web/wwwroot/js/audio.js`
+- `Pianoer.Web/wwwroot/js/audio.js`
 
 **Estimated scope:** S–M
 
@@ -178,11 +178,11 @@ scheduling-lead convention), builds a `MetronomeGrid`, passes derived values to 
 **Dependencies:** Tasks 1, 3
 
 **Files likely touched:**
-- `PianoMapper.Web/Playback/IBrowserMetronomeAudio.cs` (new)
-- `PianoMapper.Web/Audio/WebAudioSession.cs`
-- `PianoMapper.Web/Audio/BrowserMetronome.cs` (new)
-- `PianoMapper.Tests/UnitTests/BrowserMetronomeTests.cs` (new)
-- `PianoMapper.Tests/UnitTests/WebAudioSessionTests.cs`
+- `Pianoer.Web/Playback/IBrowserMetronomeAudio.cs` (new)
+- `Pianoer.Web/Audio/WebAudioSession.cs`
+- `Pianoer.Web/Audio/BrowserMetronome.cs` (new)
+- `Pianoer.Tests/UnitTests/BrowserMetronomeTests.cs` (new)
+- `Pianoer.Tests/UnitTests/WebAudioSessionTests.cs`
 
 **Estimated scope:** M
 
@@ -206,8 +206,8 @@ metronome. Status chip reflects state ("Metronome on at {TimingLabel}." / "Metro
 **Dependencies:** Task 4
 
 **Files likely touched:**
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/wwwroot/css/app.css`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/wwwroot/css/app.css`
 
 **Estimated scope:** S–M
 
@@ -223,7 +223,7 @@ metronome. Status chip reflects state ("Metronome on at {TimingLabel}." / "Metro
 `BeatAlignment` for each free-play note-on (`ApplyInputCommandAsync`, `NoteOn` case, using
 `command.EventTime` — already on the audio clock) and exposes: last alignment, rolling window of
 the last 10 notes, on-time count/total, and median deviation. Pure logic, unit-tested; lives in
-Core (`PianoMapper.Core/Practice/TempoFeedbackTracker.cs`) so the desktop app can reuse it.
+Core (`Pianoer.Core/Practice/TempoFeedbackTracker.cs`) so the desktop app can reuse it.
 `Reset()` on metronome stop/restart, timing change, and Clear.
 
 **Acceptance criteria:**
@@ -237,9 +237,9 @@ Core (`PianoMapper.Core/Practice/TempoFeedbackTracker.cs`) so the desktop app ca
 **Dependencies:** Tasks 1, 4
 
 **Files likely touched:**
-- `PianoMapper.Core/Practice/TempoFeedbackTracker.cs` (new)
-- `PianoMapper.Tests/UnitTests/TempoFeedbackTrackerTests.cs` (new)
-- `PianoMapper.Web/Pages/Piano.razor` (wiring in `ApplyInputCommandAsync`)
+- `Pianoer.Core/Practice/TempoFeedbackTracker.cs` (new)
+- `Pianoer.Tests/UnitTests/TempoFeedbackTrackerTests.cs` (new)
+- `Pianoer.Web/Pages/Piano.razor` (wiring in `ApplyInputCommandAsync`)
 
 **Estimated scope:** M
 
@@ -266,9 +266,9 @@ task; the preset select lands in Task 8.
 **Dependencies:** Tasks 3, 5, 6
 
 **Files likely touched:**
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/wwwroot/css/app.css`
-- `PianoMapper.Web/wwwroot/js/audio.js` (pulse hookup only, if not fully done in Task 3)
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/wwwroot/css/app.css`
+- `Pianoer.Web/wwwroot/js/audio.js` (pulse hookup only, if not fully done in Task 3)
 
 **Estimated scope:** M
 
@@ -294,9 +294,9 @@ Update the README `Features` list with one bullet covering the metronome and on-
 **Dependencies:** Tasks 2, 6, 7
 
 **Files likely touched:**
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Practice/BrowserPracticeCoordinator.cs`
-- `PianoMapper.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Practice/BrowserPracticeCoordinator.cs`
+- `Pianoer.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
 - `README.md`
 
 **Estimated scope:** S–M

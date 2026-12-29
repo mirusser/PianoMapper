@@ -157,15 +157,15 @@ For every implementation task:
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
 - [x] Confirm the original 30 session tests still pass unchanged unless a test is deliberately tightened.
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteReadingSession.cs`
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Core/Practice/NoteReadingSession.cs`
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
 
 **Estimated scope:** S
 
@@ -181,16 +181,16 @@ For every implementation task:
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
 - [x] Add a test proving callers cannot mutate published result state.
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteReadingSession.cs`
-- `PianoMapper.Core/Practice/NoteReadingPromptResult.cs` (new)
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Core/Practice/NoteReadingSession.cs`
+- `Pianoer.Core/Practice/NoteReadingPromptResult.cs` (new)
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
 
 **Estimated scope:** M
 
@@ -206,18 +206,18 @@ For every implementation task:
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Core/Music/SightReadingPresetId.cs` (new)
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Core/Music/SightReadingDifficulty.cs` (remove after migration)
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Core/Music/SightReadingPresetId.cs` (new)
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Core/Music/SightReadingDifficulty.cs` (remove after migration)
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -240,7 +240,7 @@ For every implementation task:
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseCoordinatorTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseCoordinatorTests`
 - [x] Run the composer and session focused tests from Tasks 1-3.
 
 **Implementation note (2026-09-25, updated):** `SightReadingExerciseCoordinator` takes an externally-owned `NoteReadingSession` (constructor-injected, not created internally) because `Piano.razor`'s single `noteReadingSession` field is also reused for imported-score idle-note checking (`NotationScore => ... ?? selectedScore`), per this plan's architecture decision to keep `NoteReadingSession` a shared, generic grading engine — the fork identified in the first pass was resolved by keeping one shared session instance and having the coordinator drive it, rather than splitting into two sessions. `Piano.razor` now owns a `sightReadingExerciseCoordinator` field (constructed in the `Piano()` constructor, right after `noteReadingSession`) and every former `sightReadingStaff`/`sightReadingPresetId`/`sightReadingPromptCount`/`sightReadingExerciseScore` field was removed; `NotationScore`, `IsSightReadingExerciseActive`, the `<SightReadingExercisePanel>` bindings, the three `SetSightReading*` setters, and all 6 "exit exercise mode as a side effect" sites (`HandleScoreLoadedAsync`, `HandleScoreUnloadedAsync`, `ApplySelectedMeasureRangeAsync`, `StartScorePlaybackAsync`, `PlayRandomMeasureAsync`, `StartPracticeAsync`) now read/call the coordinator instead. The other ~40 read-only references to `IsSightReadingExerciseActive`/`noteReadingSession.*` needed no changes since they already went through those same computed properties. Verified with a fresh `dotnet clean` + `dotnet build` (0 errors) and the full test suite (766 passing) — no bUnit component tests were added, per this plan's explicit scope assumption to defer that.
@@ -249,10 +249,10 @@ For every implementation task:
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs` (new)
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs` (new)
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs` (new)
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs` (new)
 
 **Estimated scope:** M
 
@@ -268,7 +268,7 @@ For every implementation task:
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~BrowserMidiInputStateTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~BrowserMidiInputStateTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
 - [ ] Manual: hold a MIDI key during Generate, Retry, and End; verify no stuck sound, stale highlight, or blocked re-attack. (NOT performed — no browser access in this session; needs human/browser-capable verification)
 
 **Implementation note (2026-09-25):** Added `PrepareSightReadingExerciseTransitionAsync()` as the shared ordered helper in `Piano.razor`, called by `GenerateSightReadingExerciseAsync`, `RetrySightReadingExerciseAsync`, and `EndSightReadingExerciseAsync` before they mutate coordinator state. It mirrors the existing "full stop" idiom already used by `StartPracticeAsync` and `HandleClearCommandAsync` elsewhere in the page: `ExitFingeringEditMode()` → `AbortPracticeAsync` → `StopScorePlaybackAsync` → `visualizationTicker.StopAsync()` → conditional `StopMetronomeAsync()` → resolve the audio-clock time (`TimeSpan.Zero` when audio isn't initialized yet) → `midiInputState.Clear(currentTime)` → conditional `AudioSession.ClearAsync(currentTime)` (guarded on `AudioSession.IsInitialized`, since `WebAudioSession.ClearAsync` throws `InvalidOperationException` when called before init) → `wrongScoreInputNotes.Clear()`. Previously only Generate did any of this cleanup at all; Retry and End did nothing but reset the session, which was the actual bug (a held MIDI note survived Retry/End). `AbortPracticeAsync` and the metronome-stop calls are pre-existing no-ops when nothing is running, so calling them unconditionally from Retry/End for the first time carries no behavior risk. The "held note's later stale note-off is harmless" property comes from `BrowserMidiInputState.Clear` emptying its tracked-notes dictionary, so a subsequent genuine note-off for that key is looked up, not found, and treated as a no-op by `BrowserMidiInputState.Handle`.
@@ -277,10 +277,10 @@ For every implementation task:
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Tests/UnitTests/BrowserMidiInputStateTests.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Tests/UnitTests/BrowserMidiInputStateTests.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -317,11 +317,11 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -347,11 +347,11 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -367,18 +367,18 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingHistoryTests` (also added `SightReadingSessionSummaryTests` for the summary type itself, per the `writing-tests` skill's "one test class per production class" convention — run together via `FullyQualifiedName~SightReading` if needed)
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingHistoryTests` (also added `SightReadingSessionSummaryTests` for the summary type itself, per the `writing-tests` skill's "one test class per production class" convention — run together via `FullyQualifiedName~SightReading` if needed)
 - [x] Round-trip representative summaries through `System.Text.Json` in tests.
 
-**Implementation note (2026-09-25):** `SightReadingSessionSummary` (`PianoMapper.Core/Practice/`) stores `PresetId` as a plain `string` (the enum member name, e.g. `"FiveNote"`) rather than the `SightReadingPresetId` enum — this is deliberate and matches the acceptance criterion: a `string` field can always be parsed even when it holds a preset id from a future schema version, whereas an enum-typed field cannot represent an unrecognized value at all. `Staff`/`NoteReadingMode` stayed as their native enums since they're stable core types, not the extensible catalog the plan calls out; both serialize as camelCase strings (never ordinals) via a shared `JsonStringEnumConverter`. `SightReadingHistory.FromJson` parses the JSON array one `JsonElement` at a time and try/catches each entry's deserialization individually (plus rejects unrecognized `SchemaVersion` values) so one corrupt or future-versioned array element is skipped without discarding the rest of the array — a single `JsonSerializer.Deserialize<List<T>>` call would have failed the whole array on one bad element, which is why it's implemented this way instead. `SightReadingSessionSummary.Create(...)` converts live `NoteReadingPromptResult`s (from Task 2) into a summary; nothing yet calls it from the coordinator — that wiring is Task 9/10's job once local storage exists to write to.
+**Implementation note (2026-09-25):** `SightReadingSessionSummary` (`Pianoer.Core/Practice/`) stores `PresetId` as a plain `string` (the enum member name, e.g. `"FiveNote"`) rather than the `SightReadingPresetId` enum — this is deliberate and matches the acceptance criterion: a `string` field can always be parsed even when it holds a preset id from a future schema version, whereas an enum-typed field cannot represent an unrecognized value at all. `Staff`/`NoteReadingMode` stayed as their native enums since they're stable core types, not the extensible catalog the plan calls out; both serialize as camelCase strings (never ordinals) via a shared `JsonStringEnumConverter`. `SightReadingHistory.FromJson` parses the JSON array one `JsonElement` at a time and try/catches each entry's deserialization individually (plus rejects unrecognized `SchemaVersion` values) so one corrupt or future-versioned array element is skipped without discarding the rest of the array — a single `JsonSerializer.Deserialize<List<T>>` call would have failed the whole array on one bad element, which is why it's implemented this way instead. `SightReadingSessionSummary.Create(...)` converts live `NoteReadingPromptResult`s (from Task 2) into a summary; nothing yet calls it from the coordinator — that wiring is Task 9/10's job once local storage exists to write to.
 
 **Dependencies:** Tasks 3 and 6
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/SightReadingSessionSummary.cs` (new)
-- `PianoMapper.Core/Practice/SightReadingHistory.cs` (new)
-- `PianoMapper.Tests/UnitTests/SightReadingHistoryTests.cs` (new)
+- `Pianoer.Core/Practice/SightReadingSessionSummary.cs` (new)
+- `Pianoer.Core/Practice/SightReadingHistory.cs` (new)
+- `Pianoer.Tests/UnitTests/SightReadingHistoryTests.cs` (new)
 
 **Estimated scope:** M
 
@@ -394,19 +394,19 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Verification:**
 
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/sight-reading-history.test.mjs` (7 tests)
+- [x] `rtk node --test Pianoer.Tests/JavaScript/sight-reading-history.test.mjs` (7 tests)
 - [x] Run `SightReadingHistoryTests` and coordinator tests.
 
-**Implementation note (2026-09-25):** `sight-reading-history.js` deliberately does *no* JSON parsing/validation of its own — it's a thin get/set/remove wrapper around a bare `localStorage` reference (matching the existing `keyboard.js`/`document` convention: reference the global directly, let tests stub `globalThis.localStorage`), returning `{ json, isAvailable }`/`{ isAvailable }` so a thrown access error (disabled storage, quota) degrades to `isAvailable: false` instead of propagating. All JSON validation (including "corrupt/malformed entry" tolerance) lives in `SightReadingHistory.FromJson` from Task 8, which already handles it per-entry. `BrowserSightReadingHistoryStore` (`PianoMapper.Web/Practice/`) wraps the module the same way `WebAudioSession` wraps `audio.js` (lazy `IJSObjectReference` import, `catch (JSException)` around each call) and has no unit tests of its own — consistent with `WebAudioSession` itself having none; this codebase's established boundary is JS-behavior tests in Node and adapter plumbing verified by code review plus the manual browser matrix, not by mocking `IJSRuntime`. "Save exactly once per completion" required a stateful gate: `SightReadingExerciseCoordinator.ConsumeCompletionSummary()` returns a summary only on the first call after the session reaches `Review`, and `null` on every call after that until the next Generate/Retry/RetryMissed resets the gate (this needed a `TimeProvider` added to the coordinator's constructor, for the summary's real wall-clock `CompletedAt`, since `NoteReadingSession`'s own `TimeProvider` is audio/exercise-relative, not a calendar timestamp — kept optional with a `TimeProvider.System` default, matching `NoteReadingSession`'s own constructor convention). `Piano.razor` calls it unconditionally after every `Check`/`Release` that idle-checking handles, in both `HandleNoteOnCommandAsync` and `HandleNoteOffCommandAsync` — harmless when nothing just completed, and correct for a future hold/rhythm mode (Task 16) where completion can happen on release rather than on-check.
+**Implementation note (2026-09-25):** `sight-reading-history.js` deliberately does *no* JSON parsing/validation of its own — it's a thin get/set/remove wrapper around a bare `localStorage` reference (matching the existing `keyboard.js`/`document` convention: reference the global directly, let tests stub `globalThis.localStorage`), returning `{ json, isAvailable }`/`{ isAvailable }` so a thrown access error (disabled storage, quota) degrades to `isAvailable: false` instead of propagating. All JSON validation (including "corrupt/malformed entry" tolerance) lives in `SightReadingHistory.FromJson` from Task 8, which already handles it per-entry. `BrowserSightReadingHistoryStore` (`Pianoer.Web/Practice/`) wraps the module the same way `WebAudioSession` wraps `audio.js` (lazy `IJSObjectReference` import, `catch (JSException)` around each call) and has no unit tests of its own — consistent with `WebAudioSession` itself having none; this codebase's established boundary is JS-behavior tests in Node and adapter plumbing verified by code review plus the manual browser matrix, not by mocking `IJSRuntime`. "Save exactly once per completion" required a stateful gate: `SightReadingExerciseCoordinator.ConsumeCompletionSummary()` returns a summary only on the first call after the session reaches `Review`, and `null` on every call after that until the next Generate/Retry/RetryMissed resets the gate (this needed a `TimeProvider` added to the coordinator's constructor, for the summary's real wall-clock `CompletedAt`, since `NoteReadingSession`'s own `TimeProvider` is audio/exercise-relative, not a calendar timestamp — kept optional with a `TimeProvider.System` default, matching `NoteReadingSession`'s own constructor convention). `Piano.razor` calls it unconditionally after every `Check`/`Release` that idle-checking handles, in both `HandleNoteOnCommandAsync` and `HandleNoteOffCommandAsync` — harmless when nothing just completed, and correct for a future hold/rhythm mode (Task 16) where completion can happen on release rather than on-check.
 
 **Dependencies:** Task 8
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/BrowserSightReadingHistoryStore.cs` (new)
-- `PianoMapper.Web/wwwroot/js/sight-reading-history.js` (new)
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/JavaScript/sight-reading-history.test.mjs` (new)
+- `Pianoer.Web/Practice/BrowserSightReadingHistoryStore.cs` (new)
+- `Pianoer.Web/wwwroot/js/sight-reading-history.js` (new)
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/JavaScript/sight-reading-history.test.mjs` (new)
 
 **Estimated scope:** M
 
@@ -431,10 +431,10 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/SightReadingHistoryPanel.razor` (new)
-- `PianoMapper.Web/Practice/BrowserSightReadingHistoryStore.cs`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingHistoryTests.cs`
+- `Pianoer.Web/Components/SightReadingHistoryPanel.razor` (new)
+- `Pianoer.Web/Practice/BrowserSightReadingHistoryStore.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/SightReadingHistoryTests.cs`
 
 **Estimated scope:** M
 
@@ -468,10 +468,10 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingPresetId.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingPresetId.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -497,10 +497,10 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingPresetId.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingPresetId.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -520,7 +520,7 @@ Deferred: making the review distinction (first-try-correct vs. needed-a-retry) v
 - [x] Existing chord and grand-staff scene tests pass. (`GrandStaffSceneBuilderTests` — 134 passing, untouched by this task)
 - [ ] Manual: verify chord highlighting, wrong-note feedback, and review colors on both score rows. (NOT performed — no browser access)
 
-**Implementation note (2026-09-25):** Genuine architectural fork here, resolved deliberately rather than guessed: `Staff` (`PianoMapper.Music.Staff` — Treble/Bass) is a per-*note* fact used pervasively (`ScoreNote.Staff`, fingering generation, rendering, MIDI mapping); adding a third `Grand` value to it would be wrong (a note is drawn on exactly one physical staff even within a grand-staff piece) and would silently break every exhaustive `switch` over `Staff` throughout the app if a `Grand` value ever leaked into a `ScoreNote`. Instead added `SightReadingExerciseOptions.IsGrandStaff` as an *additive* `bool` with a default of `false`, so every existing call site (dozens of tests, the coordinator, the panel) needed zero changes — only new code paths engage it. `Staff` stays meaningful as "which staff when not grand" and is simply ignored when `IsGrandStaff` is true (documented on the record).
+**Implementation note (2026-09-25):** Genuine architectural fork here, resolved deliberately rather than guessed: `Staff` (`Pianoer.Music.Staff` — Treble/Bass) is a per-*note* fact used pervasively (`ScoreNote.Staff`, fingering generation, rendering, MIDI mapping); adding a third `Grand` value to it would be wrong (a note is drawn on exactly one physical staff even within a grand-staff piece) and would silently break every exhaustive `switch` over `Staff` throughout the app if a `Grand` value ever leaked into a `ScoreNote`. Instead added `SightReadingExerciseOptions.IsGrandStaff` as an *additive* `bool` with a default of `false`, so every existing call site (dozens of tests, the coordinator, the panel) needed zero changes — only new code paths engage it. `Staff` stays meaningful as "which staff when not grand" and is simply ignored when `IsGrandStaff` is true (documented on the record).
 
 Grand-staff composition does **not** treat the two staves as one continuous leap-constrained sequence — I tried that mentally first and it doesn't work: a diatonic-index leap from a high treble note to a low bass note is huge by construction (they're written an octave-plus apart), so a uniform leap constraint would make the algorithm avoid crossing staves almost entirely, the opposite of "alternate." Instead `ComposeSingleNotePrompts` composes each staff's own sub-sequence independently (each with its own leap constraint applied only within that staff, reusing the *unchanged* single-staff `ComposePitches` from Tasks 11/12 with zero modification) and interleaves them treble-bass-treble-bass. This directly satisfies the curriculum table's "alternate single-note prompts" and trivially guarantees balance (an exact half-half split for even prompt counts) without needing a "required groups" forcing mechanism at all.
 
@@ -530,11 +530,11 @@ Chords are a new preset (`SightReadingPresetId.Chords`, its own composition path
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -566,11 +566,11 @@ Chords are a new preset (`SightReadingPresetId.Chords`, its own composition path
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingRhythmPreset.cs` (new)
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Core/Music/SightReadingRhythmPreset.cs` (new)
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
 
 **Estimated scope:** M
 
@@ -586,7 +586,7 @@ Chords are a new preset (`SightReadingPresetId.Chords`, its own composition path
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests` (64 passing, 10 new)
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests` (64 passing, 10 new)
 
 **Implementation note (2026-09-25):** Small, surgical change: `Reset(Score?, NoteReadingMode, TimeSpan, TimeSpan? explicitRhythmAnchor = null)` — a 4th optional parameter on the existing 3-arg overload, so every existing caller (dozens across the test suite and `Piano.razor`) needed zero changes. Internally this needed almost no new logic: `ClassifyOnset`'s existing `rhythmAnchor ??= eventTime - ...` line already only *sets* the anchor when it's null, so pre-populating `rhythmAnchor` from `explicitRhythmAnchor` in `Reset` makes that line a no-op and the very first prompt gets graded against the supplied anchor exactly like every later prompt — no branching needed in the grading path itself. `Reset` still unconditionally assigns `rhythmAnchor = explicitRhythmAnchor` (not `??=`), so a later `Reset` call without an explicit anchor correctly clears any anchor from a previous exercise rather than leaking it in, which is what the "reset behavior" acceptance bullet and its dedicated test check. Task 16 (not yet implemented) is the intended caller — this task only adds the contract and proves it works in isolation.
 
@@ -594,8 +594,8 @@ Chords are a new preset (`SightReadingPresetId.Chords`, its own composition path
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteReadingSession.cs`
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Core/Practice/NoteReadingSession.cs`
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
 
 **Estimated scope:** S
 
@@ -618,15 +618,15 @@ Chords are a new preset (`SightReadingPresetId.Chords`, its own composition path
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
-- `PianoMapper.Tests/UnitTests/BrowserMetronomeTests.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Tests/UnitTests/BrowserMetronomeTests.cs`
 
 **Estimated scope:** M
 
-**Implementation note (2026-09-26):** Modeled the count-in as a small state machine directly on `SightReadingExerciseCoordinator` (`IsCountingIn`, `StartCountIn`, `CountInTicksDue`, `TryCompleteCountIn`, `CancelCountIn`) rather than inventing a new mechanism, because this exact problem is already solved and shipping in this codebase: `PracticeSession` (`PianoMapper.Core/Practice/PracticeSession.cs`) already does "one full measure count-in, `TimeProvider`-driven, audio-clock anchor" for practice mode. I read it before writing anything and copied its core trick deliberately — snapshot the audio clock *once* (`AudioSession.GetCurrentTimeAsync()`, via `Metronome.Grid!.Anchor` after starting the metronome) and derive all subsequent "how much time has passed" checks from `TimeProvider.GetElapsedTime` (wall clock) rather than re-awaiting the audio clock every poll. This is not mixing audio-clock and wall-clock values incorrectly (the architecture decision this plan warns about); it's using wall-clock deltas to advance a single audio-clock snapshot, which only requires that both clocks tick at the same rate — true by construction. Every part of this is unit-tested with `FakeTimeProvider`, including a dedicated test proving the 6/8 case does *not* reuse the 4/4 duration (one 6/8 measure at "120" (eighth notes)/minute is 3s, not the 2s a 4/4 measure at 120 quarter-notes/minute would be) — the exact bug the acceptance criterion warns about.
+**Implementation note (2026-09-26):** Modeled the count-in as a small state machine directly on `SightReadingExerciseCoordinator` (`IsCountingIn`, `StartCountIn`, `CountInTicksDue`, `TryCompleteCountIn`, `CancelCountIn`) rather than inventing a new mechanism, because this exact problem is already solved and shipping in this codebase: `PracticeSession` (`Pianoer.Core/Practice/PracticeSession.cs`) already does "one full measure count-in, `TimeProvider`-driven, audio-clock anchor" for practice mode. I read it before writing anything and copied its core trick deliberately — snapshot the audio clock *once* (`AudioSession.GetCurrentTimeAsync()`, via `Metronome.Grid!.Anchor` after starting the metronome) and derive all subsequent "how much time has passed" checks from `TimeProvider.GetElapsedTime` (wall clock) rather than re-awaiting the audio clock every poll. This is not mixing audio-clock and wall-clock values incorrectly (the architecture decision this plan warns about); it's using wall-clock deltas to advance a single audio-clock snapshot, which only requires that both clocks tick at the same rate — true by construction. Every part of this is unit-tested with `FakeTimeProvider`, including a dedicated test proving the 6/8 case does *not* reuse the 4/4 duration (one 6/8 measure at "120" (eighth notes)/minute is 3s, not the 2s a 4/4 measure at 120 quarter-notes/minute would be) — the exact bug the acceptance criterion warns about.
 
 The `Piano.razor` wiring mirrors the existing practice-mode ticker pattern as closely as possible: a new `AsyncTicker` (`sightReadingCountInTicker`), reusing the *same* `AsyncTicker` type and `CanvasRefreshInterval` the page already uses for practice/visualization polling, calling `TryCompleteCountIn` every tick until it succeeds. `PrepareSightReadingExerciseTransitionAsync` (Task 5's shared transition helper, already called by Generate/Retry/RetryMissed) now also stops this ticker and cancels any in-progress count-in first, so a held-note-style stale-state bug can't happen for count-ins either. Extended `HandleFocusLostAsync` (the existing visibility/focus-loss handler that already aborts practice mode) to do the same for an in-progress count-in, and `DisposeAsync` to stop the ticker. Rhythm mode requires `AudioSession.IsInitialized` before starting a count-in (falls back to a "enable audio" status message otherwise, never crashes). The metronome started for a count-in is stopped again the instant the count-in completes — it's a count-in only, not a continued click-track through the whole exercise, since nothing in the acceptance criteria asks for the latter and it would have meant deciding a whole separate "does clicking continue through Play" question the plan doesn't raise.
 
@@ -654,17 +654,17 @@ Found and fixed a real, pre-existing latent bug while wiring this in: `Piano.raz
 - [x] Run all browser input state/binding tests. (7 existing `BrowserMidiInputStateTests` unchanged and passing, 12 new `BrowserNoteInputStateTests`)
 - [ ] Manual: verify USB MIDI still produces one note-on/off and correct exercise grading. (NOT performed — no browser/MIDI hardware access this session)
 
-**Implementation note (2026-09-26):** `BrowserMidiInputState` was already close to source-neutral internally — its `Dictionary<string, PerformedNote>` was always keyed by an opaque string ID, never anything MIDI-specific. The only genuinely MIDI-specific pieces were its `Handle(BrowserMidiEvent, ...)` entry point (MIDI number validation, the "velocity 0 means note-off" convention) and `CreatePitch(midiNumber)`. Extracted the actual note-tracking (start/release/clear/release-all, duplicate-start and unknown-release semantics) into a new `BrowserNoteInputState` (`PianoMapper.Web/Input/`, named to match this project's existing `BrowserMidiInputState`/`BrowserKeyboardState` convention rather than the plan's suggested `BrowserNoteInputEvent.cs` — it's a stateful tracker with methods, not a data record, so "State" reads more accurately than "Event"). `BrowserMidiInputState` is now a thin adapter: it does the MIDI-specific validation and the velocity-0 check itself (that's a MIDI protocol quirk, not generic input semantics), then delegates to `BrowserNoteInputState` for everything else. Verified byte-for-byte behavior preservation by running the *original, unmodified* `BrowserMidiInputStateTests` (all 7) against the refactored adapter with zero changes to that test file — they still pass, which is the strongest evidence I have (short of a running browser) that MIDI behavior is unchanged. "Simultaneous identical pitches from different sources" is handled for free by the existing design: notes are keyed by source ID, not pitch, so `"midi:roland:0:60"` and `"pointer:1"` both playing middle C are tracked as two independent entries — added an explicit test proving releasing one doesn't affect the other. This task only touches `PianoMapper.Web/Input/`; `Piano.razor` needed no changes since `BrowserMidiInputState`'s public method signatures didn't change. Tasks 18/19 (pointer/touch and computer-key input) are the intended future callers of `BrowserNoteInputState` directly.
+**Implementation note (2026-09-26):** `BrowserMidiInputState` was already close to source-neutral internally — its `Dictionary<string, PerformedNote>` was always keyed by an opaque string ID, never anything MIDI-specific. The only genuinely MIDI-specific pieces were its `Handle(BrowserMidiEvent, ...)` entry point (MIDI number validation, the "velocity 0 means note-off" convention) and `CreatePitch(midiNumber)`. Extracted the actual note-tracking (start/release/clear/release-all, duplicate-start and unknown-release semantics) into a new `BrowserNoteInputState` (`Pianoer.Web/Input/`, named to match this project's existing `BrowserMidiInputState`/`BrowserKeyboardState` convention rather than the plan's suggested `BrowserNoteInputEvent.cs` — it's a stateful tracker with methods, not a data record, so "State" reads more accurately than "Event"). `BrowserMidiInputState` is now a thin adapter: it does the MIDI-specific validation and the velocity-0 check itself (that's a MIDI protocol quirk, not generic input semantics), then delegates to `BrowserNoteInputState` for everything else. Verified byte-for-byte behavior preservation by running the *original, unmodified* `BrowserMidiInputStateTests` (all 7) against the refactored adapter with zero changes to that test file — they still pass, which is the strongest evidence I have (short of a running browser) that MIDI behavior is unchanged. "Simultaneous identical pitches from different sources" is handled for free by the existing design: notes are keyed by source ID, not pitch, so `"midi:roland:0:60"` and `"pointer:1"` both playing middle C are tracked as two independent entries — added an explicit test proving releasing one doesn't affect the other. This task only touches `Pianoer.Web/Input/`; `Piano.razor` needed no changes since `BrowserMidiInputState`'s public method signatures didn't change. Tasks 18/19 (pointer/touch and computer-key input) are the intended future callers of `BrowserNoteInputState` directly.
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Input/BrowserMidiInputState.cs`
-- `PianoMapper.Web/Input/BrowserNoteInputState.cs` (new — see implementation note for naming)
-- `PianoMapper.Web/Pages/Piano.razor` (not touched — no public API change needed)
-- `PianoMapper.Tests/UnitTests/BrowserMidiInputStateTests.cs` (unchanged, still passing)
-- `PianoMapper.Tests/UnitTests/BrowserNoteInputStateTests.cs` (new)
+- `Pianoer.Web/Input/BrowserMidiInputState.cs`
+- `Pianoer.Web/Input/BrowserNoteInputState.cs` (new — see implementation note for naming)
+- `Pianoer.Web/Pages/Piano.razor` (not touched — no public API change needed)
+- `Pianoer.Tests/UnitTests/BrowserMidiInputStateTests.cs` (unchanged, still passing)
+- `Pianoer.Tests/UnitTests/BrowserNoteInputStateTests.cs` (new)
 
 **Estimated scope:** M
 
@@ -692,14 +692,14 @@ The pointer/touch feature itself: `piano-keyboard-input.js` uses standard Pointe
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/FullPianoKeyboard.razor`
-- `PianoMapper.Web/Components/PianoCanvas.razor` (not in the original list — needed to thread the new callbacks down to `FullPianoKeyboard`)
-- `PianoMapper.Web/wwwroot/js/piano-keyboard-input.js` (new)
-- `PianoMapper.Web/wwwroot/css/app.css`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Input/BrowserMidiInputState.cs`, `BrowserPointerNoteOnEvent.cs` (new), `BrowserPointerNoteOffEvent.cs` (new)
-- `PianoMapper.Tests/JavaScript/piano-keyboard-input.test.mjs` (new)
-- `PianoMapper.Tests/UnitTests/BrowserMidiInputStateTests.cs` (constructor signature update + new shared-state test)
+- `Pianoer.Web/Components/FullPianoKeyboard.razor`
+- `Pianoer.Web/Components/PianoCanvas.razor` (not in the original list — needed to thread the new callbacks down to `FullPianoKeyboard`)
+- `Pianoer.Web/wwwroot/js/piano-keyboard-input.js` (new)
+- `Pianoer.Web/wwwroot/css/app.css`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Input/BrowserMidiInputState.cs`, `BrowserPointerNoteOnEvent.cs` (new), `BrowserPointerNoteOffEvent.cs` (new)
+- `Pianoer.Tests/JavaScript/piano-keyboard-input.test.mjs` (new)
+- `Pianoer.Tests/UnitTests/BrowserMidiInputStateTests.cs` (constructor signature update + new shared-state test)
 
 **Estimated scope:** M
 
@@ -723,14 +723,14 @@ The pointer/touch feature itself: `piano-keyboard-input.js` uses standard Pointe
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Input/BrowserComputerPianoState.cs` (new)
-- `PianoMapper.Web/Input/BrowserComputerPianoBindings.cs` (new)
-- `PianoMapper.Web/Input/MidiPitchMapping.cs` (new — not in the original list; extracted the semitone→`Pitch` mapping shared by `BrowserMidiInputState` and `BrowserComputerPianoBindings` rather than duplicating it)
-- `PianoMapper.Web/wwwroot/js/keyboard.js`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/BrowserComputerPianoStateTests.cs` (new)
-- `PianoMapper.Tests/UnitTests/BrowserComputerPianoBindingsTests.cs` (new — not in the original list)
-- `PianoMapper.Tests/JavaScript/keyboard.test.mjs` (new keyup tests)
+- `Pianoer.Web/Input/BrowserComputerPianoState.cs` (new)
+- `Pianoer.Web/Input/BrowserComputerPianoBindings.cs` (new)
+- `Pianoer.Web/Input/MidiPitchMapping.cs` (new — not in the original list; extracted the semitone→`Pitch` mapping shared by `BrowserMidiInputState` and `BrowserComputerPianoBindings` rather than duplicating it)
+- `Pianoer.Web/wwwroot/js/keyboard.js`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/BrowserComputerPianoStateTests.cs` (new)
+- `Pianoer.Tests/UnitTests/BrowserComputerPianoBindingsTests.cs` (new — not in the original list)
+- `Pianoer.Tests/JavaScript/keyboard.test.mjs` (new keyup tests)
 
 **Estimated scope:** M
 
@@ -767,12 +767,12 @@ Not done, deliberately, and worth a human decision before Task 20 or ship: no ma
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
 
 **Estimated scope:** S
 
-**Implementation note (2026-09-26):** No automated test coverage was added for this task specifically — the repo has no Blazor component-rendering test infrastructure (no bUnit or equivalent is referenced anywhere in `PianoMapper.Tests`), and the plan's own verification section for this task lists only manual checks, consistent with that. This is a markup/copy change over state that's already fully covered by other tasks' automated tests (MIDI connection state from Task 17's `BrowserMidiInputState`/existing `midiInputNames`/`isMidiConnecting` fields, computer-piano enabled state from Task 19's `BrowserComputerPianoState.IsEnabled`), so the risk surface is narrow, but the actual rendered wording/layout is unverified by anything other than a successful build.
+**Implementation note (2026-09-26):** No automated test coverage was added for this task specifically — the repo has no Blazor component-rendering test infrastructure (no bUnit or equivalent is referenced anywhere in `Pianoer.Tests`), and the plan's own verification section for this task lists only manual checks, consistent with that. This is a markup/copy change over state that's already fully covered by other tasks' automated tests (MIDI connection state from Task 17's `BrowserMidiInputState`/existing `midiInputNames`/`isMidiConnecting` fields, computer-piano enabled state from Task 19's `BrowserComputerPianoState.IsEnabled`), so the risk surface is narrow, but the actual rendered wording/layout is unverified by anything other than a successful build.
 
 Added `IsMidiInputConnected`, `IsMidiConnecting`, `IsComputerPianoEnabled` (bool) and `ConnectMidi` (`EventCallback`) parameters to `SightReadingExercisePanel.razor`. Replaced the previous static "Play each highlighted note on your MIDI piano" copy (which read as MIDI-required and never mentioned any fallback) with a computed `InputReadinessMessage` that always names the on-screen 88-key piano regardless of MIDI state, adds the computer keyboard to that list only when it's enabled, and leads with an explicit MIDI-connected/not-connected statement — e.g. "No MIDI piano connected — play each highlighted note on the on-screen piano below." Added a small "Connect MIDI piano" button inside the panel itself, shown only while `!IsMidiInputConnected` (reusing the page's existing `ConnectMidiAsync`/`isMidiConnecting` state so there's a single source of truth for MIDI connection, not a second parallel one) — a deliberately narrower affordance than the primary Audio card's always-visible Connect/Reconnect button, since re-prompting to reconnect from inside this panel once already connected didn't seem worth the extra visual noise. `IsMidiInputConnected` is wired from the page as `midiInputNames.Count > 0` specifically (not the existing broader `HasMidiConnection`, which also counts a MIDI *output*-only connection) since what the exercise actually needs is something that can send it note-on/off events, not just an output device.
 
@@ -806,15 +806,15 @@ The new status paragraph keeps its existing `role="status"` (already accessible 
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Pages/Piano.razor` (not in the original list — needed to thread `sightReadingHistory.ComputeMasteryWeakestFirst()` into the existing `Generate` call site)
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Pages/Piano.razor` (not in the original list — needed to thread `sightReadingHistory.ComputeMasteryWeakestFirst()` into the existing `Generate` call site)
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
-**Implementation note (2026-09-26):** `PianoMapper.Core/Practice/SightReadingHistory.cs` ended up untouched — its `ComputeMasteryWeakestFirst()` method (already built in Task 10, already gated on `MinimumMasteryAttempts`) was exactly the right shape to reuse as-is, so there was nothing to add there.
+**Implementation note (2026-09-26):** `Pianoer.Core/Practice/SightReadingHistory.cs` ended up untouched — its `ComputeMasteryWeakestFirst()` method (already built in Task 10, already gated on `MinimumMasteryAttempts`) was exactly the right shape to reuse as-is, so there was nothing to add there.
 
 Core's `SightReadingExerciseComposer.Compose` gained a third, optional `IReadOnlyDictionary<Pitch, double>? pitchWeights = null` parameter, threaded through `ComposeSingleNotePrompts`/`ComposeVariableRhythmScore`/`ComposePitches` down to a new `ChooseWeightedLeastUsedCandidate` selection helper that sits alongside the existing `ChooseLeastUsedCandidate` (kept untouched, still used verbatim whenever `pitchWeights` is null, so the pre-existing integer-based tie-breaking and every pre-existing test's exact seeded output is completely unaffected by this change). The weighting scheme: compare `usageCount / weight` instead of raw `usageCount` (missing-from-the-dictionary defaults to weight 1.0, i.e. neutral). This was chosen specifically because every candidate starts at weighted-usage exactly 0 regardless of its weight — so the full-palette coverage guarantee (every pitch appears once before any repeat) falls out for free from the *existing* algorithm structure, rather than needing a second, separate coverage mechanism bolted on. Only once every pitch has appeared at least once do the weights start to differentiate picks, which is what produces the "adaptive repeats" phase the acceptance criteria describe. Deliberately scoped out: `SightReadingPresetId.Chords` triad selection (a structurally different per-triad-index algorithm, not per-pitch — weighting individual notes within a triad by mastery is a different design problem this task doesn't attempt) — chord constraints remain valid simply because that code path is untouched.
 
@@ -834,9 +834,9 @@ Not done, out of scope for this task: no manual/browser verification that the re
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` — 916 tests passed, 0 warnings.
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs` — 77 tests passed, 0 failed.
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release` — 6 projects, 0 errors, 0 warnings.
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj` — 916 tests passed, 0 warnings.
+- [x] `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs` — 77 tests passed, 0 failed.
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release` — 6 projects, 0 errors, 0 warnings.
 - [ ] Complete and record the relevant rows in `docs/browser-test-matrix.md` on a MIDI-capable browser and a no-MIDI browser/touch device. (NOT performed — no browser/MIDI-hardware/touch-device access this session. Added the rows themselves — a new "Note-reading exercise" section with 10 scenarios covering exactly the six categories this criterion names — all marked Pending, matching this file's existing convention for not-yet-manually-verified checks. This is the single biggest outstanding item in the whole plan: everything the automated suite can prove is proven, but nobody has yet actually played a note-reading exercise in a real browser.)
 
 **Dependencies:** Tasks 6-21
@@ -852,12 +852,12 @@ Not done, out of scope for this task: no manual/browser verification that the re
 
 For `docs/browser-test-matrix.md`, added the new "Note-reading exercise" section listing 10 concrete manual scenarios (one or more per acceptance-criteria category: clean transitions, hidden/revealed answers, one row per input source, local-storage failure, representative presets across staff/grand-staff/key/chords, 4/4 basic rhythm, 6/8 compound rhythm, and adaptive generation from repeated misses), all marked Pending — consistent with this file's own existing convention (most rows in every other section are also Pending; only physically-tested rows carry a browser/date). Did not restructure the file's top-level "Current evidence" summary table to add a note-reading-exercise column, since two of the file's other major sections ("Free Play measure-boundary ties", "Imported-score paired grand staff") already exist as their own standalone sections without a corresponding summary-table column, so a new standalone section matches established precedent rather than deviating from it.
 
-Ran all three of this task's named verification commands directly (not through the generic `run-tests` skill, which is written for a different, trait/category-based multi-tier convention — `Category=Integration`/`Category=LiveApi` — that doesn't exist anywhere in this repo's test suite; every `PianoMapper.Tests` test is a plain fast unit test, matching how every prior task in this plan was verified). All three passed clean: 916 .NET tests, 77 JavaScript tests, and a 6-project Release build with 0 errors and 0 warnings.
+Ran all three of this task's named verification commands directly (not through the generic `run-tests` skill, which is written for a different, trait/category-based multi-tier convention — `Category=Integration`/`Category=LiveApi` — that doesn't exist anywhere in this repo's test suite; every `Pianoer.Tests` test is a plain fast unit test, matching how every prior task in this plan was verified). All three passed clean: 916 .NET tests, 77 JavaScript tests, and a 6-project Release build with 0 errors and 0 warnings.
 
 ## Final definition of done
 
 - [ ] All 22 tasks and phase checkpoints are complete. (All 22 tasks are done. The checkpoints are not fully done: each checkpoint has one or more items still unchecked, and every one of those is either a human/reviewer sign-off item (Checkpoints A, C, D) or a real-browser/hardware manual-verification item this session could not perform (Checkpoints B, D, E, F) — none are unfinished implementation work.)
-- [x] Full .NET, JavaScript, and Release-build verification succeeds. (916 .NET tests, 77 JavaScript tests, `dotnet build PianoMapper.slnx --configuration Release`: 6 projects, 0 errors, 0 warnings — the exact three commands Task 22 names, all re-run at the very end of this session.)
+- [x] Full .NET, JavaScript, and Release-build verification succeeds. (916 .NET tests, 77 JavaScript tests, `dotnet build Pianoer.slnx --configuration Release`: 6 projects, 0 errors, 0 warnings — the exact three commands Task 22 names, all re-run at the very end of this session.)
 - [x] Current imported-score playback, practice, idle note checking, MIDI input, and notation rendering remain functional. (No automated test for any of these regressed across the whole plan — every pre-existing test in these areas is still in the 916-test green suite, and every task that touched shared code (Tasks 4-5's coordinator extraction, Tasks 17-18's MIDI adapter refactor) was explicitly designed and tested to be behavior-preserving. Not re-confirmed by hand in a live browser.)
 - [x] Active exercise answers are hidden; Review exposes accurate per-prompt feedback and useful next actions. (Built in Task 6-7, covered by coordinator/session unit tests for the underlying state (`BuildReviewFirstTryMap`, hidden-during-`Active` flags, Retry/Retry-missed/End availability); the actual on-screen hide/reveal rendering was not visually confirmed in a browser.)
 - [x] History and adaptation degrade safely when local storage is unavailable. (Directly covered by automated tests: `sight-reading-history.test.mjs`'s "reports storage unavailable" cases for read/write/clear, and Task 21's `BuildPitchWeights` returning `null` — the exact same code path as "no history at all" — for empty/insufficient mastery data.)

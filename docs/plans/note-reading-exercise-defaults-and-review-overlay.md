@@ -34,7 +34,7 @@
 - [x] Focused coordinator/composer tests pass.
 
 **Dependencies:** None.  
-**Files likely touched:** `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`, coordinator/composer tests.
+**Files likely touched:** `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`, coordinator/composer tests.
 
 ### Task 2: Place the 88-key piano beneath the staff
 
@@ -51,7 +51,7 @@
 - [ ] Manual browser check confirms staff → piano ordering at desktop and narrow widths.
 
 **Dependencies:** None.  
-**Files likely touched:** `PianoMapper.Web/Components/PianoCanvas.razor` (and CSS only if the resulting spacing needs a targeted adjustment).
+**Files likely touched:** `Pianoer.Web/Components/PianoCanvas.razor` (and CSS only if the resulting spacing needs a targeted adjustment).
 
 ### Task 3: Surface automatic-next progress on the grand staff
 
@@ -69,7 +69,7 @@
 - [ ] Focused rendering/component checks and a manual completion flow confirm the overlay’s lifecycle.
 
 **Dependencies:** Task 2 (both change `PianoCanvas` structure).  
-**Files likely touched:** `PianoMapper.Web/Pages/Piano.razor`, `PianoMapper.Web/Components/PianoCanvas.razor`, `PianoMapper.Web/Components/SightReadingExercisePanel.razor`, `PianoMapper.Web/wwwroot/css/app.css`.
+**Files likely touched:** `Pianoer.Web/Pages/Piano.razor`, `Pianoer.Web/Components/PianoCanvas.razor`, `Pianoer.Web/Components/SightReadingExercisePanel.razor`, `Pianoer.Web/wwwroot/css/app.css`.
 
 ### Task 4: Correct the grand-staff color legend
 
@@ -87,7 +87,7 @@
 - [ ] Manual review of an active score and a completed exercise confirms labels and colors agree.
 
 **Dependencies:** Task 3 (both modify score-view presentation).  
-**Files likely touched:** `PianoMapper.Web/Components/PianoCanvas.razor`, `PianoMapper.Web/wwwroot/css/app.css`, potentially a focused component/rendering test.
+**Files likely touched:** `Pianoer.Web/Components/PianoCanvas.razor`, `Pianoer.Web/wwwroot/css/app.css`, potentially a focused component/rendering test.
 
 ## Checkpoint: Complete
 

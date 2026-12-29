@@ -92,7 +92,7 @@ setup() {
 }
 
 upload() {
-    local published="${repo_root}/PianoMapper.Server/bin/Release/net11.0/publish-aot/wwwroot"
+    local published="${repo_root}/Pianoer.Server/bin/Release/net11.0/publish-aot/wwwroot"
     [[ -f "${published}/index.html" ]] || fail "There is no build to upload. Run: make publish-release"
 
     local bucket
@@ -122,7 +122,7 @@ upload() {
     copy_to_bucket framework --include "*.js" --content-type text/javascript --content-encoding br --cache-control "${permanent}"
     copy_to_bucket framework --include "*.dat" --content-type application/octet-stream --content-encoding br --cache-control "${permanent}"
     copy_to_bucket samples --include "*" --cache-control "${permanent}"
-    # As on PianoMapper.Server (StaticAssetCachePolicy). CloudFront itself then keeps them for a second at most.
+    # As on Pianoer.Server (StaticAssetCachePolicy). CloudFront itself then keeps them for a second at most.
     copy_to_bucket site --include "*" --cache-control no-cache
     copy_to_bucket site --include "*.webmanifest" --content-type application/manifest+json --cache-control no-cache
     copy_to_bucket site --include "*.woff2" --content-type font/woff2 --cache-control no-cache

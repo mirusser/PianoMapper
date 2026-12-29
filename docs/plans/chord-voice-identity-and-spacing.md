@@ -7,12 +7,12 @@
 
 This continues a prior session's handoff. Its finding still holds against current code:
 
-- `PianoMapper.Core/Rendering/GrandStaffLayout.cs:223` (`GetStaffPosition`) already places pitches correctly by diatonic staff step — **out of scope, don't touch.**
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs:128` (`BuildStaticScoreParts`) computes each note's `X` independently via `MapScoreNotationBeatToX` → `GrandStaffLayout.MapScoreOnsetToX`, a fixed, time-proportional mapping from `(measureIndex, beatOffset)` to X. It never measures what's actually drawn at an onset (chord width, accidentals, dots), and it emits one `GrandStaffNote` per `ScoreNote` with no notion of "these two noteheads belong to one stem."
-- `PianoMapper.Web/wwwroot/js/canvas.js:736` (`drawNote`) draws each notehead + stem completely independently. No displacement, no shared stems.
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs:375` already computes `bool isChord = FindChild(noteElement, ChordElementName) is not null;` to get the right `beatOffset` for a chord note, then **discards** that flag — `ParseNote` (line 361) never stores it on `ScoreNote`.
-- `PianoMapper.Core/Music/ScoreNote.cs:3` is a record with no chord-membership field. It has 67 callers (`MusicXmlScoreReader`, `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`, `PianoMapper.Core/Practice/NoteReadingSession.cs`, `GrandStaffLayout.cs`, plus test files).
-- `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs:9` defines `CurrentVersion = 1` and `Deserialize` throws on any other version — there is **no migration mechanism**, only additive-field tolerance via `System.Text.Json` defaulting missing JSON properties to the CLR default. Every field added to `ScoreNoteDocument`/`ScoreNote` since v1 (`Accidental`, `Fermata`, `Fingering`) has relied on exactly this: old saved JSON deserializes fine, the new field just comes back as `null`/`false`.
+- `Pianoer.Core/Rendering/GrandStaffLayout.cs:223` (`GetStaffPosition`) already places pitches correctly by diatonic staff step — **out of scope, don't touch.**
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs:128` (`BuildStaticScoreParts`) computes each note's `X` independently via `MapScoreNotationBeatToX` → `GrandStaffLayout.MapScoreOnsetToX`, a fixed, time-proportional mapping from `(measureIndex, beatOffset)` to X. It never measures what's actually drawn at an onset (chord width, accidentals, dots), and it emits one `GrandStaffNote` per `ScoreNote` with no notion of "these two noteheads belong to one stem."
+- `Pianoer.Web/wwwroot/js/canvas.js:736` (`drawNote`) draws each notehead + stem completely independently. No displacement, no shared stems.
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs:375` already computes `bool isChord = FindChild(noteElement, ChordElementName) is not null;` to get the right `beatOffset` for a chord note, then **discards** that flag — `ParseNote` (line 361) never stores it on `ScoreNote`.
+- `Pianoer.Core/Music/ScoreNote.cs:3` is a record with no chord-membership field. It has 67 callers (`MusicXmlScoreReader`, `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`, `Pianoer.Core/Practice/NoteReadingSession.cs`, `GrandStaffLayout.cs`, plus test files).
+- `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs:9` defines `CurrentVersion = 1` and `Deserialize` throws on any other version — there is **no migration mechanism**, only additive-field tolerance via `System.Text.Json` defaulting missing JSON properties to the CLR default. Every field added to `ScoreNoteDocument`/`ScoreNote` since v1 (`Accidental`, `Fermata`, `Fingering`) has relied on exactly this: old saved JSON deserializes fine, the new field just comes back as `null`/`false`.
 
 **Key finding from this planning pass** (changes the original handoff's scope for the better): the codebase does not currently need MusicXML `<voice>` numbers at all to solve this. `MusicXmlScoreReader.ParseNote` already advances/holds `cursorDivisions` correctly for both cases:
 - A true chord note (`<chord/>` present) attaches to `lastNoteOnsetDivisions` and does **not** advance the cursor.
@@ -22,7 +22,7 @@ So the raw per-note `isChord` boolean *is* the chord-membership signal: a note s
 
 **Also found**: the app already has an informal, coarser notion of "chord" — grouped by shared `(MeasureIndex, BeatOffset)`, not by the MusicXML `<chord/>` flag — in `ScoreFingeringEditor`/`ScoreFingeringGenerator` ("chord member ordinal"), `GraderTests` (`Grade_ChordWithOneWrongMember`), and `ScorePlayback.GetDueEvents` (fires every simultaneous event together). `GrandStaffLayout.GetLabelRowIndexes` groups the same way to stack note-name labels. None of these currently distinguish a real chord from two independent voices sharing an onset — they don't need to for their own purposes (grading/fingering/playback fire together either way; label stacking just needs *some* row per note). This plan does not change that grading/fingering/playback behavior. It only makes the *rendering* layer chord-aware. See open questions below for the one place this could matter later.
 
-Test baseline before any change in this plan: `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` (includes `GrandStaffSceneBuilderTests`, 96/96) and `node --test PianoMapper.Tests/JavaScript/canvas.test.mjs` (19/19), both green with zero implementation.
+Test baseline before any change in this plan: `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` (includes `GrandStaffSceneBuilderTests`, 96/96) and `node --test Pianoer.Tests/JavaScript/canvas.test.mjs` (19/19), both green with zero implementation.
 
 ## Request / acceptance criteria
 
@@ -45,22 +45,22 @@ Test baseline before any change in this plan: `dotnet test PianoMapper.Tests/Pia
 ### Phase 1: Chord identity (parse → model → persistence)
 
 - [ ] **Task 1 — Add a MusicXML fixture/test that pins the chord-vs-voice distinction.**
-  **Description:** In `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`, add two small MusicXML fixtures: (a) a measure with two notes on one staff, the second carrying `<chord/>`; (b) a measure with two notes on one staff at the same onset reached via `<backup>`, neither carrying `<chord/>`. Assert the parsed `ScoreNote`s' new chord field (added in Task 2) is `true` for the second note in (a) and `false` for both notes in (b). Since the field doesn't exist yet, this test is written first and will not compile/pass until Task 2 lands (red step).
+  **Description:** In `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`, add two small MusicXML fixtures: (a) a measure with two notes on one staff, the second carrying `<chord/>`; (b) a measure with two notes on one staff at the same onset reached via `<backup>`, neither carrying `<chord/>`. Assert the parsed `ScoreNote`s' new chord field (added in Task 2) is `true` for the second note in (a) and `false` for both notes in (b). Since the field doesn't exist yet, this test is written first and will not compile/pass until Task 2 lands (red step).
   **Acceptance criteria:**
   - [ ] Both fixtures parse without throwing and produce notes at the same `(MeasureIndex, BeatOffset, Staff)`.
   - [ ] Test asserts the field distinguishes (a) from (b).
-  **Verification:** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter MusicXmlScoreReaderTests` (expected to fail/not compile until Task 2).
+  **Verification:** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter MusicXmlScoreReaderTests` (expected to fail/not compile until Task 2).
   **Dependencies:** None.
-  **Files:** `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`.
+  **Files:** `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`.
   **Size:** S.
 
 - [ ] **Task 2 — Preserve chord membership through the model and persistence.**
-  **Description:** Add the boolean field to `ScoreNote` (`PianoMapper.Core/Music/ScoreNote.cs`), set it from the existing `isChord` local in `MusicXmlScoreReader.ParseNote` (`MusicXmlScoreReader.cs:375`), and thread it through `ScoreDocumentSerializer`'s `ScoreNoteDocument`/`ToDocument`/`FromDocument` (`PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs:64,92,129`). Check the other listed `ScoreNote` construction sites (`PianoMapper.Core/Practice/NoteReadingSession.cs`, `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`, `ScoreFingeringEditor.cs`'s `note with { ... }`) — most only need a default `false`/unchanged value via `with`-expressions or a trailing optional parameter; confirm none need to *set* it. Specifically check whether `SightReadingExerciseComposer` ever synthesizes two notes at one onset that are meant to be a chord (e.g. hands-together interval drills) — if so, it should set the new field so generated content benefits from Phase 3/4 too.
+  **Description:** Add the boolean field to `ScoreNote` (`Pianoer.Core/Music/ScoreNote.cs`), set it from the existing `isChord` local in `MusicXmlScoreReader.ParseNote` (`MusicXmlScoreReader.cs:375`), and thread it through `ScoreDocumentSerializer`'s `ScoreNoteDocument`/`ToDocument`/`FromDocument` (`Pianoer.Server/Persistence/ScoreDocumentSerializer.cs:64,92,129`). Check the other listed `ScoreNote` construction sites (`Pianoer.Core/Practice/NoteReadingSession.cs`, `Pianoer.Core/Music/SightReadingExerciseComposer.cs`, `ScoreFingeringEditor.cs`'s `note with { ... }`) — most only need a default `false`/unchanged value via `with`-expressions or a trailing optional parameter; confirm none need to *set* it. Specifically check whether `SightReadingExerciseComposer` ever synthesizes two notes at one onset that are meant to be a chord (e.g. hands-together interval drills) — if so, it should set the new field so generated content benefits from Phase 3/4 too.
   **Acceptance criteria:**
   - [ ] Task 1's test passes.
-  - [ ] `PianoMapper.Tests/UnitTests/ScoreDocumentSerializerTests.cs` covers: serialize → deserialize round-trip preserves the field; deserializing a JSON payload captured *before* this change (missing the property) still succeeds and yields `false` for every note.
+  - [ ] `Pianoer.Tests/UnitTests/ScoreDocumentSerializerTests.cs` covers: serialize → deserialize round-trip preserves the field; deserializing a JSON payload captured *before* this change (missing the property) still succeeds and yields `false` for every note.
   - [ ] `ScoreTests.cs`, `NoteReadingSessionTests.cs`, `GrandStaffLayoutTests.cs`, `ScorePlaybackTests.cs` still compile and pass unmodified (or with only trivial constructor-argument additions if `ScoreNote` isn't a `with`-friendly call site).
-  **Verification:** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`.
+  **Verification:** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj`.
   **Dependencies:** Task 1.
   **Files:** `ScoreNote.cs`, `MusicXmlScoreReader.cs`, `ScoreDocumentSerializer.cs`, `ScoreDocumentSerializerTests.cs`, possibly `SightReadingExerciseComposer.cs`.
   **Size:** M.
@@ -79,7 +79,7 @@ Test baseline before any change in this plan: `dotnet test PianoMapper.Tests/Pia
   - [ ] A 2-note chord a 2nd apart renders with one notehead offset from the other (verified by a `GrandStaffSceneBuilderTests` assertion on `GrandStaffNote.X`).
   - [ ] A chord with no adjacent-step collision (e.g. a 3rd or wider) renders both noteheads at the same X, unchanged from today.
   - [ ] Two independent-voice notes at the same onset (Task 1's fixture (b) shape) are *not* displaced relative to each other by this logic.
-  **Verification:** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter GrandStaffSceneBuilderTests`.
+  **Verification:** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter GrandStaffSceneBuilderTests`.
   **Dependencies:** Phase 1.
   **Files:** `GrandStaffLayout.cs`, `GrandStaffSceneBuilder.cs`, `GrandStaffSceneBuilderTests.cs`.
   **Size:** M.
@@ -97,14 +97,14 @@ Test baseline before any change in this plan: `dotnet test PianoMapper.Tests/Pia
   - [ ] A 2-note chord's rendered notes share identical `StemDirection` and `StemEndY`.
   - [ ] Two independent voices sharing an onset each keep their own, potentially different, stem direction/length.
   - [ ] Beamed chords (a chord where the top or bottom note is also part of a beam group) still resolve to one consistent stem per chord — check interaction with existing `ValidateBeamStemDirections`/`BuildBeams` logic rather than assuming no conflict.
-  **Verification:** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter GrandStaffSceneBuilderTests`.
+  **Verification:** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter GrandStaffSceneBuilderTests`.
   **Dependencies:** Phase 2 (shares the per-note override plumbing).
   **Files:** `GrandStaffSceneBuilder.cs`, `GrandStaffSceneBuilderTests.cs`.
   **Size:** M.
 
 ### Checkpoint: Phase 3
 
-- [ ] Full `dotnet test` + `node --test PianoMapper.Tests/JavaScript/*.test.mjs` green.
+- [ ] Full `dotnet test` + `node --test Pianoer.Tests/JavaScript/*.test.mjs` green.
 - [ ] Visual check: a beamed passage containing at least one chord renders one stem per chord, correct beam angle.
 - [ ] Review with user before the spacing pass — it's the highest-risk, most visible phase.
 
@@ -116,7 +116,7 @@ Test baseline before any change in this plan: `dotnet test PianoMapper.Tests/Pia
   - [ ] A measure containing one dense chord/accidental cluster and mostly single notes still fits in the same barline-to-barline span, but the dense onset no longer visually overlaps its neighbor.
   - [ ] Barline positions and the playback cursor line still align with note onsets (existing `GrandStaffSceneBuilderTests` cursor/barline assertions still pass or are updated deliberately).
   - [ ] Live/rolling piano-roll rendering (non-score-notation view) is unaffected — its own tests (`ScorePlaybackTests`, whatever covers `GetLiveNoteLayout`) stay green untouched.
-  **Verification:** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`; `node --test PianoMapper.Tests/JavaScript/*.test.mjs`.
+  **Verification:** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj`; `node --test Pianoer.Tests/JavaScript/*.test.mjs`.
   **Dependencies:** Phase 2 (needs chord width) and Phase 3 (stems don't affect width but should be re-verified once X changes).
   **Files:** `GrandStaffLayout.cs`, `GrandStaffSceneBuilder.cs`, `GrandStaffSceneBuilderTests.cs`.
   **Size:** L — likely worth breaking into sub-tasks once the spacing model is chosen (e.g. "compute per-onset width" as one task, "redistribute X across a measure" as another). Do that breakdown at the start of this phase, informed by what Phases 2-3 actually produced.
@@ -139,6 +139,6 @@ Test baseline before any change in this plan: `dotnet test PianoMapper.Tests/Pia
 
 ## Open questions
 
-- **Is true multi-voice rendering (independent rhythmic streams sharing a staff, each with its own stem, at any beat offset, not just at a shared onset) an actual goal?** This plan only guarantees that two voices *sharing one onset* don't get incorrectly merged into one chord. It does not add general multi-voice layout (e.g. voice 1 stems up, voice 2 stems down, overlapping note spans, cross-voice collision avoidance). Given PianoMapper's target content is beginner/practice piano scores, confirm whether that's out of scope entirely, or whether a future phase should read and preserve `<voice>` numbers properly (this plan's finding is that Phase 1-4 don't need them, but a real multi-voice feature would).
+- **Is true multi-voice rendering (independent rhythmic streams sharing a staff, each with its own stem, at any beat offset, not just at a shared onset) an actual goal?** This plan only guarantees that two voices *sharing one onset* don't get incorrectly merged into one chord. It does not add general multi-voice layout (e.g. voice 1 stems up, voice 2 stems down, overlapping note spans, cross-voice collision avoidance). Given Pianoer's target content is beginner/practice piano scores, confirm whether that's out of scope entirely, or whether a future phase should read and preserve `<voice>` numbers properly (this plan's finding is that Phase 1-4 don't need them, but a real multi-voice feature would).
 - **Displacement convention specifics**: which side does the displaced notehead go on for an upward vs. downward stem, and what's the exact interval threshold (a 2nd only, or seconds and unisons)? Task 3 should pin this down with a cited convention (e.g. matching the VexFlow `stavenote.ts` behavior referenced in the original handoff) before implementing, rather than inventing one.
 - **Phase 4's spacing model**: proportional-with-minimums, or a true tick-based formatter (VexFlow's `formatter.ts` approach)? Recommend deciding this at the start of Phase 4 with a quick prototype/comparison rather than committing now.

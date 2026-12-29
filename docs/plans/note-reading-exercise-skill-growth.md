@@ -96,9 +96,9 @@ For every implementation task:
 2. Use codegraph exploration/impact for the named symbols before editing (`codegraph_impact` on any public Core type).
 3. Write the failing test first when behavior changes; keep each task independently buildable; do not combine adjacent cleanup.
 4. Prefix shell commands with `rtk`. Standard commands:
-   - `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~<TestClass>`
-   - `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs`
-   - `rtk dotnet build PianoMapper.slnx --configuration Release`
+   - `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~<TestClass>`
+   - `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs`
+   - `rtk dotnet build Pianoer.slnx --configuration Release`
 5. Manual checks: launch with `make` (or `dotnet run` with `ASPNETCORE_ENVIRONMENT=Development` — lessons #20), play on the MIDI keyboard, and use the Firefox BiDi headless screenshot recipe for pixel checks.
 6. On any correction from the user, append a one-line rule to `.agents/lessons.md`.
 
@@ -203,16 +203,16 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
 - [x] New tests cover Pitch-only (timing fields null), Hold (duration only), Rhythm (onset + duration), chord steps, and the late-but-right / wrong-then-right cases above.
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteReadingSession.cs`
-- `PianoMapper.Core/Practice/NoteReadingPromptResult.cs`
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Core/Practice/NoteReadingSession.cs`
+- `Pianoer.Core/Practice/NoteReadingPromptResult.cs`
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
 
 **Estimated scope:** M
 
@@ -230,15 +230,15 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
 - [ ] Manual (MIDI keyboard): in Pitch + hold at a slow tempo, a normal slightly-early lift is not flagged "released too soon".
 
 **Dependencies:** Task 1 (same file; avoids conflicts)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteReadingSession.cs`
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Core/Practice/NoteReadingSession.cs`
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
 
 **Estimated scope:** S
 
@@ -256,23 +256,23 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingHistoryTests|FullyQualifiedName~SightReadingSessionSummaryTests"`
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/sight-reading-history.test.mjs` (storage key unchanged).
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingHistoryTests|FullyQualifiedName~SightReadingSessionSummaryTests"`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/sight-reading-history.test.mjs` (storage key unchanged).
 - [x] A checked-in v1 JSON fixture (taken from a real saved history) loads without losing any entry.
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/SightReadingSessionSummary.cs`
-- `PianoMapper.Core/Practice/SightReadingHistory.cs`
-- `PianoMapper.Core/Practice/PitchAttemptSummary.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingHistoryTests.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingSessionSummaryTests.cs`
+- `Pianoer.Core/Practice/SightReadingSessionSummary.cs`
+- `Pianoer.Core/Practice/SightReadingHistory.cs`
+- `Pianoer.Core/Practice/PitchAttemptSummary.cs`
+- `Pianoer.Tests/UnitTests/SightReadingHistoryTests.cs`
+- `Pianoer.Tests/UnitTests/SightReadingSessionSummaryTests.cs`
 
 **Estimated scope:** M
 
-**Implementation note (2026-10-02):** New members are `init` properties on the existing positional record (existing constructors and tests compile unchanged); the serializer now omits nulls so v2 entries without a pacing/tempo stay small. `IsGrandStaff` is `bool?` (null = recorded before it was tracked; a v1 grand-staff session stored an arbitrary `Staff`). `TimingMistakeCount` and the early/late/short/long counts are *prompt* counts derived from the prompt results (engine-independent per D6), not the session's per-attempt `TimingMistakeCount`. The v1 fixture `PianoMapper.Tests/Fixtures/sight-reading-history-v1.json` was produced by running the **unmodified v1 serializer** over three sessions (one per pitch/hold/rhythm mode); the user's real browser history lives in their Firefox profile and was deliberately not read or touched. The coordinator stamps `RhythmPreset`/`IsGrandStaff`; tempo and pacing are stamped by Tasks 5 and 15. `PianoMapper.Tests.csproj` now also copies `Fixtures\*.json`.
+**Implementation note (2026-10-02):** New members are `init` properties on the existing positional record (existing constructors and tests compile unchanged); the serializer now omits nulls so v2 entries without a pacing/tempo stay small. `IsGrandStaff` is `bool?` (null = recorded before it was tracked; a v1 grand-staff session stored an arbitrary `Staff`). `TimingMistakeCount` and the early/late/short/long counts are *prompt* counts derived from the prompt results (engine-independent per D6), not the session's per-attempt `TimingMistakeCount`. The v1 fixture `Pianoer.Tests/Fixtures/sight-reading-history-v1.json` was produced by running the **unmodified v1 serializer** over three sessions (one per pitch/hold/rhythm mode); the user's real browser history lives in their Firefox profile and was deliberately not read or touched. The coordinator stamps `RhythmPreset`/`IsGrandStaff`; tempo and pacing are stamped by Tasks 5 and 15. `Pianoer.Tests.csproj` now also copies `Fixtures\*.json`.
 
 ### Task 4: Show pitch vs timing results and readable history labels
 
@@ -286,18 +286,18 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~SightReadingLabels"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~SightReadingLabels"`
 - [x] Manual: complete one exercise in Pitch-only and one in Rhythm; compare the lines. (Done with mocked Web MIDI in headless Firefox, not the physical keyboard.)
 
 **Dependencies:** Task 3
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingLabels.cs` (new)
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Components/SightReadingHistoryPanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Practice/SightReadingLabels.cs` (new)
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Components/SightReadingHistoryPanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -324,18 +324,18 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
 - [x] Manual: Rhythm mode at 60 vs 90 — count-in lasts one measure at the chosen tempo; manual metronome shows the same tempo.
 
 **Dependencies:** Task 3 (summary records tempo)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
 
 **Estimated scope:** M
 
@@ -353,17 +353,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~BrowserMetronomeTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~BrowserMetronomeTests"`
 - [ ] Manual (MIDI keyboard): click continues through a whole Rhythm exercise and stops cleanly at Review; End mid-exercise leaves no click. **Physical MIDI keyboard / by-ear check NOT performed**; it was simulated with mocked Web MIDI in headless Firefox (see this task's implementation note).
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -381,19 +381,19 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs` (add a pulse test using the existing `FakeAudioContext` pattern in `external-midi-audio.test.mjs`).
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~TempoFeedbackTrackerTests`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs` (add a pulse test using the existing `FakeAudioContext` pattern in `external-midi-audio.test.mjs`).
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~TempoFeedbackTrackerTests`
 - [ ] Manual: play along to the click and watch the chip. **Physical MIDI keyboard / by-ear check NOT performed**; it was simulated with mocked Web MIDI in headless Firefox (see this task's implementation note).
 
 **Dependencies:** Task 6
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/TempoFeedback.razor` (new)
-- `PianoMapper.Web/Components/MetronomeControls.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/wwwroot/js/audio.js`
-- `PianoMapper.Web/wwwroot/css/app.css`
+- `Pianoer.Web/Components/TempoFeedback.razor` (new)
+- `Pianoer.Web/Components/MetronomeControls.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/wwwroot/js/audio.js`
+- `Pianoer.Web/wwwroot/css/app.css`
 
 **Estimated scope:** M
 
@@ -411,19 +411,19 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MetronomeGridTests|FullyQualifiedName~BrowserMetronomeTests"`
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MetronomeGridTests|FullyQualifiedName~BrowserMetronomeTests"`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs`
 - [ ] Manual: 6/8 click sounds as "ONE two three TWO two three".
 
 **Dependencies:** None (parallel with Tasks 5–7)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/MetronomeGrid.cs`
-- `PianoMapper.Web/Playback/IBrowserMetronomeAudio.cs`
-- `PianoMapper.Web/Audio/WebAudioSession.cs`
-- `PianoMapper.Web/Audio/BrowserMetronome.cs`
-- `PianoMapper.Web/wwwroot/js/audio.js`
+- `Pianoer.Core/Music/MetronomeGrid.cs`
+- `Pianoer.Web/Playback/IBrowserMetronomeAudio.cs`
+- `Pianoer.Web/Audio/WebAudioSession.cs`
+- `Pianoer.Web/Audio/BrowserMetronome.cs`
+- `Pianoer.Web/wwwroot/js/audio.js`
 
 **Estimated scope:** M
 
@@ -442,16 +442,16 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 **Verification:**
 
 - [ ] Manual: measurement protocol above, with the numbers recorded.
-- [ ] If built: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~NoteReadingSessionTests|FullyQualifiedName~GraderTests|FullyQualifiedName~TempoFeedbackTrackerTests"` and `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs`.
+- [ ] If built: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~NoteReadingSessionTests|FullyQualifiedName~GraderTests|FullyQualifiedName~TempoFeedbackTrackerTests"` and `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs`.
 
 **Dependencies:** Task 7 (uses the click and feedback chip)
 
 **Files likely touched (if built):**
 
-- `PianoMapper.Web/wwwroot/js/timing-calibration.js` (new) and its test
-- `PianoMapper.Web/Practice/BrowserTimingCalibrationStore.cs` (new)
-- `PianoMapper.Core/Practice/GradingOptions.cs`
-- `PianoMapper.Web/Pages/Piano.razor`
+- `Pianoer.Web/wwwroot/js/timing-calibration.js` (new) and its test
+- `Pianoer.Web/Practice/BrowserTimingCalibrationStore.cs` (new)
+- `Pianoer.Core/Practice/GradingOptions.cs`
+- `Pianoer.Web/Pages/Piano.razor`
 
 **Estimated scope:** M (S if closed by the gate)
 
@@ -475,23 +475,23 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~GrandStaffSceneCacheTests|FullyQualifiedName~GrandStaffSceneContractTests"`
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/canvas.test.mjs PianoMapper.Tests/JavaScript/scene-contract.test.mjs`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~GrandStaffSceneCacheTests|FullyQualifiedName~GrandStaffSceneContractTests"`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/canvas.test.mjs Pianoer.Tests/JavaScript/scene-contract.test.mjs`
 - [x] Manual: before/after screenshots of a Basic-rhythm exercise showing the quarter rest.
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffGlyphKind.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneCache.cs`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/scene-contract.test.mjs`
+- `Pianoer.Web/Rendering/GrandStaffGlyphKind.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneCache.cs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/scene-contract.test.mjs`
 
 **Estimated scope:** M
 
-**Implementation note (2026-10-02):** Rests are drawn through the same height-scaled glyph path as the fermata: `GrandStaffGlyphKind.Rest` (ordinal 10, appended; mirrored as `restGlyphKind` in `canvas.js` and pinned in both contract tests), quarter-rest glyph U+1D13D, three staff spaces tall, centered on the staff's middle line at the rest's beat X. `GetRestGlyph` maps only the quarter value; other values are skipped (spacing only, as before) until Task 34 adds them. The option is `drawRests` on `BuildScore`/`BuildStaticScoreParts`/`GrandStaffSceneCache` (part of the cache key); the page passes it only while the exercise coordinator has a score, so imported scores are untouched (a test pins the default to no rest glyphs). **Pixel evidence** (headless Firefox, viewport 1000 px so the canvas sits at its smallest clamped height of 240 px, 16-note Basic 4/4 exercise): `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/t10-before-after.png` (top: same exercise with the rest glyph suppressed = the old unexplained gap; bottom: the quarter rest between the two quarter notes of measure 3, on the middle line, clear of noteheads/beams and the annotation strip). Limit: the only shipped pattern with a rest puts it on beat 2 (the second beat) — no preset places a rest at a measure end yet, so that case is not pixel-checked (it arrives with Task 34's eighth/half/whole rests).
+**Implementation note (2026-10-02):** Rests are drawn through the same height-scaled glyph path as the fermata: `GrandStaffGlyphKind.Rest` (ordinal 10, appended; mirrored as `restGlyphKind` in `canvas.js` and pinned in both contract tests), quarter-rest glyph U+1D13D, three staff spaces tall, centered on the staff's middle line at the rest's beat X. `GetRestGlyph` maps only the quarter value; other values are skipped (spacing only, as before) until Task 34 adds them. The option is `drawRests` on `BuildScore`/`BuildStaticScoreParts`/`GrandStaffSceneCache` (part of the cache key); the page passes it only while the exercise coordinator has a score, so imported scores are untouched (a test pins the default to no rest glyphs). **Pixel evidence** (headless Firefox, viewport 1000 px so the canvas sits at its smallest clamped height of 240 px, 16-note Basic 4/4 exercise): `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/t10-before-after.png` (top: same exercise with the rest glyph suppressed = the old unexplained gap; bottom: the quarter rest between the two quarter notes of measure 3, on the middle line, clear of noteheads/beams and the annotation strip). Limit: the only shipped pattern with a rest puts it on beat 2 (the second beat) — no preset places a rest at a measure end yet, so that case is not pixel-checked (it arrives with Task 34's eighth/half/whole rests).
 
 ### Task 11: Grading axes plus `PitchAndRhythm` and `RhythmOnly` modes
 
@@ -505,16 +505,16 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~NoteReadingSessionTests`
 - [x] New tests: onset verdicts with an explicit anchor per new mode, any-key acceptance, chord steps in RhythmOnly, invalid-enum still throws.
 
 **Dependencies:** Tasks 1, 2
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteReadingMode.cs`
-- `PianoMapper.Core/Practice/NoteReadingSession.cs`
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Core/Practice/NoteReadingMode.cs`
+- `Pianoer.Core/Practice/NoteReadingSession.cs`
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
 
 **Estimated scope:** M
 
@@ -532,18 +532,18 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~SightReadingLabels"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~SightReadingLabels"`
 - [ ] Manual (MIDI keyboard): tap a Basic rhythm on arbitrary keys and get onset verdicts only. **Physical MIDI keyboard / by-ear check NOT performed**; it was simulated with mocked Web MIDI in headless Firefox (see this task's implementation note).
 
 **Dependencies:** Tasks 4, 10, 11
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -561,17 +561,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
 - [x] Manual: miss a note in measure 2 of a Basic rhythm exercise, Retry missed, and see measure 2 with its rhythm.
 
 **Dependencies:** Tasks 11, 12
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -595,17 +595,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GraderTests|FullyQualifiedName~PlayAlongResultMapperTests|FullyQualifiedName~NoteReadingSessionTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GraderTests|FullyQualifiedName~PlayAlongResultMapperTests|FullyQualifiedName~NoteReadingSessionTests"`
 
 **Dependencies:** Tasks 1, 11
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/GradingOptions.cs`
-- `PianoMapper.Core/Practice/Grader.cs`
-- `PianoMapper.Core/Practice/PlayAlongResultMapper.cs` (new)
-- `PianoMapper.Core/Music/ScoreDerivation.cs` (shared onset grouping)
-- `PianoMapper.Tests/UnitTests/GraderTests.cs`, `PianoMapper.Tests/UnitTests/PlayAlongResultMapperTests.cs` (new)
+- `Pianoer.Core/Practice/GradingOptions.cs`
+- `Pianoer.Core/Practice/Grader.cs`
+- `Pianoer.Core/Practice/PlayAlongResultMapper.cs` (new)
+- `Pianoer.Core/Music/ScoreDerivation.cs` (shared onset grouping)
+- `Pianoer.Tests/UnitTests/GraderTests.cs`, `Pianoer.Tests/UnitTests/PlayAlongResultMapperTests.cs` (new)
 
 **Estimated scope:** M
 
@@ -623,15 +623,15 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseCoordinatorTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseCoordinatorTests`
 
 **Dependencies:** Tasks 3, 14
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Practice/ExercisePacing.cs` (new)
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Practice/ExercisePacing.cs` (new)
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -639,7 +639,7 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 ### Task 16: Exercise play-along controller
 
-**Description:** A testable `ExercisePlayAlongController` in `PianoMapper.Web/Practice` composes `BrowserPracticeCoordinator` and the exercise coordinator: start (count-in → running), update each tick, on Finished run the mapper and call `CompletePlayAlong`, abort without completing. `BrowserPracticeCoordinator.StartAsync` gains an option to skip its own count-in beeps (used when the metronome owns the count-in in Task 18). Grading options carry the tolerance, `IgnorePitch` for RhythmOnly, and the calibration anchor offset if Task 9 shipped.
+**Description:** A testable `ExercisePlayAlongController` in `Pianoer.Web/Practice` composes `BrowserPracticeCoordinator` and the exercise coordinator: start (count-in → running), update each tick, on Finished run the mapper and call `CompletePlayAlong`, abort without completing. `BrowserPracticeCoordinator.StartAsync` gains an option to skip its own count-in beeps (used when the metronome owns the count-in in Task 18). Grading options carry the tolerance, `IgnorePitch` for RhythmOnly, and the calibration anchor offset if Task 9 shipped.
 
 **Acceptance criteria:**
 
@@ -649,16 +649,16 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~BrowserPracticeCoordinatorTests|FullyQualifiedName~ExercisePlayAlongControllerTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~BrowserPracticeCoordinatorTests|FullyQualifiedName~ExercisePlayAlongControllerTests"`
 
 **Dependencies:** Task 15
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/ExercisePlayAlongController.cs` (new)
-- `PianoMapper.Web/Practice/BrowserPracticeCoordinator.cs`
-- `PianoMapper.Tests/UnitTests/ExercisePlayAlongControllerTests.cs` (new)
-- `PianoMapper.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
+- `Pianoer.Web/Practice/ExercisePlayAlongController.cs` (new)
+- `Pianoer.Web/Practice/BrowserPracticeCoordinator.cs`
+- `Pianoer.Tests/UnitTests/ExercisePlayAlongControllerTests.cs` (new)
+- `Pianoer.Tests/UnitTests/BrowserPracticeCoordinatorTests.cs`
 
 **Estimated scope:** M
 
@@ -676,16 +676,16 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ExercisePlayAlongControllerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~PracticeSessionTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ExercisePlayAlongControllerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~PracticeSessionTests"`
 - [ ] Manual (MIDI keyboard): complete a 4/4 Basic play-along at 60 BPM; deliberately miss one note and confirm Missed + continuation + one saved history row. **Physical MIDI keyboard / by-ear check NOT performed**; it was simulated with mocked Web MIDI in headless Firefox (see this task's implementation note).
 
 **Dependencies:** Tasks 4, 16
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
 
 **Estimated scope:** M
 
@@ -703,17 +703,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingLabels|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingLabels|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
 - [x] Manual: finish a Play-along run with one late, one wrong, and one skipped note; compare counts with what you did.
 
 **Dependencies:** Task 17a
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Components/PracticePanel.razor`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Components/PracticePanel.razor`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** S
 
@@ -731,17 +731,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~BrowserMetronomeTests|FullyQualifiedName~ExercisePlayAlongControllerTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~BrowserMetronomeTests|FullyQualifiedName~ExercisePlayAlongControllerTests"`
 - [ ] Manual: play along to a click that starts exactly with the count-in; screenshot the moving cursor. **Physical MIDI keyboard / by-ear check NOT performed**; it was simulated with mocked Web MIDI in headless Firefox (see this task's implementation note).
 
 **Dependencies:** Tasks 6, 17a
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Audio/BrowserMetronome.cs`
-- `PianoMapper.Web/Practice/ExercisePlayAlongController.cs`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/BrowserMetronomeTests.cs`
+- `Pianoer.Web/Audio/BrowserMetronome.cs`
+- `Pianoer.Web/Practice/ExercisePlayAlongController.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/BrowserMetronomeTests.cs`
 
 **Estimated scope:** M
 
@@ -765,17 +765,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~PitchDistanceTests|FullyQualifiedName~ExerciseReviewBuilderTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~PitchDistanceTests|FullyQualifiedName~ExerciseReviewBuilderTests"`
 - [x] Manual: finish an exercise with one wrong note and one late note; read the list.
 
 **Dependencies:** Tasks 1, 4
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/PitchDistance.cs` (new)
-- `PianoMapper.Web/Practice/ExerciseReviewBuilder.cs` (new)
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/PitchDistanceTests.cs`, `ExerciseReviewBuilderTests.cs` (new)
+- `Pianoer.Core/Music/PitchDistance.cs` (new)
+- `Pianoer.Web/Practice/ExerciseReviewBuilder.cs` (new)
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/PitchDistanceTests.cs`, `ExerciseReviewBuilderTests.cs` (new)
 
 **Estimated scope:** M
 
@@ -793,17 +793,17 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseCoordinatorTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseCoordinatorTests`
 - [x] Manual: with the checkbox off, repeated misses show no hint; with it on, miss the same prompt 2 and 4 times and read the status.
 
 **Dependencies:** Task 19
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseCoordinatorTests.cs`
 
 **Estimated scope:** S
 
@@ -833,7 +833,7 @@ For a beginner, the highest-value cut is **R1 + R2 + Tasks 19–20**.
 
 Question answered by the prototype: *what should a per-note review mark (Clean / Timing / Pitch / Missed) look like on the canvas?* Method: a throwaway script (marked `README-THROWAWAY.md`, scratchpad only, no production file touched) injected into the real running app records notehead positions from the canvas's own `ellipse` calls and draws the marks on a transparent canvas laid over each score canvas, so the real renderer, fonts and the smallest clamped canvas height (240 px, viewport 1000 px) are what is judged. Marks are assigned round-robin (clean, timing, pitch, missed, …) so every state appears in every case. Each case was played to Review in Pitch only, so the notes underneath carry their real review colors and the note-name strip is showing.
 
-Screenshots (each image stacks: no marks / A / B / C), under `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/proto-review-marks/`:
+Screenshots (each image stacks: no marks / A / B / C), under `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/proto-review-marks/`:
 
 | Case | Image | What it contains |
 |---|---|---|
@@ -876,22 +876,22 @@ Not decided here: which treatment ships (see the decision note that follows).
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~GrandStaffSceneCacheTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/scene-contract.test.mjs`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~GrandStaffSceneCacheTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/scene-contract.test.mjs`
 
 **Dependencies:** Tasks 1, 21 (and Task 17a for the Play-along path)
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffNote.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneCache.cs`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/GrandStaffNote.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneCache.cs`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** M
 
-**Implementation note (2026-10-02, third run):** The treatment is the user's pick from Task 21 (A, the halo). **Data model:** `ReviewMark` (`PianoMapper.Web/Rendering`, appended-only enum: Clean 0, Timing 1, Pitch 2, Missed 3) is a channel of its own on the scene note; `Verdict`, `verdictColors` and their contract test are untouched (D3). `ExerciseReviewMarks` (`PianoMapper.Web/Practice`, pure) turns the unified `PromptResults` into one mark per source note, so both pacings read the same input and chord members and tied source notes share their prompt's mark. **Precedence Pitch > Missed > Timing > Clean, and how "Pitch" is detected:** by the wrong keys played (`WrongPlayedPitches`), not by `IsPitchFirstTryCorrect`, because the play-along mapper also reports an *unplayed* prompt as a failed pitch (nothing was found) and that must read as Missed; a result that states no cause at all (the pre-split fused flag, `IsFirstTryCorrect = false` only) reads as Pitch, which is what it always meant; a prompt still in progress has no mark. `SightReadingExerciseCoordinator.BuildReviewMarks()` returns null unless the phase is Review (so never while Active; tested for wait-for-me and play-along, and after Retry). `GrandStaffNote` gained `ReviewMark` and `ReviewMarkGroup` (appended, default null): notes of one prompt on one staff share a group number, assigned in `GrandStaffSceneBuilder` from (notation staff, onset), so a chord gets one ring and a hands-together prompt one ring per hand, and the canvas never has to guess staves. `BuildScore`/`BuildStaticScoreParts` and `GrandStaffSceneCache.BuildScore` take `reviewMarks`; the cache compares marks by content (a new dictionary with the same marks reuses the geometry, a change or a return to none rebuilds it), and `Piano.razor` passes `BuildReviewMarks()` to both score rows. The cache's dictionary comparison was generalised from `VerdictsEqual` to a private `MapsEqual<TValue>` so verdicts and marks share it (behavior of verdicts unchanged). `BuildReviewFirstTryMap` (the old precursor, only used by tests) was left alone. **Tests added (30 .NET, 1 JS; no pre-existing test changed or deleted):** `ExerciseReviewMarksTests` (13: every precedence pair, the unplayed-prompt case, chord and tie sharing, in-progress prompt), 5 in `SightReadingExerciseCoordinatorTests` (null while active and before any exercise, wait-for-me wrong key, play-along skipped prompt, null again after Retry), 7 in `GrandStaffSceneBuilderTests` (mark carried and verdict untouched, none without marks, unmarked neighbour, chord group, one group per staff, **all geometry identical with and without marks**, marks outside the window ignored), 3 in `GrandStaffSceneCacheTests`, 2 in `GrandStaffSceneContractTests` (ordinals append-only; the verdict channel is not extended), and the ordinal constants in `scene-contract.test.mjs`. Red was seen first for each slice (compile error or failing assertion), then green. The page wiring was verified in the real page in Task 22b (a ring only appears if the marks reach the canvas).
+**Implementation note (2026-10-02, third run):** The treatment is the user's pick from Task 21 (A, the halo). **Data model:** `ReviewMark` (`Pianoer.Web/Rendering`, appended-only enum: Clean 0, Timing 1, Pitch 2, Missed 3) is a channel of its own on the scene note; `Verdict`, `verdictColors` and their contract test are untouched (D3). `ExerciseReviewMarks` (`Pianoer.Web/Practice`, pure) turns the unified `PromptResults` into one mark per source note, so both pacings read the same input and chord members and tied source notes share their prompt's mark. **Precedence Pitch > Missed > Timing > Clean, and how "Pitch" is detected:** by the wrong keys played (`WrongPlayedPitches`), not by `IsPitchFirstTryCorrect`, because the play-along mapper also reports an *unplayed* prompt as a failed pitch (nothing was found) and that must read as Missed; a result that states no cause at all (the pre-split fused flag, `IsFirstTryCorrect = false` only) reads as Pitch, which is what it always meant; a prompt still in progress has no mark. `SightReadingExerciseCoordinator.BuildReviewMarks()` returns null unless the phase is Review (so never while Active; tested for wait-for-me and play-along, and after Retry). `GrandStaffNote` gained `ReviewMark` and `ReviewMarkGroup` (appended, default null): notes of one prompt on one staff share a group number, assigned in `GrandStaffSceneBuilder` from (notation staff, onset), so a chord gets one ring and a hands-together prompt one ring per hand, and the canvas never has to guess staves. `BuildScore`/`BuildStaticScoreParts` and `GrandStaffSceneCache.BuildScore` take `reviewMarks`; the cache compares marks by content (a new dictionary with the same marks reuses the geometry, a change or a return to none rebuilds it), and `Piano.razor` passes `BuildReviewMarks()` to both score rows. The cache's dictionary comparison was generalised from `VerdictsEqual` to a private `MapsEqual<TValue>` so verdicts and marks share it (behavior of verdicts unchanged). `BuildReviewFirstTryMap` (the old precursor, only used by tests) was left alone. **Tests added (30 .NET, 1 JS; no pre-existing test changed or deleted):** `ExerciseReviewMarksTests` (13: every precedence pair, the unplayed-prompt case, chord and tie sharing, in-progress prompt), 5 in `SightReadingExerciseCoordinatorTests` (null while active and before any exercise, wait-for-me wrong key, play-along skipped prompt, null again after Retry), 7 in `GrandStaffSceneBuilderTests` (mark carried and verdict untouched, none without marks, unmarked neighbour, chord group, one group per staff, **all geometry identical with and without marks**, marks outside the window ignored), 3 in `GrandStaffSceneCacheTests`, 2 in `GrandStaffSceneContractTests` (ordinals append-only; the verdict channel is not extended), and the ordinal constants in `scene-contract.test.mjs`. Red was seen first for each slice (compile error or failing assertion), then green. The page wiring was verified in the real page in Task 22b (a ring only appears if the marks reach the canvas).
 
 ### Task 22b: Draw review marks and pixel-verify
 
@@ -905,20 +905,20 @@ Not decided here: which treatment ships (see the decision note that follows).
 
 **Verification:**
 
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/canvas.test.mjs PianoMapper.Tests/JavaScript/scene-contract.test.mjs`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/canvas.test.mjs Pianoer.Tests/JavaScript/scene-contract.test.mjs`
 - [x] Manual: screenshots of a completed mixed-result exercise, saved and described. (Headless Firefox with mocked Web MIDI; see the note.)
 
 **Dependencies:** Task 22a
 
 **Files likely touched:**
 
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
-- `PianoMapper.Web/wwwroot/css/app.css`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/wwwroot/css/app.css`
 
 **Estimated scope:** M
 
-**Implementation note (2026-10-02, third run):** `canvas.js` draws the halo in `drawGrandStaff` (the cached score layer, inside the clef clip), after the staff, glyphs and rests and **before** ties, noteheads, stems and beams, so a ring is always under the notation it surrounds (ledger lines are drawn last, as before). Treatment exactly as decided in Task 21: Timing = solid orange `#fb923c`, 2 px; Pitch = solid red `#f87171`, 3 px (thicker); Missed = dashed grey `#94a3b8`, 2 px, dash 6 / gap 4 (the first try, 3 / 4, read as dots on a ring this small, which was the risk the spike named; 6 / 4 reads as dashes); Clean has no style so no ring. These are the canvas's own constants (`reviewMarkStyles`, ordinals mirrored as `reviewMarkClean/Timing/Pitch/Missed`), never `verdictColors`. The ring is a rounded rectangle whose radius is half its short side (about a circle around one head, a pill around a chord stack), with `max(3 px, 0.4 staff space)` of clearance. **Geometry rules, each found by looking at real pixels:** (1) a note's own accidental is part of the ring (the ring wraps the glyph's box instead of cutting through it); (2) the annotation strip is a hard boundary: a ring never reaches into one (nor above the canvas top), keeping 1.5 px of air where there is room; the lowest treble note is only 3.8 px above its strip at 240 px, so there the ring hugs the head's lower edge and keeps 0.76 px (0.25 px minimum) instead, and never draws over the head itself; (3) beside another note the ring stays off that note's head and accidental, and shares the free space with a neighbour's own ring (two beamed eighths are only about 6.7 px apart at 916 px); (4) barlines and rests are obstacles too (a first or last note is about 4 px from a barline). The ring list is drawn per `reviewMarkGroup`, so a chord has one ring and a hands-together prompt one per hand. **Tests (11 JS, no pre-existing assertion changed):** one ring per marked note and none for a clean/unmarked one; scenes without marks or with only clean marks give identical canvas operations; shape coding (thick pitch, dashed missed, plain timing, three colors); a chord is one ring around all its heads; two staves at one beat get a ring each; the accidental is wrapped; the strip is respected and the head never cut; a neighbouring head is kept off and two neighbouring rings share the space; barlines and rests are kept off; rings are drawn before noteheads and ties; the ring uses the mark's color, not the verdict's. The fake canvas context in `canvas.test.mjs` gained a recording `roundRect` (and marks a round rectangle as stroked when it is stroked, since the annotation bands also use `roundRect` filled) and the file imports `verdictColors`; both are test-infrastructure additions only. Red was seen (10 of the 11 fail with the draw call removed), then green. **Pixel evidence** (all under `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/`, headless Firefox, viewport 1000 px so the canvas is 916 x 240, the smallest clamped height, mocked Web MIDI, real app on `http://127.0.0.1:5199`): Wait for me: `t22b-wm-singles.png` (Pitch only, five wrong keys: five red rings that match the five lines of **Mistakes to look at**; clean notes ringless), `t22b-active-no-marks.png` (three mistakes made and the exercise still active: no ring), `t22b-wm-rhythm.png` (Pitch + rhythm, Fixed: orange timing rings and red pitch rings, clean ones ringless), `t22b-wm-chords.png`, `t22b-wm-ledger-bass.png` and `t22b-wm-hands.png` (montage `t22b-wm-montage.png`: chord stacks wrapped by one ring each, bass ledger-line notes, grand staff), `t22b-wm-hands-together.png` (one ring per hand on a hands-together prompt), `t22b-checkpointE.png` (Coach hints on, see Checkpoint E). Play along: `t22b-pa-basic.png` (Basic 4/4 with beamed pairs and a rest; one dashed grey ring per unplayed note, orange for late, red for wrong, matching "Run: Correct 8 · Wrong pitch 3 · Late 3 · Missed 3" and the list), `t22b-pa-rest.png` (every note marked beside a quarter rest; no ring touches the rest), `t22b-pa-ties-acc.png` and `t22b-m2.png` (Accidentals + Syncopated on one staff: rings that wrap flats and sharps, both ends of a tie ringed with the tie running between the rings). Zoomed crops are `*-z*.png` beside them. **Machine check of 23 real scenes** (`check.py`, which renders scenes dumped from the real builder, with a spread of mark patterns, in the real canvas module and measures each ring from the actual `roundRect` calls): ring count equals group count in every scene; at 916 x 240 no ring crosses a strip or the canvas edge or cuts into a head; the same holds at 1320 x 304 and 1800 x 304. **Limits found, not removable without breaking another rule, and recorded rather than hidden:** (a) a note's own stem leaves its own ring (the stem is drawn over the ring, so it stays intact), and its own ledger line crosses the ring (ledger lines are drawn last); (b) two *adjacent marked* eighth notes (6.7 px between heads at 916 px) can only have rings that touch each other; (c) a ring beside a barline touches it when the note is the last of a measure or a measure-leading accidental (the existing layout leaves the accidental about 2 px from the barline); (d) a tie starts about 1.7 px outside the head, so its first pixels meet the ring beside it (the tie is drawn over the ring and stays readable, see `t22b-pa-ties-acc.png`); (e) the lowest treble note with an accidental (C#4) has a sharp that already extends into the strip, so the ring, which must stop at the strip, crosses the tails of the sharp; (f) in the existing Accidentals + eighth layout a note's sharp can already overlap the previous note's stem, so that ring meets it too. The check also found that below about a 800 px wide canvas the notes and barlines are close enough that many rings touch barlines and stems; the 1000 px viewport is the narrowest checked as the plan asks. **Observation, outside this task, not changed:** the exercise settings (Mode, Pacing, ...) are not reset by choosing them while a review is showing, but `EffectivePacing` is derived from them, so changing the pacing select after a wait-for-me run flips the displayed exercise to Active/0 results while the canvas keeps its old rings until the next redraw; the live verdict colors behave the same way. **Superseded (2026-10-03):** fixed, see Follow-up bug fixes, Bug 2. Limit (f) above (a sharp or flat overlapping the previous note's stem in Accidentals + eighths) is fixed too, see Bug 3.
+**Implementation note (2026-10-02, third run):** `canvas.js` draws the halo in `drawGrandStaff` (the cached score layer, inside the clef clip), after the staff, glyphs and rests and **before** ties, noteheads, stems and beams, so a ring is always under the notation it surrounds (ledger lines are drawn last, as before). Treatment exactly as decided in Task 21: Timing = solid orange `#fb923c`, 2 px; Pitch = solid red `#f87171`, 3 px (thicker); Missed = dashed grey `#94a3b8`, 2 px, dash 6 / gap 4 (the first try, 3 / 4, read as dots on a ring this small, which was the risk the spike named; 6 / 4 reads as dashes); Clean has no style so no ring. These are the canvas's own constants (`reviewMarkStyles`, ordinals mirrored as `reviewMarkClean/Timing/Pitch/Missed`), never `verdictColors`. The ring is a rounded rectangle whose radius is half its short side (about a circle around one head, a pill around a chord stack), with `max(3 px, 0.4 staff space)` of clearance. **Geometry rules, each found by looking at real pixels:** (1) a note's own accidental is part of the ring (the ring wraps the glyph's box instead of cutting through it); (2) the annotation strip is a hard boundary: a ring never reaches into one (nor above the canvas top), keeping 1.5 px of air where there is room; the lowest treble note is only 3.8 px above its strip at 240 px, so there the ring hugs the head's lower edge and keeps 0.76 px (0.25 px minimum) instead, and never draws over the head itself; (3) beside another note the ring stays off that note's head and accidental, and shares the free space with a neighbour's own ring (two beamed eighths are only about 6.7 px apart at 916 px); (4) barlines and rests are obstacles too (a first or last note is about 4 px from a barline). The ring list is drawn per `reviewMarkGroup`, so a chord has one ring and a hands-together prompt one per hand. **Tests (11 JS, no pre-existing assertion changed):** one ring per marked note and none for a clean/unmarked one; scenes without marks or with only clean marks give identical canvas operations; shape coding (thick pitch, dashed missed, plain timing, three colors); a chord is one ring around all its heads; two staves at one beat get a ring each; the accidental is wrapped; the strip is respected and the head never cut; a neighbouring head is kept off and two neighbouring rings share the space; barlines and rests are kept off; rings are drawn before noteheads and ties; the ring uses the mark's color, not the verdict's. The fake canvas context in `canvas.test.mjs` gained a recording `roundRect` (and marks a round rectangle as stroked when it is stroked, since the annotation bands also use `roundRect` filled) and the file imports `verdictColors`; both are test-infrastructure additions only. Red was seen (10 of the 11 fail with the draw call removed), then green. **Pixel evidence** (all under `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/`, headless Firefox, viewport 1000 px so the canvas is 916 x 240, the smallest clamped height, mocked Web MIDI, real app on `http://127.0.0.1:5199`): Wait for me: `t22b-wm-singles.png` (Pitch only, five wrong keys: five red rings that match the five lines of **Mistakes to look at**; clean notes ringless), `t22b-active-no-marks.png` (three mistakes made and the exercise still active: no ring), `t22b-wm-rhythm.png` (Pitch + rhythm, Fixed: orange timing rings and red pitch rings, clean ones ringless), `t22b-wm-chords.png`, `t22b-wm-ledger-bass.png` and `t22b-wm-hands.png` (montage `t22b-wm-montage.png`: chord stacks wrapped by one ring each, bass ledger-line notes, grand staff), `t22b-wm-hands-together.png` (one ring per hand on a hands-together prompt), `t22b-checkpointE.png` (Coach hints on, see Checkpoint E). Play along: `t22b-pa-basic.png` (Basic 4/4 with beamed pairs and a rest; one dashed grey ring per unplayed note, orange for late, red for wrong, matching "Run: Correct 8 · Wrong pitch 3 · Late 3 · Missed 3" and the list), `t22b-pa-rest.png` (every note marked beside a quarter rest; no ring touches the rest), `t22b-pa-ties-acc.png` and `t22b-m2.png` (Accidentals + Syncopated on one staff: rings that wrap flats and sharps, both ends of a tie ringed with the tie running between the rings). Zoomed crops are `*-z*.png` beside them. **Machine check of 23 real scenes** (`check.py`, which renders scenes dumped from the real builder, with a spread of mark patterns, in the real canvas module and measures each ring from the actual `roundRect` calls): ring count equals group count in every scene; at 916 x 240 no ring crosses a strip or the canvas edge or cuts into a head; the same holds at 1320 x 304 and 1800 x 304. **Limits found, not removable without breaking another rule, and recorded rather than hidden:** (a) a note's own stem leaves its own ring (the stem is drawn over the ring, so it stays intact), and its own ledger line crosses the ring (ledger lines are drawn last); (b) two *adjacent marked* eighth notes (6.7 px between heads at 916 px) can only have rings that touch each other; (c) a ring beside a barline touches it when the note is the last of a measure or a measure-leading accidental (the existing layout leaves the accidental about 2 px from the barline); (d) a tie starts about 1.7 px outside the head, so its first pixels meet the ring beside it (the tie is drawn over the ring and stays readable, see `t22b-pa-ties-acc.png`); (e) the lowest treble note with an accidental (C#4) has a sharp that already extends into the strip, so the ring, which must stop at the strip, crosses the tails of the sharp; (f) in the existing Accidentals + eighth layout a note's sharp can already overlap the previous note's stem, so that ring meets it too. The check also found that below about a 800 px wide canvas the notes and barlines are close enough that many rings touch barlines and stems; the 1000 px viewport is the narrowest checked as the plan asks. **Observation, outside this task, not changed:** the exercise settings (Mode, Pacing, ...) are not reset by choosing them while a review is showing, but `EffectivePacing` is derived from them, so changing the pacing select after a wait-for-me run flips the displayed exercise to Active/0 results while the canvas keeps its old rings until the next redraw; the live verdict colors behave the same way. **Superseded (2026-10-03):** fixed, see Follow-up bug fixes, Bug 2. Limit (f) above (a sharp or flat overlapping the previous note's stem in Accidentals + eighths) is fixed too, see Bug 3.
 
 ### Checkpoint E: Mistakes you can see and understand
 
@@ -939,16 +939,16 @@ Not decided here: which treatment ships (see the decision note that follows).
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingSessionSummaryTests|FullyQualifiedName~SightReadingHistoryTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingSessionSummaryTests|FullyQualifiedName~SightReadingHistoryTests"`
 
 **Dependencies:** Tasks 1, 3
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/SightReadingSessionSummary.cs`
-- `PianoMapper.Core/Practice/NoteAttemptSummary.cs` (new)
-- `PianoMapper.Core/Practice/ConfusionSummary.cs` (new)
-- `PianoMapper.Tests/UnitTests/SightReadingSessionSummaryTests.cs`
+- `Pianoer.Core/Practice/SightReadingSessionSummary.cs`
+- `Pianoer.Core/Practice/NoteAttemptSummary.cs` (new)
+- `Pianoer.Core/Practice/ConfusionSummary.cs` (new)
+- `Pianoer.Tests/UnitTests/SightReadingSessionSummaryTests.cs`
 
 **Estimated scope:** M
 
@@ -966,16 +966,16 @@ Not decided here: which treatment ships (see the decision note that follows).
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingHistoryTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingHistoryTests`
 
 **Dependencies:** Task 23
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/NoteMastery.cs` (new)
-- `PianoMapper.Core/Practice/SightReadingHistory.cs`
-- `PianoMapper.Core/Practice/PitchMastery.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingHistoryTests.cs`
+- `Pianoer.Core/Practice/NoteMastery.cs` (new)
+- `Pianoer.Core/Practice/SightReadingHistory.cs`
+- `Pianoer.Core/Practice/PitchMastery.cs`
+- `Pianoer.Tests/UnitTests/SightReadingHistoryTests.cs`
 
 **Estimated scope:** M
 
@@ -993,16 +993,16 @@ Not decided here: which treatment ships (see the decision note that follows).
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingExerciseCoordinatorTests"`
 
 **Dependencies:** Task 24
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -1026,21 +1026,21 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~SightReadingHistoryTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~SightReadingHistoryTests"`
 - [x] Manual: after several sessions with deliberate errors, the weak spots and drill reflect them.
 
 **Dependencies:** Tasks 19, 24, 25
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/SightReadingHistoryPanel.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
-- `PianoMapper.Web/Practice/SightReadingInsights.cs` (new)
+- `Pianoer.Web/Components/SightReadingHistoryPanel.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
+- `Pianoer.Web/Practice/SightReadingInsights.cs` (new)
 
 **Estimated scope:** M
 
-**Implementation note (2026-10-02):** `SightReadingInsights.Build(history)` (pure, history-only, in `PianoMapper.Web/Practice`) returns a `SightReadingInsightReport`: **weak spots** = notes by pitch and staff with weakness at least `WeakNoteThreshold` (0.2), worst first, at most 5; **habits** = wrong-key patterns grouped by staff and written-to-played distance (so "a step higher on bass" pools across different notes and sessions), at least 3 occurrences, top 3; **speed** = median of the self-paced sessions' average response times plus notes per minute (clock-paced sessions are ignored); **trend** = the last 10 sessions' pitch accuracy (and timing-clean rate for timed ones) oldest first, with a direction from comparing the newer half with the older half (5-point threshold, 4 sessions minimum); legacy timed-mode entries with fused outcomes are left out. All of it is unit-tested at the data level; the words live in `SightReadingInsightText` (e.g. "often plays a step higher than written on bass notes", built from `PitchDistance.Describe(PitchDifference)`, a new overload). The Progress panel shows a "Weak spots and habits" section and keeps the existing "Not enough attempts yet to rank individual pitches." copy when there is nothing to report. **Drill:** `SightReadingExerciseCoordinator.GetDrillAvailability(weakNotes)` (not chords, not rhythm only, at least one weak note inside the current range on a staff the exercise uses, using the new public `SightReadingExerciseComposer.GetRangePitches`) feeds the "Drill my weak notes" button, which is disabled with the reason shown next to it; the button runs `GenerateWeaknessDrill`. History-derived values are recomputed once per history change, not per render. **Found in the working tree when resuming (not part of the plan):** the exercise panel's roughly 35 parameters and callbacks had been regrouped into one `SightReadingExercisePresentation` record plus a `SightReadingExerciseAction` stream handled by `Piano.razor` (new files `Components/SightReadingExercisePresentation.cs` and `SightReadingExerciseAction.cs`, plus the panel and page wiring); behavior is unchanged, the build and all tests are green and the panel was re-verified in the browser, but it is beyond "surgical" and can be backed out separately. Manual (headless Firefox, accumulated headless-profile history, not the physical keyboard): the Progress panel listed the weak notes D4/G4/E4 with first-try percentages and the pitch-accuracy trend; the drill button was enabled for the five-note treble range, disabled with "Chord exercises cannot be drilled note by note." for Chords, and with "No weak notes in this range yet…" for the bass staff; the generated drill played as "G4 E4 D4 E4 G4 E4 D4 E4" (only the three weak notes, each at least twice, no repeats) against an ordinary exercise "F4 E4 G4 E4 C4 D4 F4 D4".
+**Implementation note (2026-10-02):** `SightReadingInsights.Build(history)` (pure, history-only, in `Pianoer.Web/Practice`) returns a `SightReadingInsightReport`: **weak spots** = notes by pitch and staff with weakness at least `WeakNoteThreshold` (0.2), worst first, at most 5; **habits** = wrong-key patterns grouped by staff and written-to-played distance (so "a step higher on bass" pools across different notes and sessions), at least 3 occurrences, top 3; **speed** = median of the self-paced sessions' average response times plus notes per minute (clock-paced sessions are ignored); **trend** = the last 10 sessions' pitch accuracy (and timing-clean rate for timed ones) oldest first, with a direction from comparing the newer half with the older half (5-point threshold, 4 sessions minimum); legacy timed-mode entries with fused outcomes are left out. All of it is unit-tested at the data level; the words live in `SightReadingInsightText` (e.g. "often plays a step higher than written on bass notes", built from `PitchDistance.Describe(PitchDifference)`, a new overload). The Progress panel shows a "Weak spots and habits" section and keeps the existing "Not enough attempts yet to rank individual pitches." copy when there is nothing to report. **Drill:** `SightReadingExerciseCoordinator.GetDrillAvailability(weakNotes)` (not chords, not rhythm only, at least one weak note inside the current range on a staff the exercise uses, using the new public `SightReadingExerciseComposer.GetRangePitches`) feeds the "Drill my weak notes" button, which is disabled with the reason shown next to it; the button runs `GenerateWeaknessDrill`. History-derived values are recomputed once per history change, not per render. **Found in the working tree when resuming (not part of the plan):** the exercise panel's roughly 35 parameters and callbacks had been regrouped into one `SightReadingExercisePresentation` record plus a `SightReadingExerciseAction` stream handled by `Piano.razor` (new files `Components/SightReadingExercisePresentation.cs` and `SightReadingExerciseAction.cs`, plus the panel and page wiring); behavior is unchanged, the build and all tests are green and the panel was re-verified in the browser, but it is beyond "surgical" and can be backed out separately. Manual (headless Firefox, accumulated headless-profile history, not the physical keyboard): the Progress panel listed the weak notes D4/G4/E4 with first-try percentages and the pitch-accuracy trend; the drill button was enabled for the five-note treble range, disabled with "Chord exercises cannot be drilled note by note." for Chords, and with "No weak notes in this range yet…" for the bass staff; the generated drill played as "G4 E4 D4 E4 G4 E4 D4 E4" (only the three weak notes, each at least twice, no repeats) against an ordinary exercise "F4 E4 G4 E4 C4 D4 F4 D4".
 
 ### Checkpoint F: Adaptation is real
 
@@ -1060,16 +1060,16 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~LevelProgressionTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~LevelProgressionTests`
 
 **Dependencies:** Tasks 3, 5, 12, 23
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Practice/ExerciseLevel.cs` (new)
-- `PianoMapper.Core/Practice/ExerciseLevelCatalog.cs` (new)
-- `PianoMapper.Core/Practice/LevelProgression.cs` (new)
-- `PianoMapper.Tests/UnitTests/LevelProgressionTests.cs` (new)
+- `Pianoer.Core/Practice/ExerciseLevel.cs` (new)
+- `Pianoer.Core/Practice/ExerciseLevelCatalog.cs` (new)
+- `Pianoer.Core/Practice/LevelProgression.cs` (new)
+- `Pianoer.Tests/UnitTests/LevelProgressionTests.cs` (new)
 
 **Estimated scope:** M
 
@@ -1087,17 +1087,17 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~LevelProgressionTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseCoordinatorTests|FullyQualifiedName~LevelProgressionTests"`
 - [x] Manual: clear history ⇒ recommended is Level 1; complete Level 1 three times with ≥ 90% ⇒ Level 2 is recommended.
 
 **Dependencies:** Tasks 4, 27
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Practice/SightReadingExerciseCoordinator.cs`
-- `PianoMapper.Web/Components/SightReadingHistoryPanel.razor`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Pages/Piano.razor`
+- `Pianoer.Web/Practice/SightReadingExerciseCoordinator.cs`
+- `Pianoer.Web/Components/SightReadingHistoryPanel.razor`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Pages/Piano.razor`
 
 **Estimated scope:** M
 
@@ -1121,16 +1121,16 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
 
 **Dependencies:** Task 25 (avoid composer conflicts)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingMotion.cs` (new)
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Core/Music/SightReadingMotion.cs` (new)
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
 
 **Estimated scope:** M
 
@@ -1149,17 +1149,17 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingLabels"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingLabels"`
 - [x] Manual: screenshots of each key on treble and bass.
 
 **Dependencies:** Task 4
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingPresetId.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Core/Music/SightReadingPresetId.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
 
 **Estimated scope:** M
 
@@ -1178,16 +1178,16 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
 - [x] Manual: screenshot of an accidental-heavy exercise.
 
 **Dependencies:** Task 30
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingPresetId.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingPresetId.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -1206,17 +1206,17 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~NoteReadingSessionTests|FullyQualifiedName~ScoreFingeringGeneratorTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~NoteReadingSessionTests|FullyQualifiedName~ScoreFingeringGeneratorTests"`
 - [ ] Manual (MIDI keyboard): play both hands together through an exercise. **Physical MIDI keyboard NOT performed**; a mocked-Web-MIDI run in headless Firefox pressed both highlighted keys of each of 8 prompts and finished "Complete: 8 of 8 first-try correct (100.0%)".
 
 **Dependencies:** Task 25
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseOptions.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Components/SightReadingExercisePanel.razor`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseOptions.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Components/SightReadingExercisePanel.razor`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -1235,14 +1235,14 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
 
 **Dependencies:** Task 25
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** S
 
@@ -1254,7 +1254,7 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 - [x] Tasks 29–33 tests pass; Release build clean; screenshots recorded for every rendering-affecting task.
 - [x] Ladder catalog extended for any shipped preset (Task 27's catalog test still green).
 
-**Checkpoint H status (2026-10-02):** full .NET suite 1485 passed (0 failed), JS suite 80 of 80 passed, Release build of `PianoMapper.slnx` 6 projects, 0 errors, 0 warnings. Screenshots for the rendering-affecting tasks are under `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/` (Task 30 `t30-keys.png`, `t30-zoom.png`; Task 31 `t31-acc-all.png`, `t31b-zoom.png`, `t31c-acc-all.png`, `t31c-wide.png`; Task 32 `t32-ht-all.png`, `t32-zoom.png`; Task 33 `t33-chords-all.png`, `t33-zoom.png`; plus the Task 29 pattern UI `t29-pattern-select.png`, `t29-motion.png`). **Ladder catalog, what was and was not extended:** levels 16-19 were appended for the four new `SightReadingPresetId` members (`D major`, `B♭ major`, `A minor`, `Accidentals`; Treble, Pitch only) as each shipped; levels 1-15 and their numbers are unchanged. No level was added for motion (Task 29), hands together (Task 32) or chord inversions (Task 33): they are options or a widening of an existing preset rather than new presets, the ladder matches on preset, staff, grand staff, mode and rhythm only, and the plan says the ladder ignores motion. The consequence, stated rather than hidden, is that a Melodic or hands-together session counts toward the level of its range and staff. Cross-cutting decisions made in this phase: the Pattern select does not apply to ranges that pick their own notes (Chords, Ledger lines, Accidentals) or to rhythm only; the weak-note drill is unavailable for a non-random pattern and for Accidentals; the leading-accidental clearance in `GrandStaffSceneBuilder` is a shared-renderer change (see Task 31). Not reviewed by the user (no sign-off recorded).
+**Checkpoint H status (2026-10-02):** full .NET suite 1485 passed (0 failed), JS suite 80 of 80 passed, Release build of `Pianoer.slnx` 6 projects, 0 errors, 0 warnings. Screenshots for the rendering-affecting tasks are under `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/` (Task 30 `t30-keys.png`, `t30-zoom.png`; Task 31 `t31-acc-all.png`, `t31b-zoom.png`, `t31c-acc-all.png`, `t31c-wide.png`; Task 32 `t32-ht-all.png`, `t32-zoom.png`; Task 33 `t33-chords-all.png`, `t33-zoom.png`; plus the Task 29 pattern UI `t29-pattern-select.png`, `t29-motion.png`). **Ladder catalog, what was and was not extended:** levels 16-19 were appended for the four new `SightReadingPresetId` members (`D major`, `B♭ major`, `A minor`, `Accidentals`; Treble, Pitch only) as each shipped; levels 1-15 and their numbers are unchanged. No level was added for motion (Task 29), hands together (Task 32) or chord inversions (Task 33): they are options or a widening of an existing preset rather than new presets, the ladder matches on preset, staff, grand staff, mode and rhythm only, and the plan says the ladder ignores motion. The consequence, stated rather than hidden, is that a Melodic or hands-together session counts toward the level of its range and staff. Cross-cutting decisions made in this phase: the Pattern select does not apply to ranges that pick their own notes (Chords, Ledger lines, Accidentals) or to rhythm only; the weak-note drill is unavailable for a non-random pattern and for Accidentals; the leading-accidental clearance in `GrandStaffSceneBuilder` is a shared-renderer change (see Task 31). Not reviewed by the user (no sign-off recorded).
 
 ### Task 34: Extended 4/4 vocabulary
 
@@ -1268,17 +1268,17 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
 - [x] Manual: screenshots of each pattern.
 
 **Dependencies:** Tasks 10, 12
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingRhythmPreset.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingRhythmPreset.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** M
 
@@ -1297,15 +1297,15 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingLabels"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~SightReadingLabels"`
 
 **Dependencies:** Task 34 (shared catalog structure)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingRhythmPreset.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Web/Practice/SightReadingLabels.cs`
+- `Pianoer.Core/Music/SightReadingRhythmPreset.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Web/Practice/SightReadingLabels.cs`
 
 **Estimated scope:** M
 
@@ -1324,17 +1324,17 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~NoteReadingSessionTests|FullyQualifiedName~PlayAlongResultMapperTests"`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~SightReadingExerciseComposerTests|FullyQualifiedName~NoteReadingSessionTests|FullyQualifiedName~PlayAlongResultMapperTests"`
 - [x] Manual: play a syncopated exercise on the MIDI keyboard in Rhythm mode. **Physical MIDI keyboard NOT performed.** A mocked-Web-MIDI run in headless Firefox played a Syncopated Pitch-only exercise (8 requested, 10 prompts because patterns overshoot) by pressing the highlighted keys and finished "Complete: 10 of 10 first-try correct (100.0%)", i.e. tied pairs were one key press each; the onset-graded paths are covered by the session and mapper tests below.
 
 **Dependencies:** Tasks 34, 14
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingRhythmPreset.cs`
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Tests/UnitTests/NoteReadingSessionTests.cs`
-- `PianoMapper.Tests/UnitTests/PlayAlongResultMapperTests.cs`
+- `Pianoer.Core/Music/SightReadingRhythmPreset.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Tests/UnitTests/NoteReadingSessionTests.cs`
+- `Pianoer.Tests/UnitTests/PlayAlongResultMapperTests.cs`
 
 **Estimated scope:** M
 
@@ -1353,15 +1353,15 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter FullyQualifiedName~SightReadingExerciseComposerTests`
 - [x] Manual: screenshots of each pattern.
 
 **Dependencies:** Tasks 8, 10
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/SightReadingExerciseComposer.cs`
-- `PianoMapper.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
+- `Pianoer.Core/Music/SightReadingExerciseComposer.cs`
+- `Pianoer.Tests/UnitTests/SightReadingExerciseComposerTests.cs`
 
 **Estimated scope:** S
 
@@ -1373,9 +1373,9 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 - [x] Tasks 34–37 tests pass; Release build clean; screenshots recorded for every pattern.
 - [x] Ladder catalog extended for shipped presets.
 
-**Checkpoint I status (2026-10-02):** full .NET suite 1540 passed (0 failed), JS suite 81 of 81 passed (one test added for the dot clearance), Release build of `PianoMapper.slnx` 6 projects, 0 errors, 0 warnings, and `dotnet format PianoMapper.slnx --verify-no-changes` exits 0. Screenshots for every pattern are under `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/` (Task 34 `t34b-rows.png`, `zr.png`; Task 35 `t35-rows.png`; Task 36 `t36-sync-all.png`, `t36-zoom.png`, `t36-row-all.png`, `t36-row-zoom.png`; Task 37 `t37-c-all.png`). **Ladder catalog, what was and was not extended:** levels 20-23 were appended for the four new `SightReadingRhythmPreset` members (`Extended`, `ThreeFour`, `TwoFour`, `Syncopated`), each as a Rhythm-only level (start 60 pulses, maximum 100, Syncopated 90), as the preset shipped; the Compound extension of Task 37 adds patterns to an existing preset and so adds no level. The ladder now has 23 levels (1-15 original, 16-19 reading presets, 20-23 rhythm presets). **Shared-renderer changes made in these tasks (each gated or minimal, each recorded in its task):** eighth rest glyph (exercise scores only), stem-up dot clearance in `canvas.js` (affects imported scores and Compound too), score-view ties behind the exercise-only `drawTies` option, and the leading-accidental clearance (Task 31). Not reviewed by the user (no sign-off recorded).
+**Checkpoint I status (2026-10-02):** full .NET suite 1540 passed (0 failed), JS suite 81 of 81 passed (one test added for the dot clearance), Release build of `Pianoer.slnx` 6 projects, 0 errors, 0 warnings, and `dotnet format Pianoer.slnx --verify-no-changes` exits 0. Screenshots for every pattern are under `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/` (Task 34 `t34b-rows.png`, `zr.png`; Task 35 `t35-rows.png`; Task 36 `t36-sync-all.png`, `t36-zoom.png`, `t36-row-all.png`, `t36-row-zoom.png`; Task 37 `t37-c-all.png`). **Ladder catalog, what was and was not extended:** levels 20-23 were appended for the four new `SightReadingRhythmPreset` members (`Extended`, `ThreeFour`, `TwoFour`, `Syncopated`), each as a Rhythm-only level (start 60 pulses, maximum 100, Syncopated 90), as the preset shipped; the Compound extension of Task 37 adds patterns to an existing preset and so adds no level. The ladder now has 23 levels (1-15 original, 16-19 reading presets, 20-23 rhythm presets). **Shared-renderer changes made in these tasks (each gated or minimal, each recorded in its task):** eighth rest glyph (exercise scores only), stem-up dot clearance in `canvas.js` (affects imported scores and Compound too), score-view ties behind the exercise-only `drawTies` option, and the leading-accidental clearance (Task 31). Not reviewed by the user (no sign-off recorded).
 
-**Imported-score regression check of the two shared-renderer changes (2026-10-02, third run):** the leading-accidental clearance (`LeadingAccidentalClearance`, Task 31) and the stem-up dot clearance (`dotClearanceFromStemInStaffSpaces`, Task 34) also touch imported scores. Method: `git archive HEAD` (771dd75, nothing of the earlier runs) was extracted into the scratchpad (`head-src/`, no index, stash or checkout used), built and served on port 5198 as the "before"; the working tree ran on 5199 as the "after"; the same files were loaded through the real file input of each, at a 1000 px viewport (240 px canvas), and screenshotted and pixel-compared (`compare -metric AE`). Files: `docs/mxml` and `PianoMapper.Tests/Fixtures` have no file with an explicit `<accidental>` that starts a measure (only `mia_sebastians_theme_ivanovskaya_transcription.musicxml` has `<accidental>` elements at all, all in mid-measure, and `dotted-double-accidental.musicxml` has dots and a double sharp without an explicit accidental), so two scratch scores were written for the leading-accidental case (not added to the repository): `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/scratch-acc-dots-grand.musicxml` (grand staff, 4 bars, explicit accidentals on the first note of bars 1-4 on both staves, dotted quarters and dotted halves with stems up and down) and `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/scratch-acc-dots-single.musicxml` (single staff, same idea with eighths). Results (before / after / pixel difference images are `ba-*-before.png`, `ba-*-after.png`, `ba-*-diff.png`; zooms `ba-grand-zoom.png`, `ba-mia-zoom.png`, `ba-mia11-zoom.png`): **grand scratch score**, 2,475 pixels differ: before, a measure-leading sharp straddled the barline (bar 3, seen at 5x) and the dots of stem-up dotted notes (the bass F#2, for one) were fused with the stem so a dotted half read as a plain half; after, the accidental sits clear of the barline and every dot is visible beside its stem. **Single-staff scratch score**, 1,572 pixels differ, the same two improvements (the F#4 that starts bar 3 no longer touches the barline, the G#4, A4 and B♭4 dots show). **`mia_sebastians_theme_ivanovskaya_transcription.musicxml`** (a real score; measures 1-10, 11-20 and 16-24 viewed): 23, 799 and 23 pixels differ; the only differences are the dots of the dotted notes (seen at 5x: the dotted half D4 in bar 2, the dotted half C#4 in bar 4, the dotted note in bar 12), which were invisible before and are now visible; the key signature, time signature, clefs, labels and spacing are pixel-identical (lesson #5). **`dotted-double-accidental.musicxml`**: 5 pixels differ (its dot). Conclusion: both changes are better or neutral on every imported score checked, none is visibly worse, so **no gating to exercise scores was added**. Not checked: scores with a measure-leading accidental *and* beams or chords at the same spot (none exists in the repository).
+**Imported-score regression check of the two shared-renderer changes (2026-10-02, third run):** the leading-accidental clearance (`LeadingAccidentalClearance`, Task 31) and the stem-up dot clearance (`dotClearanceFromStemInStaffSpaces`, Task 34) also touch imported scores. Method: `git archive HEAD` (771dd75, nothing of the earlier runs) was extracted into the scratchpad (`head-src/`, no index, stash or checkout used), built and served on port 5198 as the "before"; the working tree ran on 5199 as the "after"; the same files were loaded through the real file input of each, at a 1000 px viewport (240 px canvas), and screenshotted and pixel-compared (`compare -metric AE`). Files: `docs/mxml` and `Pianoer.Tests/Fixtures` have no file with an explicit `<accidental>` that starts a measure (only `mia_sebastians_theme_ivanovskaya_transcription.musicxml` has `<accidental>` elements at all, all in mid-measure, and `dotted-double-accidental.musicxml` has dots and a double sharp without an explicit accidental), so two scratch scores were written for the leading-accidental case (not added to the repository): `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/scratch-acc-dots-grand.musicxml` (grand staff, 4 bars, explicit accidentals on the first note of bars 1-4 on both staves, dotted quarters and dotted halves with stems up and down) and `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/scratch-acc-dots-single.musicxml` (single staff, same idea with eighths). Results (before / after / pixel difference images are `ba-*-before.png`, `ba-*-after.png`, `ba-*-diff.png`; zooms `ba-grand-zoom.png`, `ba-mia-zoom.png`, `ba-mia11-zoom.png`): **grand scratch score**, 2,475 pixels differ: before, a measure-leading sharp straddled the barline (bar 3, seen at 5x) and the dots of stem-up dotted notes (the bass F#2, for one) were fused with the stem so a dotted half read as a plain half; after, the accidental sits clear of the barline and every dot is visible beside its stem. **Single-staff scratch score**, 1,572 pixels differ, the same two improvements (the F#4 that starts bar 3 no longer touches the barline, the G#4, A4 and B♭4 dots show). **`mia_sebastians_theme_ivanovskaya_transcription.musicxml`** (a real score; measures 1-10, 11-20 and 16-24 viewed): 23, 799 and 23 pixels differ; the only differences are the dots of the dotted notes (seen at 5x: the dotted half D4 in bar 2, the dotted half C#4 in bar 4, the dotted note in bar 12), which were invisible before and are now visible; the key signature, time signature, clefs, labels and spacing are pixel-identical (lesson #5). **`dotted-double-accidental.musicxml`**: 5 pixels differ (its dot). Conclusion: both changes are better or neutral on every imported score checked, none is visibly worse, so **no gating to exercise scores was added**. Not checked: scores with a measure-leading accidental *and* beams or chords at the same spot (none exists in the repository).
 
 ### Task 38: README, glossary, browser test matrix, and full verification
 
@@ -1389,9 +1389,9 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Verification:**
 
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj`
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs`
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
 
 **Dependencies:** All shipped feature tasks
 
@@ -1403,9 +1403,9 @@ When extending the exercise panel (notably Task 26), do **not** add a standalone
 
 **Estimated scope:** S
 
-**Implementation note (2026-10-02, second run; its statements about review marks and the panel subtitle are superseded by the follow-up below):** Done with the `verify-readme-docs` workflow (code and tests as the source of truth). **README:** the Features bullet that said "self-paced" and "per-prompt review" is replaced by four bullets that match what ships: the reading presets (keys, accidentals, chord inversions, Pattern, Hands together) and rhythm presets, the five modes, tempo, count-in, click, beat indicator and live early/late feedback, Wait for me versus Play along, separate pitch/onset/duration grading, opt-in answers and Coach hints, the **Mistakes to look at** review list, Retry missed notes, browser-local history, the Progress panel, the Guided path, Start recommended exercise and Drill my weak notes. **Review marks are not shipped** (Tasks 22a and 22b are pending the user's choice of treatment, see Task 21), so the README says plainly that "Review does not draw marks on the staff"; the old "per-prompt review" wording is gone. Two limits were added because the code makes them true: timed exercises have no output-latency compensation (Task 9's calibration is not built, its measurement is pending), and rests and ties are drawn only in generated exercises (imported scores use rests for spacing and timing only and show tied notes without a curve). **CONTEXT.md:** added `ExercisePacing`, `GradedAxes`, **Prompt outcome** (`NoteReadingPromptResult`) and **Level** (`ExerciseLevel`), each named as in the code. The plan's "review mark" term was deliberately **not** added, because nothing by that name exists in the code yet; add it when Tasks 22a/22b ship. **docs/browser-test-matrix.md:** the Note-reading exercise section no longer says "self-paced", its "Hidden until review" row describes the mistake list instead of per-prompt feedback, and 19 rows were added for the new scenarios (mode ladder and tempo, click and feedback, 6/8 accents, rhythm only, pacings, pitch/timing reporting, coach hints, retry missed in timed modes, history upgrade, progress/drill/guided path, hands together, Pattern select, new keys and accidentals, chord inversions, the extended rhythm presets, syncopated ties, and the timing-offset measurement). Each row is marked passed only for what was actually run: "Mocked-MIDI pass" (headless Firefox, fake Web MIDI input, 2026-10-02: the real page, audio clock and grading but not the physical keyboard or any listening), "Pixel pass" (screenshots at the 240 px canvas), or Pending; none of the physical-keyboard or by-ear checks is marked done. **Stale text found and not changed (outside Task 38's files):** the exercise panel's subtitle in `SightReadingExercisePanel.razor` still reads "Self-paced pitch practice", which is no longer accurate now that rhythm modes and Play along exist. **Full verification (2026-10-02, after the last code change):** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` 1540 passed, 0 failed; `node --test PianoMapper.Tests/JavaScript/*.test.mjs` 81 of 81 passed; `dotnet build PianoMapper.slnx --configuration Release` 6 projects, 0 errors, 0 warnings; `dotnet format PianoMapper.slnx --verify-no-changes` exit 0; `git diff --check` clean.
+**Implementation note (2026-10-02, second run; its statements about review marks and the panel subtitle are superseded by the follow-up below):** Done with the `verify-readme-docs` workflow (code and tests as the source of truth). **README:** the Features bullet that said "self-paced" and "per-prompt review" is replaced by four bullets that match what ships: the reading presets (keys, accidentals, chord inversions, Pattern, Hands together) and rhythm presets, the five modes, tempo, count-in, click, beat indicator and live early/late feedback, Wait for me versus Play along, separate pitch/onset/duration grading, opt-in answers and Coach hints, the **Mistakes to look at** review list, Retry missed notes, browser-local history, the Progress panel, the Guided path, Start recommended exercise and Drill my weak notes. **Review marks are not shipped** (Tasks 22a and 22b are pending the user's choice of treatment, see Task 21), so the README says plainly that "Review does not draw marks on the staff"; the old "per-prompt review" wording is gone. Two limits were added because the code makes them true: timed exercises have no output-latency compensation (Task 9's calibration is not built, its measurement is pending), and rests and ties are drawn only in generated exercises (imported scores use rests for spacing and timing only and show tied notes without a curve). **CONTEXT.md:** added `ExercisePacing`, `GradedAxes`, **Prompt outcome** (`NoteReadingPromptResult`) and **Level** (`ExerciseLevel`), each named as in the code. The plan's "review mark" term was deliberately **not** added, because nothing by that name exists in the code yet; add it when Tasks 22a/22b ship. **docs/browser-test-matrix.md:** the Note-reading exercise section no longer says "self-paced", its "Hidden until review" row describes the mistake list instead of per-prompt feedback, and 19 rows were added for the new scenarios (mode ladder and tempo, click and feedback, 6/8 accents, rhythm only, pacings, pitch/timing reporting, coach hints, retry missed in timed modes, history upgrade, progress/drill/guided path, hands together, Pattern select, new keys and accidentals, chord inversions, the extended rhythm presets, syncopated ties, and the timing-offset measurement). Each row is marked passed only for what was actually run: "Mocked-MIDI pass" (headless Firefox, fake Web MIDI input, 2026-10-02: the real page, audio clock and grading but not the physical keyboard or any listening), "Pixel pass" (screenshots at the 240 px canvas), or Pending; none of the physical-keyboard or by-ear checks is marked done. **Stale text found and not changed (outside Task 38's files):** the exercise panel's subtitle in `SightReadingExercisePanel.razor` still reads "Self-paced pitch practice", which is no longer accurate now that rhythm modes and Play along exist. **Full verification (2026-10-02, after the last code change):** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` 1540 passed, 0 failed; `node --test Pianoer.Tests/JavaScript/*.test.mjs` 81 of 81 passed; `dotnet build Pianoer.slnx --configuration Release` 6 projects, 0 errors, 0 warnings; `dotnet format Pianoer.slnx --verify-no-changes` exit 0; `git diff --check` clean.
 
-**Follow-up (2026-10-02, third run), after the user picked the halo and Tasks 22a/22b shipped:** done with the `verify-readme-docs` workflow against the code and tests. **README:** the Features bullet that said "Review does not draw marks on the staff" now describes what is drawn and no more: a halo ring per not-clean note after completion (one ring around a chord, one per hand of a hands-together prompt), solid orange for a timing mistake, thicker solid red when a wrong key was played, dashed grey for a note never played in Play along, none for a clean note, the precedence wrong key over missed over timing, both pacings, nothing while the exercise is active. **CONTEXT.md:** added **Review mark** (`ReviewMark`, `ExerciseReviewMarks`), the term Task 38 had held back because no such name existed in the code. **docs/browser-test-matrix.md:** the sentence that no review-mark scenario exists is gone, and five rows were added (Wait for me, Play along, clear of the notation, only for exercises, and reading them at a glance on the physical keyboard); each is marked only for what was run (mocked-MIDI pass and pixel pass, the by-hand physical-keyboard reading Pending, and the stale-canvas observation recorded in the row). **Stale subtitle fixed:** `SightReadingExercisePanel.razor` read "Self-paced pitch practice" and now reads "Pitch and rhythm practice" (the exercise now has rhythm modes and Play along); `SightReadingHistoryPanel.razor`'s "Self-paced speed" is still accurate (it describes sessions that waited for the learner) and was left alone. **Full verification (2026-10-02, after the last change):** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` 1570 passed, 0 failed; `node --test PianoMapper.Tests/JavaScript/*.test.mjs` 93 of 93 passed; `dotnet build PianoMapper.slnx --configuration Release --no-incremental` 6 projects, 0 errors, 0 warnings; `dotnet format PianoMapper.slnx --verify-no-changes` exit 0; `git diff --check` clean.
+**Follow-up (2026-10-02, third run), after the user picked the halo and Tasks 22a/22b shipped:** done with the `verify-readme-docs` workflow against the code and tests. **README:** the Features bullet that said "Review does not draw marks on the staff" now describes what is drawn and no more: a halo ring per not-clean note after completion (one ring around a chord, one per hand of a hands-together prompt), solid orange for a timing mistake, thicker solid red when a wrong key was played, dashed grey for a note never played in Play along, none for a clean note, the precedence wrong key over missed over timing, both pacings, nothing while the exercise is active. **CONTEXT.md:** added **Review mark** (`ReviewMark`, `ExerciseReviewMarks`), the term Task 38 had held back because no such name existed in the code. **docs/browser-test-matrix.md:** the sentence that no review-mark scenario exists is gone, and five rows were added (Wait for me, Play along, clear of the notation, only for exercises, and reading them at a glance on the physical keyboard); each is marked only for what was run (mocked-MIDI pass and pixel pass, the by-hand physical-keyboard reading Pending, and the stale-canvas observation recorded in the row). **Stale subtitle fixed:** `SightReadingExercisePanel.razor` read "Self-paced pitch practice" and now reads "Pitch and rhythm practice" (the exercise now has rhythm modes and Play along); `SightReadingHistoryPanel.razor`'s "Self-paced speed" is still accurate (it describes sessions that waited for the learner) and was left alone. **Full verification (2026-10-02, after the last change):** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` 1570 passed, 0 failed; `node --test Pianoer.Tests/JavaScript/*.test.mjs` 93 of 93 passed; `dotnet build Pianoer.slnx --configuration Release --no-incremental` 6 projects, 0 errors, 0 warnings; `dotnet format Pianoer.slnx --verify-no-changes` exit 0; `git diff --check` clean.
 
 
 ## Final definition of done
@@ -1469,7 +1469,7 @@ Reviewed with the user on 2026-10-01: the recommendations below were accepted as
 
 ## Follow-up bug fixes
 
-**2026-10-03** (the work started on the evening of 2026-10-02). Three bugs listed as "found but not fixed" in the last status report, done in this order with the same loop each time: reproduce first (a failing test, and real pixels where the bug is visual), smallest fix, proof. Screenshots and scratch tools are under `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/` (headless Firefox, mocked Web MIDI, viewport 1000 px so each canvas is its smallest clamped 240 px high). The "before" builds were `git archive HEAD` (771dd75, port 5198) and a copy of the working tree taken before any of these edits (`cur-before/`, port 5197); no git state was touched.
+**2026-10-03** (the work started on the evening of 2026-10-02). Three bugs listed as "found but not fixed" in the last status report, done in this order with the same loop each time: reproduce first (a failing test, and real pixels where the bug is visual), smallest fix, proof. Screenshots and scratch tools are under `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/` (headless Firefox, mocked Web MIDI, viewport 1000 px so each canvas is its smallest clamped 240 px high). The "before" builds were `git archive HEAD` (771dd75, port 5198) and a copy of the working tree taken before any of these edits (`cur-before/`, port 5197); no git state was touched.
 
 - [x] **Bug 1: loaded-score Practice loses notes older than 15 s and grades them Missed. Already fixed in the working tree; not caused or fixed by this run.**
   - **Root cause (at HEAD):** `NoteTimeline` forgets finished notes 15 s after their release and `BrowserPracticeCoordinator.UpdateAsync` regraded from `timeline.Snapshot(currentTime)` on every tick, so a note performed more than 15 s earlier dropped out of the grading input and its expected event flipped to Missed.
@@ -1490,12 +1490,12 @@ Reviewed with the user on 2026-10-01: the recommendations below were accepted as
   - **Proof, failing first:** in `GrandStaffSceneBuilderTests`, `BuildScore_AccidentalsOnCrowdedEighths_KeepEachGlyphClearOfThePreviousNote` (a measure shaped like the real seed-1 one; the sharp was 0.037 right of the note before it, it needs 0.039) and five cases of `BuildScore_AccidentalsExercisesWithEighths_KeepEveryGlyphClearOfThePreviousNote` (Basic treble and bass, Extended treble, Syncopated treble and bass, each over 25 seeds; its Compound case was green before and is a guard) were red, then green; `BuildScore_AccidentalsOnCrowdedEighths_KeepEveryNoteInsideItsMeasure` guards that every note stays between its own barlines (green before and after). After the fix the same 526-window measurement gives **0 stem overlaps, 0 head overlaps and a smallest gap of 1.4 px** (`accmeasure-acc-scenes-after.json-916x240.json`), and the real app at 240 px shows the accidentals clear (`acc-after-basic-all.png`, crops `acc-after-zoom.png`; before/after pairs `b3-compare.png`). Remaining, not changed: in the densest measures (four accidentals within a beat and a half) the glyphs sit only 1.4 px from the stems and a few accidentals sit 1-2 px from a beam; the measurement's beam test is crude and no beam overlap was seen in the crops.
   - **Imported scores before/after (shared renderer):** the scenes the real builder produces for every first-measure window of every score below were dumped with the pre-edit tree and with the fixed one and compared as JSON; the first three scores were also screenshotted at 240 px on both builds and pixel-compared. `mia_sebastians_theme_ivanovskaya_transcription.musicxml` (all 24 windows): **identical scenes, and 0 differing pixels** in the windows screenshotted (from measure 1, 11 and 16); `dotted-double-accidental.musicxml`, `grand-staff-demo.musicxml`, `single-staff.musicxml`, `musescore-export.musicxml`, `eighth-note-triplet.musicxml` and the two earlier scratch scores with measure-leading accidentals: identical. Only a new scratch score with crowded mid-measure accidentals after eighths (`scratch-mid-acc.musicxml`, scratchpad only, not added to the repository) changes: notes move by at most 3.1 px and the accidentals sit clearer of the notes before them (`b3imp-midacc-zoom.png`). So the change is neutral on every imported score checked and better on the one it applies to, and **no gating to exercise scores was needed**. Not checked: a real score with crowded explicit accidentals on consecutive eighths (none exists in the repository).
   - **Pre-existing tests changed:** none (all 168 `GrandStaffSceneBuilderTests` passed before and after, so no earlier spacing test needed updating).
-- **Full verification (2026-10-03, after the last change):** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` 1591 passed, 0 failed (baseline 1570 plus 21 new: 1 for Bug 1, 10 coordinator and 2 controller for Bug 2, 8 builder for Bug 3); `node --test PianoMapper.Tests/JavaScript/*.test.mjs` 93 of 93 passed (no JS change); `dotnet build PianoMapper.slnx --configuration Release --no-incremental` 6 projects, 0 errors, 0 warnings; `dotnet format PianoMapper.slnx --verify-no-changes` exit 0; `git diff --check` and `git diff --cached --check` exit 0. Nothing was committed, staged, stashed, reset or checked out.
+- **Full verification (2026-10-03, after the last change):** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` 1591 passed, 0 failed (baseline 1570 plus 21 new: 1 for Bug 1, 10 coordinator and 2 controller for Bug 2, 8 builder for Bug 3); `node --test Pianoer.Tests/JavaScript/*.test.mjs` 93 of 93 passed (no JS change); `dotnet build Pianoer.slnx --configuration Release --no-incremental` 6 projects, 0 errors, 0 warnings; `dotnet format Pianoer.slnx --verify-no-changes` exit 0; `git diff --check` and `git diff --cached --check` exit 0. Nothing was committed, staged, stashed, reset or checked out.
 - **Found, outside scope, not changed:** (1) a stem-down note's own accidental sits about 0.2 px from its own stem (323 of 2,090 accidentals in the measurement, in every rhythm preset, so it predates this work and is the measured `AccidentalHorizontalOffset`); (2) imported scores reserve room only for explicit accidentals (`ScoreNote.Accidental`), not for accidentals the renderer derives from the key signature, so a derived accidental can still land near the previous stem; (3) the out-of-scope items (label crowding, faint ties, bass voicings, amber versus orange, the red cursor line, Task 9) were not touched. **Superseded (2026-10-03, second round, after the user said to fix them):** items (1) and (2) and every item of (3) except Task 9 are fixed, see Second round below; Task 9 stays pending.
 
 ### Second round (2026-10-03)
 
-The user said "ok, implement those 'follow-up big fixes' and fix them", which replaces the earlier "out of scope, report only" instructions for the seven findings above. Done strictly in this order, each with the same loop (reproduce with a failing test and real pixels, smallest fix, proof). Task 9 and the physical-keyboard steps stay out of scope and unticked. Method: the "before" is `r2-before/`, a copy of the working tree taken before the first edit of this round (no git state touched, port 5197); the "after" is the live tree (port 5199); the real builder's scenes were dumped for 25 seeds x 7 rhythm presets x treble/bass of the Accidentals preset (526 five-measure windows, 2,090 accidentals), for G, F, D and B-flat major, one-octave and Accidentals exercises in Fixed/Basic/Extended (288 windows, 3,612 labels), chords, Syncopated, and every first-measure window of nine imported scores, and each was rendered on real 916 x 240 canvases of the live page (headless Firefox, 1000 px viewport) with both builds' `canvas.js`. Screenshots are under `/tmp/claude-1000/-home-mirusser-MyRepos-PianoMapper/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/`. The real app was also driven with mocked Web MIDI for items 6 and 7 and shot for items 1-5.
+The user said "ok, implement those 'follow-up big fixes' and fix them", which replaces the earlier "out of scope, report only" instructions for the seven findings above. Done strictly in this order, each with the same loop (reproduce with a failing test and real pixels, smallest fix, proof). Task 9 and the physical-keyboard steps stay out of scope and unticked. Method: the "before" is `r2-before/`, a copy of the working tree taken before the first edit of this round (no git state touched, port 5197); the "after" is the live tree (port 5199); the real builder's scenes were dumped for 25 seeds x 7 rhythm presets x treble/bass of the Accidentals preset (526 five-measure windows, 2,090 accidentals), for G, F, D and B-flat major, one-octave and Accidentals exercises in Fixed/Basic/Extended (288 windows, 3,612 labels), chords, Syncopated, and every first-measure window of nine imported scores, and each was rendered on real 916 x 240 canvases of the live page (headless Firefox, 1000 px viewport) with both builds' `canvas.js`. Screenshots are under `/tmp/claude-1000/-home-mirusser-MyRepos-Pianoer/b46a9c4d-ef57-4803-b57f-ee9fe98c2ac1/scratchpad/`. The real app was also driven with mocked Web MIDI for items 6 and 7 and shot for items 1-5.
 
 - [x] **Item 1: a stem-down note's own accidental sat about 0.2 px from its own stem. Fixed.**
   - **Root cause:** the accidental is placed `AccidentalHorizontalOffset` (0.019 scene-X, 8.4 px) left of its note for every note, but a stem-down stem stands on the left of its head (4.5 px from the centre, 2 px wide). Measured edge to edge on the real canvas, a sharp's ink overlapped the stem by 0.97 px and a flat's was 0.14 px from it: **all 1,040 stem-down accidentals of the 2,090 had at most 0.14 px, and the 323 sharps overlapped**.
@@ -1542,7 +1542,7 @@ The user said "ok, implement those 'follow-up big fixes' and fix them", which re
   - **Pixel evidence:** `r2-i7-compare.png` (a finished 2-measure play-along; rows 1 and 2 are the before build immediately after the run and 2 s later: the red line sits after the last note both times; rows 3 and 4 are the after build at the same moments: no line), `r2-i7-keep.png` (after build: no line in the count-in, a line while running).
 - **Tests that existed before and were changed, and why:** (1) `GrandStaffSceneBuilderTests.AssertAccidentalsClearOfPreviousNote` (used by the Bug 3 spacing tests): it hard-coded the glyph 0.019 left of its note and a 0.039 minimum gap, both wrong for a stem-down note; it now finds the note by proximity and requires the real glyph-to-note distance plus 0.020 (its constant became `ReachLeftOfAnAccidentalGlyph`), which is the same pixel requirement (item 1). (2) `GrandStaffSceneBuilderTests.BuildScore_TieThatLeavesTheVisibleMeasures_DrawsAHalfTieToTheRightEdgeAndTheNextWindowOneFromTheLeftEdge`: the arriving half tie now starts at the opening barline, not at `ScoreX0` (item 4). (3) `SightReadingExerciseComposerTests.Compose_Chords_LongExerciseUsesAllNineVoicingsEachSortedOnTheStaff` (item 5, above). (4) `canvas.test.mjs`, "grand staff tie height and tapered thickness derive from staff spacing": it rendered at 240 px, where the 1.2 px floor now applies, so it renders at 600 px to keep pinning the 0.08 staff-space rule above the floor (item 4); and the fake context's default `measureText` gained a `width`. No other assertion changed.
 - **Design choices the user could adjust:** item 4 uses a pixel floor of 1.2 px (`tieMinimumCenterThicknessPixels`) and 0.02 scene-X of room for an arriving tie (`ArrivingTieClearance`); item 5 lowers one bass voicing an octave rather than dropping it; item 3 uses a 0.5 floor and 2 px of air. Nothing contradicts a lesson in `.agents/lessons.md`, so no item was stopped; no lesson was added because no correction was needed.
-- **Full verification (2026-10-03, after the last change):** `dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj` 1620 passed, 0 failed (baseline 1591 plus 29 new: 11 for item 1, 5 for item 2, 4 for item 4, 2 for item 5, 4 for item 6, 3 for item 7); `node --test PianoMapper.Tests/JavaScript/*.test.mjs` 106 of 106 passed (baseline 93 plus 8 for item 3 and 5 for item 4); `dotnet build PianoMapper.slnx --configuration Release --no-incremental` 6 projects, 0 errors, 0 warnings; `dotnet format PianoMapper.slnx --verify-no-changes` exit 0; `git diff --check` and `git diff --cached --check` exit 0. Nothing was committed, pushed, staged, stashed, reset or checked out, and no file was added to the repository (the scratch scene-dump test was copied in only for single runs and removed each time; the only changes are edits to existing files).
+- **Full verification (2026-10-03, after the last change):** `dotnet test Pianoer.Tests/Pianoer.Tests.csproj` 1620 passed, 0 failed (baseline 1591 plus 29 new: 11 for item 1, 5 for item 2, 4 for item 4, 2 for item 5, 4 for item 6, 3 for item 7); `node --test Pianoer.Tests/JavaScript/*.test.mjs` 106 of 106 passed (baseline 93 plus 8 for item 3 and 5 for item 4); `dotnet build Pianoer.slnx --configuration Release --no-incremental` 6 projects, 0 errors, 0 warnings; `dotnet format Pianoer.slnx --verify-no-changes` exit 0; `git diff --check` and `git diff --cached --check` exit 0. Nothing was committed, pushed, staged, stashed, reset or checked out, and no file was added to the repository (the scratch scene-dump test was copied in only for single runs and removed each time; the only changes are edits to existing files).
 - **Found, outside scope, not changed:** (1) scene X values are float-derived, so `isScoreEdgeX` never matches `ScoreX0`/`ScoreX1` as a real scene sends them (see item 4); (2) the JS cursor (`mapScoreNotationBeatToX`) is a plain beat mapping that does not know the accidental, tie or chord spacing, so the cursor line is a few pixels off its note in measures that add room (it already was for accidentals); (3) a tie in the bottom staff space still runs along the bottom staff line (Task 36's observation); (4) in the densest measures (four accidentals within a beat and a half) a few accidentals still sit 1-2 px from a beam (the measurement's beam test is crude, 11 of 2,090, unchanged by this round); (5) in the Play-along review a note the engine judged TooShort or TooLong keeps that yellow in a mode that grades holds, and a wrong key draws red while Wait for me draws nothing on the staff for it; (6) labels of notes about 11 px apart (triplets) still touch even at 8 px; (7) Task 9 and the manual physical-keyboard steps stay pending ("NOT performed").
 
 ## Follow-up: longer exercises and auto-next (2026-10-03)

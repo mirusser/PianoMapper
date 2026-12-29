@@ -2,7 +2,7 @@
 
 **Date** — 2026-12-19
 
-**Goal** — Verify that complicated scores loaded through PianoMapper's PDF and MusicXML import flows are rendered accurately and readably on the browser grand staff. Fix reproducible rendering defects and establish regression coverage using the same real scores.
+**Goal** — Verify that complicated scores loaded through Pianoer's PDF and MusicXML import flows are rendered accurately and readably on the browser grand staff. Fix reproducible rendering defects and establish regression coverage using the same real scores.
 
 ## Context
 
@@ -10,10 +10,10 @@ The preceding import work exercised Audiveris, normalization, OpenRouter review,
 
 The relevant implementation paths are:
 
-- `PianoMapper.Web/Components/ScoreFilePicker.razor`, `Importing/AiScoreImportFlow.cs`, `Importing/ScoreFileImporter.cs` and `Components/SavedScoreLibrary.razor` handle the imported and saved score selection.
-- `PianoMapper.Core/Music/MusicXmlScoreReader*.cs` creates the `Score`, including notes, rests, ornaments, voices, written meter changes, partial measures and directions.
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`, `ScoreHeadPlacement.cs`, `GrandStaffVerticalFit.cs` and `PianoMapper.Core/Rendering/GrandStaffLayout.cs` calculate notation geometry. `ScoreTimingIndex.cs` and `ScoreNotationMeasureLayout.cs` define the time axis.
-- `PianoMapper.Web/Components/PianoCanvas.razor` sends scenes to `PianoMapper.Web/wwwroot/js/canvas.js`, which draws the browser canvas. The current score view supports paired Current and Look ahead rows, 1–12 measures per page, light mode, note names, fingering, beat lines and note lengths.
+- `Pianoer.Web/Components/ScoreFilePicker.razor`, `Importing/AiScoreImportFlow.cs`, `Importing/ScoreFileImporter.cs` and `Components/SavedScoreLibrary.razor` handle the imported and saved score selection.
+- `Pianoer.Core/Music/MusicXmlScoreReader*.cs` creates the `Score`, including notes, rests, ornaments, voices, written meter changes, partial measures and directions.
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`, `ScoreHeadPlacement.cs`, `GrandStaffVerticalFit.cs` and `Pianoer.Core/Rendering/GrandStaffLayout.cs` calculate notation geometry. `ScoreTimingIndex.cs` and `ScoreNotationMeasureLayout.cs` define the time axis.
+- `Pianoer.Web/Components/PianoCanvas.razor` sends scenes to `Pianoer.Web/wwwroot/js/canvas.js`, which draws the browser canvas. The current score view supports paired Current and Look ahead rows, 1–12 measures per page, light mode, note names, fingering, beat lines and note lengths.
 
 The scene builder already has ornament glyphs, voice-aware beam groups and in-measure meter glyphs. `ScoreDirection` is preserved by the reader and writer, but the inspected scene code has no consumer for those directions. The clef reader reports clef changes and the practice renderer uses the standard grand staff with pitch-based staff placement. These are concrete areas to investigate alongside collisions, missing glyphs, and incorrect notation geometry.
 
@@ -27,7 +27,7 @@ The scene builder already has ornament glyphs, voice-aware beam groups and in-me
 
 ## Reference corpus
 
-All source and initial recognition fixtures live in `PianoMapper.Tests/Fixtures/complex-score-import/`. Its [README](../../PianoMapper.Tests/Fixtures/complex-score-import/README.md) records licensing, source URLs and prior review outcomes. Local evaluation artifacts are under `test-results/complex-score-import/{before,after,final}/`.
+All source and initial recognition fixtures live in `Pianoer.Tests/Fixtures/complex-score-import/`. Its [README](../../Pianoer.Tests/Fixtures/complex-score-import/README.md) records licensing, source URLs and prior review outcomes. Local evaluation artifacts are under `test-results/complex-score-import/{before,after,final}/`.
 
 | Score | Source-guided visual checkpoints |
 | --- | --- |
@@ -38,7 +38,7 @@ All source and initial recognition fixtures live in `PianoMapper.Tests/Fixtures/
 
 ## Scope and assumptions
 
-The required verification is of the existing PianoMapper practice renderer, through its normal loading and saved-score interfaces. Rendering corrections should preserve current note-name and fingering lanes, keyboard mappings, practice feedback and displayed pitch. In particular, keep the time axis independent of adjusted notehead spacing. The currently supported MusicXML fields should produce visible notation where appropriate, including retained tempo, dynamics and pedal directions. Exact engraving of changing or nonstandard clefs, grace-note sequences, unsupported ornament spans and variable-speed playback requires additional model and practice decisions; document the precise gaps found by the audit and bound any subsequent feature work accordingly.
+The required verification is of the existing Pianoer practice renderer, through its normal loading and saved-score interfaces. Rendering corrections should preserve current note-name and fingering lanes, keyboard mappings, practice feedback and displayed pitch. In particular, keep the time axis independent of adjusted notehead spacing. The currently supported MusicXML fields should produce visible notation where appropriate, including retained tempo, dynamics and pedal directions. Exact engraving of changing or nonstandard clefs, grace-note sequences, unsupported ornament spans and variable-speed playback requires additional model and practice decisions; document the precise gaps found by the audit and bound any subsequent feature work accordingly.
 
 Use the captured recognition and review artifacts for repeatable rendering checks. If local artifacts are unavailable, regenerate the normalized recognition from the tracked `*-audiveris.mxl` fixtures, and reproduce the Bach correction with the deterministic source-verified review. Run live AI again only if later fixes to recognition or patching require it. Keep generated screenshots, temporary reference fragments and test-run artifacts under the ignored `test-results/complex-score-rendering/` directory.
 
@@ -127,10 +127,10 @@ Use the smallest failing test for each confirmed defect, implement the correspon
 - [x] Run the following in the current repository (prefix shell commands with `rtk`):
 
 ```bash
-rtk dotnet build PianoMapper.slnx
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
-rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter 'Category=Integration'
+rtk dotnet build Pianoer.slnx
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+rtk node --test Pianoer.Tests/JavaScript/*.test.mjs
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category=Integration'
 rtk git diff --check
 ```
 

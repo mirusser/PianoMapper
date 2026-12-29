@@ -25,7 +25,7 @@ readonly tessdata_directory="${tools_directory}/tessdata-${tessdata_version}"
 require_command() {
     local command_name="$1"
     if ! command -v "${command_name}" >/dev/null 2>&1; then
-        echo "Cannot start PianoMapper: '${command_name}' is required." >&2
+        echo "Cannot start Pianoer: '${command_name}' is required." >&2
         exit 1
     fi
 }
@@ -33,11 +33,11 @@ require_command() {
 start_postgres() {
     require_command docker
     if ! docker compose version >/dev/null 2>&1; then
-        echo "Cannot start PianoMapper: the Docker Compose plugin is required." >&2
+        echo "Cannot start Pianoer: the Docker Compose plugin is required." >&2
         exit 1
     fi
 
-    echo "Starting PianoMapper PostgreSQL..."
+    echo "Starting Pianoer PostgreSQL..."
     docker compose up --detach --wait postgres
 }
 
@@ -103,7 +103,7 @@ install_pdfbox() {
     trap cleanup_installer EXIT
     echo "Installing PDFBox ${pdfbox_version} for local PDF screening..."
     curl --fail --location --show-error --output "${installer_temporary_directory}/${pdfbox_jar}" \
-        "https://archive.apache.org/dist/pdfbox/${pdfbox_version}/${pdfbox_jar}"
+        "https://repo.maven.apache.org/maven2/org/apache/pdfbox/pdfbox-app/${pdfbox_version}/${pdfbox_jar}"
     curl --fail --location --show-error --output "${installer_temporary_directory}/${jbig2_jar}" \
         "https://repo.maven.apache.org/maven2/org/apache/pdfbox/jbig2-imageio/${jbig2_version}/${jbig2_jar}"
     printf '%s  %s\n' "${pdfbox_sha512}" "${installer_temporary_directory}/${pdfbox_jar}" | sha512sum --check
@@ -174,7 +174,7 @@ prebuilt=false
 if [[ -z "${ConnectionStrings__PianoMapper:-}" ]]; then
     if [[ "${run_aot_release}" == false && "$#" -eq 0 ]]; then
         # PostgreSQL and the normal development build are independent, but both must succeed before the server starts.
-        dotnet build PianoMapper.Server/PianoMapper.Server.csproj &
+        dotnet build Pianoer.Server/Pianoer.Server.csproj &
         build_pid=$!
         trap 'kill "${build_pid}" 2>/dev/null || true; wait "${build_pid}" 2>/dev/null || true' EXIT
         start_postgres
@@ -244,7 +244,7 @@ fi
 dotnet dev-certs https --quiet
 
 if [[ "${prebuilt}" == true ]]; then
-    exec dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj --no-build
+    exec dotnet run --project Pianoer.Server/Pianoer.Server.csproj --no-build
 fi
 
-exec dotnet run --project PianoMapper.Server/PianoMapper.Server.csproj "$@"
+exec dotnet run --project Pianoer.Server/Pianoer.Server.csproj "$@"

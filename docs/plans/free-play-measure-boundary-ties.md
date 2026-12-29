@@ -112,16 +112,16 @@ maintaining separate boundary logic.
 **Verification:**
 
 - [x] First prove each new boundary test fails against the current single-layout behavior.
-- [x] Run `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --configuration Release --filter "FullyQualifiedName~GrandStaffLayoutTests"`.
+- [x] Run `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --configuration Release --filter "FullyQualifiedName~GrandStaffLayoutTests"`.
 - [x] Run `rtk git diff --check` for the touched files.
 
 **Dependencies:** None.
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Rendering/LiveNoteSegmentLayout.cs` (new)
-- `PianoMapper.Core/Rendering/GrandStaffLayout.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffLayoutTests.cs`
+- `Pianoer.Core/Rendering/LiveNoteSegmentLayout.cs` (new)
+- `Pianoer.Core/Rendering/GrandStaffLayout.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffLayoutTests.cs`
 
 **Estimated scope:** Medium (3 files).
 
@@ -144,17 +144,17 @@ coordinates remain unchanged.
 
 **Verification:**
 
-- [x] Run `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --configuration Release --filter "FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~PianoTests"`.
-- [x] Run `rtk dotnet build PianoMapper.slnx --configuration Release`.
+- [x] Run `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --configuration Release --filter "FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~PianoTests"`.
+- [x] Run `rtk dotnet build Pianoer.slnx --configuration Release`.
 
 **Dependencies:** Task 1 defines the fragment/tie semantics consumed later.
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffTie.cs` (new)
-- `PianoMapper.Web/Rendering/GrandStaffScene.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/GrandStaffTie.cs` (new)
+- `Pianoer.Web/Rendering/GrandStaffScene.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** Medium (4 files).
 
@@ -197,7 +197,7 @@ can appear as a dotted half note.
 
 - [x] Add failing builder tests for internal crossing, active crossing, rollover continuation,
       exact-boundary release, accidental continuation, dotted duration, and selected-octave fit.
-- [x] Run `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --configuration Release --filter "FullyQualifiedName~GrandStaffLayoutTests|FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~PianoRollSceneBuilderTests"`.
+- [x] Run `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --configuration Release --filter "FullyQualifiedName~GrandStaffLayoutTests|FullyQualifiedName~GrandStaffSceneBuilderTests|FullyQualifiedName~PianoRollSceneBuilderTests"`.
 - [x] Confirm `BrowserKeyboardStateTests` and `NoteTimelineTests` pass unchanged, proving the input
       and performance event lifecycle was not split.
 
@@ -205,8 +205,8 @@ can appear as a dotted half note.
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** Medium (2 files, behavior-heavy).
 
@@ -230,15 +230,15 @@ on narrow and wide layouts. Edge stubs use the same primitive and stop at the sc
 
 - [x] Extend the fake canvas context to record curve calls and assert endpoints, direction,
       clipping, and scale.
-- [x] Run `rtk node --test PianoMapper.Tests/JavaScript/canvas.test.mjs`.
-- [x] Run `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs`.
+- [x] Run `rtk node --test Pianoer.Tests/JavaScript/canvas.test.mjs`.
+- [x] Run `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs`.
 
 **Dependencies:** Tasks 2 and 3 establish the scene contract and geometry.
 
 **Files likely touched:**
 
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 **Estimated scope:** Small (2 files).
 
@@ -270,23 +270,23 @@ that Free Play performs exact transcription of unquantized timing.
 **Verification:**
 
 - [x] Review text against the implemented scene behavior.
-- [x] Run `rtk dotnet build PianoMapper.slnx --configuration Release` after the Razor change.
+- [x] Run `rtk dotnet build Pianoer.slnx --configuration Release` after the Razor change.
 - [ ] Manually execute and record the new browser test-matrix rows.
 
 **Dependencies:** Tasks 3 and 4 must establish final behavior and terminology.
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Components/PianoCanvas.razor`
+- `Pianoer.Web/Components/PianoCanvas.razor`
 - `docs/browser-test-matrix.md`
 
 **Estimated scope:** Small (2 files).
 
 ## Final Verification
 
-- [x] `rtk dotnet build PianoMapper.slnx --configuration Release`
-- [x] `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --configuration Release`
-- [x] `rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs`
+- [x] `rtk dotnet build Pianoer.slnx --configuration Release`
+- [x] `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --configuration Release`
+- [x] `rtk node --test Pianoer.Tests/JavaScript/*.test.mjs`
 - [x] `rtk git diff --check`
 - [x] Confirm every changed line traces to Free Play tie rendering, tests, or user-facing help.
 - [ ] Confirm the browser matrix passes with no audio retrigger at any barline.

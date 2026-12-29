@@ -1,10 +1,10 @@
-# Offline-first PianoMapper
+# Offline-first Pianoer
 
 **21 December 2026 · Implementation complete · Release verification pending**
 
 ## Goal
 
-After one completed online setup, a learner can close the browser, disconnect, reopen PianoMapper, import MusicXML, edit and save a piece, practise with sound, and find the piece and progress on the next offline launch. Ordinary use must work with the entire server stopped.
+After one completed online setup, a learner can close the browser, disconnect, reopen Pianoer, import MusicXML, edit and save a piece, practise with sound, and find the piece and progress on the next offline launch. Ordinary use must work with the entire server stopped.
 
 Keep the Blazor WebAssembly PWA. Use IndexedDB for the learner's data, Cache Storage for the published application and sounds, and PostgreSQL for optional backup and recovery. Keep image and PDF recognition, the alternate recognizer and opt-in AI review on the server. Support the same core workflow on Linux, Windows, macOS, Android and iOS.
 
@@ -21,10 +21,10 @@ Keep the Blazor WebAssembly PWA. Use IndexedDB for the learner's data, Cache Sto
 
 ## Baseline before implementation
 
-- [The published worker](../../PianoMapper.Web/wwwroot/service-worker.published.js) caches application assets and MP3s in one install operation. The development worker is inert. The source contains 120 samples totaling about 20.5 MiB. [Startup](../../PianoMapper.Web/wwwroot/index.html) registers the worker without telling the learner when installation finishes.
-- [SavedScoreLibrary](../../PianoMapper.Web/Components/SavedScoreLibrary.razor) calls [SavedScoreClient](../../PianoMapper.Web/Scores/SavedScoreClient.cs) on initialization and for every mutation. Download links also go to the server. The library listing only contains summaries.
-- [ProgressStore](../../PianoMapper.Web/Practice/ProgressStore.cs) reconciles browser history with the server and writes to both. [SightReadingHistory](../../PianoMapper.Core/Practice/SightReadingHistory.cs) and the [progress list route](../http-api.md) each cap reads at 100. PostgreSQL retains older sessions. All clients currently share one learner.
-- [ScoreFileImporter](../../PianoMapper.Web/Importing/ScoreFileImporter.cs) already reads MusicXML locally. The AI response includes normalized source bytes for each returned version. The browser currently retains parsed music and server IDs. [AI import](../../PianoMapper.Server/Omr/AiScoreImageImportService.cs) uses PostgreSQL to make retries safe.
+- [The published worker](../../Pianoer.Web/wwwroot/service-worker.published.js) caches application assets and MP3s in one install operation. The development worker is inert. The source contains 120 samples totaling about 20.5 MiB. [Startup](../../Pianoer.Web/wwwroot/index.html) registers the worker without telling the learner when installation finishes.
+- [SavedScoreLibrary](../../Pianoer.Web/Components/SavedScoreLibrary.razor) calls [SavedScoreClient](../../Pianoer.Web/Scores/SavedScoreClient.cs) on initialization and for every mutation. Download links also go to the server. The library listing only contains summaries.
+- [ProgressStore](../../Pianoer.Web/Practice/ProgressStore.cs) reconciles browser history with the server and writes to both. [SightReadingHistory](../../Pianoer.Core/Practice/SightReadingHistory.cs) and the [progress list route](../http-api.md) each cap reads at 100. PostgreSQL retains older sessions. All clients currently share one learner.
+- [ScoreFileImporter](../../Pianoer.Web/Importing/ScoreFileImporter.cs) already reads MusicXML locally. The AI response includes normalized source bytes for each returned version. The browser currently retains parsed music and server IDs. [AI import](../../Pianoer.Server/Omr/AiScoreImageImportService.cs) uses PostgreSQL to make retries safe.
 - [The standalone deployment](../make.md#publishing-by-hand) can serve static HTTPS files without a backend. The hosted app still requires a configured database connection string. A database outage must leave local use unaffected.
 
 ## Local data and recovery
@@ -44,13 +44,13 @@ Work in dependency order. Each checkbox includes its acceptance conditions and v
 
 ### Phase 1 — Open the app and retain work locally
 
-- [x] **1. Initialize storage automatically on first use.** Start in `PianoMapper.Web/Program.cs`, `Pages/Piano.razor` and a small IndexedDB module under `wwwroot/js`. Open one versioned database per origin. Share that operation among the page, library and progress readers. Keep the first staff render and audio controls responsive. Show storage availability, estimated usage where supported and a persistent-storage request. A declined request permits ordinary storage. A failed write must never produce a saved confirmation.
+- [x] **1. Initialize storage automatically on first use.** Start in `Pianoer.Web/Program.cs`, `Pages/Piano.razor` and a small IndexedDB module under `wwwroot/js`. Open one versioned database per origin. Share that operation among the page, library and progress readers. Keep the first staff render and audio controls responsive. Show storage availability, estimated usage where supported and a persistent-storage request. A declined request permits ordinary storage. A failed write must never produce a saved confirmation.
   - **Verify** in a browser with a new profile, a second open tab, a blocked upgrade and denied storage. Check a committed write across reload. With storage blocked, allow in-memory practice, explain the limitation and offer retry. Never reset a database to resolve an upgrade error.
 
-- [x] **2. Save and reopen a complete MusicXML score.** Depends on 1. Share the existing [versioned score document format](../../PianoMapper.Core/Scores/ScoreDocumentSerializer.cs) through `PianoMapper.Core` and keep existing PostgreSQL documents readable. Connect Save, list and open in `SavedScoreLibrary` to IndexedDB. Use stable client-generated GUIDs for new pieces. Preserve imported IDs. Save the title, timestamps, document version and complete music together. Keep `ScoreTiming.GetScoreToSave` and the open score's identity.
+- [x] **2. Save and reopen a complete MusicXML score.** Depends on 1. Share the existing [versioned score document format](../../Pianoer.Core/Scores/ScoreDocumentSerializer.cs) through `Pianoer.Core` and keep existing PostgreSQL documents readable. Connect Save, list and open in `SavedScoreLibrary` to IndexedDB. Use stable client-generated GUIDs for new pieces. Preserve imported IDs. Save the title, timestamps, document version and complete music together. Keep `ScoreTiming.GetScoreToSave` and the open score's identity.
   - **Verify** with `ScoreDocumentSerializerTests`, `SavedScoreLibraryTests` and a published browser run. With `/api/scores` blocked, import, edit fingering, save, close and reopen. Compare notes, repeats, endings, meter and fingering. Fail the write and verify the previous record survives.
 
-- [x] **3. Finish the local library and downloads.** Depends on 2. Implement search, paging, save changes, rename and delete. Retain newest-first ordering with an ID tie-breaker, rename without changing the saved time, and the existing behavior when deleting an open piece. Detect stale edits from another tab using a record revision. Keep immutable source bytes separate from edits. For **Download .mxl**, serve the stored source when present and otherwise write the saved score with [MusicXmlScoreWriter](../../PianoMapper.Core/Music/MusicXmlScoreWriter.cs). Preserve filename handling.
+- [x] **3. Finish the local library and downloads.** Depends on 2. Implement search, paging, save changes, rename and delete. Retain newest-first ordering with an ID tie-breaker, rename without changing the saved time, and the existing behavior when deleting an open piece. Detect stale edits from another tab using a record revision. Keep immutable source bytes separate from edits. For **Download .mxl**, serve the stored source when present and otherwise write the saved score with [MusicXmlScoreWriter](../../Pianoer.Core/Music/MusicXmlScoreWriter.cs). Preserve filename handling.
   - **Verify** two pages of results, duplicate titles, rename followed by save, last-page deletion, cancelled deletion and a stale save. Read exported music back with `MusicXmlScoreReader`. Compare a source download byte for byte after editing. Confirm no score HTTP traffic.
 
 **Checkpoint A** — In a published standalone build, disconnect and reopen a saved, edited score. It must play, support practice and download without the original file or any server.
@@ -90,13 +90,13 @@ Work in dependency order. Each checkbox includes its acceptance conditions and v
 
 ### Phase 5 — Bring over existing PostgreSQL data and offer server backups
 
-- [x] **11. Provide protected recovery access and a complete legacy export.** Depends on 9. Add a private, explicitly configured recovery route group to `PianoMapper.Server`. Require owner authorization for the whole group. Leave it disabled when unconfigured. For the current single-learner host, propose an operator-supplied access token entered for the operation over HTTPS. Keep it out of bundles, URLs, logs and backups. Read scores, artifacts, import relationships and all sessions for the current learner in one consistent database snapshot. Produce the archive from 9. Avoid the 100-session list limit and timestamp-based change detection, which misses renames and deletions.
+- [x] **11. Provide protected recovery access and a complete legacy export.** Depends on 9. Add a private, explicitly configured recovery route group to `Pianoer.Server`. Require owner authorization for the whole group. Leave it disabled when unconfigured. For the current single-learner host, propose an operator-supplied access token entered for the operation over HTTPS. Keep it out of bundles, URLs, logs and backups. Read scores, artifacts, import relationships and all sessions for the current learner in one consistent database snapshot. Produce the archive from 9. Avoid the 100-session list limit and timestamp-based change detection, which misses renames and deletions.
   - **Verify** with Testcontainers, seeded pre-upgrade rows, a concurrent rename, multiple library pages, 125 sessions and an AI pair with edits. Ensure unauthorized calls reveal no data, every expected record is accounted for and the legacy tables are unchanged. Report unsupported records without silently dropping them.
 
 - [x] **12. Offer existing users a one-time import.** Depends on 10–11. Place **Import existing server data** in storage settings and surface it to upgrading users. Describe the shared collection before access. Reuse the restore preview and preserve server IDs, titles, dates, source bytes and current edited documents. Keep pieces with the same title distinct. Record completion only on commit. Allow dismissal, retry and later explicit reimport. Never make this a startup dependency.
   - **Verify** with overlapping browser and server history, an interrupted download, an offline first launch after upgrading, server outage and repeated import. Check that no existing server data is deleted and subsequent local changes stay local.
 
-- [x] **13. Save and retrieve dated PostgreSQL snapshots.** Depends on 11. Append a migration through `SchemaSteps` for immutable backup records with snapshot ID, creation time, archive version, size and payload. Add authorized create, list and retrieve operations. A retry of the same snapshot must be idempotent. Reject reuse of an ID for different content. Use a bounded backup-specific request limit, preserving the existing 10 MiB image limit in [Program.cs](../../PianoMapper.Server/Program.cs). Do not prune snapshots automatically in this release.
+- [x] **13. Save and retrieve dated PostgreSQL snapshots.** Depends on 11. Append a migration through `SchemaSteps` for immutable backup records with snapshot ID, creation time, archive version, size and payload. Add authorized create, list and retrieve operations. A retry of the same snapshot must be idempotent. Reject reuse of an ID for different content. Use a bounded backup-specific request limit, preserving the existing 10 MiB image limit in [Program.cs](../../Pianoer.Server/Program.cs). Do not prune snapshots automatically in this release.
   - **Verify** migration from the current schema, repeated startup, simultaneous retries, interrupted writes, a backup larger than 10 MiB, configured size rejection and database recovery after an outage. Confirm prior snapshots stay readable and no other endpoint's upload limit changes. See [Kestrel request limits](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/options).
 
 - [x] **14. Connect backup and recovery controls.** Depends on 10, 12 and 13. Reuse the exact file archive for server backup. Show the timestamp of the last server-confirmed snapshot and indicate later local changes. List dated snapshots for restore through the same preview. Separate local-save success from backup failure. Offer retry and file export on failure. Keep static hosting fully usable without server configuration.
@@ -114,12 +114,12 @@ Work in dependency order. Each checkbox includes its acceptance conditions and v
 Run focused tests during each slice, then the following checks before release. Docker is needed for the PostgreSQL suite. Use fixtures and simulated AI responses. Leave paid live evaluation disabled.
 
 ```bash
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "Category!=Integration&Category!=LiveApi"
-rtk node --test PianoMapper.Tests/JavaScript/*.test.mjs
-rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "Category=Integration&Category!=LiveApi"
-rtk dotnet build PianoMapper.slnx --configuration Release
-rtk dotnet publish PianoMapper.Web/PianoMapper.Web.csproj --configuration Release
-rtk dotnet publish PianoMapper.Server/PianoMapper.Server.csproj --configuration Release
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "Category!=Integration&Category!=LiveApi"
+rtk node --test Pianoer.Tests/JavaScript/*.test.mjs
+rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "Category=Integration&Category!=LiveApi"
+rtk dotnet build Pianoer.slnx --configuration Release
+rtk dotnet publish Pianoer.Web/Pianoer.Web.csproj --configuration Release
+rtk dotnet publish Pianoer.Server/Pianoer.Server.csproj --configuration Release
 ```
 
 Serve published output over HTTPS. Include `rtk make run-release` for the hosted AOT path on its supported build machine with disposable configuration. Use real browser storage and worker lifecycle checks alongside .NET and JavaScript tests. The ordinary `make` development worker cannot establish offline readiness.
@@ -142,7 +142,7 @@ IndexedDB schema 2 upgrades existing score summaries in place so paging uses the
 | Release solution build | Passed with 13 existing analyzer warnings in test code |
 | Standalone and hosted Release publish | Passed |
 | Hosted `make run-release` (AOT, disposable configuration) | Passed |
-| Browser regression scripts | [Local library](../../PianoMapper.Tests/Browser/local-library.mjs), [worker lifecycle](../../PianoMapper.Tests/Browser/offline-worker.mjs), [published workflow](../../PianoMapper.Tests/Browser/published-offline.mjs) passed on Linux Chromium 153 |
+| Browser regression scripts | [Local library](../../Pianoer.Tests/Browser/local-library.mjs), [worker lifecycle](../../Pianoer.Tests/Browser/offline-worker.mjs), [published workflow](../../Pianoer.Tests/Browser/published-offline.mjs) passed on Linux Chromium 153 |
 
 Both .NET runs included PDF rendering with `PIANOMAPPER_PDF_RENDERER_TESTS=1`, `Omr__JavaExecutable` and `Omr__PdfRendererClassPath` set to the local Java and PDFBox installations. No paid live AI review was run. Task 15 remains open for physical MIDI and the real desktop and mobile platforms listed in the [browser test matrix](../browser-test-matrix.md).
 

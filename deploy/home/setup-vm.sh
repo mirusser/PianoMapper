@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up PianoMapper.Server inside the VM that proxmox-vm.sh created. See deploy/home/README.md.
+# Sets up Pianoer.Server inside the VM that proxmox-vm.sh created. See deploy/home/README.md.
 #
 # Usage, as root inside the VM. Both can be run again, for example after a change to this file:
 #   bash setup-vm.sh server IMAGE   installs updates and Podman, and runs the server and its database
@@ -81,7 +81,7 @@ Internal=true
 UNIT
     cat >/etc/containers/systemd/pianomapper-database.container <<UNIT
 [Unit]
-Description=Database of PianoMapper.Server
+Description=Database of Pianoer.Server
 
 [Container]
 ContainerName=pianomapper-database
@@ -113,7 +113,7 @@ WantedBy=multi-user.target
 UNIT
     cat >/etc/containers/systemd/pianomapper-server.container <<UNIT
 [Unit]
-Description=PianoMapper.Server
+Description=Pianoer.Server
 Wants=pianomapper-database.service
 After=pianomapper-database.service
 

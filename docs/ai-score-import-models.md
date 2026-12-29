@@ -1,7 +1,7 @@
 # Vision model candidates for score-image review
 
 Research date: 2026-11-28. This is a shortlist for a **live evaluation**, not a
-claim that any model corrects PianoMapper imports reliably. The application
+claim that any model corrects Pianoer imports reliably. The application
 does not choose a model automatically.
 
 ## Starting candidate
@@ -24,7 +24,7 @@ input/output tokens on [OpenRouter's standard tier](https://openrouter.ai/openai
 five times Sol's listed rates. Sol is therefore a plausible cost-conscious
 first candidate, not a proven winner for this task.
 
-That study asked models to read or transcribe scores; PianoMapper asks a model
+That study asked models to read or transcribe scores; Pianoer asks a model
 to compare a supplied Audiveris result with an image and return bounded edits.
 The benchmark does not measure introduced regressions for this workflow, nor
 does it establish performance on our fingering examples. It also reports

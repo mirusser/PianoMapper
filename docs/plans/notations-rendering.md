@@ -10,7 +10,7 @@ For every MusicXML `<notations>` child this session made import-tolerant but tha
 
 ## Context
 
-This follows directly from `docs/plans/tuplet-support.md` (Complete). While re-verifying that plan's fix against a real scanned image (`gama-C-major.jpg`) through Audiveris OMR, the reader kept rejecting the score on one `<notations>` child at a time: first `articulations`, then (after that fix) `slur`, then (after that fix) `arpeggiate`/`non-arpeggiate`/`glissando`/`slide`/`ornaments`/`accidental-mark`/`other-notation` in the same pass. Rather than keep whack-a-moling the reader, `PianoMapper.Core/Music/MusicXmlScoreReader.cs`'s `HasTieStart` notations loop was broadened into one `IgnoredNotationsElements` `FrozenSet<string>`:
+This follows directly from `docs/plans/tuplet-support.md` (Complete). While re-verifying that plan's fix against a real scanned image (`gama-C-major.jpg`) through Audiveris OMR, the reader kept rejecting the score on one `<notations>` child at a time: first `articulations`, then (after that fix) `slur`, then (after that fix) `arpeggiate`/`non-arpeggiate`/`glissando`/`slide`/`ornaments`/`accidental-mark`/`other-notation` in the same pass. Rather than keep whack-a-moling the reader, `Pianoer.Core/Music/MusicXmlScoreReader.cs`'s `HasTieStart` notations loop was broadened into one `IgnoredNotationsElements` `FrozenSet<string>`:
 
 ```csharp
 private static readonly FrozenSet<string> IgnoredNotationsElements = new[]
@@ -27,15 +27,15 @@ That only stops the reader from throwing. None of this data reaches `ScoreNote` 
 
 ### What's already there to build on
 
-- **Per-note field + parse function, one flag/value at a time.** `ScoreNote` (`PianoMapper.Core/Music/ScoreNote.cs`) has exactly two notation fields today: `Fingering` (parsed by `ParseFingering`, reading `<notations><technical><fingering>`) and `Fermata` (parsed by `ParseFermata`, reading `<notations><fermata>`). Both are read in `ParseNote` and follow the same shape: find the element under `<notations>`, validate there's at most one, map its value/attributes to a small enum or record, reject anything unrecognized with a message naming the element. This is the direct template for **articulations**, **accidental-mark**, and (per-note) **ornaments**.
+- **Per-note field + parse function, one flag/value at a time.** `ScoreNote` (`Pianoer.Core/Music/ScoreNote.cs`) has exactly two notation fields today: `Fingering` (parsed by `ParseFingering`, reading `<notations><technical><fingering>`) and `Fermata` (parsed by `ParseFermata`, reading `<notations><fermata>`). Both are read in `ParseNote` and follow the same shape: find the element under `<notations>`, validate there's at most one, map its value/attributes to a small enum or record, reject anything unrecognized with a message naming the element. This is the direct template for **articulations**, **accidental-mark**, and (per-note) **ornaments**.
 - **`<tie>`/`<tied>` start/stop precedent.** `HasTieStart` (same file) shows the established pattern for a `type="start"`/`type="stop"` pairing element: a boolean per note (`TiesToNext`), with the actual note-to-note pairing resolved later, at render time, by walking forward through notes in `GrandStaffSceneBuilder`. `<slur>` uses the same `type`/`number` attributes. Unlike `<tie>` (which only ever pairs with the *immediately next same-pitch* note), a slur can span an arbitrary run of *different*-pitch notes, so its start→end matching needs its own walk, not reuse of the tie-continuation search in `ScoreDerivation`/`GrandStaffSceneBuilder` (that search keys on matching pitch).
-- **Point-glyph rendering.** `GrandStaffGlyphKind.Fermata` + `GetFermataY` (`PianoMapper.Core/Rendering/GrandStaffLayout.cs`) is a single text glyph pushed a fixed clearance outside the note/stem/beam. The tuplet-support plan added a second instance of the identical pattern (`GrandStaffGlyphKind.Tuplet`, `AddTupletGlyph` in `GrandStaffSceneBuilder.cs`). This is the direct template for **articulations**, **ornaments**, and **accidental-mark** — all point-glyphs above/below a single note.
-- **Curve rendering exists but is tuned for a different shape.** `GrandStaffTie` (`X0,Y0,X1,Y1,CurveDirection,IsActive`) is rendered by `drawTie` in `PianoMapper.Web/wwwroot/js/canvas.js` (~line 847) as a short, *tapered, filled* bezier between two adjacent noteheads (min/max height clamped to a couple of staff spaces, sized for a 1-note gap). A slur typically spans many notes and reads as a single *thin stroked* arc above/below the whole phrase, not a tapered tie shape — reusing `drawTie`'s exact geometry for a multi-note slur span would look wrong (over-thick, over-tall). Plan for a new `GrandStaffSlur` record + `drawSlur` function with the same X0/Y0/X1/Y1/direction shape but its own (simpler, thin-stroke) curve math, rather than reusing `drawTie`.
+- **Point-glyph rendering.** `GrandStaffGlyphKind.Fermata` + `GetFermataY` (`Pianoer.Core/Rendering/GrandStaffLayout.cs`) is a single text glyph pushed a fixed clearance outside the note/stem/beam. The tuplet-support plan added a second instance of the identical pattern (`GrandStaffGlyphKind.Tuplet`, `AddTupletGlyph` in `GrandStaffSceneBuilder.cs`). This is the direct template for **articulations**, **ornaments**, and **accidental-mark** — all point-glyphs above/below a single note.
+- **Curve rendering exists but is tuned for a different shape.** `GrandStaffTie` (`X0,Y0,X1,Y1,CurveDirection,IsActive`) is rendered by `drawTie` in `Pianoer.Web/wwwroot/js/canvas.js` (~line 847) as a short, *tapered, filled* bezier between two adjacent noteheads (min/max height clamped to a couple of staff spaces, sized for a 1-note gap). A slur typically spans many notes and reads as a single *thin stroked* arc above/below the whole phrase, not a tapered tie shape — reusing `drawTie`'s exact geometry for a multi-note slur span would look wrong (over-thick, over-tall). Plan for a new `GrandStaffSlur` record + `drawSlur` function with the same X0/Y0/X1/Y1/direction shape but its own (simpler, thin-stroke) curve math, rather than reusing `drawTie`.
 - **Glissando/slide are a third, simpler shape.** Conceptually a straight (glissando: often wavy in print, but a straight line is the common simplified rendering) line directly between two specific noteheads — closer to a beam or ledger line (`drawLine`-style primitive) than to a curve. Likely its own small `GrandStaffGlissandoLine` record + straight-line draw, reusing the existing `GrandStaffLine`/`drawLine` machinery if the kind enum can express it, rather than inventing new bezier math.
 - **No existing precedent at all: arpeggiate/non-arpeggiate.** A vertical wavy line (arpeggiate) or bracket (non-arpeggiate) to the left of a *simultaneous* chord. `BuildChordGroups`/`ApplyChordLayout` (`GrandStaffSceneBuilder.cs`) already group same-onset, same-staff notes for notehead-displacement purposes — the same grouping is the right anchor for "is this note part of a chord that has an arpeggiate mark," but the vertical-wavy-line geometry itself is new and has no reusable primitive yet.
-- **Desktop renderer stays out of scope, by settled precedent, not as an open question.** `PianoMapper/Rendering/StaffRenderer.cs` (the OpenTK desktop client) does not draw ties, fermata, fingering, or the tuplet numeral today — it only draws what `ScoreNoteLayout`/`GrandStaffLayout` resolve generically (notehead, stem, accidental, barlines, cursor, stem direction). Every rich notation feature to date has shipped web-only (`PianoMapper.Web`). This plan does the same; `StaffRenderer.cs` is not touched.
+- **Desktop renderer stays out of scope, by settled precedent, not as an open question.** `Pianoer/Rendering/StaffRenderer.cs` (the OpenTK desktop client) does not draw ties, fermata, fingering, or the tuplet numeral today — it only draws what `ScoreNoteLayout`/`GrandStaffLayout` resolve generically (notehead, stem, accidental, barlines, cursor, stem direction). Every rich notation feature to date has shipped web-only (`Pianoer.Web`). This plan does the same; `StaffRenderer.cs` is not touched.
 - **Persistence needs new fields, same trick as before.** `ScoreDocumentSerializer.cs`'s private document records will need a field per new `ScoreNote` property. Old saved scores without them must still deserialize — the existing precedent (`NoteValueDocument`'s `TupletActualNotes = 1`/`TupletNormalNotes = 1` C# default parameter values, which `System.Text.Json`'s parameterized-record binding honors for a missing JSON property) is the template; verify it the same way (a literal legacy-JSON test), don't just assume it.
-- **Test conventions**, same as `tuplet-support`: `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`'s `ReadNotes(notesXml)` helper (divisions=2, wraps a bare `<note>...</note>` snippet) for reader unit tests; `PianoMapper.Tests/UnitTests/Fixtures/*.musicxml` file fixtures for whole-score round-trip tests; `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`'s `ScoreWithNotes`/`SingleNoteScore` helpers for renderer tests; `PianoMapper.Tests/JavaScript/canvas.test.mjs` and `scene-contract.test.mjs` for the JS side and its ordinal-pinning tests (`GrandStaffSceneContractTests.cs` mirrors `Clef`/`Accidental` ordinals only — a new `GrandStaffGlyphKind`/line-kind value appended at the *end* does not need a new pinning test unless canvas.js special-cases its ordinal, exactly as `Tuplet` didn't).
+- **Test conventions**, same as `tuplet-support`: `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`'s `ReadNotes(notesXml)` helper (divisions=2, wraps a bare `<note>...</note>` snippet) for reader unit tests; `Pianoer.Tests/UnitTests/Fixtures/*.musicxml` file fixtures for whole-score round-trip tests; `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`'s `ScoreWithNotes`/`SingleNoteScore` helpers for renderer tests; `Pianoer.Tests/JavaScript/canvas.test.mjs` and `scene-contract.test.mjs` for the JS side and its ordinal-pinning tests (`GrandStaffSceneContractTests.cs` mirrors `Clef`/`Accidental` ordinals only — a new `GrandStaffGlyphKind`/line-kind value appended at the *end* does not need a new pinning test unless canvas.js special-cases its ordinal, exactly as `Tuplet` didn't).
 
 ### MusicXML subtype scope (why not "everything")
 
@@ -82,15 +82,15 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Build succeeds: `rtk dotnet build PianoMapper.Core/PianoMapper.Core.csproj`
+- [x] Build succeeds: `rtk dotnet build Pianoer.Core/Pianoer.Core.csproj`
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScoreArticulation.cs` (new)
-- `PianoMapper.Core/Music/ScoreOrnament.cs` (new)
-- `PianoMapper.Core/Music/ScoreNote.cs`
+- `Pianoer.Core/Music/ScoreArticulation.cs` (new)
+- `Pianoer.Core/Music/ScoreOrnament.cs` (new)
+- `Pianoer.Core/Music/ScoreNote.cs`
 
 **Estimated scope:** Small
 
@@ -107,14 +107,14 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs`
-- `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs`
+- `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
 
 **Estimated scope:** Medium
 
@@ -129,14 +129,14 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreDocumentSerializerTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreDocumentSerializerTests"`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`
-- `PianoMapper.Tests/UnitTests/ScoreDocumentSerializerTests.cs`
+- `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`
+- `Pianoer.Tests/UnitTests/ScoreDocumentSerializerTests.cs`
 
 **Estimated scope:** Small
 
@@ -151,23 +151,23 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
 - [x] Manual screenshot check via headless Firefox (this session's working WebDriver BiDi recipe) against a small hand-authored fixture score covering all three. Done as part of the combined visual pass — see Final Checkpoint (found and fixed a real glyph-sizing bug in the process). (deferred to one combined visual pass at the end of all phases — see Final Checkpoint)
 
 **Dependencies:** Tasks 1–2
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffGlyphKind.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Web/Rendering/GrandStaffGlyphKind.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
 
 **Estimated scope:** Medium
 
 ## Checkpoint: Point Glyphs Complete
 
 - [x] All three point-glyph notations import, persist, and render correctly, with the "unrecognized subtype throws" rule proven by test.
-- [x] Full fast suite passes: `rtk dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"`
+- [x] Full fast suite passes: `rtk dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"`
 - [x] Manual screenshot reviewed before moving to the harder shapes. Done as part of the combined visual pass — see Final Checkpoint.
 
 ## Phase 2: Slur (Curve Spanning a Note Group)
@@ -184,15 +184,15 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests"`
 
 **Dependencies:** None (independent of Phase 1)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScoreNote.cs`
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs`
-- `PianoMapper.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
+- `Pianoer.Core/Music/ScoreNote.cs`
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs`
+- `Pianoer.Tests/UnitTests/MusicXmlScoreReaderTests.cs`
 
 **Estimated scope:** Medium
 
@@ -206,14 +206,14 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~ScoreDocumentSerializerTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~ScoreDocumentSerializerTests"`
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`
-- `PianoMapper.Tests/UnitTests/ScoreDocumentSerializerTests.cs`
+- `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`
+- `Pianoer.Tests/UnitTests/ScoreDocumentSerializerTests.cs`
 
 **Estimated scope:** Small
 
@@ -225,24 +225,24 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 - [x] A slur spanning 3+ notes of different pitches renders one continuous arc from the first to the last note.
 - [x] The slur arc is visually distinguishable from a tie between the same two notes (thin stroke vs. tapered fill) at the code/geometry level (`strokedPathCalls` vs `filledPathCalls` in canvas.test.mjs) — real screenshot confirmation deferred to the combined visual pass (see Final Checkpoint).
-- [~] A note with both a tie and a slur: **discovered during implementation that the printed grand-staff view does not currently draw a tie curve at all** — `GrandStaffTie`/`drawTie` are only populated by the live piano-roll `Build()` path (`PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`'s `BuildStaticScoreParts`/`ComposeScore`, i.e. the printed-score path, never sets `Ties`). Rendering ties in the printed score is a pre-existing gap outside this plan's stated scope (tie isn't one of the eight `<notations>` children this plan targets). Verified instead that slur rendering is unaffected by a note also carrying `TiesToNext` data (`BuildScore_NoteWithTieAndSlur_StillRendersSlurCorrectly`).
+- [~] A note with both a tie and a slur: **discovered during implementation that the printed grand-staff view does not currently draw a tie curve at all** — `GrandStaffTie`/`drawTie` are only populated by the live piano-roll `Build()` path (`Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`'s `BuildStaticScoreParts`/`ComposeScore`, i.e. the printed-score path, never sets `Ties`). Rendering ties in the printed score is a pre-existing gap outside this plan's stated scope (tie isn't one of the eight `<notations>` children this plan targets). Verified instead that slur rendering is unaffected by a note also carrying `TiesToNext` data (`BuildScore_NoteWithTieAndSlur_StillRendersSlurCorrectly`).
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
-- [x] `node --test PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] `node --test Pianoer.Tests/JavaScript/canvas.test.mjs`
 - [x] Manual screenshot check. Done as part of the combined visual pass — see Final Checkpoint.
 
 **Dependencies:** Tasks 5–6
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffSlur.cs` (new)
-- `PianoMapper.Web/Rendering/GrandStaffScene.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
-- `PianoMapper.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
-- `PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- `Pianoer.Web/Rendering/GrandStaffSlur.cs` (new)
+- `Pianoer.Web/Rendering/GrandStaffScene.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
+- `Pianoer.Tests/UnitTests/GrandStaffSceneBuilderTests.cs`
+- `Pianoer.Tests/JavaScript/canvas.test.mjs`
 
 **Estimated scope:** Large — **break into sub-tasks during implementation** if the slur-matching + new curve-drawing work doesn't fit one focused session (e.g. split "matching logic + GrandStaffSlur data" from "canvas.js drawSlur implementation").
 
@@ -263,16 +263,16 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~ScoreDocumentSerializerTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~ScoreDocumentSerializerTests"`
 
 **Dependencies:** None (independent of Phases 1–2)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScoreArpeggio.cs` (new)
-- `PianoMapper.Core/Music/ScoreNote.cs`
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs`
-- `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`
+- `Pianoer.Core/Music/ScoreArpeggio.cs` (new)
+- `Pianoer.Core/Music/ScoreNote.cs`
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs`
+- `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`
 - Corresponding test files
 
 **Estimated scope:** Medium
@@ -289,18 +289,18 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
-- [x] `node --test PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] `node --test Pianoer.Tests/JavaScript/canvas.test.mjs`
 - [x] Manual screenshot check. Done as part of the combined visual pass — see Final Checkpoint.
 
 **Dependencies:** Task 8
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffArpeggioMark.cs` (new)
-- `PianoMapper.Web/Rendering/GrandStaffScene.cs`
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
+- `Pianoer.Web/Rendering/GrandStaffArpeggioMark.cs` (new)
+- `Pianoer.Web/Rendering/GrandStaffScene.cs`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
 - Corresponding test files
 
 **Estimated scope:** Large — likely needs sub-tasking, same reasoning as Task 7.
@@ -322,16 +322,16 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~ScoreDocumentSerializerTests"`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~MusicXmlScoreReaderTests|FullyQualifiedName~ScoreDocumentSerializerTests"`
 
 **Dependencies:** None (independent; can reuse whatever pairing representation Task 5 settles on)
 
 **Files likely touched:**
 
-- `PianoMapper.Core/Music/ScoreGlissando.cs` (new)
-- `PianoMapper.Core/Music/ScoreNote.cs`
-- `PianoMapper.Core/Music/MusicXmlScoreReader.cs`
-- `PianoMapper.Server/Persistence/ScoreDocumentSerializer.cs`
+- `Pianoer.Core/Music/ScoreGlissando.cs` (new)
+- `Pianoer.Core/Music/ScoreNote.cs`
+- `Pianoer.Core/Music/MusicXmlScoreReader.cs`
+- `Pianoer.Server/Persistence/ScoreDocumentSerializer.cs`
 - Corresponding test files
 
 **Estimated scope:** Medium
@@ -347,16 +347,16 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 **Verification:**
 
-- [x] Focused tests pass: `rtk dotnet test PianoMapper.Tests/PianoMapper.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
-- [x] `node --test PianoMapper.Tests/JavaScript/canvas.test.mjs`
+- [x] Focused tests pass: `rtk dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter "FullyQualifiedName~GrandStaffSceneBuilderTests"`
+- [x] `node --test Pianoer.Tests/JavaScript/canvas.test.mjs`
 - [x] Manual screenshot check. Done as part of the combined visual pass — see Final Checkpoint.
 
 **Dependencies:** Task 10
 
 **Files likely touched:**
 
-- `PianoMapper.Web/Rendering/GrandStaffSceneBuilder.cs`
-- `PianoMapper.Web/wwwroot/js/canvas.js`
+- `Pianoer.Web/Rendering/GrandStaffSceneBuilder.cs`
+- `Pianoer.Web/wwwroot/js/canvas.js`
 - Corresponding test files
 
 **Estimated scope:** Medium
@@ -392,11 +392,11 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 ## Final Checkpoint
 
 - [x] Every acceptance criterion above is satisfied with recorded command output (see each task's Acceptance Criteria checkboxes above).
-- [x] Fast suite passes: `rtk dotnet test PianoMapper.slnx --filter "Category!=Integration&Category!=LiveApi"` (696 tests passed).
-- [x] Full JS suite passes: `node --test PianoMapper.Tests/JavaScript/*.test.mjs` (55 tests passed).
-- [x] Release build succeeds: `rtk dotnet build PianoMapper.slnx --configuration Release`.
+- [x] Fast suite passes: `rtk dotnet test Pianoer.slnx --filter "Category!=Integration&Category!=LiveApi"` (696 tests passed).
+- [x] Full JS suite passes: `node --test Pianoer.Tests/JavaScript/*.test.mjs` (55 tests passed).
+- [x] Release build succeeds: `rtk dotnet build Pianoer.slnx --configuration Release`.
 - [x] `rtk git diff --check` reports no whitespace errors.
-- [x] Manual screenshot check (the deferred combined visual pass from every phase above): ran the standalone Blazor app (`dotnet run --project PianoMapper.Web/PianoMapper.Web.csproj`), imported a hand-authored MusicXML fixture covering all six notation types plus fermata, and screenshotted the rendered grand staff via headless Firefox WebDriver BiDi. **Found and fixed a real bug this way**: the tenuto articulation glyph ("–", an en dash) has a near-zero `actualBoundingBoxAscent`/`Descent` in `canvas.js`'s `measureText`-based dynamic glyph sizing, which blew its computed font size up ~15x and rendered as a giant white blob overlapping the neighboring staccato/accent marks. Fixed with a floor on the measured-height divisor in `drawGlyph` (`PianoMapper.Web/wwwroot/js/canvas.js`) — a defensive clamp that protects any future flat/dash-shaped glyph, not just this one — plus swapping the staccato glyph from "•" to the better-behaved "●". Added a JS regression test (`grand staff clamps a flat glyph's computed font size instead of blowing it up`) after extending `FakeCanvasContext.measureText` to support per-character overrides. Re-verified with a second screenshot after the fix: staccato dot, tenuto dash, accent wedge, fermata, trill "tr", accidental-mark "♯", slur arc, arpeggiate wave, non-arpeggiate bracket, and the glissando line all render correctly, distinctly, and without overlap.
+- [x] Manual screenshot check (the deferred combined visual pass from every phase above): ran the standalone Blazor app (`dotnet run --project Pianoer.Web/Pianoer.Web.csproj`), imported a hand-authored MusicXML fixture covering all six notation types plus fermata, and screenshotted the rendered grand staff via headless Firefox WebDriver BiDi. **Found and fixed a real bug this way**: the tenuto articulation glyph ("–", an en dash) has a near-zero `actualBoundingBoxAscent`/`Descent` in `canvas.js`'s `measureText`-based dynamic glyph sizing, which blew its computed font size up ~15x and rendered as a giant white blob overlapping the neighboring staccato/accent marks. Fixed with a floor on the measured-height divisor in `drawGlyph` (`Pianoer.Web/wwwroot/js/canvas.js`) — a defensive clamp that protects any future flat/dash-shaped glyph, not just this one — plus swapping the staccato glyph from "•" to the better-behaved "●". Added a JS regression test (`grand staff clamps a flat glyph's computed font size instead of blowing it up`) after extending `FakeCanvasContext.measureText` to support per-character overrides. Re-verified with a second screenshot after the fix: staccato dot, tenuto dash, accent wedge, fermata, trill "tr", accidental-mark "♯", slur arc, arpeggiate wave, non-arpeggiate bracket, and the glissando line all render correctly, distinctly, and without overlap.
 - [x] Ready for review.
 
 ## Risks and Mitigations
@@ -413,7 +413,7 @@ Grouped first because they reuse the fermata/tuplet-numeral point-glyph pattern 
 
 - Every articulation/ornament subtype beyond the v1 set (staccato/tenuto/accent; trill-mark) — see Assumptions for the "throw, don't silently drop" rule for the rest.
 - `other-notation` rendering of any kind.
-- The desktop OpenTK client (`PianoMapper/Rendering/StaffRenderer.cs`) — web-only, by established precedent.
+- The desktop OpenTK client (`Pianoer/Rendering/StaffRenderer.cs`) — web-only, by established precedent.
 - Full engraving-fidelity curve/line rendering (e.g. genuinely wavy glissando lines, slur thickness/shape variation by span length) — v1 is a minimal, readable indicator, not a music-engraving-software-grade render.
 - Nested/nested-and-nested slurs beyond two independent overlapping ones (the acceptance criterion in Task 5/7 tests two, not three+).
 - Any change to Audiveris/OMR recognition, or further chasing of `gama-C-major.jpg`'s remaining `<backup>` timing error — that's a separate, already-flagged issue, unrelated to whether these notation types render once they do successfully import.

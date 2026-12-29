@@ -1,6 +1,6 @@
 # Server routes
 
-`PianoMapper.Server` hosts the browser app and the recognition APIs. The browser stores scores and all exercise sessions locally. The server has no routes for saved scores or progress.
+`Pianoer.Server` hosts the browser app and the recognition APIs. The browser stores scores and all exercise sessions locally. The server has no routes for saved scores or progress.
 
 ## Database errors
 
@@ -158,7 +158,7 @@ Behind a proxy that ends the HTTPS connection, set `ASPNETCORE_FORWARDEDHEADERS_
 
 Keep the server private. Browser origin checks and the limits on imports do not authenticate a caller. For shared hosting, restrict access, keep request bodies and credentials out of proxy logs, and isolate PDFBox and the recognizers with CPU, memory, disk and network limits. The local screen checks for printed music. It can miss disturbing content or reject legitimate scores. Audiveris still reads the original PDF after screening.
 
-The server uses ImageSharp 2.1.13. NuGet reports five advisories. [The server project](../PianoMapper.Server/PianoMapper.Server.csproj) records the affected APIs and why they are excluded from this path. Keep the decoder limited to JPEG and PNG, avoid processing ICC profiles, and review those exceptions when updating the package. [Six Labors documents the build key requirement](https://sixlabors.com/posts/security-support-and-license-enforcement/) for the patched release.
+The server uses ImageSharp 2.1.13. NuGet reports five advisories. [The server project](../Pianoer.Server/Pianoer.Server.csproj) records the affected APIs and why they are excluded from this path. Keep the decoder limited to JPEG and PNG, avoid processing ICC profiles, and review those exceptions when updating the package. [Six Labors documents the build key requirement](https://sixlabors.com/posts/security-support-and-license-enforcement/) for the patched release.
 
 See the OWASP guidance for [file uploads](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) and [document rendering](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.html).
 
