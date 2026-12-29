@@ -5230,8 +5230,8 @@ internal static class GrandStaffSceneBuilder
 
     /// <summary>
     /// Places the rows of the live staff on their canvases with one fit for all of them
-    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). Only notation moves the staves: the octave chosen for the
-    /// computer keyboard doesn't, since a note played there makes its own room when it needs any.
+    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). The reserved input range keeps staff geometry stable
+    /// across all keyboard octaves and as the visible notation changes.
     /// </summary>
     internal static GrandStaffScene[] FitLiveRows(params IReadOnlyList<GrandStaffScene> rows)
     {

@@ -1,5 +1,6 @@
 using Pianoer.Music;
 using Pianoer.Rendering;
+using Pianoer.Web.Input;
 using Pianoer.Web.Rendering;
 
 namespace Pianoer.Tests.UnitTests;
@@ -130,7 +131,8 @@ public sealed partial class GrandStaffSceneBuilderTests
             scene.Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0).ToArray();
 
         Assert.Equal(StaffLineYs(upper), StaffLineYs(lower));
-        Assert.NotEqual(StaffLineYs(emptyUpper), StaffLineYs(upper));
+        Assert.Equal(StaffLineYs(emptyUpper), StaffLineYs(upper));
+        Assert.Equal(emptyUpper.VerticalFitScale, upper.VerticalFitScale);
         AssertNotationOnTheCanvas(lower);
     }
 
@@ -164,27 +166,43 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         Assert.Equal(GetStaffLineYs(empty), GetStaffLineYs(upper));
         Assert.Equal(GetStaffLineYs(empty), GetStaffLineYs(lower));
-        Assert.Equal(1, upper.VerticalFitScale);
+        Assert.Equal(empty.VerticalFitScale, upper.VerticalFitScale);
     }
 
-    [Fact]
-    public void BuildLivePair_PlayedNoteAboveTheCanvas_LowersTheStavesOnlyAsFarAsItNeeds()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(21)]
+    [InlineData(108)]
+    [InlineData(122)]
+    [InlineData(126)]
+    [InlineData(127)]
+    public void BuildLivePair_ExtremePitch_KeepsTheEmptyStaffFitWhileHeldReleasedAndPaged(int midiNumber)
     {
         var (empty, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
+        var cache = new LiveGrandStaffMeasureCache();
+        var timeline = new NoteTimeline();
+        PerformedNote held = timeline.Start(MidiPitchMapping.CreatePitch(midiNumber), LiveRowsTime(18));
 
-        var (upper, _) = GrandStaffSceneBuilder.BuildLivePair(
-            [LiveRowsNote(NoteLetter.C, startBeat: 1, endBeat: 2, octave: 8)],
-            LiveRowsTime(1.5),
-            LiveRowsSignature,
-            LiveRowsTempo);
+        void CheckFit(double beats, int expectedNoteCount)
+        {
+            var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair(
+                [held], LiveRowsTime(beats), LiveRowsSignature, LiveRowsTempo,
+                growsActiveNotesInBrowser: true, measureCache: cache);
+            Assert.Equal(expectedNoteCount, upper.Notes.Count + lower.Notes.Count);
+            foreach (GrandStaffScene row in new[] { upper, lower })
+            {
+                Assert.Equal(GetStaffLineYs(empty), GetStaffLineYs(row));
+                Assert.Equal(empty.VerticalFitScale, row.VerticalFitScale);
+                AssertNotationOnTheCanvas(row);
+            }
+        }
 
-        Assert.Equal(1, upper.VerticalFitScale);
-        Assert.True(GetStaffLineYs(upper).Max() < GetStaffLineYs(empty).Max());
-        double headTop = CanvasPixelY(
-            Assert.Single(upper.Notes).Y +
-            ((GrandStaffLayout.NoteHeadHalfHeightInStaffSpaces + GrandStaffLayout.NotationStrokePaddingInStaffSpaces) * GetStaffSpace(upper)),
-            ScoreCanvasMaximumHeightPixels);
-        Assert.Equal(LiveCanvasClearancePixels, headTop, 6);
+        CheckFit(19, expectedNoteCount: 1);
+        CheckFit(21, expectedNoteCount: 2);
+        timeline.Complete(held, LiveRowsTime(22));
+        CheckFit(23, expectedNoteCount: 2);
+        CheckFit(61, expectedNoteCount: 0);
     }
 
     [Theory]
@@ -201,13 +219,14 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void BuildLivePair_EmptyRows_DrawsTheStavesAtTheScoreStaffSpace()
+    public void BuildLivePair_EmptyRows_ReservesCanvasHeightWithoutChangingPixelStaffSpacing()
     {
         var (upper, lower) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
 
         double scoreStaffSpace = GrandStaffLayout.GetRenderedStaffSpace(Staff.Treble);
-        Assert.Equal(scoreStaffSpace, GetStaffSpace(upper), StaffSpaceTolerance);
-        Assert.Equal(scoreStaffSpace, GetStaffSpace(lower), StaffSpaceTolerance);
+        Assert.True(upper.VerticalFitScale < 1);
+        Assert.Equal(scoreStaffSpace, GetStaffSpace(upper) / upper.VerticalFitScale, StaffSpaceTolerance);
+        Assert.Equal(scoreStaffSpace, GetStaffSpace(lower) / lower.VerticalFitScale, StaffSpaceTolerance);
     }
 
     [Fact]
@@ -254,18 +273,22 @@ public sealed partial class GrandStaffSceneBuilderTests
         LiveRowsContent content)
     {
         var (upper, lower) = BuildLiveRowsFor(octave, content);
+        var (empty, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
 
         Assert.Equal(GetStaffSpace(upper), GetStaffSpace(lower), StaffSpaceTolerance);
+        Assert.Equal(GetStaffLineYs(empty), GetStaffLineYs(upper));
         Assert.Equal(GetStaffLineYs(upper), GetStaffLineYs(lower));
+        Assert.Equal(empty.VerticalFitScale, upper.VerticalFitScale);
     }
 
     [Fact]
-    public void BuildLivePair_EmptyRows_CentersTheStavesInTheScene()
+    public void BuildLivePair_EmptyRows_KeepBothStavesInsideTheReservedCanvas()
     {
         var (upper, _) = GrandStaffSceneBuilder.BuildLivePair([], TimeSpan.Zero);
 
         double[] staffLineYs = GetStaffLineYs(upper);
-        Assert.Equal(0, (staffLineYs.Min() + staffLineYs.Max()) / 2, 6);
+        Assert.InRange(staffLineYs.Min(), -1, 0);
+        Assert.InRange(staffLineYs.Max(), 0, 1);
     }
 
     // The octave places the notes of the keyboard's range; the other contents don't depend on it.
@@ -343,9 +366,7 @@ public sealed partial class GrandStaffSceneBuilderTests
         ((ScoreCanvasMaximumHeightPixels - (2 * CanvasMarginPixels)) / scene.VerticalFitScale) + (2 * CanvasMarginPixels);
 
     /// <summary>
-    /// Every note head, stem, ledger line, accidental and note name must stay clear of the canvas edge. The live scene
-    /// carries no stem end, so the stem reaches the same three staff spaces the canvas draws it, toward the middle of its
-    /// staff.
+    /// Every note head, stem, ledger line, accidental, tie and note name must stay clear of the canvas edge.
     /// </summary>
     private static void AssertNotationOnTheCanvas(GrandStaffScene scene)
     {
@@ -361,7 +382,8 @@ public sealed partial class GrandStaffSceneBuilderTests
             Add($"{note.Label} head bottom", note.Y - noteHeadHalfHeight);
             if (note.HasStem)
             {
-                Add($"{note.Label} stem end", note.Y + (note.StemDirection == StemDirection.Up ? stemLength : -stemLength));
+                Add($"{note.Label} stem end", note.StemEndY ??
+                    note.Y + (note.StemDirection == StemDirection.Up ? stemLength : -stemLength));
             }
 
             if (note.LabelY is { } labelY)
@@ -381,6 +403,14 @@ public sealed partial class GrandStaffSceneBuilderTests
             var ink = GrandStaffSceneBuilder.GetAccidentalInk(accidental.Text);
             Add($"{accidental.Text} top", accidental.Y + (ink.Above * staffSpace));
             Add($"{accidental.Text} bottom", accidental.Y - (ink.Below * staffSpace));
+        }
+
+        foreach (var tie in scene.Ties)
+        {
+            double reach = GrandStaffTiePlacement.GetReachInStaffSpaces(tie) * staffSpace;
+            Add("tie edge", tie.CurveDirection == StemDirection.Up
+                ? Math.Max(tie.Y0, tie.Y1) + reach
+                : Math.Min(tie.Y0, tie.Y1) - reach);
         }
 
         const double tolerance = 1e-6;

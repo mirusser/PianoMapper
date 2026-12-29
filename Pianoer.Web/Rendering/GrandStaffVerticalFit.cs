@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Pianoer.Music;
 using Pianoer.Rendering;
+using Pianoer.Web.Input;
 
 namespace Pianoer.Web.Rendering;
 
@@ -41,6 +42,12 @@ internal sealed class GrandStaffVerticalFit
     private const double TextGlyphHalfHeightPixels = 9;
     // A stem without an end of its own (an unbeamed, unimported note) is canvas.js's 3.5 staff spaces long.
     private const double DefaultStemLengthInStaffSpaces = 3.5;
+
+    // Reserve room for the entire MIDI input range, which also includes every computer-piano octave and on-screen key.
+    // A chord can turn its shared stem outward, so allow a full stem and stroke beyond either extreme; this also clears
+    // accidentals, ledger lines and outward ties. No visible note is needed to establish these bounds.
+    private static readonly InkEdge liveInputTop = GetLiveInputEdge(127, 1);
+    private static readonly InkEdge liveInputBottom = GetLiveInputEdge(0, -1);
 
     private GrandStaffVerticalFit(double scale, double offset)
     {
@@ -125,16 +132,16 @@ internal sealed class GrandStaffVerticalFit
     }
 
     /// <summary>
-    /// The one fit for the rows of the live staff, so their staves keep one size and stay in step: the staves stand in the
-    /// middle of their canvases, and move or shrink only when the played notes of either row need the room.
+    /// The one fit for the rows of the live staff. Reserve the playable range even when both rows are empty, so keys
+    /// entering or leaving the visible measures cannot move the staves or resize their canvases.
     /// </summary>
     internal static GrandStaffVerticalFit CreateForLiveRows(IReadOnlyList<GrandStaffScene> rows)
     {
         double[] staffLineYs =
             [.. rows[0].Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0)];
         double centerY = (staffLineYs.Min() + staffLineYs.Max()) / 2;
-        var topEdges = new List<InkEdge>();
-        var bottomEdges = new List<InkEdge>();
+        var topEdges = new List<InkEdge> { liveInputTop };
+        var bottomEdges = new List<InkEdge> { liveInputBottom };
         foreach (GrandStaffScene row in rows)
         {
             if (row.LiveParts is not { } parts)
@@ -156,6 +163,15 @@ internal sealed class GrandStaffVerticalFit
             topEdges.Select(edge => edge with { Y = edge.Y - centerY }),
             bottomEdges.Select(edge => edge with { Y = edge.Y - centerY }));
         return new GrandStaffVerticalFit(fit.Scale, fit.Map(-centerY));
+    }
+
+    private static InkEdge GetLiveInputEdge(int midiNumber, int direction)
+    {
+        StaffPlacement position = GrandStaffLayout.GetLivePosition(MidiPitchMapping.CreatePitch(midiNumber));
+        double y = GrandStaffLayout.SeparateStaffY(position.Y, position.Staff);
+        double reach = GrandStaffLayout.StemLength +
+            (GrandStaffLayout.NotationStrokePaddingInStaffSpaces * GrandStaffLayout.GetRenderedStaffSpace(position.Staff));
+        return new InkEdge(y + (direction * reach));
     }
 
     private static InkExtrema GetInkExtrema(GrandStaffScene scene)

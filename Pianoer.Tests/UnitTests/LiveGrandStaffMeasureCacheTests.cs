@@ -89,7 +89,7 @@ public sealed class LiveGrandStaffMeasureCacheTests
     }
 
     [Fact]
-    public void BuildLivePair_VerticalFitChanges_RemapsPreviouslyCachedMeasuresOnBothRows()
+    public void BuildLivePair_ExtremeNotes_KeepPreviouslyCachedMeasuresOnBothRows()
     {
         var cache = new LiveGrandStaffMeasureCache();
         PerformedNote middle = Note(0.1, 0.3);
@@ -100,10 +100,10 @@ public sealed class LiveGrandStaffMeasureCacheTests
             TimeSpan.FromSeconds(2.2), TimeSpan.FromSeconds(2.4));
         var (upper, lower) = Build([middle, high, low], 2.5, cache);
 
-        Assert.NotEqual(firstUpper.VerticalFitScale, upper.VerticalFitScale);
+        Assert.Equal(firstUpper.VerticalFitScale, upper.VerticalFitScale);
         Assert.Equal(upper.VerticalFitScale, lower.VerticalFitScale);
-        Assert.NotSame(firstUpper.LiveParts!.Measures[0], upper.LiveParts!.Measures[0]);
-        Assert.NotSame(firstLower.LiveParts!.Measures[0], lower.LiveParts!.Measures[0]);
+        Assert.Same(firstUpper.LiveParts!.Measures[0], upper.LiveParts!.Measures[0]);
+        Assert.Same(firstLower.LiveParts!.Measures[0], lower.LiveParts!.Measures[0]);
         AssertEquivalent(Build([middle, high, low], 2.5), Build([middle, high, low], 2.5, cache));
     }
 

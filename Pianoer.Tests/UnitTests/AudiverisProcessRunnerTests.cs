@@ -89,7 +89,7 @@ public sealed class AudiverisProcessRunnerTests
 
             var exception = await Assert.ThrowsAnyAsync<Exception>(() => run);
             Assert.Equal(isTimeout, exception is TimeoutException);
-            Assert.False(IsRunning((await File.ReadAllTextAsync(started)).Trim()));
+            Assert.False(HoldsMemory((await File.ReadAllTextAsync(started)).Trim()));
         }
         finally
         {
@@ -116,12 +116,12 @@ public sealed class AudiverisProcessRunnerTests
         Assert.Equal("problem\n", result.StandardError);
     }
 
-    // A process that has ended stays in the list as a zombie until its new parent notices.
-    private static bool IsRunning(string processId)
+    // Linux frees the memory of a killed process, then closes its pipes, and only then stops listing it as running.
+    private static bool HoldsMemory(string processId)
     {
         try
         {
-            return !File.ReadAllText($"/proc/{processId}/stat").Contains(") Z ", StringComparison.Ordinal);
+            return !File.ReadAllText($"/proc/{processId}/statm").StartsWith("0 ", StringComparison.Ordinal);
         }
         catch (IOException)
         {

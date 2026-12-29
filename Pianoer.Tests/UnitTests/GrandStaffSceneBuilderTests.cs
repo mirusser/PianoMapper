@@ -3515,7 +3515,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     }
 
     [Fact]
-    public void FitLiveRows_ContentThatFitsAtScoreScale_IsNotEnlarged()
+    public void FitLiveRows_ReservedCanvasHeight_PreservesPixelSpacing()
     {
         var scene = new GrandStaffScene(
             [
@@ -3527,7 +3527,7 @@ public sealed partial class GrandStaffSceneBuilderTests
 
         var fittedScene = GrandStaffSceneBuilder.FitLiveRows(scene)[0];
 
-        Assert.Equal(0.1, fittedScene.Lines[1].Y0 - fittedScene.Lines[0].Y0, 9);
+        Assert.Equal(0.1, (fittedScene.Lines[1].Y0 - fittedScene.Lines[0].Y0) / fittedScene.VerticalFitScale, 9);
     }
 
     [Fact]

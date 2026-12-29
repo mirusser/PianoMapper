@@ -98,6 +98,18 @@ const readLine = () => {
 };
 const isKeyDown = () => document.querySelector(".piano-key-active") !== null;
 
+// Sample a column in each row's clef area, away from the played notes. The pixels include the actual staff
+// lines, so this catches a vertical translation as well as a canvas resize (including movement of the second row).
+const readStaffGeometry = () => {
+    const canvases = [...document.querySelectorAll(".score-canvas-layer canvas")];
+    const top = canvases[0].getBoundingClientRect().top;
+    return canvases.map(canvas => {
+        const bounds = canvas.getBoundingClientRect();
+        const column = canvas.getContext("2d").getImageData(Math.floor(canvas.width * 0.09), 0, 1, canvas.height).data;
+        return { height: bounds.height, top: bounds.top - top, staffPixels: btoa(String.fromCharCode(...column)) };
+    });
+};
+
 const checkLineWaits = async ({ page, read }, start, when) => {
     for (let look = 0; look < 4; look++) {
         assert.equal(await read(readLine), start, `The line stands at the first beat ${when}.`);
@@ -121,6 +133,8 @@ for (const size of sizes) {
         await allowed.waitUntil(isAudioOn, `audio starts by itself ${at}`);
         await allowed.page.waitForTimeout(1000);
         const start = await allowed.read(readLine);
+        const initialGeometry = await allowed.read(readStaffGeometry);
+        assert.equal(initialGeometry.length, 2);
         assert.ok(start > 0, `The line is on the staff ${at}.`);
         await checkLineWaits(allowed, start, `before the first key ${at}`);
         assert.deepEqual(await allowed.read(() => window.shownNotices), [], `Nothing to tell when audio starts by itself ${at}.`);
@@ -128,9 +142,17 @@ for (const size of sizes) {
         await allowed.pressMidiKey(60);
         await checkLineRuns(allowed, start, `after a MIDI key ${at}`);
 
+        for (const note of [21, 108, 122]) {
+            await allowed.pressMidiKey(note);
+            await allowed.page.waitForTimeout(200);
+            assert.deepEqual(await allowed.read(readStaffGeometry), initialGeometry,
+                `Both staff rows keep their height and line positions after MIDI note ${note} ${at}.`);
+        }
+
         await allowed.press(".play-tools-card .button-row button");
         await allowed.page.waitForTimeout(300);
         await checkLineWaits(allowed, start, `after Clear notes ${at}`);
+        assert.deepEqual(await allowed.read(readStaffGeometry), initialGeometry, `Clearing notes keeps the reserved staff geometry ${at}.`);
         await allowed.press("[data-pitch=E4]");
         await checkLineRuns(allowed, start, `after an on-screen key ${at}`);
         assert.deepEqual(allowed.errors, []);
