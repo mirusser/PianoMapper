@@ -24,7 +24,6 @@ await context.addInitScript(() => {
     let sentNotes = [];
     const output = {
         ...createPort("piano-output", "output", piano.name),
-        clear() { },
         send(data, timestamp = performance.now()) {
             if (data[0] >> 4 === 9) {
                 sentNotes.push({ note: data[1], channel: (data[0] & 0x0f) + 1 });

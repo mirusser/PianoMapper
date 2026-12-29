@@ -8,7 +8,9 @@ public sealed class ScoreFingeringGenerationOptions
     public ScoreFingeringGenerationOptions(
         ScoreFingeringProfile? profile = null,
         IEnumerable<ScoreFingeringLock>? locks = null,
-        int maximumAlternatives = 1)
+        int maximumAlternatives = 1,
+        bool pedalThroughout = true,
+        bool suggestPedalForRolls = false)
     {
         if (maximumAlternatives is < 1 or > 3)
         {
@@ -29,6 +31,8 @@ public sealed class ScoreFingeringGenerationOptions
         Profile = profile ?? ScoreFingeringProfile.Default;
         this.locks = copiedLocks.GroupBy(@lock => @lock.Address).Select(group => group.First()).ToArray();
         MaximumAlternatives = maximumAlternatives;
+        PedalThroughout = pedalThroughout;
+        SuggestPedalForRolls = suggestPedalForRolls;
     }
 
     public ScoreFingeringProfile Profile { get; }
@@ -36,4 +40,10 @@ public sealed class ScoreFingeringGenerationOptions
     public IReadOnlyList<ScoreFingeringLock> Locks => locks;
 
     public int MaximumAlternatives { get; }
+
+    /// <summary>Interpret a sole pedal-start marking as pedal throughout the score, with chord changes.</summary>
+    public bool PedalThroughout { get; }
+
+    /// <summary>Allow a sustain-pedal roll suggestion when no written pedal span covers the chord.</summary>
+    public bool SuggestPedalForRolls { get; }
 }

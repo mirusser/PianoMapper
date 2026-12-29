@@ -83,7 +83,7 @@ test("audio initialization uses this device while the MIDI piano the learner cho
 });
 
 test("the MIDI piano's sound no longer waits once it is used", async () => {
-    const output = { id: "roland", manufacturer: "Roland", name: "Roland", state: "connected", open: () => Promise.resolve(), close: () => Promise.resolve(), send() {}, clear() {} };
+    const output = { id: "roland", manufacturer: "Roland", name: "Roland", state: "connected", open: () => Promise.resolve(), close: () => Promise.resolve(), send() {} };
     const access = { inputs: new Map(), outputs: new Map([[output.id, output]]), onstatechange: null };
     const values = {
         document: { cookie: "pianomapper-sound-source=external-midi", querySelector: () => null, querySelectorAll: () => [] },
@@ -171,7 +171,6 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
         send(data, timestamp) {
             sent.push({ data: [...data], timestamp });
         },
-        clear() {},
     };
     const access = {
         inputs: new Map(),
@@ -289,26 +288,81 @@ test("FP-10 score notes keep their spacing when the audio clock reads differentl
     });
 });
 
-test("stopping a score cancels FP-10 notes not handed over yet and ends a handed-over one right after it starts", async () => {
+test("a note ends on the MIDI piano before its key is struck again, as a browser may swap two messages for one moment", async () => {
     await withExternalMidiMetronome(async ({ sent, timers }) => {
         await scheduleScore([
-            { noteId: "score-0", frequency: 261.625565, velocity: 84, startTimeSeconds: 2.05, durationSeconds: 0.5 },
-            { noteId: "score-1", frequency: 293.664768, velocity: 84, startTimeSeconds: 3, durationSeconds: 0.5 },
+            { noteId: "other-key", frequency: graceNoteD, startTimeSeconds: 3, durationSeconds: 0.5 },
+            { noteId: "first", frequency: middleC, startTimeSeconds: 3, durationSeconds: 0.5 },
+            // The other hand holds the same key, also when it is struck a second time, up to the third.
+            { noteId: "held", frequency: middleC, startTimeSeconds: 3, durationSeconds: 1 },
+            { noteId: "second", frequency: middleC, startTimeSeconds: 3.5, durationSeconds: 0.5 },
+            // Both hands strike it together, for less than the gap.
+            { noteId: "short", frequency: middleC, startTimeSeconds: 4, durationSeconds: 0.018 },
+            { noteId: "short-too", frequency: middleC, startTimeSeconds: 4, durationSeconds: 0.018 },
+            { noteId: "last", frequency: middleC, startTimeSeconds: 4.018, durationSeconds: 0.5 },
         ]);
-        const noteOnTimestamp = sent[0].timestamp;
-
-        stopScore();
+        const scoreStart = 5000 + 1000;
         timers.runAll();
 
-        // Firefox cannot take back a message once it is on the port (MIDIOutput.clear() drops nothing), so the C4 already
-        // handed over is ended 1 ms after it starts, and D4 is never sent.
-        assert.deepEqual(sent.map(message => message.data), [
-            [0x93, 60, 84],
-            [0x83, 60, 0],
-            [0xb3, 123, 0],
-        ]);
-        assert.equal(sent[1].timestamp, noteOnTimestamp + 1);
+        const getTimes = (status, key) => sent
+            .filter(message => message.data[0] === status && message.data[1] === key)
+            .map(message => Math.round(message.timestamp - scoreStart))
+            .sort((left, right) => left - right);
+        assert.deepEqual(getTimes(0x93, 60), [0, 500, 1000, 1018]);
+        // 20 ms, but never more than half of the note, so a short one still sounds.
+        assert.deepEqual(getTimes(0x83, 60), [480, 980, 1009, 1518]);
+        assert.deepEqual(getTimes(0x83, 62), [500]);
+        stopScore();
     });
+});
+
+test("two notes on one key are one strike on the MIDI piano, or two if they start apart, and it sounds until the longer one ends", async () => {
+    for (const [name, notes, strikes, releases] of [
+        ["struck together", [[0, 0.5], [0, 2]], [0], [2000]],
+        ["struck together, a rounding apart", [[0, 2], [0.0000001, 0.5]], [0], [2000]],
+        ["struck again while it is held, for less than that", [[0, 2], [0.5, 0.5]], [0, 500], [480, 2000]],
+        ["struck again while it is held, for longer", [[0, 1], [0.5, 1]], [0, 500], [480, 1500]],
+        ["struck again twice while it is held", [[0, 2], [0.5, 0.25], [1, 0.25]], [0, 500, 1000], [480, 980, 2000]],
+        ["struck again after both ended", [[0, 0.5], [0, 1], [1.5, 0.5]], [0, 1500], [1000, 2000]],
+    ]) {
+        await withExternalMidiMetronome(async ({ sent, timers }) => {
+            await scheduleScore(notes.map(([start, durationSeconds], index) => (
+                { noteId: `score-${index}`, frequency: middleC, startTimeSeconds: 3 + start, durationSeconds })));
+            timers.runAll();
+
+            const scoreStart = 5000 + 1000;
+            const getTimes = status => sent.filter(message => message.data[0] === status)
+                .map(message => Math.round(message.timestamp - scoreStart)).sort((left, right) => left - right);
+            assert.deepEqual({ strikes: getTimes(0x93), releases: getTimes(0x83) }, { strikes, releases }, name);
+            stopScore();
+        });
+    }
+});
+
+test("stopping a score cancels FP-10 notes not handed over yet and ends a handed-over one right after it starts", async () => {
+    // The C4 is due at 5050. It is stopped before that, and just after, when a busy browser may not have sent it yet.
+    for (const [stopTime, releaseTime] of [[5000, 5070], [5050.5, 5070.5]]) {
+        await withExternalMidiMetronome(async ({ sent, timers, elapse }) => {
+            await scheduleScore([
+                { noteId: "score-0", frequency: 261.625565, velocity: 84, startTimeSeconds: 2.05, durationSeconds: 0.5 },
+                { noteId: "score-1", frequency: 293.664768, velocity: 84, startTimeSeconds: 3, durationSeconds: 0.5 },
+            ]);
+
+            elapse(stopTime - 5000);
+            stopScore();
+            timers.runAll();
+
+            // No browser can take back a message once it is on the port (Chromium has no MIDIOutput.clear(), and Firefox's drops
+            // nothing), so the C4 already handed over is ended after it starts, and D4 is never sent. A release for a time
+            // that is past goes out at once, and could overtake a strike that is late.
+            assert.deepEqual(sent.map(message => message.data), [
+                [0x93, 60, 84],
+                [0x83, 60, 0],
+                [0xb3, 123, 0],
+            ]);
+            assert.equal(Math.round(sent[1].timestamp * 10) / 10, releaseTime);
+        });
+    }
 });
 
 test("the metronome on the page lights up with the clicks that are handed over, until it is stopped", async () => {
@@ -951,7 +1005,6 @@ async function withExternalMidiMetronome(run) {
         send(data, timestamp) {
             sent.push({ data: [...data], timestamp });
         },
-        clear() {},
     };
     const access = {
         inputs: new Map(),

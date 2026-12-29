@@ -49,8 +49,11 @@ public static class ScoreFingeringGenerator
         options ??= new ScoreFingeringGenerationOptions();
         ValidateHands(score);
         IReadOnlyDictionary<ScoreFingeringNoteAddress, int> locks = ValidateLocks(score, options.Locks);
-        IReadOnlyList<HandPath> right = GenerateHand(score, Staff.Treble, options, locks);
-        IReadOnlyList<HandPath> left = GenerateHand(score, Staff.Bass, options, locks);
+        IReadOnlyList<ScorePedalSpan> pedalSpans = GetPedalSpans(score, options.PedalThroughout);
+        // Null means that an unwritten pedal is not available as a playing suggestion.
+        IReadOnlyList<double>? writtenPedalReleases = options.SuggestPedalForRolls ? GetWrittenPedalReleases(score) : null;
+        IReadOnlyList<HandPath> right = GenerateHand(score, Staff.Treble, options, locks, pedalSpans, writtenPedalReleases);
+        IReadOnlyList<HandPath> left = GenerateHand(score, Staff.Bass, options, locks, pedalSpans, writtenPedalReleases);
         WholePath[] paths = right
             .SelectMany(rightPath => left.Select(leftPath => Combine(rightPath, leftPath)))
             .OrderBy(path => path.Cost)
@@ -63,7 +66,7 @@ public static class ScoreFingeringGenerator
             .Select((path, index) => new ScoreFingeringAlternative(
                 Apply(score, path.Fingers),
                 path.Cost,
-                Explain(path, paths[0], index)))
+                Explain(path, paths[0], index)) { RolledChords = path.Rolls })
             .ToArray();
         return new ScoreFingeringGenerationResult(alternatives[0].Score, alternatives);
     }
@@ -76,7 +79,9 @@ public static class ScoreFingeringGenerator
             fingers.Add(address, finger);
         }
 
-        return new WholePath(fingers, right.Cost + left.Cost, right.StretchCost + left.StretchCost, Signature(fingers));
+        ScoreFingeringRoll[] rolls = right.Rolls.Concat(left.Rolls)
+            .OrderBy(roll => roll.Address.MeasureIndex).ThenBy(roll => roll.Address.NoteIndex).ToArray();
+        return new WholePath(fingers, right.Cost + left.Cost, right.StretchCost + left.StretchCost, Signature(fingers), rolls);
     }
 
     private static string Explain(WholePath path, WholePath best, int index)
@@ -98,15 +103,18 @@ public static class ScoreFingeringGenerator
         Score score,
         Staff hand,
         ScoreFingeringGenerationOptions options,
-        IReadOnlyDictionary<ScoreFingeringNoteAddress, int> locks)
+        IReadOnlyDictionary<ScoreFingeringNoteAddress, int> locks,
+        IReadOnlyList<ScorePedalSpan> pedalSpans,
+        IReadOnlyList<double>? writtenPedalReleases)
     {
         IReadOnlyList<PhysicalNote> notes = CreatePhysicalNotes(score, hand, locks);
         if (notes.Count == 0)
         {
-            return [new HandPath(new Dictionary<ScoreFingeringNoteAddress, int>(), 0, 0)];
+            return [new HandPath(new Dictionary<ScoreFingeringNoteAddress, int>(), 0, 0, [])];
         }
 
-        IReadOnlyList<Event> events = CreateEvents(notes);
+        List<Event> events = CreateEvents(notes);
+        var rolls = new List<ScoreFingeringRoll>();
         FingeringHandProfile profile = options.Profile.GetHand(hand);
         var states = new List<State> { State.Empty };
         long sequence = 0;
@@ -124,14 +132,18 @@ public static class ScoreFingeringGenerator
                 {
                     candidateSet = CreateCandidates(current, held, hand, profile);
                     candidatesByHeld.Add(heldKey, candidateSet);
-                    infeasibility ??= candidateSet.Reason;
+                    if (candidateSet.Reason is { } reason &&
+                        (infeasibility is null || (reason.AllowsRoll && !infeasibility.AllowsRoll)))
+                    {
+                        infeasibility = reason;
+                    }
                 }
 
                 foreach (Candidate candidate in candidateSet.Candidates)
                 {
                     double cost = state.Cost + candidate.Cost + (state.Last is null
                         ? BoundaryCost(events, eventIndex, candidate.Attack, isStart: true, hand)
-                        : TransitionCost(state.Last, candidate.Attack, score.Tempo, hand));
+                        : TransitionCost(state.Last, candidate.Attack, score.Tempo, hand, current.IsRollContinuation));
                     AddState(
                         nextByState,
                         new State(
@@ -148,6 +160,17 @@ public static class ScoreFingeringGenerator
 
             if (nextByState.Count == 0)
             {
+                if (infeasibility is { AllowsRoll: true } && CanRoll(current, pedalSpans, writtenPedalReleases))
+                {
+                    // Only expand a chord when no simultaneous fingering reaches it. The original notes and
+                    // addresses are kept; the earlier attacks in the roll release their keys under the pedal.
+                    rolls.Add(new ScoreFingeringRoll(hand, current.Pitches[0].Notes[0].Locations[0].Address));
+                    events.RemoveAt(eventIndex);
+                    events.InsertRange(eventIndex, Roll(current));
+                    eventIndex--;
+                    continue;
+                }
+
                 throw Infeasible(
                     infeasibility?.Address ?? current.Pitches[0].Notes[0].Locations[0].Address,
                     hand,
@@ -158,7 +181,7 @@ public static class ScoreFingeringGenerator
         }
 
         return states
-            .Select(state => ToHandPath(notes, state, BoundaryCost(events, events.Count - 1, state.Last!, isStart: false, hand)))
+            .Select(state => ToHandPath(notes, state, BoundaryCost(events, events.Count - 1, state.Last!, isStart: false, hand), rolls))
             .OrderBy(path => path.Cost)
             .ThenBy(path => Signature(path.Fingers), StringComparer.Ordinal)
             .GroupBy(path => Signature(path.Fingers), StringComparer.Ordinal)
@@ -167,7 +190,8 @@ public static class ScoreFingeringGenerator
             .ToArray();
     }
 
-    private static HandPath ToHandPath(IReadOnlyList<PhysicalNote> notes, State state, double boundaryCost)
+    private static HandPath ToHandPath(IReadOnlyList<PhysicalNote> notes, State state, double boundaryCost,
+        IReadOnlyList<ScoreFingeringRoll> rolls)
     {
         var fingerByNote = new Dictionary<int, int>();
         for (State? step = state; step is not null; step = step.Parent)
@@ -187,7 +211,7 @@ public static class ScoreFingeringGenerator
             }
         }
 
-        return new HandPath(fingers, state.Cost + boundaryCost, state.StretchCost);
+        return new HandPath(fingers, state.Cost + boundaryCost, state.StretchCost, rolls);
     }
 
     /// <summary>
@@ -227,7 +251,7 @@ public static class ScoreFingeringGenerator
                 [],
                 new Infeasibility(
                     excess.Notes[0].Locations[0].Address,
-                    $"The {HandSide(hand)} hand needs more than five distinct keys at once."));
+                    $"The {HandSide(hand)} hand needs more than five distinct keys at once.", AllowsRoll: true));
         }
 
         var candidates = new List<Candidate>();
@@ -263,7 +287,13 @@ public static class ScoreFingeringGenerator
 
             if (!TryGetReachCost(keys, profile, out double stretchCost))
             {
-                reason ??= new Infeasibility(firstAttack, "The configured reach limit is exceeded while the notes are held.");
+                // An ordered assignment was possible, so a stretch failure is more informative than a crossing
+                // rejected earlier while enumerating different finger permutations.
+                if (reason is not { AllowsRoll: true })
+                {
+                    reason = new Infeasibility(firstAttack, "The configured reach limit is exceeded while the notes are held.", AllowsRoll: true);
+                }
+
                 return;
             }
 
@@ -383,11 +413,14 @@ public static class ScoreFingeringGenerator
     private static double KeyColorCost(Attack attack) => attack.Keys.Where(key => key.Finger == 1 && IsBlack(key.Midi))
         .Sum(_ => attack.Keys.Count > 1 ? 0.025 : 0.1);
 
-    private static double TransitionCost(Attack previous, Attack current, Tempo tempo, Staff hand)
+    private static double TransitionCost(Attack previous, Attack current, Tempo tempo, Staff hand, bool isRollContinuation)
     {
         double thumbPass = current.Keys.Max(key => ThumbPassCostOf(Nearest(previous.Keys, key.Position), key, hand));
         double handShift = AverageHandPosition(current.Keys, hand) - AverageHandPosition(previous.Keys, hand);
-        double movement = handShift * handShift * (thumbPass > 0 ? ThumbCrossingMovementWeight : HandMovementWeight);
+        // A wide roll moves the hand along the keyboard. The scale thumb-pass discount would otherwise favor
+        // a crossed thumb and index finger on keys a twelfth apart over the natural outer-finger reach.
+        double movementWeight = thumbPass > 0 && !isRollContinuation ? ThumbCrossingMovementWeight : HandMovementWeight;
+        double movement = handShift * handShift * movementWeight;
         double availableSeconds = Math.Max(Epsilon, (current.Onset - previous.Onset) * 60 / tempo.BeatsPerMinute);
         double timeWeight = Math.Clamp(0.5 / availableSeconds, 0.5, 3);
         double noteCost = current.Keys.Sum(key => NoteTransitionCost(Nearest(previous.Keys, key.Position), key, hand)) / current.Keys.Count;
@@ -446,7 +479,67 @@ public static class ScoreFingeringGenerator
         return Math.Abs(expected - Effective(attack.Keys[0].Finger, hand)) * BoundaryFingerWeight;
     }
 
-    private static IReadOnlyList<Event> CreateEvents(IReadOnlyList<PhysicalNote> notes) => notes
+    private static IReadOnlyList<ScorePedalSpan> GetPedalSpans(Score score, bool pedalThroughout)
+    {
+        if (!pedalThroughout || ScorePedalThroughout.GetPresses(score) is not { } presses)
+        {
+            return ScorePedal.GetSpans(score);
+        }
+
+        double[] measureStarts = ScoreDerivation.GetMeasureStartBeats(score);
+        double[] boundaries = presses.SelectMany((beats, measure) => beats.Select(beat => measureStarts[measure] + beat))
+            .Append(measureStarts[^1]).Distinct().Order().ToArray();
+        return boundaries.Zip(boundaries.Skip(1), (start, end) => new ScorePedalSpan(start, end)).ToArray();
+    }
+
+    private static IReadOnlyList<double> GetWrittenPedalReleases(Score score)
+    {
+        double[] measureStarts = ScoreDerivation.GetMeasureStartBeats(score);
+        return score.Measures.SelectMany((measure, index) => (measure.Directions ?? [])
+                .Where(direction => direction.Kind is ScoreDirectionKind.PedalStop or ScoreDirectionKind.PedalChange)
+                .Select(direction => measureStarts[index] + direction.BeatOffset))
+            .ToArray();
+    }
+
+    private static bool CanRoll(Event current, IReadOnlyList<ScorePedalSpan> pedalSpans,
+        IReadOnlyList<double>? writtenPedalReleases)
+    {
+        if (current.Pitches.Count < 2 || current.Pitches.SelectMany(pitch => pitch.Notes)
+            .Any(note => note.Locations[0].Note.Arpeggio == ScoreArpeggio.NonArpeggiate))
+        {
+            return false;
+        }
+
+        // The last key remains held. Every earlier key must be sustained by the pedal until its written end.
+        double releasedEnd = current.Pitches.Take(current.Pitches.Count - 1)
+            .SelectMany(pitch => pitch.Notes).Max(note => note.End);
+        if (pedalSpans.Any(span => span.StartBeat <= current.Onset + Epsilon && span.EndBeat + Epsilon >= releasedEnd))
+        {
+            return true;
+        }
+
+        // The player can pedal an otherwise unreachable roll, independently of playback. A written release
+        // during the notes that need sustaining takes precedence over that suggestion.
+        return writtenPedalReleases is not null &&
+            !writtenPedalReleases.Any(beat => beat + Epsilon >= current.Onset && beat < releasedEnd - Epsilon);
+    }
+
+    private static IEnumerable<Event> Roll(Event current)
+    {
+        for (int index = 0; index < current.Pitches.Count; index++)
+        {
+            PitchGroup pitch = current.Pitches[index];
+            if (index < current.Pitches.Count - 1)
+            {
+                pitch = pitch with { Notes = pitch.Notes.Select(note => note with { End = current.Onset }).ToArray() };
+            }
+
+            // Internal attacks share the written beat in pitch order. No actual score timing is changed.
+            yield return new Event(current.Onset, [pitch], IsRollContinuation: index > 0);
+        }
+    }
+
+    private static List<Event> CreateEvents(IReadOnlyList<PhysicalNote> notes) => notes
         .OrderBy(note => note.Onset).ThenBy(note => note.Midi).ThenBy(note => note.Id)
         .GroupBy(note => note.Onset)
         .Select(group => new Event(
@@ -454,7 +547,7 @@ public static class ScoreFingeringGenerator
             group.GroupBy(note => note.Midi).OrderBy(pitch => pitch.Key)
                 .Select(pitch => new PitchGroup(pitch.Key, Position(pitch.Key), pitch.OrderBy(note => note.Id).ToArray()))
                 .ToArray()))
-        .ToArray();
+        .ToList();
 
     private static IReadOnlyList<PhysicalNote> CreatePhysicalNotes(
         Score score,
@@ -604,14 +697,14 @@ public static class ScoreFingeringGenerator
 
     private sealed record PhysicalNote(int Id, int Midi, double Position, double Onset, double End, IReadOnlyList<Location> Locations, int? LockedFinger, ScoreFingeringNoteAddress? LockAddress);
     private sealed record PitchGroup(int Midi, double Position, IReadOnlyList<PhysicalNote> Notes) { public Pitch Pitch => Notes[0].Locations[0].Note.Pitch; }
-    private sealed record Event(double Onset, IReadOnlyList<PitchGroup> Pitches);
+    private sealed record Event(double Onset, IReadOnlyList<PitchGroup> Pitches, bool IsRollContinuation = false);
     private sealed record Active(PhysicalNote Note, int Finger);
     private sealed record Key(int Midi, double Position, int Finger);
     private sealed record Attack(double Onset, IReadOnlyList<Key> Keys, double End);
     private sealed record Candidate(IReadOnlyList<Active> Active, IReadOnlyList<Active> New, Attack Attack, double Cost, double StretchCost);
-    private sealed record Infeasibility(ScoreFingeringNoteAddress Address, string Reason);
+    private sealed record Infeasibility(ScoreFingeringNoteAddress Address, string Reason, bool AllowsRoll = false);
     private sealed record CandidateSet(IReadOnlyList<Candidate> Candidates, Infeasibility? Reason);
     private sealed record State(IReadOnlyList<Active> Active, Attack? Last, State? Parent, IReadOnlyList<Active> Added, double Cost, double StretchCost, long Sequence) { public static State Empty { get; } = new([], null, null, [], 0, 0, 0); }
-    private sealed record HandPath(IReadOnlyDictionary<ScoreFingeringNoteAddress, int> Fingers, double Cost, double StretchCost);
-    private sealed record WholePath(IReadOnlyDictionary<ScoreFingeringNoteAddress, int> Fingers, double Cost, double StretchCost, string Signature);
+    private sealed record HandPath(IReadOnlyDictionary<ScoreFingeringNoteAddress, int> Fingers, double Cost, double StretchCost, IReadOnlyList<ScoreFingeringRoll> Rolls);
+    private sealed record WholePath(IReadOnlyDictionary<ScoreFingeringNoteAddress, int> Fingers, double Cost, double StretchCost, string Signature, IReadOnlyList<ScoreFingeringRoll> Rolls);
 }

@@ -152,12 +152,18 @@ p {
     }
 }
 
+/* Only its three lines show: the button's face appears under the pointer and while the menu is open. */
 .panel-menu-toggle {
     display: inline-grid;
     place-items: center;
     width: 2.55rem;
     padding: 0;
+    border: 0;
     anchor-name: --panel-menu;
+}
+
+.button-quiet.panel-menu-toggle:has(+ .panel-menu:popover-open) {
+    background: rgb(255 255 255 / 9%);
 }
 
 .panel-menu-icon {
@@ -473,12 +479,6 @@ p {
     height: 0.95rem;
 }
 
-.header-audio-divider {
-    width: 1px;
-    height: 2rem;
-    background: #51436c;
-}
-
 .midi-status-dot {
     width: 0.45rem;
     height: 0.45rem;
@@ -596,10 +596,6 @@ p {
 
     .page-header-brand {
         gap: 0.5rem;
-    }
-
-    .page-header-audio {
-        gap: 0.2rem;
     }
 
     .page-header-audio > .header-audio-button {
@@ -1107,6 +1103,13 @@ kbd {
 .fingering-actions > .fingering-regenerate-toggle {
     justify-content: flex-start;
     text-align: left;
+}
+
+.fingering-regenerate-toggle > .score-loading-spinner {
+    flex: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    will-change: transform;
 }
 
 .fingering-regenerate-toggle > .action-icon:last-child {

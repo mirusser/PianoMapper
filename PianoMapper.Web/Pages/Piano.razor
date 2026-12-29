@@ -414,29 +414,39 @@
                             </label>
                             <button type="button" class="fingering-regenerate-toggle"
                                     popovertarget="fingering-regenerate-menu"
+                                    aria-busy="@(isFingeringGenerating ? "true" : "false")"
                                     disabled="@isFingeringGenerating">
-                                <ActionIcon Kind="ActionIconKind.Restart" />
+                                @if (isFingeringGenerating)
+                                {
+                                    <span class="score-loading-spinner" aria-hidden="true"></span>
+                                }
+                                else
+                                {
+                                    <ActionIcon Kind="ActionIconKind.Restart" />
+                                }
                                 <span>@(isFingeringGenerating ? "Generating…" : "Regenerate")</span>
                                 <ActionIcon Kind="ActionIconKind.ChevronDown" />
                             </button>
-                            <div id="fingering-regenerate-menu" class="fingering-regenerate-popover" popover="auto" role="group" aria-label="Regenerate fingering">
-                                <button type="button" class="button-quiet"
-                                        popovertarget="fingering-regenerate-menu" popovertargetaction="hide"
-                                        disabled="@isFingeringGenerating"
-                                        title="Replace every existing fingering number and clear session locks"
-                                        @onclick="RegenerateAllFingeringsAsync">
-                                    <ActionIcon Kind="ActionIconKind.Restart" />
-                                    All fingerings
-                                </button>
-                                <button type="button" class="button-quiet"
-                                        popovertarget="fingering-regenerate-menu" popovertargetaction="hide"
-                                        disabled="@(isFingeringGenerating || !fingeringSession.HasLocks)"
-                                        title="Preserve the fingerings locked in this session"
-                                        @onclick="RegenerateLockedFingeringsAsync">
-                                    <ActionIcon Kind="ActionIconKind.Lock" />
-                                    Unlocked only
-                                </button>
-                            </div>
+                            @if (!isFingeringGenerating)
+                            {
+                                <div id="fingering-regenerate-menu" class="fingering-regenerate-popover" popover="auto" role="group" aria-label="Regenerate fingering">
+                                    <button type="button" class="button-quiet"
+                                            popovertarget="fingering-regenerate-menu" popovertargetaction="hide"
+                                            title="Replace every existing fingering number and clear session locks"
+                                            @onclick="RegenerateAllFingeringsAsync">
+                                        <ActionIcon Kind="ActionIconKind.Restart" />
+                                        All fingerings
+                                    </button>
+                                    <button type="button" class="button-quiet"
+                                            popovertarget="fingering-regenerate-menu" popovertargetaction="hide"
+                                            disabled="@(!fingeringSession.HasLocks)"
+                                            title="Preserve the fingerings locked in this session"
+                                            @onclick="RegenerateLockedFingeringsAsync">
+                                        <ActionIcon Kind="ActionIconKind.Lock" />
+                                        Unlocked only
+                                    </button>
+                                </div>
+                            }
                             @if (fingeringSession.Alternatives.Count > 1)
                             {
                                 <div class="segmented-picker labelled-picker fingering-alternatives" role="group" aria-labelledby="fingering-alternatives-heading">
@@ -459,6 +469,10 @@
                         @if (fingeringSession.Alternatives.Count > 1 && fingeringSession.SelectedAlternativeIndex > 0)
                         {
                             <p class="control-note" role="status">@fingeringSession.Alternatives[fingeringSession.SelectedAlternativeIndex].Explanation</p>
+                        }
+                        @if (fingeringSession.Alternatives.Count > 0 && fingeringSession.Alternatives[fingeringSession.SelectedAlternativeIndex].RollAdvice is { } rollAdvice)
+                        {
+                            <p class="control-note" role="status">@rollAdvice</p>
                         }
                         <p class="control-note" role="status">@fingeringGenerationStatus</p>
                     }
@@ -3897,7 +3911,7 @@
             return;
         }
 
-        if (!confirmed)
+        if (!confirmed || isFingeringGenerating || !ReferenceEquals(importedScore, sourceScore))
         {
             return;
         }
@@ -3911,14 +3925,33 @@
         fingeringGenerationStatus = "Generating fingering numbers…";
         try
         {
+            // Paint the busy button before the synchronous generator occupies the browser thread.
+            StateHasChanged();
+            if (pianoCanvas is not null)
+            {
+                await pianoCanvas.WaitForScoreCursorFrameAsync(CancellationToken.None);
+            }
+            else
+            {
+                await Task.Yield();
+            }
+
             await AbortPracticeAsync(updateStatus: false);
             await StopScorePlaybackAsync();
+            if (!ReferenceEquals(importedScore, sourceScore))
+            {
+                fingeringGenerationStatus = null;
+                return;
+            }
+
             ScoreFingeringGenerationResult generation = ScoreFingeringGenerator.GenerateAlternatives(
                 sourceScore,
                 new ScoreFingeringGenerationOptions(
                     fingeringProfileSettings.ToProfile(),
                     preserveLocks ? fingeringSession.CreateLocks() : [],
-                    maximumAlternatives: MaximumFingeringAlternatives));
+                    maximumAlternatives: MaximumFingeringAlternatives,
+                    pedalThroughout: pedalThroughout,
+                    suggestPedalForRolls: true));
             if (!preserveLocks)
             {
                 fingeringSession.ClearLocks();

@@ -81,6 +81,13 @@ const metronomeResumeLeadSeconds = 0.1;
 // handed over in full kept playing on the FP-10 after Stop. Longer than the lead a metronome starts with, so its first
 // click goes out with the start and not from a timer, which the page's work after the start held up until it was over.
 const externalMidiLeadSeconds = 0.1;
+// A score note ends this long before its key is struck again on the MIDI piano. Browsers time every message by itself, so of
+// two for the same moment the strike could arrive first, and the late release then cut the new note short. Firefox drops the
+// fraction of a millisecond from each wait, and in Chromium a fresher reading of the audio clock while a score is handed over
+// makes the notes after it earlier by up to an audio block (15 ms seen with large ones).
+const externalMidiRestrikeGapSeconds = 0.02;
+// Notes that start this close together are struck together: the times of one beat can be a rounding apart.
+const sameStrikeSeconds = 0.001;
 // A score note for the PC sounds enters the audio graph only this long before it is due. Chromium renders every started
 // note all the time, also one that is due minutes later: with a long score's thousand notes in the graph at once, a phone
 // could not render the audio in time, so the sound broke up and the audio clock, and the cursor with it, fell behind.
@@ -384,12 +391,41 @@ async function prepareScoreSound(events) {
 function createScoreNotes(events, anchorSeconds) {
     stopScore();
 
-    waitingScoreEvents = [...events];
+    waitingScoreEvents = soundSource === externalMidiSoundSource ? createKeyStrikes(events) : [...events];
     waitingScoreAnchorSeconds = anchorSeconds;
     createDueScoreNotes();
     if (waitingScoreEvents.length > 0) {
         scoreInterval = window.setInterval(createDueScoreNotes, scoreSchedulerIntervalMilliseconds);
     }
+}
+
+// What the MIDI piano's keys do for the events, which are in the order they start. The score can have two notes on one key, from
+// both hands or two voices, and the first release would end both. Struck together they are one strike. Struck while the other
+// is held, the key goes up for the restrike gap (see externalMidiRestrikeGapSeconds) and down again. Either way it stays down
+// until the longer note ends. Half of the time until the next strike always stays.
+function createKeyStrikes(events) {
+    const strikes = [];
+    const lastStrikes = new Map();
+    for (const event of events) {
+        const key = frequencyToMidiNumber(event.frequency);
+        const last = lastStrikes.get(key);
+        const secondsSinceLast = last ? event.startTimeSeconds - last.startTimeSeconds : Number.POSITIVE_INFINITY;
+        if (secondsSinceLast < sameStrikeSeconds) {
+            last.durationSeconds = Math.max(last.durationSeconds, secondsSinceLast + event.durationSeconds);
+            continue;
+        }
+
+        const strike = { ...event };
+        if (last && last.durationSeconds > secondsSinceLast - externalMidiRestrikeGapSeconds) {
+            strike.durationSeconds = Math.max(event.durationSeconds, last.durationSeconds - secondsSinceLast);
+            last.durationSeconds = Math.max(secondsSinceLast - externalMidiRestrikeGapSeconds, secondsSinceLast / 2);
+        }
+
+        lastStrikes.set(key, strike);
+        strikes.push(strike);
+    }
+
+    return strikes;
 }
 
 function createDueScoreNotes() {
@@ -744,8 +780,9 @@ function sendToExternalMidiWhenDue(note, timeSeconds, send) {
 }
 
 // Cancels what has not been handed to the FP-10 yet. A note-on already on the port cannot be taken back, so that note is
-// ended 1 ms after it starts (at once, if it already sounds). No timer stays behind: a stopped long score's thousand made
-// Firefox slower to hand over the next one.
+// ended right after it starts. Its release is never for a time that is past: a browser sends that at once, ahead of a note-on
+// that is due but still waits for its timer, and the key then sounded on. No timer stays behind: a stopped long score's
+// thousand made Firefox slower to hand over the next one.
 function silenceExternalMidiNote(note) {
     for (const timer of note.sendTimers) {
         window.clearTimeout(timer);
@@ -754,7 +791,9 @@ function silenceExternalMidiNote(note) {
     note.sendTimers.clear();
     window.clearTimeout(note.endTimer);
     if (note.noteOnTimestamp !== undefined && hasMidiOutput()) {
-        sendMidiNoteOff(note.midiNumber, note.noteOnTimestamp + 1);
+        sendMidiNoteOff(
+            note.midiNumber,
+            Math.max(note.noteOnTimestamp, performance.now()) + (externalMidiRestrikeGapSeconds * 1000));
     }
 }
 

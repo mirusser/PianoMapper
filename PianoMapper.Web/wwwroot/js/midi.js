@@ -291,7 +291,8 @@ function sendToSelectedOutput(data, timestampMilliseconds) {
 
 function silenceOutput(output) {
     const message = [controlChangeStatus, allNotesOffController, 0];
-    output.clear();
+    // Chromium has no clear().
+    output.clear?.();
     output.send(message);
     rememberSentMessage(message, 0);
 }

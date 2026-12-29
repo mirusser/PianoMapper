@@ -568,7 +568,6 @@ function createOutput(id, name, manufacturer, sent, log = [], label = id) {
         send(data, timestamp) {
             sent.push({ outputId: id, data: [...data], timestamp });
         },
-        clear() {},
     };
 }
 

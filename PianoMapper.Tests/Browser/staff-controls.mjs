@@ -581,10 +581,25 @@ const checkFingeringTools = async page => {
     await page.getByLabel("Edit fingering").check();
     await checkCard("no note chosen", "Lock fingering");
     const regenerate = page.locator(".fingering-regenerate-toggle");
+    await regenerate.evaluate(button => {
+        window.fingeringSpinnerPainted = false;
+        const observer = new MutationObserver(() => {
+            if (button.getAttribute("aria-busy") !== "true") return;
+            requestAnimationFrame(() => {
+                const spinner = button.querySelector(".score-loading-spinner");
+                window.fingeringSpinnerPainted = button.disabled && !!spinner?.checkVisibility();
+                observer.disconnect();
+            });
+        });
+        observer.observe(button, { attributes: true, childList: true });
+    });
     await regenerate.click();
     assert.ok(await page.getByRole("button", { name: "Unlocked only" }).isDisabled());
     await page.getByRole("button", { name: "All fingerings", exact: true }).click();
     await page.getByRole("button", { name: "Option 3" }).waitFor({ timeout: 30000 });
+    assert.ok(await page.evaluate(() => window.fingeringSpinnerPainted), "The generation spinner reaches a visible frame while the button is busy.");
+    assert.equal(await regenerate.locator(".score-loading-spinner").count(), 0, "The spinner is removed when generation finishes.");
+    assert.equal(await page.locator("#fingering-regenerate-menu:popover-open").count(), 0, "The regeneration menu closes after selection.");
     assert.equal(await page.locator(".status-chip").count(), 0, "Fingering generation reports its result in the panel.");
     alternativeNames = ["Preferred", "Option 2", "Option 3"];
     await checkCard("three alternatives", "Lock fingering");

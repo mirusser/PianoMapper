@@ -513,6 +513,18 @@ test("a score note holds its gain until its end where the browser has cancelAndH
     }, { hasCancelAndHold: true });
 });
 
+test("a score note on this device sounds until its key is struck again", async () => {
+    await withPianoAudio(async ({ sources }) => {
+        await scheduleScore([
+            { noteId: "score-0", frequency: 440, startTimeSeconds: 3, durationSeconds: 0.5 },
+            { noteId: "score-1", frequency: 440, startTimeSeconds: 3.5, durationSeconds: 0.5 },
+        ]);
+
+        // Only the MIDI piano needs a gap between the two.
+        assertCloseTo(sources[0].stopTimes[0], 3.5 + releaseSeconds);
+    });
+});
+
 test("stopping a score leaves a note that is already fading out to its fade", async () => {
     await withPianoAudio(async ({ context, gains, sources }) => {
         const gainCount = gains.length;

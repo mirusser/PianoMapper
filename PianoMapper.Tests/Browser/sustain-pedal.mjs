@@ -57,7 +57,6 @@ await context.addInitScript(() => {
     const sent = [];
     const output = {
         ...createPort("piano-output", "output"),
-        clear() { },
         send: (data, time = performance.now()) => sent.push({ data: [...data], time }),
     };
     const access = { inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]), onstatechange: null };
@@ -282,12 +281,18 @@ try {
     }
 
     // Like the staff and the click, it can't change what already plays, nor what a paused score goes on with.
-    await page.getByRole("button", { name: "Play score" }).first().click();
-    await page.getByRole("button", { name: "Pause score" }).first().click();
-    await page.getByRole("button", { name: "Resume score" }).first().waitFor();
-    assert.equal(await pedalThroughout.isDisabled(), true);
-    await page.getByRole("button", { name: "Stop score" }).first().click();
-    await page.waitForFunction(input => !input.disabled, await pedalThroughout.elementHandle());
+    for (const sound of ["MIDI piano", "This device"]) {
+        await chooseSound(sound);
+        await page.getByRole("button", { name: "Play score" }).first().click();
+        await page.getByRole("button", { name: "Pause score" }).first().click();
+        await page.getByRole("button", { name: "Resume score" }).first().waitFor();
+        assert.equal(await pedalThroughout.isDisabled(), true);
+        await page.getByRole("button", { name: "Resume score" }).first().click();
+        await page.getByRole("button", { name: "Pause score" }).first().waitFor();
+        await page.getByRole("button", { name: "Stop score" }).first().click();
+        await page.getByRole("button", { name: "Play score" }).first().waitFor();
+        await page.waitForFunction(input => !input.disabled, await pedalThroughout.elementHandle());
+    }
 
     // The other staff of a timed run sounds the same, and the run is graded without it.
     await pickStaff("Practice staff", "Bass");

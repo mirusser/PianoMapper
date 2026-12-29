@@ -253,7 +253,7 @@ Turn on **Edit fingering** under **Fingering tools** (show it from the ☰ menu)
 - **Regenerate → Unlocked only** rewrites only the unlocked notes.
 - **Alternatives** offers up to two other coherent options after a regeneration. Picking one swaps its numbers in. Nothing is saved until you save the score.
 
-The generator doesn't move notes between hands, roll chords, assume pedal, or make silent finger substitutions.
+The generator keeps the written pitches, timing and hand assignments. If the reach profile cannot fit a chord, **Fingering tools** can suggest rolling it from low to high with the sustain pedal. It lists the locations where this is required. The suggestion is independent of **Pedal the whole piece** and respects written pedal releases and non-arpeggiate marks. The score's notation and playback timing stay as written. The generator does not make silent finger substitutions.
 
 ### Reach profile
 
@@ -261,7 +261,7 @@ The generator doesn't move notes between hands, roll chords, assume pedal, or ma
 
 - The unmeasured default is between a seventh and an octave for comfort, and a tenth for maximum reach. Each hand can be set independently.
 - The generator estimates the other finger-pair limits from the two selected reaches using the relative comfortable and practical maximum spans in [Parncutt et al., Table 1](https://static.uni-graz.at/fileadmin/_Persoenliche_Webseite/parncutt_richard/Pdfs/PaSlClRaDe97_FingeringModel.pdf). Adjacent fingers have much less reach than thumb and little finger. These estimates are approximate, since individual finger spans also vary. [Hand span versus interval reach](https://paskpiano.org/hand-span-versus-interval-reach/) describes the distinction between comfortable and maximum intervals.
-- The maximum is a hard limit for keys held together, including notes sustained from earlier. Going past the comfortable span only adds cost. Leaps with a released hand stay possible.
+- The maximum is a hard limit for keys held together, including notes sustained from earlier. A pedal-assisted roll releases the earlier keys while their sound is sustained. Going past the comfortable span only adds cost. Leaps with a released hand stay possible.
 - A key struck again while still held keeps the finger already on it.
 - If no fingering fits the profile, regeneration names the measure and note and leaves the score unchanged.
 - Spans saved by an earlier version retain their precise values, including fractional white-key spacings.
