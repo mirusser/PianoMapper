@@ -333,6 +333,18 @@ test("the search field's icon stands clear of the text and lets presses through 
     assert.ok(textStart >= iconEnd + 0.3, `The text starts at ${textStart}rem and the icon ends at ${iconEnd}rem.`);
 });
 
+// Browser/saved-score-list-scroll.mjs scrolls and drags them in a browser.
+test("the saved-score list hands a scroll on to the page, and on a phone only the middle of its grip takes a swipe", async () => {
+    const rules = await readRules();
+    for (const { media } of rules.filter(rule => rule.selectors.includes(".saved-score-list"))) {
+        assert.doesNotMatch(declarationsOf(rules, ".saved-score-list", media), /overscroll-behavior/,
+            "The list never keeps a scroll that it cannot use itself.");
+    }
+    const grip = declarationsOf(rules, ".saved-score-resizer", "@media (pointer: coarse)");
+    assert.match(grip, /(?<![\w-])width:\s*6rem;/);
+    assert.match(grip, /margin-inline:\s*auto;/);
+});
+
 // Browser/staff-controls.mjs measures these rows in a browser.
 test("on a phone Save score takes the width that the list's pages leave it", async () => {
     const rules = await readRules();

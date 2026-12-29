@@ -2567,6 +2567,8 @@ kbd {
     outline: none;
 }
 
+/* No overscroll-behavior: contain here, or the page stands still under a list at its end, and also under one that shows
+   all its scores. */
 .saved-score-list {
     display: grid;
     gap: 0.4rem;
@@ -2579,7 +2581,6 @@ kbd {
     box-shadow: inset 0 1px rgb(255 255 255 / 5%);
     list-style: none;
     overflow-y: auto;
-    overscroll-behavior: contain;
     scrollbar-color: #65547e #1b1534;
 }
 
@@ -2615,10 +2616,12 @@ kbd {
     margin-top: 0;
 }
 
-/* Tall enough for a finger. */
+/* Large enough for a finger, and no wider, since a swipe on the grip does not scroll the page. */
 @media (pointer: coarse) {
     .saved-score-resizer {
+        width: 6rem;
         height: 1.75rem;
+        margin-inline: auto;
     }
 }
 
