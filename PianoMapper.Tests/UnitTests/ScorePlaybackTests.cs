@@ -160,6 +160,77 @@ public sealed class ScorePlaybackTests
             GetTimes(ScorePlayback.CreateSchedule(played, TimeSpan.Zero)).Where(item => item.Pitch == D4).Select(item => item.Start));
     }
 
+    /// <summary>
+    /// At 120 BPM a quarter lasts half a second. The pedal, under the lower staff, is down from the first beat to the third:
+    /// it holds what is let go meanwhile in both hands, but not a note whose key goes up with it or one after it.
+    /// </summary>
+    [Fact]
+    public void CreateSchedule_PedalMarks_KeepNotesOfBothStavesSoundingUntilThePedalComesUp()
+    {
+        Score score = CreatePedalScore(
+            [Quarter(C4, 0), Quarter(C3, 0, Staff.Bass), Quarter(E4, 1), Quarter(G4, 2)],
+            PedalDown(0), PedalUp(2));
+
+        IReadOnlyList<ScheduledScoreEvent> schedule = ScorePlayback.CreateSchedule(score, TimeSpan.FromSeconds(3));
+
+        Assert.Equal([(C3, 1000), (C4, 1000), (E4, 500), (G4, 500)], GetSoundingLengths(schedule));
+        Assert.All(schedule, note => Assert.Equal(TimeSpan.FromSeconds(0.5), note.Duration));
+    }
+
+    [Fact]
+    public void CreateSchedule_PedalMarkWhereANoteEnds_DoesNotCatchThatNote()
+    {
+        Score score = CreatePedalScore([Quarter(C4, 0), Quarter(E4, 1), Quarter(G4, 2)], PedalDown(1), PedalUp(4));
+
+        Assert.Equal([(C4, 500), (E4, 1500), (G4, 1000)], GetSoundingLengths(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    /// <summary>A changed pedal clears the old harmony, except for a key still down, which the new pedal catches.</summary>
+    [Fact]
+    public void CreateSchedule_PedalChange_ClearsWhatNoKeyHolds()
+    {
+        ScoreNote held = new(C3, new NoteValue(4, dots: 1), 0, 0, Staff.Bass);
+        Score score = CreatePedalScore([held, Quarter(C4, 0), Quarter(E4, 1)],
+            PedalDown(0), new ScoreDirection(ScoreDirectionKind.PedalChange, 1, Staff.Bass), PedalUp(4));
+
+        Assert.Equal([(C3, 2000), (C4, 500), (E4, 1500)], GetSoundingLengths(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    /// <summary>A string struck again starts over, whichever hand strikes it. The first note ends a moment before.</summary>
+    [Fact]
+    public void CreateSchedule_KeyStruckAgainUnderThePedal_EndsTheFirstNoteThere()
+    {
+        Score score = CreatePedalScore([Quarter(C4, 0), Quarter(C4, 2, Staff.Bass)], PedalDown(0), PedalUp(4));
+
+        Assert.Equal(
+            [(C4, 1000 - ScorePlayback.RestrikeGap.TotalMilliseconds), (C4, 1000)],
+            GetSoundingLengths(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    /// <summary>A note repeated without a rest keeps its written length: the pedal adds nothing and takes nothing away.</summary>
+    [Fact]
+    public void CreateSchedule_RepeatedNoteOrUnisonUnderThePedal_KeepsItsWrittenLength()
+    {
+        Score score = CreatePedalScore([Quarter(C4, 0), Quarter(C4, 0, Staff.Bass), Quarter(C4, 1)], PedalDown(0), PedalUp(4));
+
+        Assert.Equal([(C4, 500), (C4, 500), (C4, 1500)], GetSoundingLengths(ScorePlayback.CreateSchedule(score, TimeSpan.Zero)));
+    }
+
+    /// <summary>The pedal holds a staccato note's short tap and a note cut short by the grace note after it.</summary>
+    [Fact]
+    public void CreateSchedule_StaccatoAndGraceNotesUnderThePedal_SoundOnFromWhereTheirKeysComeUp()
+    {
+        Score score = CreatePedalScore(
+            [Quarter(C4, 0) with { Articulation = ScoreArticulation.Staccato }, Quarter(E4, 1), Quarter(G4, 2)],
+            PedalDown(0), PedalUp(2));
+        score = score with { Measures = [score.Measures[0] with { GraceNotes = [Grace(D4, 2)] }] };
+
+        IReadOnlyList<ScheduledScoreEvent> schedule = ScorePlayback.CreateSchedule(score, TimeSpan.Zero);
+
+        Assert.Equal([250, 400, 100, 500], schedule.Select(note => note.Duration.TotalMilliseconds));
+        Assert.Equal([(C4, 1000), (E4, 500), (D4, 100), (G4, 500)], GetSoundingLengths(schedule));
+    }
+
     [Fact]
     public void GetDueEvents_FakeClockAdvances_ReturnsOnlyNewlyDueEvents()
     {
@@ -326,6 +397,16 @@ public sealed class ScorePlaybackTests
         ScheduledScoreEvent second = Assert.Single(schedule, item => item.Event.Pitch == secondPitch);
         Assert.Equal(TimeSpan.FromSeconds(0.5), second.DueTime);
     }
+
+    private static Score CreatePedalScore(IReadOnlyList<ScoreNote> notes, params ScoreDirection[] marks) =>
+        new("Pedal", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0, [new ScoreMeasure(notes, [], Directions: marks)]);
+
+    private static ScoreDirection PedalDown(double beatOffset) => new(ScoreDirectionKind.PedalStart, beatOffset, Staff.Bass);
+
+    private static ScoreDirection PedalUp(double beatOffset) => new(ScoreDirectionKind.PedalStop, beatOffset, Staff.Bass);
+
+    private static IEnumerable<(Pitch Pitch, double Milliseconds)> GetSoundingLengths(IEnumerable<ScheduledScoreEvent> schedule) =>
+        schedule.Select(note => (note.Event.Pitch, Math.Round(note.SoundingDuration.TotalMilliseconds, 1)));
 
     private static ScoreNote Quarter(Pitch pitch, double beatOffset, Staff staff = Staff.Treble) =>
         new(pitch, new NoteValue(4), 0, beatOffset, staff);

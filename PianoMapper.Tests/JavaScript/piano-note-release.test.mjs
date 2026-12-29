@@ -7,6 +7,7 @@ import {
     getActiveNoteCount,
     initialize,
     isAudioActive,
+    liftPedal,
     noteOff,
     noteOn,
     scheduleScore,
@@ -218,6 +219,118 @@ test("a failed sample load does not swallow a later note off for an earlier note
         assert.equal(sources.length, 1);
         assert.equal(sources[0].stopTimes.length, 1);
         assert.equal(getActiveNoteCount(), 0);
+    });
+});
+
+test("a note let go while the pedal is down sounds on until the pedal comes up", async () => {
+    for (const hasCancelAndHold of [false, true]) {
+        await withPianoAudio(async ({ context, sources, gains }) => {
+            await noteOn("key", 440, 2, false);
+            noteOff("key", 2.5, true);
+            context.currentTime = 6;
+
+            assert.deepEqual(sources[0].stopTimes, []);
+            assert.equal(getActiveNoteCount(), 1);
+
+            liftPedal(6.1);
+
+            assertCloseTo(sources[0].stopTimes[0], 6.1 + releaseSeconds);
+            assert.deepEqual(gains.at(-1).values.at(-1), [1, 6.1]);
+            assert.equal(getActiveNoteCount(), 0);
+        }, { hasCancelAndHold });
+    }
+});
+
+test("the pedal coming up leaves the keys that are still down alone", async () => {
+    await withPianoAudio(async ({ sources }) => {
+        await noteOn("held", 440, 2, false);
+
+        liftPedal(3);
+
+        assert.deepEqual(sources[0].stopTimes, []);
+        assert.equal(getActiveNoteCount(), 1);
+    });
+});
+
+test("a key struck again under the pedal ends its earlier note, whatever plays it, and no other one", async () => {
+    await withPianoAudio(async ({ context, sources }) => {
+        // One pointer after the other has the same id, here on another key.
+        await noteOn("pointer:1", 440, 2, false);
+        noteOff("pointer:1", 2.1, true);
+        await noteOn("pointer:1", 660, 2.2, false);
+        noteOff("pointer:1", 2.3, true);
+        assert.deepEqual(sources.map(source => source.stopTimes.length), [0, 0]);
+        context.currentTime = 3;
+
+        await noteOn("midi:piano:0:69", 440, 3, false);
+
+        assertCloseTo(sources[0].stopTimes[0], 3 + releaseSeconds);
+        assert.deepEqual(sources[1].stopTimes, []);
+        assert.deepEqual(sources[2].stopTimes, []);
+        assert.equal(getActiveNoteCount(), 2);
+    });
+});
+
+test("a tap under the pedal whose samples are still loading sounds until the pedal comes up", async () => {
+    await withPianoAudio(async ({ context, sources, holdLayer }) => {
+        const layer = holdLayer(slowLayerSuffix);
+        const pending = noteOn("tap", 440, 2, false, slowVelocity);
+        noteOff("tap", 2.1, true);
+        context.currentTime = 2.4;
+        layer.open();
+        await pending;
+
+        assert.deepEqual(sources[0].stopTimes, []);
+        assert.equal(getActiveNoteCount(), 1);
+
+        liftPedal(4);
+
+        assertCloseTo(sources[0].stopTimes[0], 4 + releaseSeconds);
+        assert.equal(getActiveNoteCount(), 0);
+    });
+});
+
+test("a tap under the pedal lasts until the pedal came up, also when its samples were loaded after that", async () => {
+    await withPianoAudio(async ({ context, sources, holdLayer }) => {
+        const layer = holdLayer(slowLayerSuffix);
+        const pending = noteOn("tap", 440, 2, false, slowVelocity);
+        noteOff("tap", 2.1, true);
+        liftPedal(2.3);
+        context.currentTime = 2.4;
+        layer.open();
+        await pending;
+
+        assertCloseTo(sources[0].stopTimes[0], 2.4 + 0.3 + releaseSeconds);
+        assert.equal(getActiveNoteCount(), 0);
+    });
+});
+
+test("a key struck again under the pedal while its first samples load is left with one note", async () => {
+    await withPianoAudio(async ({ context, sources, holdLayer }) => {
+        const layer = holdLayer(slowLayerSuffix);
+        const first = noteOn("key", 440, 2, false, slowVelocity);
+        noteOff("key", 2.1, true);
+        const second = noteOn("key", 440, 2.2, false, slowVelocity);
+        context.currentTime = 2.4;
+        layer.open();
+        await Promise.all([first, second]);
+
+        assert.deepEqual(sources.map(source => source.stopTimes.length), [1, 0]);
+        assert.equal(getActiveNoteCount(), 1);
+    });
+});
+
+test("clearing ends what the pedal holds, so nothing sounds on into a run", async () => {
+    await withPianoAudio(async ({ sources }) => {
+        await noteOn("key", 440, 2, false);
+        noteOff("key", 2.1, true);
+
+        clear(3);
+
+        assertCloseTo(sources[0].stopTimes[0], 3 + releaseSeconds);
+        assert.equal(getActiveNoteCount(), 0);
+        liftPedal(4);
+        assert.equal(sources[0].stopTimes.length, 1);
     });
 });
 

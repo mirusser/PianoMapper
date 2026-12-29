@@ -54,6 +54,7 @@ internal static class PageOptionsSamples
         ShowKeyColors = true,
         PlaybackStaff = Staff.Treble,
         PlayWithClick = true,
+        PedalThroughout = false,
         PlayRepeats = false,
         NoteChecking = NoteReadingMode.PitchAndHoldWithCursor,
         PracticeStaff = Staff.Bass,

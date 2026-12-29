@@ -797,6 +797,36 @@ public sealed class GraderTests
         Assert.Empty(result.GraceNotes);
     }
 
+    /// <summary>
+    /// A key that was let go early counts as held while the pedal holds its note: until the pedal comes up, or the key is
+    /// struck again. Holding too long is only judged by the key, as the pedal is meant to join notes.
+    /// </summary>
+    [Theory]
+    [InlineData(0.2, null, Verdict.Correct)]
+    [InlineData(0.2, 0.9, Verdict.Correct)]
+    [InlineData(0.2, 0.3, Verdict.TooShort)]
+    [InlineData(1.0, 6.0, Verdict.Correct)]
+    [InlineData(1.0, null, Verdict.Correct)]
+    [InlineData(1.8, 6.0, Verdict.TooLong)]
+    public void Grade_KeyReleasedUnderThePedal_IsJudgedTooShortByItsSoundAndTooLongByItsKey(
+        double keySeconds,
+        double? soundSeconds,
+        Verdict expectedVerdict)
+    {
+        ScoreEvent[] expected = CreateMelody(1, C4);
+        PerformedNote performed = Completed(C4, Anchor, TimeSpan.FromSeconds(keySeconds));
+        performed.HoldByPedal();
+        if (soundSeconds is { } end)
+        {
+            performed.EndPedalSound(Anchor + TimeSpan.FromSeconds(end));
+        }
+
+        GradingResult result = Grader.Grade(expected, Tempo, [performed], Anchor, Anchor + TimeSpan.FromSeconds(8));
+
+        Assert.Equal(expectedVerdict, Assert.Single(result.Events).Verdict);
+        Assert.Null(Grader.GetNextHoldVerdictChange(result, Tempo, Anchor + TimeSpan.FromSeconds(8)));
+    }
+
     private static ScoreGraceEvent GraceBefore(double mainOnsetBeats, Pitch pitch) =>
         new(new ScoreGraceNote(pitch, new NoteValue(8), mainOnsetBeats, Staff.Treble, HasSlash: true), mainOnsetBeats, StepsBeforeMain: 1);
 

@@ -124,6 +124,21 @@ public sealed class WebAudioSessionTests
             calls.Take(6));
     }
 
+    [Fact]
+    public async Task PedalCommands_NoteLetGoUnderThePedal_TellTheBrowserToHoldItUntilThePedalComesUp()
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+        await session.InitializeAsync();
+
+        await session.StopNoteAsync("KeyA", TimeSpan.FromSeconds(2.25), isHeldByPedal: true);
+        await session.LiftPedalAsync(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(["KeyA", 2.25, true], module.Arguments["noteOff"]!);
+        Assert.Equal([3.0], module.Arguments["liftPedal"]!);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -29,6 +29,8 @@ let masterGain;
 let analyser;
 let soundSource = defaultSoundSource;
 const activeNotes = new Map();
+// Notes whose key came up while the sustain pedal was down: they sound until it comes up, or until their key is struck again.
+const pedalHeldNotes = new Set();
 // Notes whose noteOn is still waiting for its piano samples, by note id (the latest per id): a noteOff or clear
 // arriving in that window has no active note to release, so it is remembered here and applied once the note exists.
 const pendingNotes = new Map();
@@ -196,6 +198,7 @@ export async function noteOn(
     shouldMeasureLatency,
     velocity = defaultPianoVelocity) {
     ensureReady();
+    releasePedalHeldNotes(startTimeSeconds, note => note.frequency === frequency);
     const pending = beginPendingNote(noteId, startTimeSeconds);
     let sample;
     try {
@@ -229,8 +232,14 @@ export async function noteOn(
 
     const startTime = Math.max(startTimeSeconds, audioContext.currentTime);
     const note = createNote(noteId, frequency, velocity, startTime, fullVolume, sample);
+    note.frequency = frequency;
     if (isLatestNote && pending.releaseTimeSeconds === undefined) {
-        activeNotes.set(noteId, note);
+        if (pending.isHeldByPedal) {
+            pedalHeldNotes.add(note);
+        } else {
+            activeNotes.set(noteId, note);
+        }
+
         return;
     }
 
@@ -808,15 +817,38 @@ function createNoteEnvelope(startTime, peakGain, attackSeconds) {
     return envelope;
 }
 
-export function noteOff(noteId, releaseTimeSeconds) {
+// With `isHeldByPedal` only the key comes up: the note sounds on until liftPedal.
+export function noteOff(noteId, releaseTimeSeconds, isHeldByPedal = false) {
     ensureInitialized();
     const pending = pendingNotes.get(noteId);
     if (pending) {
-        pending.releaseTimeSeconds ??= releaseTimeSeconds;
+        if (isHeldByPedal) {
+            pending.isHeldByPedal = true;
+        } else {
+            pending.releaseTimeSeconds ??= releaseTimeSeconds;
+        }
+
+        return;
+    }
+
+    if (isHeldByPedal && activeNotes.has(noteId)) {
+        pedalHeldNotes.add(activeNotes.get(noteId));
+        activeNotes.delete(noteId);
         return;
     }
 
     releaseNote(noteId, releaseTimeSeconds);
+}
+
+export function liftPedal(releaseTimeSeconds) {
+    ensureInitialized();
+    for (const pending of pendingNotes.values()) {
+        if (pending.isHeldByPedal) {
+            pending.releaseTimeSeconds ??= releaseTimeSeconds;
+        }
+    }
+
+    releasePedalHeldNotes(releaseTimeSeconds);
 }
 
 export function clear(releaseTimeSeconds) {
@@ -828,6 +860,8 @@ export function clear(releaseTimeSeconds) {
     for (const noteId of [...activeNotes.keys()]) {
         releaseNote(noteId, releaseTimeSeconds);
     }
+
+    releasePedalHeldNotes(releaseTimeSeconds);
 }
 
 export function getSchedulingLatency() {
@@ -847,7 +881,7 @@ export function getSchedulingLatency() {
 }
 
 export function getActiveNoteCount() {
-    return activeNotes.size + scheduledScoreNotes.size + waitingScoreEvents.length;
+    return activeNotes.size + pedalHeldNotes.size + scheduledScoreNotes.size + waitingScoreEvents.length;
 }
 
 export function getAnalyserNode() {
@@ -927,7 +961,7 @@ function beginPendingNote(noteId, startTimeSeconds) {
         replaced.releaseTimeSeconds ??= startTimeSeconds;
     }
 
-    const pending = { releaseTimeSeconds: undefined };
+    const pending = { releaseTimeSeconds: undefined, isHeldByPedal: false };
     pendingNotes.set(noteId, pending);
     return pending;
 }
@@ -950,6 +984,13 @@ function releaseNote(noteId, releaseTimeSeconds) {
 
     activeNotes.delete(noteId);
     releaseNodes(note, releaseTimeSeconds);
+}
+
+function releasePedalHeldNotes(releaseTimeSeconds, isReleased = () => true) {
+    for (const note of [...pedalHeldNotes].filter(isReleased)) {
+        pedalHeldNotes.delete(note);
+        releaseNodes(note, releaseTimeSeconds);
+    }
 }
 
 function releaseNodes(note, releaseTimeSeconds, onDisconnected) {

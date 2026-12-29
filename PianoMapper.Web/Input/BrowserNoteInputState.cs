@@ -7,11 +7,15 @@ namespace PianoMapper.Web.Input;
 /// <c>"key:KeyA"</c>) so MIDI, pointer/touch, and computer-key input can all drive the same timeline and command
 /// pipeline without any of them pretending to be a MIDI device. Two different sources holding the same pitch are
 /// tracked independently — each with its own note-on/off lifecycle — so releasing one never affects the other.
+/// The sustain pedal is one for all of them, as on a piano: it holds every note that is let go while it is down.
 /// <see cref="BrowserMidiInputState"/> is a thin adapter that parses MIDI-specific events into calls on this type.
 /// </summary>
 internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 {
     private readonly Dictionary<string, PerformedNote> activeNotes = new(StringComparer.Ordinal);
+    // Notes whose key is up and that only the pedal still holds.
+    private readonly List<PerformedNote> pedalHeldNotes = [];
+    private bool isPedalDown;
 
     internal int ActiveNoteCount => activeNotes.Count;
 
@@ -33,6 +37,12 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
             return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
         }
 
+        foreach (PerformedNote struckAgain in pedalHeldNotes.FindAll(held => held.Pitch.MidiNumber == pitch.MidiNumber))
+        {
+            timeline.EndPedalSound(struckAgain, eventTime);
+            pedalHeldNotes.Remove(struckAgain);
+        }
+
         PerformedNote note = timeline.Start(pitch, eventTime, velocity);
         activeNotes.Add(sourceNoteId, note);
         return new BrowserInputCommand(
@@ -45,7 +55,10 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
             velocity);
     }
 
-    /// <summary>Releases the note for <paramref name="sourceNoteId"/>. An unknown ID is a no-op, not an error.</summary>
+    /// <summary>
+    /// Releases the note for <paramref name="sourceNoteId"/>. An unknown ID is a no-op, not an error. While the pedal is
+    /// down the note is <see cref="PerformedNote.IsHeldByPedal"/> and sounds on.
+    /// </summary>
     internal BrowserInputCommand ReleaseNote(string sourceNoteId, TimeSpan eventTime)
     {
         if (!activeNotes.Remove(sourceNoteId, out PerformedNote? note))
@@ -53,7 +66,12 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
             return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
         }
 
-        timeline.Complete(note, eventTime);
+        timeline.Complete(note, eventTime, isPedalDown);
+        if (isPedalDown)
+        {
+            pedalHeldNotes.Add(note);
+        }
+
         return new BrowserInputCommand(
             BrowserInputCommandKind.NoteOff,
             IsHandled: true,
@@ -63,22 +81,51 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
             eventTime);
     }
 
-    /// <summary>Drops every active note from the timeline without completing it (e.g. a hard "clear notes").</summary>
+    /// <summary>
+    /// Moves the sustain pedal. Coming up, it ends every note it still held (<see cref="BrowserInputCommandKind.PedalUp"/>);
+    /// going down it changes nothing yet.
+    /// </summary>
+    internal BrowserInputCommand SetPedal(bool isDown, TimeSpan eventTime)
+    {
+        if (isDown == isPedalDown)
+        {
+            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+        }
+
+        isPedalDown = isDown;
+        if (isDown)
+        {
+            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+        }
+
+        EndPedalHeldNotes(eventTime);
+        return new BrowserInputCommand(BrowserInputCommandKind.PedalUp, IsHandled: true, EventTime: eventTime);
+    }
+
+    /// <summary>
+    /// Drops every active note from the timeline without completing it (e.g. a hard "clear notes") and ends those the pedal
+    /// holds. The pedal stays as it is: a foot on it is still there.
+    /// </summary>
     internal BrowserInputCommand Clear(TimeSpan eventTime)
     {
+        EndPedalHeldNotes(eventTime);
         timeline.Remove(activeNotes.Values.ToArray());
         activeNotes.Clear();
         return new BrowserInputCommand(BrowserInputCommandKind.Clear, IsHandled: true, EventTime: eventTime);
     }
 
-    /// <summary>Completes every active note at <paramref name="eventTime"/> (e.g. a source disconnecting).</summary>
+    /// <summary>
+    /// Completes every active note at <paramref name="eventTime"/> (e.g. a source disconnecting) and ends those the pedal
+    /// holds. The pedal stays as it is.
+    /// </summary>
     internal BrowserInputCommand ReleaseAll(TimeSpan eventTime)
     {
-        if (activeNotes.Count == 0)
+        if (activeNotes.Count == 0 && pedalHeldNotes.Count == 0)
         {
             return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
         }
 
+        EndPedalHeldNotes(eventTime);
         foreach (PerformedNote note in activeNotes.Values)
         {
             timeline.Complete(note, eventTime);
@@ -86,5 +133,15 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
         activeNotes.Clear();
         return new BrowserInputCommand(BrowserInputCommandKind.ReleaseHeldNotes, IsHandled: true, EventTime: eventTime);
+    }
+
+    private void EndPedalHeldNotes(TimeSpan eventTime)
+    {
+        foreach (PerformedNote note in pedalHeldNotes)
+        {
+            timeline.EndPedalSound(note, eventTime);
+        }
+
+        pedalHeldNotes.Clear();
     }
 }

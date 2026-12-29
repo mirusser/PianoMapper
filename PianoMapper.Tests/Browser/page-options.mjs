@@ -12,6 +12,13 @@ const cards = ["Staff", "Piano", "Loaded score", "Free play", "Timing", "Practic
 const rhythm = "Note reading Practice: Rhythm";
 // The measures belong to the score, and the grand staff shows quarter notes instead of the chosen rhythm.
 const notCompared = ["Loaded score: From measure", "Loaded score: To measure", rhythm];
+// A score with one "Ped." and no other pedal sign has an option of its own.
+const lonePedal = "lone-pedal";
+const lonePedalScore = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+<direction><direction-type><pedal type="start"/></direction-type></direction>
+<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, ignoreHTTPSErrors: true });
@@ -249,11 +256,24 @@ try {
     await type("Timing", "Tempo (BPM)", 61);
     const changedWithScore = await readShown(["Staff", "Loaded score"]);
     assertEveryChoiceChanged(firstWithScore, changedWithScore);
+    const pedalThroughout = card("Loaded score").getByRole("checkbox", { name: "Pedal the whole piece", exact: true });
+    assert.equal(await pedalThroughout.count(), 0, "Czerny has no pedal sign.");
+    await page.locator("#score-file").setInputFiles({
+        name: `${lonePedal}.musicxml`, mimeType: "application/xml", buffer: Buffer.from(lonePedalScore),
+    });
+    await pedalThroughout.waitFor();
+    assert.equal(await pedalThroughout.isChecked(), true);
+    await tick("Loaded score", "Pedal the whole piece");
+    await page.getByRole("button", { name: "Save score", exact: true }).click();
+    await scoreRow(lonePedal).waitFor();
     await saved();
     await open();
     assert.deepEqual(await readAll(), changed, "A score's own tempo does not become the tempo of free play.");
     await openScore();
     assert.deepEqual(await readShown(["Staff", "Loaded score"]), changedWithScore, "A reload keeps the score card's choices.");
+    await scoreRow(lonePedal).click();
+    await pedalThroughout.waitFor();
+    assert.equal(await pedalThroughout.isChecked(), false, "Also the choice that only some scores have.");
 
     // The page starts with the stored choices, so it never shows the white staff first.
     await page.addInitScript(() => {

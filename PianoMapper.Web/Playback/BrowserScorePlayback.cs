@@ -35,8 +35,8 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
 
     /// <summary>
     /// Plays a paused score on from where it paused, and returns the audio-clock time of its first beat, which lies
-    /// before the clock by the score time already played. A note that was sounding at the pause is struck again for
-    /// what is left of it.
+    /// before the clock by the score time already played. A note whose key was down at the pause is struck again for
+    /// what is left of it, but not one that only the pedal held.
     /// </summary>
     internal ValueTask<TimeSpan> ResumeAsync(Score score, CancellationToken cancellationToken = default) =>
         ResumeAsync(score, null, null, cancellationToken);
@@ -86,7 +86,7 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
                     $"score-{index}",
                     scheduledEvent.Event.Pitch.Frequency,
                     start - position,
-                    scheduledEvent.DueTime + scheduledEvent.Duration - start);
+                    scheduledEvent.DueTime + scheduledEvent.SoundingDuration - start);
             })
             .ToArray();
         TimeSpan scoreDuration = schedule.Count == 0
@@ -107,10 +107,11 @@ internal sealed class BrowserScorePlayback(IBrowserScoreAudio audio)
         anchor = scoreStart;
         pausedPosition = null;
         tempo = score.Tempo;
+        // The keys on the on-screen piano, which come up while the pedal holds the sound.
         scheduledNotes = remainingEvents.Select((scheduledEvent, index) => PerformedNote.Completed(
             scheduledEvent.Event.Pitch,
             firstEventTime + audioEvents[index].StartTime,
-            firstEventTime + audioEvents[index].StartTime + audioEvents[index].Duration)).ToArray();
+            scoreStart + scheduledEvent.DueTime + scheduledEvent.Duration)).ToArray();
         completionTime = scoreStart + scoreDuration;
         IsActive = hasMoreToPlay;
         return scoreStart;

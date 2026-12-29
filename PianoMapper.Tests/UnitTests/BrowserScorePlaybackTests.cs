@@ -309,6 +309,39 @@ public sealed class BrowserScorePlaybackTests
         Assert.Equal(TimeSpan.FromSeconds(20.05), Assert.Single(playback.GetStartedNotes(TimeSpan.FromSeconds(20.1))).StartTime);
     }
 
+    /// <summary>The sound follows the pedal, but the keys on the on-screen piano come up when the notes are let go.</summary>
+    [Fact]
+    public async Task StartAsync_NoteUnderAWrittenPedal_SoundsOnAfterItsKeyComesUp()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+
+        await playback.StartAsync(CreatePedalScore());
+
+        Assert.Equal([1.5, 1, 0.5], audio.ScheduledEvents.Select(note => note.Duration.TotalSeconds));
+        Assert.Equal(
+            [10.55, 11.05, 11.55],
+            playback.GetStartedNotes(TimeSpan.FromSeconds(12)).Select(note => note.ReleaseTime!.Value.TotalSeconds));
+        Assert.Equal(11.55, playback.GetCursorAnchor()!.Value.CompletionSeconds, 6);
+    }
+
+    /// <summary>Resuming strikes the notes again whose keys are down, not a pile of those that were only ringing on.</summary>
+    [Fact]
+    public async Task ResumeAsync_PausedUnderAWrittenPedal_StrikesOnlyTheKeysThatAreDown()
+    {
+        var audio = new FakeScoreAudio(TimeSpan.FromSeconds(10));
+        var playback = new BrowserScorePlayback(audio);
+        await playback.StartAsync(CreatePedalScore());
+        await playback.PauseAsync(TimeSpan.FromSeconds(10.8));
+
+        await playback.ResumeAsync(CreatePedalScore());
+
+        Assert.Equal(
+            [(new Pitch(NoteLetter.E, 0, 4).Frequency, 0, 0.75), (new Pitch(NoteLetter.G, 0, 4).Frequency, 0.25, 0.5)],
+            audio.ScheduledEvents.Select(note =>
+                (note.Frequency, Math.Round(note.StartTime.TotalSeconds, 6), Math.Round(note.Duration.TotalSeconds, 6))));
+    }
+
     [Fact]
     public async Task ResumeAsync_PausedBeforeTheFirstNote_SchedulesTheWholeScore()
     {
@@ -498,6 +531,22 @@ public sealed class BrowserScorePlaybackTests
             ],
             1,
             MetronomeTimbre.Sine);
+
+    // C4, E4 and G4 in quarters of half a second, with the pedal down until beat 4, and a rest to end the measure.
+    private static Score CreatePedalScore() =>
+        new("Pedal", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
+        [new ScoreMeasure(
+            [
+                new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble),
+                new ScoreNote(new Pitch(NoteLetter.E, 0, 4), new NoteValue(4), 0, 1, Staff.Treble),
+                new ScoreNote(new Pitch(NoteLetter.G, 0, 4), new NoteValue(4), 0, 2, Staff.Treble),
+            ],
+            [new ScoreRest(new NoteValue(4), 0, 3, Staff.Treble)],
+            Directions:
+            [
+                new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass),
+                new ScoreDirection(ScoreDirectionKind.PedalStop, 3, Staff.Bass),
+            ])]);
 
     private static Score CreateScore(double beatOffset) =>
         new(

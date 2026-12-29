@@ -5,6 +5,7 @@ internal enum BrowserInputCommandKind
     None,
     NoteOn,
     NoteOff,
+    PedalUp,
     Clear,
     OctaveChanged,
     PreviousMeasures,

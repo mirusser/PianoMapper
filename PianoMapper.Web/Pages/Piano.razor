@@ -284,6 +284,15 @@
                                                disabled="@(ScorePlaybackSession.IsActive || !showMetronome)" />
                                         Play with click
                                     </label>
+                                    @if (pedalledScore is not null)
+                                    {
+                                        <label class="control-checkbox">
+                                            <input type="checkbox"
+                                                   @bind="pedalThroughout"
+                                                   disabled="@(ScorePlaybackSession.IsActive || practiceCoordinator.IsActive)" />
+                                            Pedal the whole piece
+                                        </label>
+                                    }
                                 </div>
                                 @if (!showMetronome)
                                 {
@@ -820,6 +829,8 @@
     // What is played of selectedScore. Only what sounds or is graded uses it: what is drawn, edited, addressed or saved is the
     // written score (selectedScore, loadedScore, importedScore). Selection changes go through SetSelectedScoreAsync.
     private ScorePerformance? scorePerformance;
+    // The same with the pedal kept going; null unless the score's only pedal sign is a "Ped." that these measures reach.
+    private Score? pedalledScore;
     private ScorePageVisits? scorePageVisits;
     private bool hasSelectedRepeats;
     private bool isLoadedScoreInfoOpen;
@@ -915,6 +926,7 @@
     private bool showNextKeyHints;
     private bool showKeyColors;
     private bool playScoreWithClick;
+    private bool pedalThroughout = true;
     private bool playRepeats = true;
     private double manualMetronomeVolume = 1;
     private MetronomeTimbre manualMetronomeTimbre = MetronomeTimbre.Sine;
@@ -1532,6 +1544,7 @@
         ShowKeyColors = showKeyColors,
         PlaybackStaff = playbackStaff,
         PlayWithClick = playScoreWithClick,
+        PedalThroughout = pedalThroughout,
         PlayRepeats = playRepeats,
         NoteChecking = idleNoteReadingMode,
         PracticeStaff = practiceStaff,
@@ -1565,6 +1578,7 @@
         showKeyColors = options.ShowKeyColors;
         playbackStaff = options.PlaybackStaff;
         playScoreWithClick = options.PlayWithClick;
+        pedalThroughout = options.PedalThroughout;
         playRepeats = options.PlayRepeats;
         idleNoteReadingMode = options.NoteChecking;
         practiceStaff = options.PracticeStaff;
@@ -1928,6 +1942,7 @@
         {
             midiModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/midi.js");
             inputReference ??= DotNetObjectReference.Create(this);
+            await ReleaseMidiPianoAsync();
             var status = await midiModule.InvokeAsync<BrowserMidiConnectionStatus>(
                 "connect",
                 inputReference);
@@ -2274,6 +2289,7 @@
     {
         scorePageVisits = null;
         scorePerformance = null;
+        pedalledScore = null;
         hasSelectedRepeats = false;
         if (selectedScore is null || loadedScore is null)
         {
@@ -2287,9 +2303,15 @@
             selectedLastMeasure);
         hasSelectedRepeats = !followed.IsLinear;
         scorePerformance = playRepeats ? followed : ScorePerformance.CreateLinear(selectedScore);
+        pedalledScore = scorePerformance.PedalThroughout(loadedScore, selectedFirstMeasure);
         // Derived now, so that pressing Play does not wait for it.
         _ = ScoreDerivation.Flatten(scorePerformance.Played);
+        _ = ScoreDerivation.Flatten(GetSoundingScore(scorePerformance));
     }
+
+    /// <summary>What playback and the other staff in timed practice sound. The pedal changes nothing in what is graded.</summary>
+    private Score GetSoundingScore(ScorePerformance performance) =>
+        pedalThroughout && pedalledScore is not null ? pedalledScore : performance.Played;
 
     private async Task SetPlayRepeatsAsync(ChangeEventArgs eventArgs)
     {
@@ -2349,7 +2371,6 @@
             return;
         }
 
-        Score score = performance.Played;
         CancelScorePageWarmUp();
         ExitFingeringEditMode();
         await DiscardSightReadingExerciseAsync();
@@ -2385,6 +2406,7 @@
             return;
         }
 
+        Score score = GetSoundingScore(performance);
         keyboardPlaybackPulseTracker.Reset();
         ScoreClick? click = playScoreWithClick ? ExerciseClick.CreateScoreClick(score) : null;
         TimeSpan playbackAnchor = isResume
@@ -3037,16 +3059,15 @@
         midiInputState.Clear(currentTime);
         await AudioSession.ClearAsync(currentTime);
         ResetNoteReadingSession();
-        await StartTimedPracticePassAsync(score, playedScore);
+        await StartTimedPracticePassAsync(score);
         practiceTicker.Start(TickPracticeAsync, CanvasRefreshInterval);
         RefreshCanvasScene(currentTime);
         shouldShowStaff = true;
         AudioStatus = string.Empty;
     }
 
-    /// <param name="score">The practised staff of <paramref name="playedScore"/>, which is graded.</param>
-    /// <param name="playedScore">The selected measures as played, both staves.</param>
-    private async Task StartTimedPracticePassAsync(Score score, Score playedScore)
+    /// <param name="score">The practised staff of the selected measures as played, which is graded.</param>
+    private async Task StartTimedPracticePassAsync(Score score)
     {
         // Only the count-in clicks: a click for beat 1 of the run would already be on the FP-10 when the run stops it.
         await practiceCoordinator.StartAsync(
@@ -3054,9 +3075,11 @@
             GradingOptions.ForMode(idleNoteReadingMode, onTimeTolerance),
             cancellationToken => ExerciseClick.StartAsync(score, score.TimeSignature.Numerator, cancellationToken));
         // After the click, whose first beat is only the scheduling lead away: the other staff starts a measure later.
-        if (ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherPracticeStaff) is { } accompanimentStaff)
+        if (ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherPracticeStaff) is { } accompanimentStaff &&
+            scorePerformance is { } performance)
         {
-            await practiceCoordinator.PlayAccompanimentAsync(playedScore, accompanimentStaff, otherPracticeStaffVolume);
+            await practiceCoordinator.PlayAccompanimentAsync(
+                GetSoundingScore(performance), accompanimentStaff, otherPracticeStaffVolume);
         }
     }
 
@@ -4066,6 +4089,16 @@
             midiInputState.Handle(midiEvent, TimeSpan.FromSeconds(eventAudioTimeSeconds)));
     }
 
+    [JSInvokable]
+    public Task HandleSustainPedalAsync(BrowserSustainPedalEvent pedalEvent)
+    {
+        // Without audio nothing sounds yet, but the first notes will want to know where the pedal is.
+        BrowserInputCommand command = noteInputState.SetPedal(
+            pedalEvent.IsDown,
+            TimeSpan.FromSeconds(pedalEvent.EventAudioTimeSeconds ?? 0));
+        return audioClockAnchor is null ? Task.CompletedTask : ApplyInputCommandAsync(command);
+    }
+
     /// <summary>
     /// Whether a key pressed on the connected piano starts a finished timed run of the score again, as T does, instead of
     /// being played. A run finishes only once its last note's time has passed and every key is up, so the press cannot be
@@ -4147,14 +4180,21 @@
     public async Task HandleMidiConnectionChangedAsync(BrowserMidiConnectionStatus status)
     {
         UpdateMidiConnectionStatus(status);
-        TimeSpan eventTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
-        await ApplyInputCommandAsync(midiInputState.ReleaseAll(eventTime));
+        await ReleaseMidiPianoAsync();
         RefreshExternalMidiAudioStatus();
         await TakeUpWaitingMidiSoundAsync();
 
         await InvokeAsync(StateHasChanged);
+    }
+
+    // A piano that is no longer there cannot tell when its keys and its pedal come up.
+    private async Task ReleaseMidiPianoAsync()
+    {
+        TimeSpan eventTime = AudioSession.IsInitialized
+            ? await AudioSession.GetCurrentTimeAsync()
+            : TimeSpan.Zero;
+        await HandleSustainPedalAsync(new BrowserSustainPedalEvent { EventAudioTimeSeconds = eventTime.TotalSeconds });
+        await ApplyInputCommandAsync(midiInputState.ReleaseAll(eventTime));
     }
 
     [JSInvokable]
@@ -4314,6 +4354,9 @@
         {
             case BrowserInputCommandKind.None:
                 return;
+            case BrowserInputCommandKind.PedalUp:
+                await HandlePedalUpCommandAsync(command);
+                return;
             case BrowserInputCommandKind.NoteOn:
             case BrowserInputCommandKind.NoteOff:
                 Task noteTask = command.Kind == BrowserInputCommandKind.NoteOn
@@ -4453,34 +4496,50 @@
 
     private async Task HandleNoteOffCommandAsync(BrowserInputCommand command)
     {
-        Task audioTask = AudioSession.StopNoteAsync(command.NoteId!, command.EventTime).AsTask();
+        bool isHeldByPedal = command.Note?.IsHeldByPedal == true;
+        Task audioTask = AudioSession.StopNoteAsync(command.NoteId!, command.EventTime, isHeldByPedal).AsTask();
         if (IsIdleNoteCheckingActive && command.Pitch is { } releasedPitch)
         {
-            NoteReadingSession.ReleaseResult result = noteReadingSession.Release(
-                releasedPitch,
-                command.EventTime);
-            if (result.WasTracked && result.Verdict.HasValue)
-            {
-                lastNoteCheckGrade = result.Verdict;
-            }
-
-            await SaveSightReadingHistoryIfCompletedAsync();
-            if (result.IsComplete)
-            {
-                if (isNoteReadingNotice)
-                {
-                    AudioStatus = string.Empty;
-                }
-
-                await RepeatNoteCheckingIfCompleteAsync();
-                if (!noteReadingSession.IsComplete)
-                {
-                    await PulseNextPracticeHintAsync();
-                }
-            }
+            await HandleReleaseResultAsync(noteReadingSession.Release(releasedPitch, command.EventTime, isHeldByPedal));
         }
 
         await audioTask;
+    }
+
+    private async Task HandlePedalUpCommandAsync(BrowserInputCommand command)
+    {
+        Task audioTask = AudioSession.LiftPedalAsync(command.EventTime).AsTask();
+        // Without a note to grade nothing on the page changes: a timed run looks for what the pedal held on its next tick.
+        if (IsIdleNoteCheckingActive && noteReadingSession.LiftPedal(command.EventTime) is { WasTracked: true } result)
+        {
+            await HandleReleaseResultAsync(result);
+            await ShowKeyFeedbackAsync(isNoteOn: false);
+        }
+
+        await audioTask;
+    }
+
+    private async Task HandleReleaseResultAsync(NoteReadingSession.ReleaseResult result)
+    {
+        if (result.WasTracked && result.Verdict.HasValue)
+        {
+            lastNoteCheckGrade = result.Verdict;
+        }
+
+        await SaveSightReadingHistoryIfCompletedAsync();
+        if (result.IsComplete)
+        {
+            if (isNoteReadingNotice)
+            {
+                AudioStatus = string.Empty;
+            }
+
+            await RepeatNoteCheckingIfCompleteAsync();
+            if (!noteReadingSession.IsComplete)
+            {
+                await PulseNextPracticeHintAsync();
+            }
+        }
     }
 
     private async Task HandleClearCommandAsync(BrowserInputCommand command)
@@ -4666,7 +4725,7 @@
                 Score playedScore = GetNotationPerformance(selectedScore, scorePerformance)?.Played ?? selectedScore;
                 Score score = ScorePracticeSelection.FilterStaff(playedScore, practiceStaff);
                 ResetScoreWindowPair();
-                await StartTimedPracticePassAsync(score, playedScore);
+                await StartTimedPracticePassAsync(score);
                 await PulseTimedPracticeHintAsync(isRestart: true);
                 RefreshCanvasScene(practiceCoordinator.CurrentTime);
                 await InvokeAsync(StateHasChanged);

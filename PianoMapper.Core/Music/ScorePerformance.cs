@@ -10,6 +10,7 @@ namespace PianoMapper.Music;
 public sealed class ScorePerformance
 {
     private const double BeatComparisonTolerance = 1e-9;
+    private static readonly ScoreDirection[] NoDirections = [];
 
     // By reference: a note's equality compares some twenty members, and this is looked up for every verdict.
     private readonly IReadOnlyDictionary<ScoreNote, ScoreNote[]> writtenNotes;
@@ -86,11 +87,15 @@ public sealed class ScorePerformance
         var writtenNotes = new Dictionary<ScoreNote, ScoreNote[]>(ReferenceEqualityComparer.Instance);
         ScoreNote[][][] notesByMeasure = [.. selectedScore.Measures.Select(measure => GetEqualNotes(measure.Notes))];
         TimeSignature[] meters = ScoreMeters.GetMetersByMeasure(selectedScore);
+        IReadOnlyList<ScorePedalSpan> pedalSpans = ScorePedal.GetSpans(selectedScore);
+        double[] writtenStartBeats = ScoreDerivation.GetMeasureStartBeats(selectedScore);
         var measures = new ScoreMeasure[order.Length];
         for (int playedMeasure = 0; playedMeasure < order.Length; playedMeasure++)
         {
             ScoreMeasure measure = selectedScore.Measures[order[playedMeasure]];
             bool jumpsBack = playedMeasure + 1 < order.Length && order[playedMeasure + 1] <= order[playedMeasure];
+            bool startsRun = playedMeasure > 0 && order[playedMeasure] != order[playedMeasure - 1] + 1;
+            bool endsRun = playedMeasure + 1 < order.Length && order[playedMeasure + 1] != order[playedMeasure] + 1;
             var notes = new ScoreNote[measure.Notes.Count];
             for (int index = 0; index < notes.Length; index++)
             {
@@ -108,14 +113,63 @@ public sealed class ScorePerformance
                 Notes = notes,
                 Rests = [.. measure.Rests.Select(rest => rest with { MeasureIndex = playedMeasure })],
                 // The measure played before this one can be in another meter than the one written before it.
-                TimeSignature = playedMeasure > 0 && order[playedMeasure] != order[playedMeasure - 1] + 1
-                    ? meters[order[playedMeasure]]
-                    : measure.TimeSignature,
+                TimeSignature = startsRun ? meters[order[playedMeasure]] : measure.TimeSignature,
+                Directions = GetDirectionsWithPedal(measure, order[playedMeasure], startsRun, endsRun),
             };
         }
 
         Score played = selectedScore with { Measures = measures };
         return new ScorePerformance(selectedScore, played, order, CreateSegments(selectedScore, played, order), writtenNotes);
+
+        // A pedal written across a jump comes up there, and goes down again where the piece goes on under it.
+        IReadOnlyList<ScoreDirection>? GetDirectionsWithPedal(ScoreMeasure measure, int index, bool startsRun, bool endsRun)
+        {
+            double start = writtenStartBeats[index];
+            double end = writtenStartBeats[index + 1];
+            bool startsUnderPedal = startsRun && pedalSpans.Any(span =>
+                span.StartBeat <= start + BeatComparisonTolerance && span.EndBeat > start + BeatComparisonTolerance);
+            bool endsUnderPedal = endsRun && pedalSpans.Any(span =>
+                span.StartBeat < end - BeatComparisonTolerance && span.EndBeat >= end - BeatComparisonTolerance);
+            return !startsUnderPedal && !endsUnderPedal ? measure.Directions :
+            [
+                .. startsUnderPedal ? [new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass)] : NoDirections,
+                .. measure.Directions ?? [],
+                .. endsUnderPedal ? [new ScoreDirection(ScoreDirectionKind.PedalStop, end - start, Staff.Bass)] : NoDirections,
+            ];
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Played"/> with the pedal kept going from the only "Ped." of <paramref name="loadedScore"/> on, to sound in its
+    /// place (see <see cref="ScorePedalThroughout"/>). Null when that score has other pedal signs or none, or when these
+    /// measures end before the sign.
+    /// </summary>
+    /// <param name="firstMeasure">The measure of <paramref name="loadedScore"/> that <see cref="Written"/> starts with.</param>
+    public Score? PedalThroughout(Score loadedScore, int firstMeasure)
+    {
+        ArgumentNullException.ThrowIfNull(loadedScore);
+        if (ScorePedalThroughout.GetPresses(loadedScore) is not { } presses ||
+            presses[firstMeasure + Written.Measures.Count - 1].Count == 0)
+        {
+            return null;
+        }
+
+        // A "Ped." without a release lasts until the next one or its measure's end, so these alone hold the pedal through.
+        return Played with
+        {
+            Measures =
+            [
+                .. Played.Measures.Select((measure, index) => measure with
+                {
+                    Directions =
+                    [
+                        .. measure.Directions ?? [],
+                        .. presses[firstMeasure + WrittenMeasures[index]]
+                            .Select(beat => new ScoreDirection(ScoreDirectionKind.PedalStart, beat, Staff.Bass)),
+                    ],
+                }),
+            ],
+        };
     }
 
     /// <summary>The written beat at a played beat.</summary>

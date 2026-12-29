@@ -387,6 +387,118 @@ test("on the channel of the sent notes, another key, touch or time is still the 
     });
 });
 
+test("the sustain pedal reports going down and coming up once each, however many positions it sends between", async () => {
+    await withConnectedPiano(async ({ calls, receive }) => {
+        // The audio clock reads 5 s at page time 1000 ms.
+        await withAudioClock(1000, 5, () => {
+            for (const [value, timeStamp] of [[10, 100], [63, 110], [64, 120], [127, 130], [90, 140], [40, 1000], [0, 1010]]) {
+                receive([0xb0, 64, value], timeStamp);
+            }
+        });
+
+        // The first message always goes out: the page may think otherwise after a reconnect.
+        assert.deepEqual(calls, [
+            ["HandleSustainPedalAsync", { isDown: false, eventAudioTimeSeconds: 4.1 }],
+            ["HandleSustainPedalAsync", { isDown: true, eventAudioTimeSeconds: 4.12 }],
+            ["HandleSustainPedalAsync", { isDown: false, eventAudioTimeSeconds: 5 }],
+        ]);
+    });
+});
+
+test("a pedal on two channels is down until it is up on both", async () => {
+    await withConnectedPiano(async ({ calls, receive }) => {
+        receive([0xb0, 64, 127]);
+        receive([0xb1, 64, 127]);
+        receive([0xb0, 64, 0]);
+        assert.deepEqual(calls.map(([, { isDown }]) => isDown), [true]);
+
+        receive([0xb1, 64, 0]);
+
+        assert.deepEqual(calls.map(([, { isDown }]) => isDown), [true, false]);
+    });
+});
+
+test("after a change of the connection, the pedal is reported again whatever it was before", async () => {
+    await withConnectedPiano(async ({ calls, receive, access }) => {
+        receive([0xb0, 64, 127]);
+        access.onstatechange();
+        calls.length = 0;
+
+        // The page has let go of the pedal, and the foot can be on it still.
+        receive([0xb0, 64, 127]);
+        receive([0xb0, 64, 0]);
+
+        assert.deepEqual(calls.map(([method, { isDown }]) => [method, isDown]), [
+            ["HandleSustainPedalAsync", true],
+            ["HandleSustainPedalAsync", false],
+        ]);
+    });
+});
+
+for (const [name, controller] of [["all sound off", 120], ["reset all controllers", 121]]) {
+    test(`${name} lets go of the pedal`, async () => {
+        await withConnectedPiano(async ({ calls, receive }) => {
+            receive([0xb0, 64, 127]);
+
+            receive([0xb0, controller, 0]);
+
+            assert.equal(calls.at(-1)[0], "HandleSustainPedalAsync");
+            assert.equal(calls.at(-1)[1].isDown, false);
+        });
+    });
+}
+
+for (const [name, controller] of [["all sound off", 120], ["all notes off", 123], ["poly mode, which ends all notes too,", 127]]) {
+    test(`${name} releases the keys held on its channel`, async () => {
+        await withConnectedPiano(async ({ calls, receive }) => {
+            receive([0x90, 60, 80]);
+            receive([0x90, 64, 80]);
+            receive([0x80, 64, 0]);
+            receive([0x91, 67, 80]);
+            calls.length = 0;
+
+            receive([0xb0, controller, 0]);
+
+            assert.deepEqual(
+                calls.filter(([method]) => method === "HandleMidiMessageAsync").map(([, { noteId, isNoteOn }]) => [noteId, isNoteOn]),
+                [["midi:piano:0:60", false]]);
+        });
+    });
+}
+
+test("all notes off leaves the pedal down, as it is only about the keys", async () => {
+    await withConnectedPiano(async ({ calls, receive }) => {
+        receive([0xb0, 64, 127]);
+
+        receive([0xb0, 123, 0]);
+
+        assert.deepEqual(calls.map(([method, { isDown }]) => [method, isDown]), [["HandleSustainPedalAsync", true]]);
+    });
+});
+
+test("other controllers and messages of the piano do nothing", async () => {
+    await withConnectedPiano(async ({ calls, receive }) => {
+        // Volume, soft pedal, program change, a clock tick.
+        for (const data of [[0xb0, 7, 100], [0xb0, 67, 127], [0xc0, 1], [0xf8]]) {
+            receive(data);
+        }
+
+        assert.deepEqual(calls, []);
+    });
+});
+
+test("the page's own all notes off, returned by the piano, releases no key", async () => {
+    await withConnectedPiano(async ({ calls, receive }) => {
+        receive([0x93, 60, 80]);
+        calls.length = 0;
+
+        clearMidiOutput();
+        receive([0xb3, 123, 0]);
+
+        assert.deepEqual(calls, []);
+    });
+});
+
 // Hands out one access after the other, as the browser does each time the page asks for one.
 async function withMidiAccess(accesses, run) {
     const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
@@ -401,6 +513,24 @@ async function withMidiAccess(accesses, run) {
         dispose();
         restoreProperty("navigator", originalNavigator);
     }
+}
+
+// Connects a Roland piano and hands `run` the calls the page gets and a way to send as the piano.
+async function withConnectedPiano(run) {
+    const calls = [];
+    const piano = createInput("piano", "Roland Digital Piano");
+    const access = createAccess([piano], [createOutput("output", "Roland Digital Piano", "Roland", [])]);
+    await withMidiAccess([access], async () => {
+        await connect({
+            invokeMethodAsync(methodName, argument) {
+                calls.push([methodName, argument]);
+                return Promise.resolve();
+            },
+        });
+        const receive = (data, timeStamp = performance.now()) =>
+            piano.onmidimessage({ data: new Uint8Array(data), timeStamp });
+        await run({ calls, receive, access });
+    });
 }
 
 function createAccess(inputs, outputs) {

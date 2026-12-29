@@ -57,6 +57,7 @@ internal static class PageOptionsJson
             [nameof(PageOptions.ShowKeyColors)] = options.ShowKeyColors,
             [nameof(PageOptions.PlaybackStaff)] = options.PlaybackStaff?.ToString(),
             [nameof(PageOptions.PlayWithClick)] = options.PlayWithClick,
+            [nameof(PageOptions.PedalThroughout)] = options.PedalThroughout,
             [nameof(PageOptions.PlayRepeats)] = options.PlayRepeats,
             [nameof(PageOptions.NoteChecking)] = options.NoteChecking.ToString(),
             [nameof(PageOptions.PracticeStaff)] = options.PracticeStaff?.ToString(),
@@ -141,6 +142,7 @@ internal static class PageOptionsJson
             ShowKeyColors = Read(stored, nameof(PageOptions.ShowKeyColors), defaults.ShowKeyColors),
             PlaybackStaff = ReadName<Staff>(stored, nameof(PageOptions.PlaybackStaff)),
             PlayWithClick = Read(stored, nameof(PageOptions.PlayWithClick), defaults.PlayWithClick),
+            PedalThroughout = Read(stored, nameof(PageOptions.PedalThroughout), defaults.PedalThroughout),
             PlayRepeats = Read(stored, nameof(PageOptions.PlayRepeats), defaults.PlayRepeats),
             NoteChecking = ReadName<NoteReadingMode>(stored, nameof(PageOptions.NoteChecking), PracticePanel.NoteCheckingModes.Contains)
                 ?? defaults.NoteChecking,

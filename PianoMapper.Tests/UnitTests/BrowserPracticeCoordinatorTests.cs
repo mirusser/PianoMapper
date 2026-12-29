@@ -106,6 +106,27 @@ public sealed class BrowserPracticeCoordinatorTests
                 (scheduledEvent.Frequency, scheduledEvent.StartTime, scheduledEvent.Duration)));
     }
 
+    [Fact]
+    public async Task PlayAccompanimentAsync_WrittenPedal_KeepsTheOtherStaffsNotesSounding()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var coordinator = new BrowserPracticeCoordinator(audio, new NoteTimeline());
+        Score score = CreateTwoStaffScore();
+        score = score with
+        {
+            Measures =
+            [
+                score.Measures[0] with { Directions = [new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Treble)] },
+                score.Measures[1] with { Directions = [new ScoreDirection(ScoreDirectionKind.PedalStop, 0, Staff.Treble)] },
+            ],
+        };
+        await StartAsync(coordinator, audio, ScorePracticeSelection.FilterStaff(score, Staff.Treble));
+
+        await coordinator.PlayAccompanimentAsync(score, Staff.Bass);
+
+        Assert.Equal([2, 1, 0.5], audio.ScheduledEvents.Select(scheduledEvent => scheduledEvent.Duration.TotalSeconds));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(0.3)]
@@ -250,6 +271,50 @@ public sealed class BrowserPracticeCoordinatorTests
         await coordinator.UpdateAsync();
 
         Assert.Same(released, coordinator.Result);
+    }
+
+    /// <summary>The key is up after a fifth of a second; at 60 BPM the note has to last half a second.</summary>
+    [Theory]
+    [InlineData(0.3, Verdict.TooShort)]
+    [InlineData(0.8, Verdict.Correct)]
+    public async Task UpdateAsync_KeyReleasedUnderThePedal_IsGradedAgainWhenThePedalComesUp(
+        double pedalUpSeconds,
+        Verdict expectedVerdict)
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var timeline = new NoteTimeline();
+        var coordinator = new BrowserPracticeCoordinator(audio, timeline);
+        await StartAsync(coordinator, audio, CreateLongScore(noteCount: 2));
+        TimeSpan anchor = coordinator.PracticeAnchor;
+        PerformedNote performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), anchor);
+        timeline.Complete(performed, anchor + TimeSpan.FromSeconds(0.2), isHeldByPedal: true);
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(0.25);
+        await coordinator.UpdateAsync();
+        Assert.Equal(Verdict.Correct, coordinator.Result?.Events[0].Verdict);
+
+        timeline.EndPedalSound(performed, anchor + TimeSpan.FromSeconds(pedalUpSeconds));
+        audio.CurrentTime = anchor + TimeSpan.FromSeconds(pedalUpSeconds + 0.05);
+        await coordinator.UpdateAsync();
+
+        Assert.Equal(expectedVerdict, coordinator.Result?.Events[0].Verdict);
+    }
+
+    /// <summary>A key that is still down holds the end of a run back. The pedal does not: no key is waited for.</summary>
+    [Fact]
+    public async Task UpdateAsync_PedalStillDownAfterTheLastNote_FinishesTheRun()
+    {
+        var audio = new FakePracticeAudio(TimeSpan.FromSeconds(10));
+        var timeline = new NoteTimeline();
+        var coordinator = new BrowserPracticeCoordinator(audio, timeline);
+        await StartAsync(coordinator, audio, CreateScore());
+        PerformedNote performed = timeline.Start(new Pitch(NoteLetter.C, 0, 4), coordinator.PracticeAnchor);
+        timeline.Complete(performed, coordinator.PracticeAnchor + TimeSpan.FromSeconds(0.1), isHeldByPedal: true);
+
+        audio.CurrentTime = coordinator.PerformanceCompletionTime + TimeSpan.FromSeconds(0.3);
+        await coordinator.UpdateAsync();
+
+        Assert.Equal(PracticeSessionState.Finished, coordinator.State);
+        Assert.Equal(Verdict.Correct, coordinator.Result?.Events[0].Verdict);
     }
 
     /// <summary>

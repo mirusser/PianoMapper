@@ -12,6 +12,8 @@ public sealed class NoteReadingSession
     private readonly HashSet<int> matchedMidiNumbers = [];
     private readonly Dictionary<int, HoldAttempt> activeHolds = [];
     private readonly Dictionary<int, int> matchedEventMidiByPressedKey = [];
+    // The keys of the unfinished chord that were let go while the sustain pedal holds them, in the modes without hold grading.
+    private readonly HashSet<int> pedalHeldChordKeys = [];
     private readonly List<(int KeyMidiNumber, NoteReadingPress Press)> recentPresses = [];
     private IReadOnlyList<Step> steps = [];
     private readonly Dictionary<ScoreNote, Verdict> mutableVerdicts = [];
@@ -168,6 +170,7 @@ public sealed class NoteReadingSession
         PublishVerdicts();
         matchedMidiNumbers.Clear();
         matchedEventMidiByPressedKey.Clear();
+        pedalHeldChordKeys.Clear();
         recentPresses.Clear();
         heldOnsetBeats = null;
         activeHolds.Clear();
@@ -192,6 +195,7 @@ public sealed class NoteReadingSession
     {
         firstAttemptTimestamp ??= timeProvider.GetTimestamp();
         heldOnsetBeats = null;
+        SettlePedalHolds(eventTime, struckKey: pitch.MidiNumber);
 
         if (stepIndex >= steps.Count)
         {
@@ -295,6 +299,7 @@ public sealed class NoteReadingSession
             stepIndex++;
             matchedMidiNumbers.Clear();
             matchedEventMidiByPressedKey.Clear();
+            pedalHeldChordKeys.Clear();
             TryFinalizeStep(step);
         }
 
@@ -314,19 +319,99 @@ public sealed class NoteReadingSession
     public void Release(Pitch pitch) =>
         _ = Release(pitch, GetSessionElapsedTime());
 
-    public ReleaseResult Release(Pitch pitch, TimeSpan eventTime)
+    /// <summary>
+    /// Ends the hold of a key. With <paramref name="isHeldByPedal"/> the sustain pedal keeps the note sounding: a chord key
+    /// then stays part of its chord, and a note let go too early is graded only when it stops sounding, which is when the
+    /// pedal comes up or the key is struck again, or as soon as it has lasted long enough. The verdict is null until then.
+    /// </summary>
+    public ReleaseResult Release(Pitch pitch, TimeSpan eventTime, bool isHeldByPedal = false)
     {
         RecordRelease(pitch, eventTime);
         if (!RequiresHoldValidation)
         {
-            return ReleasePitchAndOrder(pitch);
+            if (isHeldByPedal && IsMatchedChordKey(pitch.MidiNumber))
+            {
+                pedalHeldChordKeys.Add(pitch.MidiNumber);
+                return new ReleaseResult(WasTracked: true, Verdict: null, IsComplete: IsComplete);
+            }
+
+            return ReleasePitchAndOrder(pitch.MidiNumber);
         }
 
-        if (!activeHolds.Remove(pitch.MidiNumber, out HoldAttempt? hold))
+        SettlePedalHolds(eventTime);
+        if (!activeHolds.TryGetValue(pitch.MidiNumber, out HoldAttempt? hold) || hold.KeyReleasedAt.HasValue)
         {
             return new ReleaseResult(WasTracked: false, Verdict: null, IsComplete: IsComplete);
         }
 
+        hold.KeyReleasedAt = eventTime;
+        if (isHeldByPedal && !HasSoundedLongEnough(hold, eventTime))
+        {
+            UpdateExpectedNotes();
+            return new ReleaseResult(WasTracked: true, Verdict: null, IsComplete: IsComplete);
+        }
+
+        return SettleHold(pitch.MidiNumber, eventTime);
+    }
+
+    /// <summary>Ends every note that only the sustain pedal still held. The verdict is a mistake's when there is one.</summary>
+    public ReleaseResult LiftPedal(TimeSpan eventTime)
+    {
+        bool wasTracked = false;
+        Verdict? verdict = null;
+        foreach (int midiNumber in pedalHeldChordKeys.ToArray())
+        {
+            pedalHeldChordKeys.Remove(midiNumber);
+            wasTracked |= ReleasePitchAndOrder(midiNumber).WasTracked;
+        }
+
+        foreach (int midiNumber in GetPedalHeldKeys())
+        {
+            wasTracked = true;
+            Verdict? holdVerdict = SettleHold(midiNumber, eventTime).Verdict;
+            if (verdict is null or Verdict.Correct)
+            {
+                verdict = holdVerdict;
+            }
+        }
+
+        return new ReleaseResult(wasTracked, verdict, IsComplete);
+    }
+
+    // Grades the notes only the pedal holds that have lasted long enough by now, and the one whose key is struck again.
+    private void SettlePedalHolds(TimeSpan eventTime, int? struckKey = null)
+    {
+        if (struckKey is { } key && pedalHeldChordKeys.Remove(key))
+        {
+            ReleasePitchAndOrder(key);
+        }
+
+        foreach (int midiNumber in GetPedalHeldKeys())
+        {
+            if (midiNumber == struckKey || HasSoundedLongEnough(activeHolds[midiNumber], eventTime))
+            {
+                SettleHold(midiNumber, eventTime);
+            }
+        }
+    }
+
+    private int[] GetPedalHeldKeys() =>
+        [.. activeHolds.Where(item => item.Value.KeyReleasedAt.HasValue).Select(item => item.Key)];
+
+    // A key of an unfinished chord has to sound on until the chord is there.
+    private bool HasSoundedLongEnough(HoldAttempt hold, TimeSpan eventTime) =>
+        hold.Step.AttackComplete &&
+        hold.Events.All(scoreEvent => ClassifyDuration(hold, scoreEvent, eventTime) != Verdict.TooShort);
+
+    private bool IsMatchedChordKey(int midiNumber) => GradesPitch
+        ? matchedMidiNumbers.Contains(midiNumber)
+        : matchedEventMidiByPressedKey.ContainsKey(midiNumber);
+
+    // Grades and ends a hold whose note stops sounding at the event time.
+    private ReleaseResult SettleHold(int midiNumber, TimeSpan eventTime)
+    {
+        HoldAttempt hold = activeHolds[midiNumber];
+        activeHolds.Remove(midiNumber);
         hold.Step.PendingHoldCount--;
         Verdict releaseVerdict = Verdict.Correct;
         Verdict durationVerdict = Verdict.Correct;
@@ -358,7 +443,7 @@ public sealed class NoteReadingSession
 
         if (!hold.Step.AttackComplete)
         {
-            matchedMidiNumbers.Remove(pitch.MidiNumber);
+            matchedMidiNumbers.Remove(midiNumber);
             foreach (ScoreNote sourceNote in GetSourceNotes(hold.Events))
             {
                 mutableVerdicts.Remove(sourceNote);
@@ -390,7 +475,7 @@ public sealed class NoteReadingSession
 
         foreach (int midiNumber in activeHolds.Keys.ToArray())
         {
-            ReleaseByMidiNumber(midiNumber, eventTime);
+            SettleHold(midiNumber, eventTime);
         }
     }
 
@@ -404,7 +489,9 @@ public sealed class NoteReadingSession
                 .ToHashSet();
         if (RequiresHoldValidation)
         {
-            updatedExpectedNotes.UnionWith(activeHolds.Values.SelectMany(hold => GetSourceNotes(hold.Events)));
+            updatedExpectedNotes.UnionWith(activeHolds.Values
+                .Where(hold => hold.KeyReleasedAt is null)
+                .SelectMany(hold => GetSourceNotes(hold.Events)));
         }
 
         expectedNotes = updatedExpectedNotes;
@@ -503,6 +590,7 @@ public sealed class NoteReadingSession
         }
     }
 
+    // Too short is judged by the sound, which ends at the event time, and too long by the key alone.
     private Verdict ClassifyDuration(HoldAttempt hold, ScoreEvent scoreEvent, TimeSpan eventTime)
     {
         if (tempo is not { } scoreTempo)
@@ -510,26 +598,27 @@ public sealed class NoteReadingSession
             return Verdict.Correct;
         }
 
-        TimeSpan performedDuration = eventTime - hold.StartTime;
+        TimeSpan soundDuration = eventTime - hold.StartTime;
+        TimeSpan keyDuration = (hold.KeyReleasedAt ?? eventTime) - hold.StartTime;
         TimeSpan expectedDuration = MusicalTime.BeatsToDuration(scoreEvent.DurationBeats, scoreTempo);
         // A very short note never gets less room than its onset.
         TimeSpan releaseTolerance = TimeSpan.FromTicks(Math.Max(
             timingTolerance.Ticks,
             (long)(expectedDuration.Ticks * GradingOptions.HoldToleranceRatio)));
-        if (!scoreEvent.IsStaccato && performedDuration + releaseTolerance < expectedDuration)
+        if (!scoreEvent.IsStaccato && soundDuration + releaseTolerance < expectedDuration)
         {
             return Verdict.TooShort;
         }
 
-        return !scoreEvent.HasFermata && performedDuration - releaseTolerance > expectedDuration
+        return !scoreEvent.HasFermata && keyDuration - releaseTolerance > expectedDuration
             ? Verdict.TooLong
             : Verdict.Correct;
     }
 
-    private ReleaseResult ReleasePitchAndOrder(Pitch pitch)
+    private ReleaseResult ReleasePitchAndOrder(int midiNumber)
     {
-        int releasedEventMidi = pitch.MidiNumber;
-        if (!GradesPitch && !matchedEventMidiByPressedKey.Remove(pitch.MidiNumber, out releasedEventMidi))
+        int releasedEventMidi = midiNumber;
+        if (!GradesPitch && !matchedEventMidiByPressedKey.Remove(midiNumber, out releasedEventMidi))
         {
             return new ReleaseResult(WasTracked: false, Verdict: null, IsComplete: IsComplete);
         }
@@ -566,17 +655,10 @@ public sealed class NoteReadingSession
 
         matchedMidiNumbers.Clear();
         matchedEventMidiByPressedKey.Clear();
+        pedalHeldChordKeys.Clear();
         PublishVerdicts();
         UpdateExpectedNotes();
         PublishPromptResults();
-    }
-
-    private void ReleaseByMidiNumber(int midiNumber, TimeSpan eventTime)
-    {
-        if (activeHolds.TryGetValue(midiNumber, out HoldAttempt? hold))
-        {
-            Release(hold.Events[0].Pitch, eventTime);
-        }
     }
 
     private void TryFinalizeStep(Step step)
@@ -855,5 +937,9 @@ public sealed class NoteReadingSession
         IReadOnlyList<ScoreEvent> Events,
         TimeSpan StartTime,
         Verdict OnsetVerdict,
-        bool WrongAttemptRecorded);
+        bool WrongAttemptRecorded)
+    {
+        /// <summary>When the key came up, while the sustain pedal still holds the note.</summary>
+        public TimeSpan? KeyReleasedAt { get; set; }
+    }
 }

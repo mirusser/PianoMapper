@@ -66,13 +66,22 @@ public sealed class NoteTimeline
         return note;
     }
 
-    public void Complete(PerformedNote note, TimeSpan releaseTime)
+    /// <summary>
+    /// Records that the note's key came up. With <paramref name="isHeldByPedal"/> the note sounds on until
+    /// <see cref="EndPedalSound"/>.
+    /// </summary>
+    public void Complete(PerformedNote note, TimeSpan releaseTime, bool isHeldByPedal = false)
     {
         lock (notesLock)
         {
             if (noteIdentities.Contains(note))
             {
                 note.ReleaseTime = releaseTime;
+                if (isHeldByPedal)
+                {
+                    note.HoldByPedal();
+                }
+
                 if (earliestReleaseTime is null || releaseTime < earliestReleaseTime)
                 {
                     earliestReleaseTime = releaseTime;
@@ -80,6 +89,18 @@ public sealed class NoteTimeline
 
                 snapshot = null;
             }
+        }
+    }
+
+    /// <summary>
+    /// Ends the sound of a note that the sustain pedal held, also one pruned meanwhile, as a practice run still grades it.
+    /// The snapshot stays: it is about the keys.
+    /// </summary>
+    public void EndPedalSound(PerformedNote note, TimeSpan endTime)
+    {
+        lock (notesLock)
+        {
+            note.EndPedalSound(endTime);
         }
     }
 

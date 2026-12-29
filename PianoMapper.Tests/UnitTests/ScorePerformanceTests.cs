@@ -321,6 +321,102 @@ public sealed class ScorePerformanceTests
         Assert.Equal(2, tied[0].DurationBeats);
     }
 
+    /// <summary>
+    /// The pedal goes down in measure 1 and up in measure 4, which the repeat, the endings and the jumps between them cut
+    /// into pieces: it comes up where the piece jumps and goes down again where a run starts under it.
+    /// </summary>
+    [Theory]
+    [InlineData("m m:| m m", 0, 0, 3, 4, "0-8 8-24")]
+    [InlineData("m |:m:| m m", 0, 0, 3, 4, "0-8 8-20")]
+    [InlineData("|:m m [1 m:|] [2 m]", 0, 0, 3, 4, "0-12 12-20 20-24")]
+    [InlineData("$ m m m m {D.S.}", 0, 0, 3, 4, "0-16 16-32")]
+    // Marks printed exactly where the piece jumps, on either side of the barline.
+    [InlineData("m m:| m m", 0, 0, 2, 0, "0-8 8-16")]
+    [InlineData("m |:m:| m m", 0, 4, 1, 4, "4-8 8-12")]
+    // A pedal inside one run is left as it is written.
+    [InlineData("m m:| m m", 0, 1, 1, 2, "1-6 9-14")]
+    public void Create_PedalHeldAcrossJumps_IsLiftedAndTakenAgain(
+        string notation,
+        int downMeasure,
+        double downBeat,
+        int upMeasure,
+        double upBeat,
+        string expectedSpans)
+    {
+        Score score = RepeatTestScores.Parse(notation);
+        score = WithMark(score, downMeasure, new ScoreDirection(ScoreDirectionKind.PedalStart, downBeat, Staff.Bass));
+        score = WithMark(score, upMeasure, new ScoreDirection(ScoreDirectionKind.PedalStop, upBeat, Staff.Bass));
+
+        ScorePerformance performance = Create(score);
+
+        Assert.False(performance.IsLinear);
+        Assert.Equal(expectedSpans, GetPedalSpans(performance.Played));
+    }
+
+    /// <summary>
+    /// Pedalled throughout from a "Ped." in the measure given, a piece gets a press at every measure played after it, whatever
+    /// order the measures are played in. Before the sign, also where a jump goes back there, it has none.
+    /// </summary>
+    [Theory]
+    [InlineData("m m m", 0, "0-4 4-8 8-12")]
+    [InlineData("m m m", 1, "4-8 8-12")]
+    [InlineData("m m:| m", 0, "0-4 4-8 8-12 12-16 16-20")]
+    [InlineData("m m:| m", 1, "4-8 12-16 16-20")]
+    [InlineData("|:m m [1 m:|] [2 m]", 2, "8-12 20-24")]
+    [InlineData("$ m m m {D.S.}", 1, "4-8 8-12 16-20 20-24")]
+    public void PedalThroughout_PlayOrder_PressesAtEveryMeasurePlayedAfterTheSign(string notation, int signMeasure, string expectedSpans)
+    {
+        Score score = WithMark(
+            RepeatTestScores.Parse(notation), signMeasure, new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass));
+        ScorePerformance performance = Create(score);
+
+        Score? pedalled = performance.PedalThroughout(score, 0);
+
+        Assert.Equal(expectedSpans, GetPedalSpans(pedalled!));
+    }
+
+    /// <summary>The sign stands before the selected measures and still counts for them, but not for those before it.</summary>
+    [Theory]
+    [InlineData(2, 3, "0-4 4-8")]
+    [InlineData(0, 1, "4-8")]
+    [InlineData(0, 0, null)]
+    public void PedalThroughout_SelectedMeasures_FollowTheSignOfTheWholeScore(int first, int last, string? expectedSpans)
+    {
+        Score score = WithMark(
+            RepeatTestScores.Parse("m m m m"), 1, new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass));
+
+        Score? pedalled = Create(score, first, last).PedalThroughout(score, first);
+
+        Assert.Equal(expectedSpans, pedalled is null ? null : GetPedalSpans(pedalled));
+    }
+
+    /// <summary>What is graded and shown stays as it was: only the pedal is another one, on the same notes.</summary>
+    [Fact]
+    public void PedalThroughout_NotesAndWrittenScore_AreLeftAsTheyAre()
+    {
+        Score score = WithMark(
+            RepeatTestScores.Parse("m m:| m"), 0, new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass));
+        ScorePerformance performance = Create(score);
+        string spansBefore = GetPedalSpans(performance.Played);
+
+        Score pedalled = performance.PedalThroughout(score, 0)!;
+
+        Assert.All(performance.Played.Measures.Zip(pedalled.Measures), pair => Assert.Same(pair.First.Notes, pair.Second.Notes));
+        Assert.Equal("0-4 8-12", spansBefore);
+        Assert.Equal(spansBefore, GetPedalSpans(performance.Played));
+        Assert.Same(score, performance.Written);
+    }
+
+    [Fact]
+    public void PedalThroughout_PedalWrittenOut_ReturnsNull()
+    {
+        Score score = WithMark(
+            RepeatTestScores.Parse("m m"), 0, new ScoreDirection(ScoreDirectionKind.PedalStart, 0, Staff.Bass));
+        score = WithMark(score, 1, new ScoreDirection(ScoreDirectionKind.PedalStop, 4, Staff.Bass));
+
+        Assert.Null(Create(score).PedalThroughout(score, 0));
+    }
+
     [Fact]
     public void Create_TieInsideAMeasureThatJumpsBack_IsKept()
     {
@@ -406,6 +502,15 @@ public sealed class ScorePerformanceTests
                 }),
             ],
         };
+
+    private static string GetPedalSpans(Score score) =>
+        string.Join(' ', ScorePedal.GetSpans(score).Select(span => $"{span.StartBeat}-{span.EndBeat}"));
+
+    private static Score WithMark(Score score, int measure, ScoreDirection mark) => score with
+    {
+        Measures = [.. score.Measures.Select((item, index) =>
+            index == measure ? item with { Directions = [.. item.Directions ?? [], mark] } : item)],
+    };
 
     private static Score WithTie(Score score, int measure, int beat) =>
         score with

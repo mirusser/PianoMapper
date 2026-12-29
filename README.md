@@ -112,7 +112,7 @@ dotnet build PianoMapper.slnx --configuration Release
 > - [Image and PDF import](docs/user-guide.md#image-and-pdf-import) screens for printed piano music on every page. The filter can miss unsuitable content or reject valid scores. Recognition is approximate. Check pitches, rhythm and fingering against the original before practicing.
 > - [AI review](docs/ai-image-review.md) is experimental and off by default. It requires HTTPS, server configuration and your own OpenRouter key. Opting in for an import sends screened page images and recognized MusicXML to OpenRouter and may incur charges.
 > - [D.C., D.S., coda and Fine jumps](docs/user-guide.md#repeats-endings-and-jumps) are taken at barlines only and need standard wording, such as "D.S. al Coda".
-> - Timed exercises currently grade without audio output latency compensation, and sustain pedal input is ignored.
+> - Timed exercises currently grade without audio output latency compensation.
 > - Each browser profile and site address has its own score library and progress. There are no accounts. Export backups in **Device storage** before clearing browser data or moving to another device.
 
 <p align="center">

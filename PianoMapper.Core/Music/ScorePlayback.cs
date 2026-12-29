@@ -9,13 +9,61 @@ public static class ScorePlayback
     // Of the time since the note before, so that one is still heard.
     private const double LargestGraceGroupShare = 0.5;
     private const double BeatComparisonTolerance = 1e-9;
+    // A note under the pedal ends this long before its key is struck again: a MIDI piano has to get that order right.
+    internal static readonly TimeSpan RestrikeGap = TimeSpan.FromMilliseconds(20);
+    // Times that belong to the same beat can be a rounding apart.
+    private static readonly TimeSpan TimeComparisonTolerance = TimeSpan.FromMilliseconds(1);
 
     /// <summary>
-    /// When each note sounds and for how long, in the order they start. Grace notes sound just before their main note, so one
-    /// before the first beat starts before <paramref name="anchor"/>; their <see cref="ScheduledScoreEvent.Event"/> has no
-    /// source notes.
+    /// When each note sounds and for how long, in the order they start, with the pedal as the score marks it. Grace notes
+    /// sound just before their main note, so one before the first beat starts before <paramref name="anchor"/>; their
+    /// <see cref="ScheduledScoreEvent.Event"/> has no source notes.
     /// </summary>
     public static IReadOnlyList<ScheduledScoreEvent> CreateSchedule(Score score, TimeSpan anchor)
+    {
+        IReadOnlyList<ScheduledScoreEvent> keys = ScheduleKeys(score, anchor);
+        IReadOnlyList<ScorePedalSpan> pedal = ScorePedal.GetSpans(score);
+        return pedal.Count == 0 ? keys : AddPedalRing(
+            keys,
+            [.. pedal.Select(span => anchor + MusicalTime.BeatsToDuration(span.StartBeat, score.Tempo))],
+            [.. pedal.Select(span => anchor + MusicalTime.BeatsToDuration(span.EndBeat, score.Tempo))]);
+    }
+
+    // The pedal, one for both staves, holds what is let go while it is down until it comes up or the key is struck again.
+    private static ScheduledScoreEvent[] AddPedalRing(
+        IReadOnlyList<ScheduledScoreEvent> keys,
+        TimeSpan[] pedalDownTimes,
+        TimeSpan[] pedalUpTimes)
+    {
+        var ringing = new ScheduledScoreEvent[keys.Count];
+        var laterStrikes = new Dictionary<int, (TimeSpan DueTime, TimeSpan? Next)>();
+        for (int index = keys.Count - 1; index >= 0; index--)
+        {
+            ScheduledScoreEvent note = keys[index];
+            int midiNumber = note.Event.Pitch.MidiNumber;
+            // Both hands can strike one key together, which is one strike.
+            TimeSpan? nextStrike = !laterStrikes.TryGetValue(midiNumber, out var later) ? null
+                : later.DueTime > note.DueTime ? later.DueTime
+                : later.Next;
+            laterStrikes[midiNumber] = (note.DueTime, nextStrike);
+
+            TimeSpan keyUp = note.DueTime + note.Duration;
+            // The last pedal that was down before the key came up, not with it.
+            int found = Array.BinarySearch(pedalDownTimes, keyUp - TimeComparisonTolerance);
+            int pedalIndex = (found < 0 ? ~found : found) - 1;
+            TimeSpan soundEnd = pedalIndex >= 0 && pedalUpTimes[pedalIndex] > keyUp ? pedalUpTimes[pedalIndex] : keyUp;
+            if (nextStrike is { } strike && strike - RestrikeGap < soundEnd)
+            {
+                soundEnd = strike - RestrikeGap;
+            }
+
+            ringing[index] = soundEnd > keyUp ? note with { PedalRing = soundEnd - keyUp } : note;
+        }
+
+        return ringing;
+    }
+
+    private static IReadOnlyList<ScheduledScoreEvent> ScheduleKeys(Score score, TimeSpan anchor)
     {
         ScheduledScoreEvent[] notes = ScoreDerivation.Flatten(score)
             .Select(scoreEvent => new ScheduledScoreEvent(

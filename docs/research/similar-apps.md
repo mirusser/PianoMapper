@@ -54,7 +54,7 @@ One smaller difference is **fingering for your hand**. You can lock the fingerin
 - **iPhone and iPad.** Native apps connect to a MIDI piano there. Web MIDI has [limited browser support](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API), and midipiano.app sends iPhone and iPad users to a special browser.
 - **Acoustic pianos.** SightReader and Scoreflection can listen through the microphone. PianoMapper needs MIDI, the on-screen piano or computer keys.
 - **Measured progress.** Piano Marvel's test gives a score from 100 to 1900 that can be compared over time.
-- **Known limits of ours.** The sustain pedal is ignored, timed exercises don't compensate for audio delay, a score can have one piano part with up to two staves, and scans must be checked by hand. See [Boundaries](../../README.md#-boundaries).
+- **Known limits of ours.** Use of the sustain pedal isn't graded, timed exercises don't compensate for audio delay, a score can have one piano part with up to two staves, and scans must be checked by hand. See [Boundaries](../../README.md#-boundaries).
 - **License.** Etude is open source under MIT. This repository has no license file, so it shouldn't be described as open source yet.
 
 ## What this means for PianoMapper

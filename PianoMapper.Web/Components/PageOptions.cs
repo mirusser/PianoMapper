@@ -44,6 +44,9 @@ internal sealed record PageOptions
 
     internal bool PlayWithClick { get; init; }
 
+    /// <summary>Whether a score whose only pedal sign is a "Ped." is pedalled from there to its end.</summary>
+    internal bool PedalThroughout { get; init; } = true;
+
     internal bool PlayRepeats { get; init; } = true;
 
     internal NoteReadingMode NoteChecking { get; init; } = NoteReadingMode.PitchAndOrder;

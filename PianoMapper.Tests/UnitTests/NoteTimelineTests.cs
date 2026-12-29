@@ -166,6 +166,54 @@ public sealed class NoteTimelineTests
         Assert.Null(note.ReleaseTime);
     }
 
+    /// <summary>The pedal keeps the sound, not the key: the note's release stays the key's.</summary>
+    [Fact]
+    public void Complete_PedalDown_NoteSoundsOnUntilItsSoundEnds()
+    {
+        var timeline = new NoteTimeline(new FakeTimeProvider());
+        PerformedNote note = timeline.Start(C4, TimeSpan.FromSeconds(1));
+        Assert.Null(note.SoundEndTime);
+
+        timeline.Complete(note, TimeSpan.FromSeconds(2), isHeldByPedal: true);
+
+        Assert.True(note.IsHeldByPedal);
+        Assert.Equal(TimeSpan.FromSeconds(2), note.ReleaseTime);
+        Assert.Null(note.SoundEndTime);
+
+        timeline.EndPedalSound(note, TimeSpan.FromSeconds(5));
+
+        Assert.False(note.IsHeldByPedal);
+        Assert.Equal(TimeSpan.FromSeconds(2), note.ReleaseTime);
+        Assert.Equal(TimeSpan.FromSeconds(5), note.SoundEndTime);
+    }
+
+    [Fact]
+    public void Complete_PedalUp_SoundEndsWithTheKey()
+    {
+        var timeline = new NoteTimeline(new FakeTimeProvider());
+        PerformedNote note = timeline.Start(C4, TimeSpan.FromSeconds(1));
+
+        timeline.Complete(note, TimeSpan.FromSeconds(2));
+
+        Assert.False(note.IsHeldByPedal);
+        Assert.Equal(TimeSpan.FromSeconds(2), note.SoundEndTime);
+    }
+
+    /// <summary>A practice run grades notes that the timeline has dropped by then, as a pedal can hold them for long.</summary>
+    [Fact]
+    public void EndPedalSound_NoteAlreadyPruned_StillEndsItsSound()
+    {
+        var timeline = new NoteTimeline(new FakeTimeProvider());
+        PerformedNote note = timeline.Start(C4, TimeSpan.Zero);
+        timeline.Complete(note, TimeSpan.FromSeconds(1), isHeldByPedal: true);
+        TimeSpan later = TimeSpan.FromSeconds(NoteTimeline.RetentionSeconds + 10);
+        Assert.Empty(timeline.Snapshot(later));
+
+        timeline.EndPedalSound(note, later);
+
+        Assert.Equal(later, note.SoundEndTime);
+    }
+
     [Fact]
     public void Remove_OneOfValueEqualNotes_OnlyRemovesSpecifiedIdentity()
     {

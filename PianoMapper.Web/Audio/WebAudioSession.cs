@@ -109,14 +109,29 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
         };
     }
 
+    /// <summary>
+    /// Ends a note or, with <paramref name="isHeldByPedal"/>, only lets go of its key: it then sounds on until
+    /// <see cref="LiftPedalAsync"/> or until the same key is played again.
+    /// </summary>
     internal ValueTask StopNoteAsync(
         string noteId,
         TimeSpan releaseTime,
+        bool isHeldByPedal = false,
         CancellationToken cancellationToken = default) =>
         GetInitializedModule().InvokeModuleVoidAsync(
             "noteOff",
             cancellationToken,
             noteId,
+            releaseTime.TotalSeconds,
+            isHeldByPedal);
+
+    /// <summary>Ends every note that only the sustain pedal still held.</summary>
+    internal ValueTask LiftPedalAsync(
+        TimeSpan releaseTime,
+        CancellationToken cancellationToken = default) =>
+        GetInitializedModule().InvokeModuleVoidAsync(
+            "liftPedal",
+            cancellationToken,
             releaseTime.TotalSeconds);
 
     internal ValueTask ClearAsync(

@@ -2509,4 +2509,258 @@ public sealed class NoteReadingSessionTests
         Assert.Equal(Verdict.Correct, held.PromptResults[0].DurationVerdict);
         Assert.Equal(Verdict.TooShort, lifted.PromptResults[0].DurationVerdict);
     }
+
+    /// <summary>A quarter lasts half a second here and has to be held for at least a quarter of a second.</summary>
+    [Theory]
+    [InlineData(100, Verdict.TooShort)]
+    [InlineData(200, Verdict.TooShort)]
+    [InlineData(300, Verdict.Correct)]
+    [InlineData(2_000, Verdict.Correct)]
+    public void Release_PitchAndHoldKeyLiftedEarlyUnderThePedal_IsGradedWhenThePedalComesUp(
+        int pedalUpMilliseconds,
+        Verdict expectedVerdict)
+    {
+        ScoreNote note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([note]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(note.Pitch, TimeSpan.Zero);
+
+        NoteReadingSession.ReleaseResult released = session.Release(
+            note.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+
+        Assert.True(released.WasTracked);
+        Assert.Null(released.Verdict);
+        Assert.False(session.IsComplete);
+        // The key is up, so it is no key to press or to keep down any more.
+        Assert.Empty(session.ExpectedNotes);
+
+        NoteReadingSession.ReleaseResult lifted = session.LiftPedal(TimeSpan.FromMilliseconds(pedalUpMilliseconds));
+
+        Assert.Equal(expectedVerdict, lifted.Verdict);
+        Assert.True(lifted.IsComplete);
+        Assert.Equal(expectedVerdict, session.Verdicts[note]);
+        Assert.Equal(expectedVerdict, session.PromptResults[0].DurationVerdict);
+        Assert.Equal(expectedVerdict == Verdict.Correct ? 0 : 1, session.TimingMistakeCount);
+    }
+
+    /// <summary>The pedal lengthens a note but does not excuse a key that stays down, so nothing waits for the pedal then.</summary>
+    [Theory]
+    [InlineData(400, Verdict.Correct)]
+    [InlineData(900, Verdict.TooLong)]
+    public void Release_PitchAndHoldKeyHeldLongEnoughUnderThePedal_IsGradedAtOnce(int keyUpMilliseconds, Verdict expectedVerdict)
+    {
+        ScoreNote note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([note]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(note.Pitch, TimeSpan.Zero);
+
+        NoteReadingSession.ReleaseResult released = session.Release(
+            note.Pitch, TimeSpan.FromMilliseconds(keyUpMilliseconds), isHeldByPedal: true);
+
+        Assert.Equal(expectedVerdict, released.Verdict);
+        Assert.True(released.IsComplete);
+        Assert.False(session.LiftPedal(TimeSpan.FromSeconds(3)).WasTracked);
+    }
+
+    /// <summary>Under a pedal that stays down, a note is graded by the next key once it has lasted long enough.</summary>
+    [Fact]
+    public void Check_NextKeyUnderThePedal_GradesTheNoteThatHasRungLongEnough()
+    {
+        ScoreNote first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote second = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 1);
+        ScoreNote third = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 2);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([first, second, third]), NoteReadingMode.PitchHoldAndRhythm, TimeSpan.FromMilliseconds(60));
+
+        session.Check(first.Pitch, TimeSpan.Zero);
+        session.Release(first.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+        Assert.Equal(0, session.CompletedPromptCount);
+        session.Check(second.Pitch, TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(1, session.CompletedPromptCount);
+        Assert.Equal(Verdict.Correct, session.Verdicts[first]);
+        Assert.Equal(0, session.WrongAttemptCount);
+    }
+
+    /// <summary>The string is struck again, so the first note ends there. The key was up: pressing it is no mistake.</summary>
+    [Theory]
+    [InlineData(500, Verdict.Correct)]
+    [InlineData(200, Verdict.TooShort)]
+    public void Check_SameKeyAgainUnderThePedal_EndsTheFirstNoteThere(int secondPressMilliseconds, Verdict expectedVerdict)
+    {
+        ScoreNote first = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote second = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 1);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([first, second]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(first.Pitch, TimeSpan.Zero);
+        session.Release(first.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+
+        NoteReadingSession.CheckResult repeated = session.Check(
+            second.Pitch, TimeSpan.FromMilliseconds(secondPressMilliseconds));
+
+        Assert.True(repeated.IsCorrect);
+        Assert.Equal(0, session.PitchMistakeCount);
+        Assert.Equal(expectedVerdict, session.Verdicts[first]);
+    }
+
+    /// <summary>A chord too wide for one hand is played with the pedal, one key after the other.</summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndRhythm)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
+    [InlineData(NoteReadingMode.RhythmOnly)]
+    public void Release_ChordKeyUnderThePedal_StaysPartOfTheChord(NoteReadingMode mode)
+    {
+        ScoreNote lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([lower, upper]), mode, TimeSpan.FromMilliseconds(60));
+        session.Check(lower.Pitch, TimeSpan.Zero);
+        session.Release(lower.Pitch, TimeSpan.FromMilliseconds(30), isHeldByPedal: true);
+        Assert.Equal([upper], session.ExpectedNotes);
+
+        NoteReadingSession.CheckResult completed = session.Check(upper.Pitch, TimeSpan.FromMilliseconds(50));
+        session.Release(upper.Pitch, TimeSpan.FromMilliseconds(500), isHeldByPedal: true);
+
+        Assert.True(completed.DidAdvance);
+        Assert.True(session.IsComplete);
+        Assert.Equal(1, session.FirstTryCorrectCount);
+        Assert.Equal(Verdict.Correct, session.Verdicts[lower]);
+    }
+
+    /// <summary>Long enough or not, a note of an unfinished chord is not over: its key would be asked for again.</summary>
+    [Fact]
+    public void Release_ChordKeyHeldLongEnoughUnderThePedal_WaitsForTheRestOfItsChord()
+    {
+        ScoreNote lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([lower, upper]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(lower.Pitch, TimeSpan.Zero);
+        session.Release(lower.Pitch, TimeSpan.FromMilliseconds(400), isHeldByPedal: true);
+
+        Assert.True(session.Check(upper.Pitch, TimeSpan.FromMilliseconds(500)).DidAdvance);
+
+        session.Release(upper.Pitch, TimeSpan.FromMilliseconds(900));
+        Assert.True(session.IsComplete);
+        Assert.Equal(1, session.FirstTryCorrectCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LiftPedal_OneNoteOfAChordTooShort_ReturnsThatVerdict(bool pressesLongNoteFirst)
+    {
+        ScoreNote longNote = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0, noteValue: new NoteValue(1));
+        ScoreNote shortNote = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        ScoreNote[] chord = pressesLongNoteFirst ? [longNote, shortNote] : [shortNote, longNote];
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([longNote, shortNote]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        foreach (ScoreNote note in chord)
+        {
+            session.Check(note.Pitch, TimeSpan.Zero);
+        }
+
+        foreach (ScoreNote note in chord)
+        {
+            session.Release(note.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+        }
+
+        NoteReadingSession.ReleaseResult lifted = session.LiftPedal(TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(Verdict.TooShort, lifted.Verdict);
+        Assert.Equal(Verdict.Correct, session.Verdicts[shortNote]);
+        Assert.Equal(Verdict.TooShort, session.Verdicts[longNote]);
+    }
+
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.RhythmOnly)]
+    public void LiftPedal_UnfinishedChord_AsksForItsKeysAgain(NoteReadingMode mode)
+    {
+        ScoreNote lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([lower, upper]), mode, TimeSpan.FromMilliseconds(60));
+        session.Check(lower.Pitch, TimeSpan.Zero);
+        session.Release(lower.Pitch, TimeSpan.FromMilliseconds(300), isHeldByPedal: true);
+
+        session.LiftPedal(TimeSpan.FromMilliseconds(400));
+
+        Assert.Equal(2, session.ExpectedNotes.Count);
+        Assert.True(session.Check(upper.Pitch, TimeSpan.FromMilliseconds(500)).IsCorrect);
+        Assert.True(session.Check(lower.Pitch, TimeSpan.FromMilliseconds(500)).DidAdvance);
+    }
+
+    /// <summary>One key struck twice is still one key: with the pedal down it does not play a chord by itself.</summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.RhythmOnly)]
+    public void Check_SameChordKeyAgainUnderThePedal_CountsOnce(NoteReadingMode mode)
+    {
+        ScoreNote lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([lower, upper]), mode, TimeSpan.FromMilliseconds(60));
+        session.Check(lower.Pitch, TimeSpan.Zero);
+        session.Release(lower.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+
+        NoteReadingSession.CheckResult again = session.Check(lower.Pitch, TimeSpan.FromMilliseconds(200));
+
+        Assert.True(again.IsCorrect);
+        Assert.False(again.DidAdvance);
+        Assert.Single(session.ExpectedNotes);
+    }
+
+    /// <summary>What the staff shows is the fingers: the length bar stops filling and the row moves on with the key.</summary>
+    [Fact]
+    public void Release_KeyUnderThePedal_EndsItsPressOnTheStaff()
+    {
+        ScoreNote note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([note]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(note.Pitch, TimeSpan.Zero);
+
+        session.Release(note.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+
+        Assert.Equal([Press(note, TimeSpan.Zero, TimeSpan.FromMilliseconds(100))], Presses(session));
+        Assert.Null(session.ActiveOnsetBeats);
+    }
+
+    /// <summary>On a lost focus or connection no pedal-up will come, so nothing may be left waiting for it.</summary>
+    [Fact]
+    public void ReleaseAll_KeyUnderThePedal_GradesItThereAndForgetsIt()
+    {
+        ScoreNote note = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(CreateScore([note]), NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        session.Check(note.Pitch, TimeSpan.Zero);
+        session.Release(note.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+
+        session.ReleaseAll(TimeSpan.FromMilliseconds(400));
+
+        Assert.True(session.IsComplete);
+        Assert.Equal(Verdict.Correct, session.Verdicts[note]);
+        Assert.False(session.LiftPedal(TimeSpan.FromSeconds(1)).WasTracked);
+    }
+
+    [Fact]
+    public void Reset_KeyUnderThePedal_IsForgotten()
+    {
+        ScoreNote lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        ScoreNote upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        Score score = CreateScore([lower, upper]);
+        var session = new NoteReadingSession();
+        session.Reset(score, NoteReadingMode.PitchAndOrder, TimeSpan.FromMilliseconds(60));
+        session.Check(lower.Pitch, TimeSpan.Zero);
+        session.Release(lower.Pitch, TimeSpan.FromMilliseconds(100), isHeldByPedal: true);
+
+        session.Reset(score, NoteReadingMode.PitchAndOrder, TimeSpan.FromMilliseconds(60));
+        session.Check(lower.Pitch, TimeSpan.FromMilliseconds(200));
+
+        Assert.False(session.LiftPedal(TimeSpan.FromMilliseconds(300)).WasTracked);
+        Assert.Single(session.ExpectedNotes);
+    }
 }

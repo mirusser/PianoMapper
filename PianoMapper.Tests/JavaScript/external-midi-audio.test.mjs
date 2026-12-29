@@ -11,6 +11,7 @@ import {
     getSoundSource,
     initialize,
     isMidiSoundWaiting,
+    liftPedal,
     noteOff,
     noteOn,
     scheduleScore,
@@ -723,6 +724,28 @@ test("metronome clicks play on the FP-10 as short notes, not through the PC spea
         assert.ok(sent[1].timestamp > sent[0].timestamp);
 
         stopMetronome();
+    });
+});
+
+test("the pedal holds the page's keys on the FP-10, which sustains its own", async () => {
+    await withExternalMidiMetronome(async ({ sent, timers }) => {
+        const getSent = () => sent.map(message => message.data);
+        await noteOn("midi:roland-input:0:60", 261.625565, 2, false, 80);
+        noteOff("midi:roland-input:0:60", 2.1, true);
+        await noteOn("pointer:1", 440, 2, false, 80);
+        noteOff("pointer:1", 2.1, true);
+        timers.runAll();
+        assert.deepEqual(getSent(), [[0x93, 69, 80]]);
+
+        // Struck again, the key comes up first.
+        await noteOn("pointer:2", 440, 2.2, false, 90);
+        noteOff("pointer:2", 2.3, true);
+        timers.runAll();
+        assert.deepEqual(getSent().slice(1), [[0x83, 69, 0], [0x93, 69, 90]]);
+
+        liftPedal(3);
+        timers.runAll();
+        assert.deepEqual(getSent().slice(3), [[0x83, 69, 0]]);
     });
 });
 

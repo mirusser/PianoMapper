@@ -259,6 +259,97 @@ public sealed class PianoInputLatencyTests
     }
 
     [Fact]
+    public async Task HandleSustainPedalAsync_FreePlay_HoldsTheNotesOfEveryInputUntilThePedalComesUp()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        var timeline = (NoteTimeline)GetField(page, "noteTimeline");
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+        PlayMidiKey(page, 60, downSeconds: 1, upSeconds: 2);
+
+        PerformedNote note = Assert.Single(timeline.Snapshot(TimeSpan.FromSeconds(2)));
+        Assert.True(note.IsHeldByPedal);
+        Assert.Equal(["noteOff midi:60 2 True"], js.SoundEnds);
+
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = false, EventAudioTimeSeconds = 3 });
+
+        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 3"], js.SoundEnds);
+        Assert.Equal(TimeSpan.FromSeconds(3), note.SoundEndTime);
+    }
+
+    /// <summary>The learner can have a foot on the pedal before the browser lets audio start.</summary>
+    [Fact]
+    public async Task HandleSustainPedalAsync_BeforeAudioStarts_IsRememberedForTheFirstNotes()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        object anchor = GetField(page, "audioClockAnchor");
+        SetField(page, "audioClockAnchor", null);
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true });
+        SetField(page, "audioClockAnchor", anchor);
+
+        PlayMidiKey(page, 60, downSeconds: 1, upSeconds: 2);
+
+        Assert.Equal(["noteOff midi:60 2 True"], js.SoundEnds);
+    }
+
+    /// <summary>The pedal goes on telling where it is, so the notes after that are held as well.</summary>
+    [Fact]
+    public async Task HandleSustainPedalAsync_FocusLostWithThePedalDown_EndsEveryNoteAndKeepsThePedalDown()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+        PlayMidiKey(page, 60, downSeconds: 1, upSeconds: 2);
+
+        _ = page.HandleFocusLostAsync(4);
+        PlayMidiKey(page, 62, downSeconds: 5, upSeconds: 6);
+
+        Assert.Equal(["noteOff midi:60 2 True", "clear 4", "noteOff midi:62 6 True"], js.SoundEnds);
+    }
+
+    /// <summary>An unplugged piano cannot tell that its pedal came up. It can also be unplugged before audio runs.</summary>
+    [Theory]
+    [InlineData(true, new[] { "liftPedal 0", "noteOff midi:62 6 False" })]
+    [InlineData(false, new[] { "noteOff midi:62 6 False" })]
+    public async Task HandleSustainPedalAsync_ConnectionLostWithThePedalDown_ForgetsThePedal(bool isAudioRunning, string[] expectedEnds)
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        object anchor = GetField(page, "audioClockAnchor");
+        SetField(page, "audioClockAnchor", isAudioRunning ? anchor : null);
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+
+        _ = page.HandleMidiConnectionChangedAsync(new BrowserMidiConnectionStatus());
+
+        SetField(page, "audioClockAnchor", anchor);
+        PlayMidiKey(page, 62, downSeconds: 5, upSeconds: 6);
+        Assert.Equal(expectedEnds, js.SoundEnds);
+    }
+
+    /// <summary>At 120 BPM a quarter lasts half a second, so a fifth of a second is too short without the pedal.</summary>
+    [Theory]
+    [InlineData(1.3, Verdict.TooShort)]
+    [InlineData(1.5, Verdict.Correct)]
+    public async Task HandleSustainPedalAsync_NoteChecking_GradesTheHoldWhenThePedalComesUp(double pedalUpSeconds, Verdict expectedVerdict)
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        Score score = CreateOneNoteScore();
+        SetField(page, "selectedScore", score);
+        var session = (NoteReadingSession)GetField(page, "noteReadingSession");
+        session.Reset(score, NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+        PlayMidiKey(page, 60, downSeconds: 1.1, upSeconds: 1.2);
+        Assert.False(session.IsComplete);
+
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = false, EventAudioTimeSeconds = pedalUpSeconds });
+
+        Assert.True(session.IsComplete);
+        Assert.Equal(expectedVerdict, GetField(page, "lastNoteCheckGrade"));
+    }
+
+    [Fact]
     public async Task SelectSoundSource_ExerciseClickIsRunning_KeepsClicking()
     {
         Piano page = await CreatePageWithAudioAsync();
@@ -302,6 +393,24 @@ public sealed class PianoInputLatencyTests
         return page;
     }
 
+    private static void PlayMidiKey(Piano page, int midiNumber, double downSeconds, double upSeconds)
+    {
+        _ = page.HandleMidiMessageAsync(new BrowserMidiEvent
+        {
+            NoteId = $"midi:{midiNumber}",
+            MidiNumber = midiNumber,
+            Velocity = 80,
+            IsNoteOn = true,
+            EventAudioTimeSeconds = downSeconds,
+        });
+        _ = page.HandleMidiMessageAsync(new BrowserMidiEvent
+        {
+            NoteId = $"midi:{midiNumber}",
+            MidiNumber = midiNumber,
+            EventAudioTimeSeconds = upSeconds,
+        });
+    }
+
     private static Task PressKey(Piano page, TimeSpan eventTime) =>
         InvokeCommandHandler(page, "HandleNoteOnCommandAsync", new BrowserInputCommand(
             BrowserInputCommandKind.NoteOn, true, "test", new Pitch(NoteLetter.C, 0, 4), EventTime: eventTime, Velocity: 80));
@@ -322,7 +431,7 @@ public sealed class PianoInputLatencyTests
     private static object GetProperty(Piano page, string name) =>
         typeof(Piano).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!;
 
-    private static void SetField(Piano page, string name, object value) =>
+    private static void SetField(Piano page, string name, object? value) =>
         typeof(Piano).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, value);
 
     private static object GetField(Piano page, string name) =>
@@ -336,6 +445,9 @@ public sealed class PianoInputLatencyTests
         public int RequestedFrames { get; private set; }
         public bool WaitedForPianoPaint { get; private set; }
         public int StartedNotes { get; private set; }
+
+        /// <summary>What was asked for to end notes, with its arguments.</summary>
+        public List<string> SoundEnds { get; } = [];
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -352,6 +464,11 @@ public sealed class PianoInputLatencyTests
             if (identifier == "render")
             {
                 DrawnRows.Add(((CanvasSceneJson)args![1]!).Scene);
+            }
+
+            if (identifier is "noteOff" or "liftPedal" or "clear")
+            {
+                SoundEnds.Add($"{identifier} {string.Join(' ', args!)}");
             }
 
             return identifier switch

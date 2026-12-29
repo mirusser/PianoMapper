@@ -178,4 +178,126 @@ public sealed class BrowserNoteInputStateTests
         Assert.Equal(BrowserInputCommandKind.NoteOff, released.Kind);
         Assert.Equal(1, state.ActiveNoteCount);
     }
+
+    [Fact]
+    public void ReleaseNote_PedalDown_NoteSoundsOnUntilThePedalComesUp()
+    {
+        var timeline = new NoteTimeline();
+        var state = new BrowserNoteInputState(timeline);
+        Assert.Equal(BrowserInputCommandKind.None, state.SetPedal(isDown: true, TimeSpan.FromSeconds(0.5)).Kind);
+        state.StartNote("midi:roland:0:60", MiddleC, TimeSpan.FromSeconds(1), 90);
+
+        BrowserInputCommand released = state.ReleaseNote("midi:roland:0:60", TimeSpan.FromSeconds(2));
+
+        Assert.Equal(BrowserInputCommandKind.NoteOff, released.Kind);
+        Assert.True(released.Note!.IsHeldByPedal);
+        // The key itself is up: it is not lit, and nothing that waits for keys waits for it.
+        Assert.Equal(TimeSpan.FromSeconds(2), released.Note.ReleaseTime);
+        Assert.Equal(0, state.ActiveNoteCount);
+
+        BrowserInputCommand lifted = state.SetPedal(isDown: false, TimeSpan.FromSeconds(4));
+
+        Assert.Equal(BrowserInputCommandKind.PedalUp, lifted.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(4), lifted.EventTime);
+        Assert.Equal(TimeSpan.FromSeconds(4), released.Note.SoundEndTime);
+    }
+
+    [Fact]
+    public void SetPedal_KeyStillDownWhenThePedalComesUp_IsNotReleased()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        BrowserInputCommand held = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(1), 90);
+        state.SetPedal(isDown: true, TimeSpan.FromSeconds(2));
+
+        state.SetPedal(isDown: false, TimeSpan.FromSeconds(3));
+
+        Assert.Null(held.Note!.SoundEndTime);
+        Assert.Equal(1, state.ActiveNoteCount);
+    }
+
+    /// <summary>The first message after a reconnect can say what the app knows already.</summary>
+    [Fact]
+    public void SetPedal_SameStateAgain_ReturnsNone()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+
+        Assert.Equal(BrowserInputCommandKind.None, state.SetPedal(isDown: false, TimeSpan.FromSeconds(1)).Kind);
+        state.SetPedal(isDown: true, TimeSpan.FromSeconds(2));
+        Assert.Equal(BrowserInputCommandKind.None, state.SetPedal(isDown: true, TimeSpan.FromSeconds(3)).Kind);
+        Assert.Equal(BrowserInputCommandKind.PedalUp, state.SetPedal(isDown: false, TimeSpan.FromSeconds(4)).Kind);
+    }
+
+    /// <summary>Whatever plays the key again, a string sounds once.</summary>
+    [Fact]
+    public void StartNote_KeyThePedalStillHolds_EndsTheEarlierNote()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(isDown: true, TimeSpan.Zero);
+        PerformedNote first = state.StartNote("midi:roland:0:60", MiddleC, TimeSpan.FromSeconds(1), 90).Note!;
+        PerformedNote other = state.StartNote("midi:roland:0:62", new Pitch(NoteLetter.D, 0, 4), TimeSpan.FromSeconds(1), 90).Note!;
+        state.ReleaseNote("midi:roland:0:60", TimeSpan.FromSeconds(1.5));
+        state.ReleaseNote("midi:roland:0:62", TimeSpan.FromSeconds(1.5));
+
+        state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(3), 90);
+
+        Assert.Equal(TimeSpan.FromSeconds(3), first.SoundEndTime);
+        Assert.True(other.IsHeldByPedal);
+    }
+
+    /// <summary>The page is left, and the pedal goes on telling where it is.</summary>
+    [Fact]
+    public void ReleaseAll_PedalDown_EndsWhatItHoldsAndKeepsThePedalDown()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(isDown: true, TimeSpan.Zero);
+        PerformedNote rung = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(1), 90).Note!;
+        state.ReleaseNote("pointer:1", TimeSpan.FromSeconds(2));
+
+        BrowserInputCommand command = state.ReleaseAll(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(BrowserInputCommandKind.ReleaseHeldNotes, command.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(3), rung.SoundEndTime);
+        PerformedNote next = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(4), 90).Note!;
+        state.ReleaseNote("pointer:1", TimeSpan.FromSeconds(5));
+        Assert.True(next.IsHeldByPedal);
+    }
+
+    [Fact]
+    public void ReleaseAll_PedalDownWithAKeyHeld_EndsTheKeysNote()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(isDown: true, TimeSpan.Zero);
+        PerformedNote held = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(1), 90).Note!;
+
+        state.ReleaseAll(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(TimeSpan.FromSeconds(3), held.SoundEndTime);
+    }
+
+    /// <summary>The pedal can be down before audio runs, when there is nothing to silence and no way to.</summary>
+    [Fact]
+    public void ReleaseAll_PedalDownWithNothingSounding_ReturnsNone()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(isDown: true, TimeSpan.Zero);
+
+        Assert.Equal(BrowserInputCommandKind.None, state.ReleaseAll(TimeSpan.FromSeconds(1)).Kind);
+    }
+
+    /// <summary>A run that starts silences what sounds, but the learner's foot is still on the pedal.</summary>
+    [Fact]
+    public void Clear_PedalDown_EndsWhatItHoldsAndKeepsThePedalDown()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(isDown: true, TimeSpan.Zero);
+        PerformedNote rung = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(1), 90).Note!;
+        state.ReleaseNote("pointer:1", TimeSpan.FromSeconds(2));
+
+        state.Clear(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(TimeSpan.FromSeconds(3), rung.SoundEndTime);
+        PerformedNote next = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(4), 90).Note!;
+        state.ReleaseNote("pointer:1", TimeSpan.FromSeconds(5));
+        Assert.True(next.IsHeldByPedal);
+    }
 }

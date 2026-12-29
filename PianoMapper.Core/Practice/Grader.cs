@@ -139,16 +139,20 @@ public static class Grader
         GradingOptions options)
     {
         TimeSpan expectedDuration = MusicalTime.BeatsToDuration(expected.DurationBeats, tempo);
-        TimeSpan performedEnd = performed.ReleaseTime ?? evaluationTime;
-        double durationRatio = Math.Max(0.0, (performedEnd - performed.StartTime).TotalSeconds) / expectedDuration.TotalSeconds;
-        // A key that is still down has not been let go too early.
-        if (performed.ReleaseTime is not null && !expected.IsStaccato && durationRatio < options.MinimumDurationRatio)
+        // The sustain pedal holds a note whose key was let go early. A note that still sounds has not ended too early.
+        if (performed.SoundEndTime is { } soundEnd && !expected.IsStaccato &&
+            GetDurationRatio(soundEnd) < options.MinimumDurationRatio)
         {
             return Verdict.TooShort;
         }
 
-        return !expected.HasFermata && durationRatio > options.MaximumDurationRatio
-            ? Verdict.TooLong
-            : Verdict.Correct;
+        // Only the key counts here: joining notes past their length is what the pedal is for.
+        return !expected.HasFermata &&
+            GetDurationRatio(performed.ReleaseTime ?? evaluationTime) > options.MaximumDurationRatio
+                ? Verdict.TooLong
+                : Verdict.Correct;
+
+        double GetDurationRatio(TimeSpan end) =>
+            Math.Max(0.0, (end - performed.StartTime).TotalSeconds) / expectedDuration.TotalSeconds;
     }
 }

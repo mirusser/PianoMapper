@@ -16,6 +16,7 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
     private Tempo? tempo;
     private int gradedNoteCount;
     private int gradedHeldNoteCount;
+    private int gradedSoundingNoteCount;
     private TimeSpan? gradeAgainAt;
     private IReadOnlyDictionary<ScoreNote, Verdict>? visibleVerdicts;
     private GradingResult? visibleVerdictsResult;
@@ -108,7 +109,7 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
                     $"accompaniment-{index}",
                     scheduledEvent.Event.Pitch.Frequency,
                     scheduledEvent.DueTime,
-                    scheduledEvent.Duration)),
+                    scheduledEvent.SoundingDuration)),
         ];
         return audio.ScheduleScoreAsync(events, volume, cancellationToken);
     }
@@ -131,15 +132,17 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
             return;
         }
 
-        // Grading the whole score is too costly for every tick, and a result only changes when a key is pressed or released or
-        // is held too long.
+        // Grading the whole score is too costly for every tick, and a result only changes when a key is pressed or released,
+        // is held too long, or when the sustain pedal lets go of a note.
         int heldNoteCount = capturedPerformedNotes.Count(note => note.ReleaseTime is null);
+        int soundingNoteCount = capturedPerformedNotes.Count(note => note.SoundEndTime is null);
         if (Result is null || previousState != State || gradedNoteCount != capturedPerformedNotes.Count ||
-            gradedHeldNoteCount != heldNoteCount || currentTime >= gradeAgainAt)
+            gradedHeldNoteCount != heldNoteCount || gradedSoundingNoteCount != soundingNoteCount || currentTime >= gradeAgainAt)
         {
             Result = session.Grade(capturedPerformedNotes);
             gradedNoteCount = capturedPerformedNotes.Count;
             gradedHeldNoteCount = heldNoteCount;
+            gradedSoundingNoteCount = soundingNoteCount;
             ScheduleNextGrade(session, Result, currentTime);
         }
 
