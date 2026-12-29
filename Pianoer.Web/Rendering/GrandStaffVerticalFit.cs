@@ -132,16 +132,21 @@ internal sealed class GrandStaffVerticalFit
     }
 
     /// <summary>
-    /// The one fit for the rows of the live staff. Reserve the playable range even when both rows are empty, so keys
-    /// entering or leaving the visible measures cannot move the staves or resize their canvases.
+    /// The one fit for the rows of the live staff. Fit the visible notation, or reserve the full playable range when
+    /// fixed staff height is enabled so the staves remain stationary during playback.
     /// </summary>
-    internal static GrandStaffVerticalFit CreateForLiveRows(IReadOnlyList<GrandStaffScene> rows)
+    internal static GrandStaffVerticalFit CreateForLiveRows(IReadOnlyList<GrandStaffScene> rows, bool fixedStaffHeight = false)
     {
         double[] staffLineYs =
             [.. rows[0].Lines.Where(line => line.Kind == GrandStaffLineKind.Staff).Select(line => line.Y0)];
         double centerY = (staffLineYs.Min() + staffLineYs.Max()) / 2;
-        var topEdges = new List<InkEdge> { liveInputTop };
-        var bottomEdges = new List<InkEdge> { liveInputBottom };
+        var topEdges = new List<InkEdge>();
+        var bottomEdges = new List<InkEdge>();
+        if (fixedStaffHeight)
+        {
+            topEdges.Add(liveInputTop);
+            bottomEdges.Add(liveInputBottom);
+        }
         foreach (GrandStaffScene row in rows)
         {
             if (row.LiveParts is not { } parts)

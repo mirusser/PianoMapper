@@ -284,6 +284,21 @@ public sealed class LiveGrandStaffRenderMemoTests
     }
 
     [Fact]
+    public void GetOrBuild_FixedStaffHeightToggled_RebuildsForBothChanges()
+    {
+        var memo = new LiveGrandStaffRenderMemo();
+        var builder = new CountingBuilder();
+        PerformedNote[] notes = [ReleasedNote(NoteLetter.C, 1, 2)];
+
+        Get(memo, builder, notes, AtSeconds(3));
+        Get(memo, builder, notes, AtSeconds(3.1), fixedStaffHeight: true);
+        Get(memo, builder, notes, AtSeconds(3.2), fixedStaffHeight: true);
+        Get(memo, builder, notes, AtSeconds(3.3), fixedStaffHeight: false);
+
+        Assert.Equal(3, builder.Builds);
+    }
+
+    [Fact]
     public void GetOrBuild_TimingChanged_Rebuilds()
     {
         var memo = new LiveGrandStaffRenderMemo();
@@ -322,7 +337,8 @@ public sealed class LiveGrandStaffRenderMemoTests
         bool simpleNoteLabels = false,
         Tempo? tempo = null,
         TimeSignature? timeSignature = null,
-        TimeSpan? startTime = null) =>
+        TimeSpan? startTime = null,
+        bool fixedStaffHeight = false) =>
         memo.GetOrBuild(
             notes,
             startTime,
@@ -331,7 +347,8 @@ public sealed class LiveGrandStaffRenderMemoTests
             tempo ?? Bpm120,
             showNoteLabels,
             simpleNoteLabels,
-            builder.Build);
+            builder.Build,
+            fixedStaffHeight: fixedStaffHeight);
 
     private static LiveGrandStaffRenderState BuildFresh(IReadOnlyList<PerformedNote> notes, TimeSpan currentTime)
     {

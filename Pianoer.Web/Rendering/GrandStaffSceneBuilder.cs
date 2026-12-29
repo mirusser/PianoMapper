@@ -3479,14 +3479,16 @@ internal static class GrandStaffSceneBuilder
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
         bool showNoteLabels = true,
-        bool simpleNoteLabels = false) =>
+        bool simpleNoteLabels = false,
+        bool fixedStaffHeight = false) =>
         Build(
             notes,
             currentTime,
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(120),
             showNoteLabels,
-            simpleNoteLabels);
+            simpleNoteLabels,
+            fixedStaffHeight);
 
     internal static GrandStaffScene Build(
         IReadOnlyList<PerformedNote> notes,
@@ -3494,26 +3496,29 @@ internal static class GrandStaffSceneBuilder
         TimeSignature timeSignature,
         Tempo tempo,
         bool showNoteLabels = true,
-        bool simpleNoteLabels = false) =>
-        FitLiveRows(BuildLiveRow(
+        bool simpleNoteLabels = false,
+        bool fixedStaffHeight = false) =>
+        FitLiveRows([BuildLiveRow(
             notes,
             currentTime,
             timeSignature,
             tempo,
             GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo),
             showNoteLabels,
-            simpleNoteLabels: simpleNoteLabels))[0];
+            simpleNoteLabels: simpleNoteLabels)], fixedStaffHeight)[0];
 
     internal static (GrandStaffScene Upper, GrandStaffScene Lower) BuildLivePair(
         IReadOnlyList<PerformedNote> notes,
         TimeSpan currentTime,
-        bool showNoteLabels = true) =>
+        bool showNoteLabels = true,
+        bool fixedStaffHeight = false) =>
         BuildLivePair(
             notes,
             currentTime,
             new TimeSignature(4, new NoteValue(4)),
             new Tempo(120),
-            showNoteLabels);
+            showNoteLabels,
+            fixedStaffHeight: fixedStaffHeight);
 
     /// <summary>
     /// Builds the two rows of the live grand staff: the pair of five-measure pages chosen by
@@ -3533,7 +3538,8 @@ internal static class GrandStaffSceneBuilder
         bool growsActiveNotesInBrowser = false,
         bool simpleNoteLabels = false,
         LiveGrandStaffMeasureCache? measureCache = null,
-        TimeSpan? origin = null)
+        TimeSpan? origin = null,
+        bool fixedStaffHeight = false)
     {
         int activePageIndex =
             GrandStaffLayout.GetLiveFirstVisibleMeasure(currentTime, timeSignature, tempo)
@@ -3564,7 +3570,7 @@ internal static class GrandStaffSceneBuilder
             simpleNoteLabels,
             measureCache,
             origin ?? TimeSpan.Zero);
-        GrandStaffScene[] fitted = FitLiveRows(upper, lower);
+        GrandStaffScene[] fitted = FitLiveRows([upper, lower], fixedStaffHeight);
         return (fitted[0], fitted[1]);
     }
 
@@ -5230,12 +5236,12 @@ internal static class GrandStaffSceneBuilder
 
     /// <summary>
     /// Places the rows of the live staff on their canvases with one fit for all of them
-    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). The reserved input range keeps staff geometry stable
-    /// across all keyboard octaves and as the visible notation changes.
+    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). Fixed staff height reserves the input range across all
+    /// keyboard octaves and visible notation changes.
     /// </summary>
-    internal static GrandStaffScene[] FitLiveRows(params IReadOnlyList<GrandStaffScene> rows)
+    internal static GrandStaffScene[] FitLiveRows(IReadOnlyList<GrandStaffScene> rows, bool fixedStaffHeight = false)
     {
-        GrandStaffVerticalFit fit = GrandStaffVerticalFit.CreateForLiveRows(rows);
+        GrandStaffVerticalFit fit = GrandStaffVerticalFit.CreateForLiveRows(rows, fixedStaffHeight);
         return rows.Select(scene => scene.LiveParts is not null
             ? LiveGrandStaffMeasureCache.FitMeasure(scene, fit, FitLiveRow)
             : FitLiveScene(scene, fit)).ToArray();

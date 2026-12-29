@@ -48,6 +48,7 @@ internal static class PageOptionsSamples
         SimpleFingerings = true,
         ShowNoteLengths = true,
         ShowMetronome = false,
+        FixedStaffHeight = true,
         VisibleMeasureCount = 3,
         Octave = 6,
         KeyLabels = KeyLabelMode.CNotes,

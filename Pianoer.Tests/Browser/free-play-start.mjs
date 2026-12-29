@@ -106,7 +106,14 @@ const readStaffGeometry = () => {
     return canvases.map(canvas => {
         const bounds = canvas.getBoundingClientRect();
         const column = canvas.getContext("2d").getImageData(Math.floor(canvas.width * 0.09), 0, 1, canvas.height).data;
-        return { height: bounds.height, top: bounds.top - top, staffPixels: btoa(String.fromCharCode(...column)) };
+        // Compare ink positions, allowing the anti-aliasing shades to differ after a canvas resize.
+        const inkRows = [];
+        for (let pixel = 0; pixel < canvas.height; pixel++) {
+            if (column[pixel * 4] < 245) {
+                inkRows.push(pixel);
+            }
+        }
+        return { height: bounds.height, top: bounds.top - top, inkRows };
     });
 };
 
@@ -142,17 +149,38 @@ for (const size of sizes) {
         await allowed.pressMidiKey(60);
         await checkLineRuns(allowed, start, `after a MIDI key ${at}`);
 
+        await allowed.pressMidiKey(21);
+        await allowed.pressMidiKey(122);
+        await allowed.page.waitForTimeout(200);
+        assert.ok((await allowed.read(readStaffGeometry))[0].height > initialGeometry[0].height,
+            `The default staff grows for extreme notes ${at}.`);
+
+        const staffView = allowed.page.getByRole("button", { name: "Staff view", exact: true });
+        await staffView.click();
+        const fixedHeight = allowed.page.getByRole("checkbox", { name: "Fixed staff height", exact: true });
+        assert.equal(await fixedHeight.isChecked(), false, `Fixed staff height starts off ${at}.`);
+        await fixedHeight.check();
+        await staffView.click();
+        await allowed.page.waitForTimeout(200);
+        const fixedGeometry = await allowed.read(readStaffGeometry);
+        assert.ok(fixedGeometry[0].height > initialGeometry[0].height, `The fixed staff reserves extra height ${at}.`);
+
         for (const note of [21, 108, 122]) {
             await allowed.pressMidiKey(note);
             await allowed.page.waitForTimeout(200);
-            assert.deepEqual(await allowed.read(readStaffGeometry), initialGeometry,
+            assert.deepEqual(await allowed.read(readStaffGeometry), fixedGeometry,
                 `Both staff rows keep their height and line positions after MIDI note ${note} ${at}.`);
         }
 
         await allowed.press(".play-tools-card .button-row button");
         await allowed.page.waitForTimeout(300);
         await checkLineWaits(allowed, start, `after Clear notes ${at}`);
-        assert.deepEqual(await allowed.read(readStaffGeometry), initialGeometry, `Clearing notes keeps the reserved staff geometry ${at}.`);
+        assert.deepEqual(await allowed.read(readStaffGeometry), fixedGeometry, `Clearing notes keeps the reserved staff geometry ${at}.`);
+        await staffView.click();
+        await fixedHeight.uncheck();
+        await staffView.click();
+        await allowed.page.waitForTimeout(200);
+        assert.deepEqual(await allowed.read(readStaffGeometry), initialGeometry, `Turning off fixed height restores the compact staff ${at}.`);
         await allowed.press("[data-pitch=E4]");
         await checkLineRuns(allowed, start, `after an on-screen key ${at}`);
         assert.deepEqual(allowed.errors, []);

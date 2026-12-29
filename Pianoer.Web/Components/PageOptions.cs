@@ -29,6 +29,8 @@ internal sealed record PageOptions
 
     internal bool ShowMetronome { get; init; } = true;
 
+    internal bool FixedStaffHeight { get; init; }
+
     internal int VisibleMeasureCount { get; init; } = GrandStaffLayout.DefaultVisibleMeasureCount;
 
     internal int Octave { get; init; } = 4;

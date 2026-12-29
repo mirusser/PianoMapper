@@ -1126,7 +1126,11 @@ const checkStaffViewOnComputer = async page => {
             return { theme: theme.height, themeWidth: theme.width, tile: height(".control-checkbox"),
                 octave: height(".octave-stepper"), arrows, checkboxes };
         });
-        assert.deepEqual(sizes.checkboxes, ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"]);
+        const labels = ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"];
+        if (sizes.octave !== undefined) {
+            labels.push("Fixed staff height");
+        }
+        assert.deepEqual(sizes.checkboxes, labels);
         assert.ok(Math.abs(sizes.theme - sizes.tile) < 0.5 && Math.abs(sizes.themeWidth - sizes.tile) < 0.5,
             `The theme button matches the checkbox height at ${width} px: ${JSON.stringify(sizes)}.`);
         if (sizes.octave !== undefined) {
@@ -1243,10 +1247,14 @@ const checkStaffView = async state => {
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
-        assert.equal(rows.length, 10, `Every Staff view setting has its own row ${at}.`);
+        assert.equal(rows.length, state === "free staff" ? 11 : 10, `Every Staff view setting has its own row ${at}.`);
         assert.ok(rows.every((row, i) => Math.abs(row.left) < 1 && Math.abs(row.right) < 1 &&
             (i === 0 || row.top >= rows[i - 1].bottom - 0.5)), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
-        assert.deepEqual(switches.map(item => item.text), ["Note names", "Simple note names", "Fingering", "Simple fingering", "Note lengths", "Beat lines", "Metronome"]);
+        const labels = ["Note names", "Simple note names", "Fingering", "Simple fingering", "Note lengths", "Beat lines", "Metronome"];
+        if (state === "free staff") {
+            labels.push("Fixed staff height");
+        }
+        assert.deepEqual(switches.map(item => item.text), labels);
         assert.ok(switches.every(item => item.height >= 44 && item.height < 50 && item.switchWidth >= 36 && item.right < 10),
             `Every switch is at the right of a touch-sized row ${at}: ${JSON.stringify(switches)}`);
         assert.ok(themeButtons.length === 2 && themeButtons.flat().every(size => size >= 44), `The theme choices are easy to hit ${at}.`);

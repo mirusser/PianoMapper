@@ -51,6 +51,7 @@ internal static class PageOptionsJson
             [nameof(PageOptions.SimpleFingerings)] = options.SimpleFingerings,
             [nameof(PageOptions.ShowNoteLengths)] = options.ShowNoteLengths,
             [nameof(PageOptions.ShowMetronome)] = options.ShowMetronome,
+            [nameof(PageOptions.FixedStaffHeight)] = options.FixedStaffHeight,
             [nameof(PageOptions.VisibleMeasureCount)] = options.VisibleMeasureCount,
             [nameof(PageOptions.Octave)] = options.Octave,
             [nameof(PageOptions.KeyLabels)] = options.KeyLabels.ToString(),
@@ -129,6 +130,7 @@ internal static class PageOptionsJson
             SimpleFingerings = Read(stored, nameof(PageOptions.SimpleFingerings), defaults.SimpleFingerings),
             ShowNoteLengths = Read(stored, nameof(PageOptions.ShowNoteLengths), defaults.ShowNoteLengths),
             ShowMetronome = Read(stored, nameof(PageOptions.ShowMetronome), defaults.ShowMetronome),
+            FixedStaffHeight = Read(stored, nameof(PageOptions.FixedStaffHeight), defaults.FixedStaffHeight),
             VisibleMeasureCount = ReadInteger(
                 stored,
                 nameof(PageOptions.VisibleMeasureCount),

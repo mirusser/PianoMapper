@@ -21,6 +21,7 @@ public sealed class PageOptionsJsonTests
         Assert.False(options.ShowFingerings);
         Assert.False(options.SimpleFingerings);
         Assert.False(options.ShowNoteLengths);
+        Assert.False(options.FixedStaffHeight);
         Assert.Equal(4, options.Octave);
         Assert.Equal(new Music.Tempo(90), options.Tempo);
     }
@@ -38,6 +39,7 @@ public sealed class PageOptionsJsonTests
         Assert.True(options.ShowNoteNames);
         Assert.True(options.ShowBeatLines);
         Assert.True(options.ShowFingerings);
+        Assert.False(options.FixedStaffHeight);
         Assert.Equal(new Music.Tempo(120), options.Tempo);
     }
 
@@ -66,6 +68,7 @@ public sealed class PageOptionsJsonTests
 
     [Theory]
     [InlineData("""{"IsLightMode":"no"}""")]
+    [InlineData("""{"FixedStaffHeight":"true"}""")]
     [InlineData("""{"VisibleMeasureCount":0}""")]
     [InlineData("""{"VisibleMeasureCount":13}""")]
     [InlineData("""{"VisibleMeasureCount":2.5}""")]

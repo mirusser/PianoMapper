@@ -3503,7 +3503,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             Ties = [tie],
         };
 
-        var fittedScene = GrandStaffSceneBuilder.FitLiveRows(scene)[0];
+        var fittedScene = GrandStaffSceneBuilder.FitLiveRows([scene])[0];
 
         var fittedTie = Assert.Single(fittedScene.Ties);
         Assert.Equal(tie.X0, fittedTie.X0);
@@ -3525,7 +3525,7 @@ public sealed partial class GrandStaffSceneBuilderTests
             [],
             []);
 
-        var fittedScene = GrandStaffSceneBuilder.FitLiveRows(scene)[0];
+        var fittedScene = GrandStaffSceneBuilder.FitLiveRows([scene], fixedStaffHeight: true)[0];
 
         Assert.Equal(0.1, (fittedScene.Lines[1].Y0 - fittedScene.Lines[0].Y0) / fittedScene.VerticalFitScale, 9);
     }

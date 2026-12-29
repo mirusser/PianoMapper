@@ -88,23 +88,26 @@ public sealed class LiveGrandStaffMeasureCacheTests
         AssertEquivalent(Build([held], 2.4), Build([held], 2.4, cache));
     }
 
-    [Fact]
-    public void BuildLivePair_ExtremeNotes_KeepPreviouslyCachedMeasuresOnBothRows()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildLivePair_ExtremeNotes_ReuseCachedMeasuresOnlyWhenFitIsStable(bool fixedStaffHeight)
     {
         var cache = new LiveGrandStaffMeasureCache();
         PerformedNote middle = Note(0.1, 0.3);
-        var (firstUpper, firstLower) = Build([middle], 1, cache);
+        var (firstUpper, firstLower) = Build([middle], 1, cache, fixedStaffHeight);
         PerformedNote high = PerformedNote.Completed(new Pitch(NoteLetter.C, 0, 8),
             TimeSpan.FromSeconds(2.1), TimeSpan.FromSeconds(2.3));
         PerformedNote low = PerformedNote.Completed(new Pitch(NoteLetter.A, 0, 0),
             TimeSpan.FromSeconds(2.2), TimeSpan.FromSeconds(2.4));
-        var (upper, lower) = Build([middle, high, low], 2.5, cache);
+        var (upper, lower) = Build([middle, high, low], 2.5, cache, fixedStaffHeight);
 
-        Assert.Equal(firstUpper.VerticalFitScale, upper.VerticalFitScale);
+        Assert.Equal(fixedStaffHeight, firstUpper.VerticalFitScale == upper.VerticalFitScale);
         Assert.Equal(upper.VerticalFitScale, lower.VerticalFitScale);
-        Assert.Same(firstUpper.LiveParts!.Measures[0], upper.LiveParts!.Measures[0]);
-        Assert.Same(firstLower.LiveParts!.Measures[0], lower.LiveParts!.Measures[0]);
-        AssertEquivalent(Build([middle, high, low], 2.5), Build([middle, high, low], 2.5, cache));
+        Assert.Equal(fixedStaffHeight, ReferenceEquals(firstUpper.LiveParts!.Measures[0], upper.LiveParts!.Measures[0]));
+        Assert.Equal(fixedStaffHeight, ReferenceEquals(firstLower.LiveParts!.Measures[0], lower.LiveParts!.Measures[0]));
+        AssertEquivalent(Build([middle, high, low], 2.5, fixedStaffHeight: fixedStaffHeight),
+            Build([middle, high, low], 2.5, cache, fixedStaffHeight));
     }
 
     [Fact]
@@ -139,9 +142,9 @@ public sealed class LiveGrandStaffMeasureCacheTests
     }
 
     private static (GrandStaffScene Upper, GrandStaffScene Lower) Build(
-        IReadOnlyList<PerformedNote> notes, double time, LiveGrandStaffMeasureCache? cache = null) =>
+        IReadOnlyList<PerformedNote> notes, double time, LiveGrandStaffMeasureCache? cache = null, bool fixedStaffHeight = false) =>
         GrandStaffSceneBuilder.BuildLivePair(notes, TimeSpan.FromSeconds(time), Signature, Tempo,
-            growsActiveNotesInBrowser: true, measureCache: cache);
+            growsActiveNotesInBrowser: true, measureCache: cache, fixedStaffHeight: fixedStaffHeight);
 
     private static PerformedNote Note(double start, double release) =>
         PerformedNote.Completed(new Pitch(NoteLetter.D, 1, 4), TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(release));

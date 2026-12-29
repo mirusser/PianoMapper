@@ -156,7 +156,7 @@ try {
 
     await card("Staff").getByRole("button", { name: "Light mode" }).click();
     // The simple names and fingering are choices about what is shown, so they go last here.
-    for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths"]) {
+    for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Fixed staff height"]) {
         await tick("Staff", label);
     }
     await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
@@ -235,6 +235,7 @@ try {
     // A score adds the choices of its card. Its meter and tempo are its own and replace only what is shown.
     await openScore();
     const shared = await readShown(["Staff"]);
+    assert.equal(shared["Staff: Fixed staff height"], undefined, "Fixed height is a free-play option.");
     for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"]) {
         assert.equal(shared[`Staff: ${label}`], changed[`Staff: ${label}`], `${label} keeps its free-play choice in a loaded score.`);
     }

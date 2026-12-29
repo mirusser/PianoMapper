@@ -37,7 +37,8 @@ internal sealed class LiveGrandStaffRenderMemo
         bool showNoteLabels,
         bool simpleNoteLabels,
         Func<LiveGrandStaffRenderState> build,
-        bool isTimelineSnapshot = false)
+        bool isTimelineSnapshot = false,
+        bool fixedStaffHeight = false)
     {
         ArgumentNullException.ThrowIfNull(notes);
         ArgumentNullException.ThrowIfNull(build);
@@ -61,7 +62,8 @@ internal sealed class LiveGrandStaffRenderMemo
                 timeSignature,
                 tempo,
                 showNoteLabels,
-                simpleNoteLabels))
+                simpleNoteLabels,
+                fixedStaffHeight))
         {
             return rememberedState;
         }
@@ -80,7 +82,8 @@ internal sealed class LiveGrandStaffRenderMemo
                 timeSignature,
                 tempo,
                 showNoteLabels,
-                simpleNoteLabels)
+                simpleNoteLabels,
+                fixedStaffHeight)
             : null;
         rememberedState = state;
         return state;
@@ -96,7 +99,8 @@ internal sealed class LiveGrandStaffRenderMemo
         TimeSignature timeSignature,
         Tempo tempo,
         bool showNoteLabels,
-        bool simpleNoteLabels)
+        bool simpleNoteLabels,
+        bool fixedStaffHeight)
     {
         internal IReadOnlyList<PerformedNote>? TimelineSnapshot { get; } = timelineSnapshot;
         internal bool HasHeldNotes { get; } = hasHeldNotes;
@@ -109,7 +113,8 @@ internal sealed class LiveGrandStaffRenderMemo
             TimeSignature otherTimeSignature,
             Tempo otherTempo,
             bool otherShowNoteLabels,
-            bool otherSimpleNoteLabels)
+            bool otherSimpleNoteLabels,
+            bool otherFixedStaffHeight)
         {
             if (startTime != otherStartTime ||
                 firstVisibleMeasure != otherFirstVisibleMeasure ||
@@ -117,7 +122,8 @@ internal sealed class LiveGrandStaffRenderMemo
                 timeSignature != otherTimeSignature ||
                 tempo != otherTempo ||
                 showNoteLabels != otherShowNoteLabels ||
-                simpleNoteLabels != otherSimpleNoteLabels)
+                simpleNoteLabels != otherSimpleNoteLabels ||
+                fixedStaffHeight != otherFixedStaffHeight)
             {
                 return false;
             }
