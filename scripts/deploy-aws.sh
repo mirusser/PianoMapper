@@ -101,7 +101,7 @@ upload() {
     staging="$(mktemp -d)"
     trap 'rm -rf "${staging}"' EXIT
 
-    mkdir -p "${staging}/framework/_framework" "${staging}/samples" "${staging}/site"
+    mkdir -p "${staging}/framework/_framework" "${staging}/site"
     cp -R "${published}/." "${staging}/site"
 
     # A fingerprint in the name means that the file never changes. CloudFront compresses nothing over 10 MB, and
@@ -113,7 +113,6 @@ upload() {
         rm "${staging}/site/_framework/${name}"
     done < <(find "${staging}/site/_framework" -regextype posix-extended -regex '.*\.[a-z0-9]{10}\.(wasm|js|dat)\.br')
     find "${staging}/site" \( -name '*.br' -o -name '*.gz' \) -delete
-    mv "${staging}/site/audio" "${staging}/samples/audio"
 
     # The page goes last: by then the bucket has every new framework file it asks for.
     echo "Uploading the site..."
@@ -121,14 +120,15 @@ upload() {
     copy_to_bucket framework --include "*.wasm" --content-type application/wasm --content-encoding br --cache-control "${permanent}"
     copy_to_bucket framework --include "*.js" --content-type text/javascript --content-encoding br --cache-control "${permanent}"
     copy_to_bucket framework --include "*.dat" --content-type application/octet-stream --content-encoding br --cache-control "${permanent}"
-    copy_to_bucket samples --include "*" --cache-control "${permanent}"
+    # The sample recordings stay the same; their attribution can change between releases.
+    copy_to_bucket site --include "audio/*.mp3" --cache-control "${permanent}"
     # As on Pianoer.Server (StaticAssetCachePolicy). CloudFront itself then keeps them for a second at most.
-    copy_to_bucket site --include "*" --cache-control no-cache
+    copy_to_bucket site --include "*" --exclude "audio/*.mp3" --cache-control no-cache
     copy_to_bucket site --include "*.webmanifest" --content-type application/manifest+json --cache-control no-cache
     copy_to_bucket site --include "*.woff2" --content-type font/woff2 --cache-control no-cache
 
     # Everything is uploaded, so this only deletes what earlier versions left.
-    cp -R "${staging}/framework/." "${staging}/samples/." "${staging}/site"
+    cp -R "${staging}/framework/." "${staging}/site"
     aws s3 sync "${staging}/site" "${bucket}" --region "${region}" --delete --size-only --only-show-errors
 
     echo "Online: $(stack_output SiteUrl)"

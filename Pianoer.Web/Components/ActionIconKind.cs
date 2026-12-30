@@ -42,6 +42,8 @@ public enum ActionIconKind
     Sun,
     Moon,
     Hide,
+    FullScreen,
+    ExitFullScreen,
     Warning,
     ChevronDown,
     Lock,

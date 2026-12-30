@@ -64,17 +64,21 @@ public sealed class AudiverisProcessRunnerTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RunAsync_Stopped_EndsTheWholeProcessTree(bool isTimeout)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task RunAsync_Stopped_EndsTheWholeProcessTree(bool isTimeout, bool isParentGone)
     {
         string directory = Directory.CreateTempSubdirectory("pianomapper-runner-").FullName;
         try
         {
             string started = Path.Combine(directory, "started");
             using var cancellation = new CancellationTokenSource();
-            // Like Audiveris, whose launcher does the work in a process of its own.
-            var command = new AudiverisCommand("/bin/sh", ["-c", $"sleep 1234 & echo $! >{started}.part; mv {started}.part {started}; wait"]);
+            string child = $"sleep 1234 & echo $! >{started}.part";
+            // In parentheses it is the child of a shell of its own, which exits at once.
+            var command = new AudiverisCommand("/bin/sh",
+                ["-c", $"{(isParentGone ? $"({child})" : child)}; mv {started}.part {started}; sleep 1234"]);
             var run = new AudiverisProcessRunner().RunAsync(
                 command, isTimeout ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(1), cancellation.Token);
             while (!File.Exists(started))
@@ -90,6 +94,56 @@ public sealed class AudiverisProcessRunnerTests
             var exception = await Assert.ThrowsAnyAsync<Exception>(() => run);
             Assert.Equal(isTimeout, exception is TimeoutException);
             Assert.False(HoldsMemory((await File.ReadAllTextAsync(started)).Trim()));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    // The launcher of Audiveris 5.10.2 cannot do this, because Java runs in the launcher itself. A script could.
+    [Theory]
+    [InlineData("")]
+    [InlineData(">/dev/null 2>&1")]
+    public async Task RunAsync_LauncherLeavesAChildBehind_StopsItAndReturnsTheResult(string childOutput)
+    {
+        // The child outlasts the timeout, so waiting for it would fail.
+        var result = await new AudiverisProcessRunner().RunAsync(
+            new AudiverisCommand("/bin/sh", ["-c", $"sleep 1234 {childOutput} & echo $!; echo problem >&2; exit 3"]),
+            TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal("problem\n", result.StandardError);
+        Assert.False(HoldsMemory(result.StandardOutput.Trim()));
+    }
+
+    [Fact]
+    public async Task RunAsync_CancelledAfterTheLauncherExited_EndsItsChild()
+    {
+        string directory = Directory.CreateTempSubdirectory("pianomapper-runner-").FullName;
+        try
+        {
+            string started = Path.Combine(directory, "started");
+            using var cancellation = new CancellationTokenSource();
+            var run = new AudiverisProcessRunner().RunAsync(
+                new AudiverisCommand("/bin/sh", ["-c", $"sleep 1234 & echo $$ $! >{started}.part; mv {started}.part {started}"]),
+                TimeSpan.FromMinutes(1), cancellation.Token);
+            while (!File.Exists(started))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            string[] processIds = (await File.ReadAllTextAsync(started)).Split();
+            while (HoldsMemory(processIds[0]))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            await cancellation.CancelAsync();
+
+            // On a slow machine the run may have ended just before the cancellation.
+            await Record.ExceptionAsync(() => run);
+            Assert.False(HoldsMemory(processIds[1]));
         }
         finally
         {

@@ -295,6 +295,33 @@ test("measure navigation is compact on a computer and fills its row on a phone",
     assert.match(declarationsOf(rules, button, touchOrNarrow), /min-height:\s*2\.75rem;/);
 });
 
+// Browser/full-screen.mjs measures full screen in a browser.
+test("in full screen the staff fills the window, and of the rest of the page only messages show", async () => {
+    const rules = await readRules();
+    const declarations = selector => declarationsOf(rules, `.staff-full-screen ${selector}`);
+    const layer = rule => Number(rule.match(/z-index:\s*(\d+);/)[1]);
+
+    for (const hidden of [".page-header", ".piece-heading", ".visualization-stack", ".page-footer"]) {
+        assert.match(declarations(hidden), /visibility:\s*hidden;/, hidden);
+    }
+    for (const shown of [".grand-staff-panel", ".status-chip"]) {
+        assert.match(declarations(shown), /visibility:\s*visible;/, shown);
+    }
+    assert.doesNotMatch(declarations(".play-surface") + declarations("main"), /visibility|display/, "The piano keys need the focus of the play surface.");
+    assert.match(declarations(".grand-staff-panel"), /position:\s*fixed;\s*inset:\s*0;/);
+    assert.match(declarations(".status-chip"), /position:\s*fixed;/);
+    assert.ok(layer(declarations(".status-chip")) > layer(declarations(".grand-staff-panel")));
+});
+
+test("the full screen button is as large as the arrows beside it", async () => {
+    const rules = await readRules();
+    const size = (selector, media) => ["width", "min-height"]
+        .map(name => declarationsOf(rules, selector, media).match(new RegExp(`(?<![\\w-])${name}:\\s*([^;]*);`))?.[1]);
+
+    assert.deepEqual(size(".full-screen-button"), size(".score-page-navigation > button"));
+    assert.deepEqual(size(".full-screen-button", touchOrNarrow), ["2.75rem", "2.75rem"]);
+});
+
 test("in a narrow computer window the tiles of Staff view fill their rows", async () => {
     const rules = await readRules();
 
@@ -369,11 +396,13 @@ test("the saved-score list hands a scroll on to the page, and on a phone only th
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
-test("on a phone Save score takes the width that the list's pages leave it", async () => {
+test("on a phone Save score fills its row below pagination when upright", async () => {
     const rules = await readRules();
 
     assert.match(declarationsOf(rules, ".saved-score-bar > button", touchOrNarrow), /flex:\s*1;/);
     assert.match(declarationsOf(rules, ".saved-score-pagination", phone), /flex-basis:\s*100%;/);
+    assert.match(declarationsOf(rules, ".saved-score-pagination", phone), /order:\s*-1;/);
+    assert.match(declarationsOf(rules, ".saved-score-bar", phone), /reading-flow:\s*flex-visual;/);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.

@@ -9,6 +9,7 @@ import {
     spreadCrowdedNames,
 } from "./note-name-rows.js";
 import { darkPitchClassColors, lightPitchClassColors } from "./pitch-class-colors.js";
+import { notationFontFamily } from "./staff-fonts.js";
 
 const canvases = new Map();
 let scoreFrameTimestamp;
@@ -115,6 +116,9 @@ const defaultScoreCursorVisibleMeasureCount = 5;
 const cursorOverhangPixels = 8;
 const scoreCursorFrameTimeoutMilliseconds = 100;
 const preparedScoreHeightTolerancePixels = 0.1;
+// The heights that the rows have on the page (app.css), and that the notation is laid out for: see GrandStaffVerticalFit.cs.
+const lowestRowHeight = 216;
+const highestRowHeight = 304;
 const canvasPadding = 18;
 const canvasBackground = "#030712";
 const defaultStaffSpace = 11;
@@ -351,9 +355,8 @@ const tupletNumeralFontSizeInStaffSpaces = 1.6;
 // The marks around the staves (tempo, dynamics, hairpins, pedal), in lanes 2.2 staff spaces tall.
 const directionFontSizeInStaffSpaces = 1.9;
 const directionSignMaximumHeightInStaffSpaces = 2.1;
-// The texts beside the notes, all in one serif family. The music font is for a tempo's note; the other signs among them are in
-// grand-staff-marks.js.
-const textFontFamily = "'Noto Serif', Georgia, 'DejaVu Serif', 'Noto Music', serif";
+// The texts beside the notes use the bundled serif and music fonts. Engraved signs are in grand-staff-marks.js.
+const textFontFamily = notationFontFamily;
 const directionSignPattern = /([𝆮𝆯𝄋𝄌])/u;
 // The words of a dynamic that are all letters with an outline: the "p" of "subito p".
 const dynamicLettersPattern = new RegExp(`(?<!\\S)([${Object.keys(dynamicLetters).join("")}]+)(?!\\S)`, "u");
@@ -542,18 +545,23 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         showBeatLines: true,
         verticalFitScale: 1,
         reservedRowFitScale: 1,
+        zoom: 1,
     };
     state.resizeObserver = new ResizeObserver(() => {
         applyGrandStaffVerticalFitScale(canvas, state.verticalFitScale, state.reservedRowFitScale);
-        const { width, height } = canvas.getBoundingClientRect();
+        const { width, height, pixelRatio } = getDrawingSize(canvas, state.zoom);
         // A page replacement may already have drawn at the new size before this observer runs.
         if (width !== state.scoreCanvasWidth || height !== state.scoreCanvasHeight ||
-            (window.devicePixelRatio || 1) !== state.scoreCanvasPixelRatio ||
+            pixelRatio !== state.scoreCanvasPixelRatio ||
             showsWaveform(state) || showsFrequencySpectrum(state)) {
             draw(state);
         }
     });
     state.resizeObserver.observe(canvas);
+    if (canvas.parentElement) {
+        // In full screen the room of a row changes, and its canvas has to follow.
+        state.resizeObserver.observe(canvas.parentElement);
+    }
     for (const analysisCanvas of [waveformCanvas, spectrumCanvas].filter(Boolean)) {
         state.resizeObserver.observe(analysisCanvas);
         // Nothing is drawn in a closed card, so its canvas catches up when it opens.
@@ -586,21 +594,25 @@ export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadP
 
     state.preparedScorePages.length = Math.min(state.preparedScorePages.length, pageCount);
     secondaryState.preparedScorePages = state.preparedScorePages;
+    if (isInFullScreen(state)) {
+        fitRowsToScreen();
+    }
     if (lookAheadPageIndices.length === 0) {
         return;
     }
-    const { width, height } = canvas.getBoundingClientRect();
+    const { width, height, pixelRatio } = getDrawingSize(canvas, state.zoom);
     if (width <= 0 || height <= 0) {
         return;
     }
-    const pixelRatio = window.devicePixelRatio || 1;
     const unfittedDrawableHeight = Math.max(0, height - 2 * canvasPadding) * state.verticalFitScale;
     for (const index of lookAheadPageIndices) {
         const page = state.preparedScorePages[index];
         if (!page) {
             continue;
         }
-        const fittedHeight = unfittedDrawableHeight / page.scene.verticalFitScale + 2 * canvasPadding;
+        const fittedHeight = isInFullScreen(state)
+            ? getRowHeightOnScreen(state, page.scene.verticalFitScale) / state.zoom
+            : unfittedDrawableHeight / page.scene.verticalFitScale + 2 * canvasPadding;
         if (matchesPreparedScoreLayer(page.layer, width, fittedHeight, pixelRatio, isLightMode, showBeatLines)) {
             continue;
         }
@@ -794,7 +806,25 @@ export function setGrandStaffVerticalFitScale(canvas, verticalFitScale, reserved
     applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale);
 }
 
+// Gives the rows the height for the page or for full screen as soon as one turned into the other (full-screen.js). The resize
+// observer would do it too, but only after the page has been scrolled to its place.
+export function fitRows() {
+    for (const { canvas, verticalFitScale, reservedRowFitScale } of canvases.values()) {
+        applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale);
+    }
+}
+
 function applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale) {
+    const state = canvases.get(canvas);
+    if (state) {
+        if (isInFullScreen(state)) {
+            fitRowsToScreen();
+            return;
+        }
+
+        state.zoom = 1;
+    }
+
     canvas.style.removeProperty("height");
     const shouldExpandCanvas = Number.isFinite(verticalFitScale) && verticalFitScale > 0 && verticalFitScale < 1;
     const shouldReserveRow = Number.isFinite(reservedRowFitScale) && reservedRowFitScale > 0 && reservedRowFitScale < 1;
@@ -815,6 +845,43 @@ function applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFi
     if (shouldReserveRow && layerStyle) {
         layerStyle.minHeight = `${(drawableHeight / reservedRowFitScale) + (canvasPadding * 2)}px`;
     }
+}
+
+function isInFullScreen(state) {
+    return state.canvas.closest(".staff-full-screen") !== null;
+}
+
+// In full screen app.css shares the window out between the rows, and each picture fills the room of its row: laid out for a
+// height the rows have on the page, and zoomed from there, so that the text grows with the notes and nothing that fits on the
+// page is cut off. Both rows and all pages of a score have the zoom at which the tallest one fits, or the staff would change
+// its size at the turn of a page.
+function fitRowsToScreen() {
+    const rows = [...canvases.values()]
+        .filter(isInFullScreen)
+        .map(state => ({ state, room: state.canvas.parentElement.getBoundingClientRect().height }))
+        .filter(({ room }) => room > 0);
+    const smallestFit = Math.min(...rows.flatMap(({ state }) => [
+        state.verticalFitScale,
+        state.reservedRowFitScale,
+        ...state.preparedScorePages.filter(Boolean).map(page => page.scene.verticalFitScale),
+    ]));
+    for (const { state, room } of rows) {
+        const drawableHeight = (room - (2 * canvasPadding)) * smallestFit;
+        state.unfittedRowHeight =
+            Math.min(Math.max(drawableHeight + (2 * canvasPadding), lowestRowHeight), highestRowHeight);
+        state.zoom = room / getFittedHeight(state.unfittedRowHeight, smallestFit);
+        state.canvas.parentElement.style.minHeight = "";
+        state.canvas.style.height = `${getRowHeightOnScreen(state, state.verticalFitScale)}px`;
+    }
+}
+
+// Whole pixels, or the browser would stretch the picture a little.
+function getRowHeightOnScreen(state, verticalFitScale) {
+    return Math.floor((getFittedHeight(state.unfittedRowHeight, verticalFitScale) * state.zoom) + 1e-6);
+}
+
+function getFittedHeight(height, verticalFitScale) {
+    return ((height - (2 * canvasPadding)) / verticalFitScale) + (2 * canvasPadding);
 }
 
 export function updateScoreOverlay(canvas, overlay) {
@@ -914,12 +981,12 @@ export function hitTestScoreNote(canvas, offsetX, offsetY) {
         return null;
     }
 
-    const bounds = canvas.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) {
+    const { width, height } = getDrawingSize(canvas, state.zoom);
+    if (width <= 0 || height <= 0) {
         return null;
     }
 
-    const staffSpace = getStaffSpace(state.scene, bounds.height);
+    const staffSpace = getStaffSpace(state.scene, height);
     const radiusX = Math.max(scoreNoteHitRadiusPixels, staffSpace * noteHeadWidthInStaffSpaces / 2);
     const radiusY = Math.max(scoreNoteHitRadiusPixels, staffSpace * noteHeadHeightInStaffSpaces / 2);
     let closestAddress = null;
@@ -929,8 +996,8 @@ export function hitTestScoreNote(canvas, offsetX, offsetY) {
             continue;
         }
 
-        const deltaX = (offsetX - mapX(note.x, bounds.width)) / radiusX;
-        const deltaY = (offsetY - mapY(note.y, bounds.height)) / radiusY;
+        const deltaX = ((offsetX / state.zoom) - mapX(note.x, width)) / radiusX;
+        const deltaY = ((offsetY / state.zoom) - mapY(note.y, height)) / radiusY;
         const distance = (deltaX * deltaX) + (deltaY * deltaY);
         if (distance <= 1 && distance < closestDistance) {
             closestAddress = note.address;
@@ -1030,7 +1097,7 @@ function draw(
     const { canvas, scene } = state;
     const palette = getGrandStaffPalette(state);
     // The last pixels of a fitted canvas are partly covered, so what is under the notation shows through there.
-    const surface = prepareCanvas(canvas, palette.background);
+    const surface = prepareCanvas(canvas, palette.background, state.zoom);
     if (!surface) {
         return;
     }
@@ -2293,21 +2360,26 @@ function sizeCanvas(canvas, width, height, pixelRatio) {
     }
 }
 
-function prepareCanvas(canvas, background = canvasBackground) {
-    const bounds = canvas.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) {
+// The canvas's size in the pixels it is drawn in, each of which is `pixelRatio` pixels of the screen wide.
+function getDrawingSize(canvas, zoom = 1) {
+    const { width, height } = canvas.getBoundingClientRect();
+    return { width: width / zoom, height: height / zoom, pixelRatio: (window.devicePixelRatio || 1) * zoom };
+}
+
+function prepareCanvas(canvas, background = canvasBackground, zoom = 1) {
+    const { width, height, pixelRatio } = getDrawingSize(canvas, zoom);
+    if (width <= 0 || height <= 0) {
         return undefined;
     }
 
-    const pixelRatio = window.devicePixelRatio || 1;
-    sizeCanvas(canvas, bounds.width, bounds.height, pixelRatio);
+    sizeCanvas(canvas, width, height, pixelRatio);
     const context = canvas.getContext("2d");
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.clearRect(0, 0, bounds.width, bounds.height);
+    context.clearRect(0, 0, width, height);
     context.fillStyle = background;
     // The whole bitmap: a fractional size would leave some of the picture before in its last pixels.
     context.fillRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio);
-    return { context, width: bounds.width, height: bounds.height, pixelRatio };
+    return { context, width, height, pixelRatio };
 }
 
 function drawPlotFrame(context, x0, x1, y0, y1) {
@@ -2828,11 +2900,7 @@ function updateScoreCursorOverlay(state, scorePlaybackBeats) {
     }
 
     const x = mapX(cursorX, width);
-    const y0 = mapY(cursor.cursorY0, height);
-    const y1 = mapY(cursor.cursorY1, height);
-    cursorElement.style.display = "block";
-    cursorElement.style.height = `${Math.abs(y1 - y0) + (2 * cursorOverhangPixels)}px`;
-    cursorElement.style.transform = `translate3d(${x - 1}px, ${Math.min(y0, y1) - cursorOverhangPixels}px, 0)`;
+    showScoreCursorOverlay(state, x, mapY(cursor.cursorY0, height), mapY(cursor.cursorY1, height));
 }
 
 function updateCompositedCursorOverlay(state, scorePlaybackBeats, liveGrandStaffPlaybackBeats) {
@@ -2867,17 +2935,27 @@ function updateLiveGrandStaffCursorOverlay(state, liveGrandStaffPlaybackBeats) {
     }
 
     const x = mapX(mapAbsoluteBeatToScoreX(beats, cursor.beatsPerMeasure, cursor.firstVisibleMeasure), width);
-    const y0 = mapY(cursor.cursorY0, height);
-    const y1 = mapY(cursor.cursorY1, height);
-    cursorElement.style.display = "block";
-    cursorElement.style.height = `${Math.abs(y1 - y0) + (2 * cursorOverhangPixels)}px`;
-    cursorElement.style.transform = `translate3d(${x - 1}px, ${Math.min(y0, y1) - cursorOverhangPixels}px, 0)`;
+    showScoreCursorOverlay(state, x, mapY(cursor.cursorY0, height), mapY(cursor.cursorY1, height));
+}
+
+function showScoreCursorOverlay(state, x, y0, y1) {
+    const { scoreCursorElement: { style }, zoom } = state;
+    style.display = "block";
+    markPlayedRow(state, true);
+    style.height = `${(Math.abs(y1 - y0) + (2 * cursorOverhangPixels)) * zoom}px`;
+    style.transform = `translate3d(${(x * zoom) - 1}px, ${(Math.min(y0, y1) - cursorOverhangPixels) * zoom}px, 0)`;
 }
 
 function hideScoreCursorOverlay(state) {
     if (state.scoreCursorElement) {
         state.scoreCursorElement.style.display = "none";
+        markPlayedRow(state, false);
     }
+}
+
+// In full screen a low window shows only the row that is played (app.css).
+function markPlayedRow(state, isPlayed) {
+    state.canvas.parentElement?.classList.toggle("score-canvas-layer-played", isPlayed);
 }
 
 function mapScoreCursorBeatToX(cursor, beats, visibleMeasureCount, measureStartBeats) {

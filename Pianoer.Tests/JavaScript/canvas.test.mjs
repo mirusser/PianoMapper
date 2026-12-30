@@ -10,6 +10,7 @@ import {
     cursorLineKind,
     dispose,
     finalBarlineKind,
+    fitRows,
     getGradeMark,
     glissandoLineKind,
     hitTestScoreNote,
@@ -338,18 +339,31 @@ class FakeCanvas {
     context = new FakeCanvasContext();
     // The <details> card a sound view sits in.
     card = Object.assign(new EventTarget(), { open: true });
+    isFullScreen = false;
 
     getBoundingClientRect() {
         return { width: this.clientWidth, height: this.clientHeight };
     }
 
-    closest() {
-        return this.card;
+    closest(selector) {
+        return selector === ".staff-full-screen" && !this.isFullScreen ? null : this.card;
     }
 
     getContext() {
         return this.context;
     }
+}
+
+// A row of the staff in full screen: its layer has `room` pixels, and the canvas is as tall as canvas.js makes it.
+function fillScreen(canvas, room) {
+    canvas.isFullScreen = true;
+    const names = new Set();
+    const classList = { names, toggle: (name, isOn) => names[isOn ? "add" : "delete"](name) };
+    canvas.parentElement = { style: { minHeight: "444px" }, classList, getBoundingClientRect: () => ({ height: room }) };
+    const { getBoundingClientRect } = canvas;
+    canvas.getBoundingClientRect = () => ({
+        ...getBoundingClientRect.call(canvas), height: Number.parseFloat(canvas.style.height) || room,
+    });
 }
 
 async function createScoreCursorHarness(currentTime) {
@@ -762,6 +776,136 @@ test("score note hit testing follows responsive canvas size", async () => {
             false);
 
         assert.deepEqual(hitTestScoreNote(canvas, 231, 81), { measureIndex: 4, noteIndex: 2 });
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("in full screen a row fills its room with the same picture, only larger or smaller", async () => {
+    const address = { measureIndex: 4, noteIndex: 2 };
+    const scene = createEditableScoreScene([{ x: 0.5, y: -0.5, address }]);
+    // Rows are laid out for 216 to 304 px, so 456 px show a row of 304 px one and a half times as large.
+    for (const [room, width, height] of [[456, 640 / 1.5, 304], [280, 640, 280], [108, 1280, 216]]) {
+        const harness = await createScoreCursorHarness(20);
+        const cursorElement = { style: {} };
+        const canvas = harness.createCanvas(cursorElement);
+        fillScreen(canvas, room);
+        try {
+            setGrandStaffVerticalFitScale(canvas, 1);
+            render(canvas, scene, false, false);
+
+            assert.equal(canvas.style.height, `${room}px`);
+            assert.equal(canvas.parentElement.style.minHeight, "", "The room is the layer's own.");
+            assert.deepEqual([canvas.width, canvas.height], [640, room], "Every pixel of the screen is drawn.");
+            const [, , drawnWidth, drawnHeight] = canvas.context.drawImageArgs.at(-1);
+            assertClose(drawnWidth, width, `width in ${room} px`);
+            assertClose(drawnHeight, height, `height in ${room} px`);
+
+            const zoom = room / height;
+            const x = zoom * (18 + (0.75 * (width - 36)));
+            const y = zoom * (18 + (0.75 * (height - 36)));
+            assert.deepEqual(hitTestScoreNote(canvas, x, y), address);
+
+            startScoreCursor(canvas, { ...repeatedCursor, segments: [], pausedBeats: 0, cursorY0: 1, cursorY1: -1 });
+            const [, left, top] = cursorElement.style.transform.match(/^translate3d\(([\d.]+)px, ([\d.]+)px, 0\)$/).map(Number);
+            const beatX = 18 + ((mapAbsoluteBeatToScoreX(0, 4, 0) + 1) / 2 * (width - 36));
+            assertClose(left, (zoom * beatX) - 1, `cursor in ${room} px`);
+            assertClose(top + (Number.parseFloat(cursorElement.style.height) / 2), room / 2, `cursor's middle in ${room} px`);
+        } finally {
+            await harness.dispose();
+        }
+    }
+});
+
+test("in full screen every page of a score has one size, so that also its tallest page fits", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const page = verticalFitScale => ({ ...createEditableScoreScene([]), verticalFitScale });
+    fillScreen(upperCanvas, 742);
+    fillScreen(lowerCanvas, 742);
+    try {
+        setGrandStaffVerticalFitScale(upperCanvas, 1);
+        setGrandStaffVerticalFitScale(lowerCanvas, 1);
+        assert.equal(upperCanvas.style.height, "742px");
+
+        // At a fit of 0.8 a row of 304 px grows to 371 px, which fills 742 px at twice its size.
+        [1, 0.8, 1].forEach((fit, index) => prepareScorePage(upperCanvas, lowerCanvas, index, page(fit)));
+        prepareScorePages(upperCanvas, lowerCanvas, 3, [1, 2], true);
+        assert.equal(upperCanvas.style.height, "608px");
+        assert.equal(lowerCanvas.style.height, "608px");
+        const [tallLayer, nextLayer] = harness.scoreLayers.slice(-2);
+
+        setGrandStaffVerticalFitScale(lowerCanvas, 0.8);
+        assert.equal(lowerCanvas.style.height, "742px");
+        render(lowerCanvas, 1, false, false, null, true);
+        assert.equal(lowerCanvas.context.lastDrawImageSource, tallLayer, "The page is painted ahead at its size on the screen.");
+        render(upperCanvas, 2, false, false, null, true);
+        assert.equal(upperCanvas.context.lastDrawImageSource, nextLayer);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("in full screen a note far from the staff makes both rows smaller alike", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const upperCanvas = harness.createCanvas();
+    const lowerCanvas = harness.createCanvas();
+    const hiddenCanvas = harness.createCanvas();
+    fillScreen(upperCanvas, 742);
+    fillScreen(lowerCanvas, 742);
+    fillScreen(hiddenCanvas, 0);
+    try {
+        setGrandStaffVerticalFitScale(hiddenCanvas, 0.5);
+        setGrandStaffVerticalFitScale(lowerCanvas, 1);
+        setGrandStaffVerticalFitScale(upperCanvas, 0.8);
+        assert.equal(upperCanvas.style.height, "742px");
+        assert.equal(lowerCanvas.style.height, "608px");
+
+        setGrandStaffVerticalFitScale(upperCanvas, 1);
+        assert.equal(upperCanvas.style.height, "742px");
+        assert.equal(lowerCanvas.style.height, "742px");
+    } finally {
+        await harness.dispose();
+    }
+});
+
+// In a low window app.css shows only one row in full screen: in free play, the one with the cursor.
+test("a row tells whether it has the cursor", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas({ style: {} });
+    fillScreen(canvas, 456);
+    const { classList } = canvas.parentElement;
+    try {
+        render(canvas, createEditableScoreScene([]), false, false);
+        startLiveGrandStaffCursor(canvas, liveCursorAtSixtyBpm);
+        assert.deepEqual([...classList.names], ["score-canvas-layer-played"]);
+
+        stopLiveGrandStaffCursor(canvas);
+        assert.deepEqual([...classList.names], []);
+    } finally {
+        await harness.dispose();
+    }
+});
+
+test("a row goes back to its own height after full screen, and keeps its size while it is hidden", async () => {
+    const harness = await createScoreCursorHarness(0);
+    const canvas = harness.createCanvas();
+    fillScreen(canvas, 456);
+    try {
+        setGrandStaffVerticalFitScale(canvas, 0.8);
+        assert.equal(canvas.style.height, "456px");
+
+        canvas.parentElement.getBoundingClientRect = () => ({ height: 0 });
+        setGrandStaffVerticalFitScale(canvas, 0.8);
+        assert.equal(canvas.style.height, "456px");
+
+        canvas.isFullScreen = false;
+        canvas.getBoundingClientRect = () => ({ width: 640, height: Number.parseFloat(canvas.style.height) || 240 });
+        fitRows();
+        assert.equal(canvas.style.height, "291px");
+        render(canvas, createEditableScoreScene([]), false, false);
+        assert.deepEqual(canvas.context.drawImageArgs.at(-1).slice(2), [640, 291]);
     } finally {
         await harness.dispose();
     }
@@ -3450,6 +3594,21 @@ test("direction texts start over their head's left edge, and dynamics and pedal 
     assertClose((pedal.top + pedal.bottom) / 2, directionPixelY, "a pedal sign's ink is centred in its lane");
 });
 
+test("direction text and music characters use the bundled notation fonts", () => {
+    const directions = [
+        { kind: directionKinds.text, text: "𝅘𝅥𝅮 = 96", x: -0.6 },
+        { kind: directionKinds.expression, text: " très léger", x: -0.1 },
+        { kind: directionKinds.text, text: "F𝄪△7", x: 0.5 },
+    ];
+    const context = renderDirections(directions);
+
+    for (const direction of directions) {
+        const call = context.fillTextCalls.find(item => item.args[0] === direction.text);
+        assert.ok(call, `Draws ${direction.text}`);
+        assert.match(call.font, /PianoER Notation.*PianoER Music.*PianoER Symbols/);
+    }
+});
+
 test("the letters of a dynamic are engraved outlines in the size of the staff, on the baseline of the words beside them", () => {
     const context = renderDirections([{ kind: 3, text: "mf", x: 0 }, { kind: 1, text: "dolce", x: 0 }]);
 
@@ -4401,7 +4560,7 @@ test("a tuplet's and an octave line's numerals are bold italics, and the tuplet'
     }, 928);
 
     for (const { args: [text], font } of context.fillTextCalls) {
-        assert.match(font, /^italic bold [\d.]+px 'Noto Serif'/, text);
+        assert.match(font, /^italic bold [\d.]+px 'PianoER Notation'/, text);
     }
     const sizes = context.fillTextCalls.map(({ font }) => Number.parseFloat(/([\d.]+)px/.exec(font)[1]));
     assert.equal(sizes.length, 3);

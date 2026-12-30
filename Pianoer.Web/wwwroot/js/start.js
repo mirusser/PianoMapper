@@ -8,6 +8,8 @@ window.startPianoer = () => {
 // The font of the panels' titles is ready when the page first shows them, and still there once it is offline. Without it they
 // are in the font of the other text.
 document.fonts.load('1rem "PianoER Title"').catch(() => { });
+// Fetch the score's fonts while Blazor starts; the canvas module waits for them before its first draw.
+import("./staff-fonts.js").catch(() => { });
 // A missing optional status module must not block the rest of the application.
 window.setTimeout(window.startPianoer, 500);
 window.setTimeout(() => {

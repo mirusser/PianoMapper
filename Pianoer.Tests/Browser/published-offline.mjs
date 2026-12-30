@@ -90,8 +90,13 @@ try {
     await storageChoice.check();
     await page.keyboard.press("Escape");
     await storageHeading(page).waitFor();
-    assert.deepEqual(await page.evaluate(async () => [...await document.fonts.ready].map(font => font.status)), ["loaded"],
-        "The titles have their font offline.");
+    const offlineFonts = await page.evaluate(async () => [...await document.fonts.ready].map(font => ({
+        family: font.family.replaceAll('"', ""), status: font.status,
+    })));
+    for (const [family, count] of [["PianoER Title", 1], ["PianoER Notation", 4], ["PianoER Music", 1], ["PianoER Symbols", 1]]) {
+        assert.deepEqual(offlineFonts.filter(font => font.family === family).map(font => font.status), Array(count).fill("loaded"),
+            `${family} is available offline.`);
+    }
     await page.locator("#score-file").setInputFiles(music.pathname);
     await page.getByRole("button", { name: "Save score", exact: true }).click();
     await page.getByRole("button", { name: "Save changes" }).waitFor();

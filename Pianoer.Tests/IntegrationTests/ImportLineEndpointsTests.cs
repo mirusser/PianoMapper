@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -179,7 +180,7 @@ public sealed class ImportLineEndpointsTests : IAsyncLifetime
             the first bytes
             """.ReplaceLineEndings("\r\n")));
         using var reader = new StreamReader(connection.GetStream());
-        Task<string> answer = reader.ReadToEndAsync();
+        Task<string> answer = ReadAnswerAsync(reader);
 
         // The upload's own clock may not run yet the first time.
         for (int attempt = 0; attempt < 200 && !answer.IsCompleted; attempt++)
@@ -346,6 +347,29 @@ public sealed class ImportLineEndpointsTests : IAsyncLifetime
         }
 
         Assert.Equal(expected, ahead);
+    }
+
+    /// <summary>
+    /// Reads to the end of the answer, not of the connection. With the file still incomplete, the server may close that with a
+    /// reset, and reading on would then fail although the answer is there.
+    /// </summary>
+    private static async Task<string> ReadAnswerAsync(StreamReader reader)
+    {
+        const string contentLength = "Content-Length: ";
+        var answer = new StringBuilder();
+        int length = 0;
+        while (await reader.ReadLineAsync() is { Length: > 0 } line)
+        {
+            answer.AppendLine(line);
+            if (line.StartsWith(contentLength, StringComparison.OrdinalIgnoreCase))
+            {
+                length = int.Parse(line.AsSpan(contentLength.Length), CultureInfo.InvariantCulture);
+            }
+        }
+
+        char[] body = new char[length];
+        int count = await reader.ReadBlockAsync(body);
+        return answer.Append(body, 0, count).ToString();
     }
 
     private static HttpRequestMessage CreateRequest(string name, string address, HttpContent content)

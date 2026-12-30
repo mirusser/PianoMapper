@@ -201,7 +201,7 @@ const checkHeaderOnItsSide = async (page, width) => {
 
 const navigation = page => page.evaluate(() => {
     const panel = document.querySelector(".grand-staff-header").getBoundingClientRect();
-    return [...document.querySelectorAll(".score-page-navigation button")].map(button => {
+    return [...document.querySelectorAll(".score-page-navigation button, .full-screen-button")].map(button => {
         const { left, right, top, width, height } = button.getBoundingClientRect();
         return { left: left - panel.left, right: panel.right - right, top, width, height, text: button.innerText.trim() };
     });
@@ -324,8 +324,14 @@ const checkLoadedScorePracticeFields = async (page, width) => {
 // The buttons under the saved scores and the list's pages.
 const savedScoreBar = page => page.evaluate(() => {
     const bar = document.querySelector(".saved-score-bar");
+    const parts = [...bar.querySelectorAll("button, .saved-score-pagination > span")];
+    parts.sort((a, b) => {
+        const first = a.getBoundingClientRect();
+        const second = b.getBoundingClientRect();
+        return first.bottom <= second.top || second.bottom <= first.top ? first.top - second.top : first.left - second.left;
+    });
     return {
-        rows: measureRows([...bar.querySelectorAll("button, .saved-score-pagination > span")], bar),
+        rows: measureRows(parts, bar),
         overflow: document.documentElement.scrollWidth - innerWidth,
     };
 });
@@ -416,10 +422,10 @@ const checkSavedScores = async page => {
             const { rows, overflow } = await savedScoreBar(page);
             const at = `with ${state} at ${width} px: ${JSON.stringify(rows)}`;
             const [saving, paging] = [[save], pages ? ["Previous page", pages, "Next page"] : []];
-            assert.deepEqual(rows.map(row => row.texts), width > 512 || !pages ? [[...saving, ...paging]] : [saving, paging],
+            assert.deepEqual(rows.map(row => row.texts), width > 512 || !pages ? [[...saving, ...paging]] : [paging, saving],
                 `The saved scores' buttons keep their rows ${at}`);
             assert.ok(rows.every(row => row.gaps.every(gap => Math.abs(gap) < 1)), `The saved scores' buttons fill the card ${at}`);
-            assert.ok(rows[0].spaces.every(space => space < 9), `No part of the first row is left empty ${at}`);
+            assert.ok(rows.find(row => row.texts.includes(save)).spaces.every(space => space < 9), `No part of the save row is left empty ${at}`);
             assert.deepEqual(rows.flatMap(row => [...row.wrapped, ...row.cut]), [], `No label is cut off or takes a second line ${at}`);
             assert.ok(overflow <= 0, `Scores does not widen the page ${at}`);
         }
@@ -514,6 +520,16 @@ const checkSavedScores = async page => {
     await page.getByRole("button", { name: "Save changes" }).waitFor();
     await checkArrows(true, false);
     await checkBar("a saved score loaded", "Save changes", "Page 3 of 3");
+
+    const saveChanges = page.getByRole("button", { name: "Save changes", exact: true });
+    for (const [width, height] of [[390, 760], [764, 340]]) {
+        await page.setViewportSize({ width, height });
+        await page.locator(".saved-score-resizer").focus();
+        for (const button of width < 512 ? [previous, saveChanges] : [saveChanges, previous]) {
+            await page.keyboard.press("Tab");
+            assert.ok(await button.evaluate(element => element === document.activeElement), `Focus follows the controls at ${width} px.`);
+        }
+    }
 };
 
 // The compact editor keeps its five fingers and both hands in complete rows.
@@ -1408,10 +1424,13 @@ try {
         await inOnePage({ ...phone, viewport: { width, height } }, page => checkCardCorners(page, [[width, height]]), checkBeatNotes);
     }
     await run([...portrait, ...landscape], { isMobile: true, hasTouch: true }, async (page, [width]) => {
-        const [previous, next] = await navigation(page);
+        const [previous, next, fullScreen] = await navigation(page);
         assert.ok(Math.abs(previous.top - next.top) < 0.5, `The measure buttons share a row at ${width} px.`);
+        assert.ok(Math.abs(fullScreen.top - next.top) < 0.5, `The full screen button ends that row at ${width} px.`);
         assert.ok(Math.abs(previous.width - next.width) < 0.5, `The measure buttons are equally wide at ${width} px.`);
-        assert.ok(Math.abs(previous.left) < 0.5 && Math.abs(next.right) < 0.5, `The measure buttons fill the panel at ${width} px.`);
+        // The icon stands in line with the panel's edge, so its button reaches 8 px over it.
+        const isFull = Math.abs(previous.left) < 0.5 && Math.abs(next.right - fullScreen.width + 4) < 0.5 && Math.abs(fullScreen.right + 8) < 0.5;
+        assert.ok(isFull, `The measure buttons and the full screen button fill the panel at ${width} px: ${JSON.stringify([next, fullScreen])}`);
         assert.deepEqual([previous.text, next.text], ["", ""], `The measure buttons show only arrows at ${width} px.`);
         assert.ok(previous.height >= 44 && next.height >= 44, `The measure buttons are tall enough for a finger at ${width} px.`);
         await checkStaffToolsLayout(page, width, true);
@@ -1419,8 +1438,9 @@ try {
         await checkLoadedScorePracticeFields(page, width);
     });
     await run(desktop, {}, async (page, [width]) => {
-        const [previous, next] = await navigation(page);
-        assert.ok(previous.left > 100 && Math.abs(next.right) < 0.5, `The measure buttons stand at the right at ${width} px.`);
+        const [previous, next, fullScreen] = await navigation(page);
+        assert.ok(previous.left > 100 && next.right < fullScreen.width && Math.abs(fullScreen.right + 8) < 0.5,
+            `The measure buttons and the full screen button stand at the right at ${width} px.`);
         assert.deepEqual([previous.text, next.text], ["", ""], "A computer shows only the arrows.");
         assert.ok(previous.width <= 48 && Math.abs(previous.width - next.width) < 0.5, `The measure buttons are compact and equally wide at ${width} px.`);
         await checkStaffToolsLayout(page, width, false);

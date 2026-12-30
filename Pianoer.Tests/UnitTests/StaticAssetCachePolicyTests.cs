@@ -13,6 +13,8 @@ public sealed class StaticAssetCachePolicyTests
     [InlineData("/index.html")]
     [InlineData("/manifest.webmanifest")]
     [InlineData("/icons/piano-192.svg")]
+    [InlineData("/audio/piano/salamander/ATTRIBUTION.txt")]
+    [InlineData("/audio/piano/salamander-attribution.txt")]
     public void Apply_UnfingerprintedAppAsset_RevalidatesBeforeEveryUse(string path)
     {
         DefaultHttpContext context = CreateContext(path);

@@ -9,6 +9,9 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
     /// <summary>A killed process is gone within milliseconds, unless the disk or the system is in trouble.</summary>
     private static readonly TimeSpan MaximumFarewell = TimeSpan.FromSeconds(10);
 
+    /// <summary>For a process that the launcher left behind and that is about to end by itself, with its last output.</summary>
+    private static readonly TimeSpan LeftoverGrace = TimeSpan.FromSeconds(1);
+
     public async Task<AudiverisProcessResult> RunAsync(
         AudiverisCommand command,
         TimeSpan timeout,
@@ -38,6 +41,14 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
             startInfo.Environment["_JAVA_OPTIONS"] = command.JavaOptions;
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            // A session of its own, for StopLeftoversAsync. Ctrl+C and a closed terminal no longer reach the process there,
+            // so it ends with the server instead.
+            startInfo.StartDetached = true;
+            startInfo.KillOnParentExit = true;
+        }
+
         using var process = new Process { StartInfo = startInfo };
         try
         {
@@ -52,12 +63,23 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
 
         Task<string> standardOutput = ReadLogAsync(process.StandardOutput);
         Task<string> standardError = ReadLogAsync(process.StandardError);
+        Task output = Task.WhenAll(standardOutput, standardError);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
         try
         {
             await process.WaitForExitAsync(timeoutSource.Token);
-            await Task.WhenAll(standardOutput, standardError).WaitAsync(timeoutSource.Token);
+            try
+            {
+                await output.WaitAsync(LeftoverGrace, timeoutSource.Token);
+            }
+            catch (TimeoutException)
+            {
+                // Most likely a leftover process still has the pipes.
+            }
+
+            await StopLeftoversAsync(process);
+            await output.WaitAsync(timeoutSource.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -77,7 +99,8 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
         async Task StopAsync()
         {
             TryKill(process);
-            await Task.WhenAny(Task.WhenAll(standardOutput, standardError), Task.Delay(MaximumFarewell, CancellationToken.None));
+            await StopLeftoversAsync(process);
+            await Task.WhenAny(output, Task.Delay(MaximumFarewell, CancellationToken.None));
         }
     }
 
@@ -116,5 +139,41 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
         {
             // The process exited between HasExited and Kill.
         }
+    }
+
+    /// <summary>
+    /// Stops the processes of a run whose parent is gone. Killing the process tree misses them, but they are still in the
+    /// launcher's session.
+    /// </summary>
+    private static async Task StopLeftoversAsync(Process launcher)
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (OperatingSystem.IsLinux() &&
+            FindSession(launcher) is { Length: > 0 } leftovers &&
+            Stopwatch.GetElapsedTime(start) < MaximumFarewell)
+        {
+            foreach (Process leftover in leftovers)
+            {
+                leftover.Kill();
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
+        }
+    }
+
+    private static Process[] FindSession(Process launcher)
+    {
+        bool hasExited = launcher.HasExited;
+        Process[] processes = Process.GetProcesses();
+
+        // Linux does not reuse the launcher's id while its session has a process. If another process has that id, none is
+        // left, and the session is a stranger's.
+        if (hasExited && processes.Any(process => process.Id == launcher.Id))
+        {
+            return [];
+        }
+
+        // A process that has ended but is still listed has no memory.
+        return [.. processes.Where(process => process.SessionId == launcher.Id && process.VirtualMemorySize64 > 0)];
     }
 }

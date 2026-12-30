@@ -4,7 +4,7 @@
 @inject PianoCanvasScript CanvasScript
 
 <div class="visualization-stack">
-    <section class="visualization-panel" @ref="staffPanel" aria-labelledby="piano-view-heading">
+    <section class="visualization-panel grand-staff-panel" @ref="staffPanel" aria-labelledby="piano-view-heading">
         <div class="visualization-panel-header grand-staff-header">
             <div class="visualization-panel-title">
                 <h2 id="piano-view-heading">Grand staff</h2>
@@ -158,7 +158,10 @@
                 </div>
             </div>
         </div>
-        @ScoreNavigation
+        <div class="grand-staff-footer">
+            @ScoreNavigation
+            <FullScreenButton />
+        </div>
     </section>
 
     @if (ShowsKeyboard)

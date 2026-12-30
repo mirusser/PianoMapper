@@ -1,0 +1,370 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+// The grand staff in full screen: what shows there, how it is drawn, and that a run, the focus and the page survive the switch.
+// A headless browser does not end its own full screen on Escape, so the script ends it as the browser would.
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+const url = process.env.PIANOMAPPER_URL;
+assert.ok(url, "Set PIANOMAPPER_URL to a running Pianoer, also the one that make starts.");
+const touch = { isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
+const windows = [[360, 780, touch], [764, 340, touch], [764, 360, touch], [768, 1024, touch], [1366, 640], [1366, 768], [1440, 900], [2560, 1300]];
+// Below this height one row shows at a time (app.css).
+const lowWindowHeight = 576;
+const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_EXECUTABLE,
+    args: ["--autoplay-policy=no-user-gesture-required"],
+});
+
+const open = async ([width, height, options], hasFullScreen = true) => {
+    const context = await browser.newContext({ ...options, viewport: { width, height }, ignoreHTTPSErrors: true });
+    await context.addInitScript(hasApi => {
+        if (!hasApi) {
+            // As in Safari on an iPhone.
+            delete Element.prototype.requestFullscreen;
+        }
+        const input = { id: "piano", name: "Test piano", manufacturer: "Test", state: "connected", type: "input" };
+        window.pressMidiKey = (isDown, note) =>
+            input.onmidimessage({ data: new Uint8Array([isDown ? 0x90 : 0x80, note, 80]), timeStamp: performance.now() });
+        navigator.requestMIDIAccess = async () => ({ inputs: new Map([[input.id, input]]), outputs: new Map() });
+        const query = navigator.permissions.query.bind(navigator.permissions);
+        navigator.permissions.query = permission =>
+            permission.name === "midi" ? Promise.resolve({ state: "granted" }) : query(permission);
+    }, hasFullScreen);
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", error => page.errors.push(error.message));
+    await page.goto(url);
+    await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
+    page.windowHeight = height;
+    return page;
+};
+const close = async page => {
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+};
+
+const button = page => page.locator(".full-screen-button");
+const press = async (page, name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await page.locator(`.full-screen-button[title="${name === "Full screen" ? "Exit full screen" : "Full screen"}"]`).waitFor();
+    await page.waitForTimeout(150);
+};
+const enter = page => press(page, "Full screen");
+const leave = page => press(page, "Exit full screen");
+const openScore = async (page, index) => {
+    await page.locator(".saved-score-row").nth(index).click();
+    await page.locator(".score-row-label").first().waitFor();
+    await page.waitForTimeout(600);
+};
+
+const measure = page => page.evaluate(() => {
+    const isShown = element => element.checkVisibility({ visibilityProperty: true });
+    const toBox = element => {
+        const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+        return { left, top, right, bottom, width, height };
+    };
+    const panel = document.querySelector(".grand-staff-panel");
+    const box = selector => toBox(panel.querySelector(selector));
+    return {
+        window: { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: innerHeight },
+        fills: Boolean(document.fullscreenElement),
+        panel: toBox(panel),
+        sheet: box(".score-sheet"),
+        stack: box(".piano-canvas-stack"),
+        header: box(".grand-staff-header"),
+        footer: box(".grand-staff-footer"),
+        button: box(".full-screen-button"),
+        controls: [...panel.querySelectorAll(".grand-staff-header :is(button, input), .grand-staff-footer button")].filter(isShown)
+            .map(control => ({ name: control.ariaLabel ?? control.textContent.trim(), ...toBox(control) })),
+        rows: [...panel.querySelectorAll(".score-canvas-layer")].filter(isShown).map(layer => {
+            const canvas = layer.querySelector("canvas");
+            return { room: toBox(layer), ...toBox(canvas), pixels: [canvas.width, canvas.height] };
+        }),
+        labels: [...panel.querySelectorAll(".score-row-label > span:first-child")].filter(isShown).map(label => label.textContent),
+        pixelRatio: devicePixelRatio,
+        // What Tab could reach under the staff.
+        reachable: [...document.querySelectorAll("button, a, input, summary, [role=combobox], [tabindex='0']")]
+            .filter(element => isShown(element) && !panel.contains(element) && !element.contains(panel)).length,
+    };
+});
+const isInside = (inner, outer) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 &&
+    inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+const overlaps = (a, b) =>
+    a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+
+const checkPlace = ({ button: corner, sheet, stack, panel }, where) => {
+    assert.ok(corner.top >= sheet.bottom, `${where}: the button covers nothing of the staff.`);
+    assert.ok(corner.bottom <= panel.bottom + 0.5, `${where}: the button is in the panel.`);
+    assert.ok(Math.abs(corner.right - stack.right) <= 10, `${where}: the button is in the right corner.`);
+};
+
+const checkFullScreen = (state, where) => {
+    assert.deepEqual({ ...state.panel, width: 0, height: 0 }, { ...state.window, width: 0, height: 0 }, where);
+    checkPlace(state, where);
+    assert.equal(state.reachable, 0, `${where}: nothing under the staff can take the focus.`);
+    for (const control of state.controls) {
+        assert.ok(isInside(control, state.window), `${where}: ${control.name} is on the screen.`);
+        assert.ok(!overlaps(control, state.sheet), `${where}: ${control.name} is clear of the staff.`);
+        const other = state.controls.find(candidate => candidate !== control && overlaps(candidate, control));
+        assert.equal(other?.name, undefined, `${where}: ${control.name} is clear of other buttons.`);
+    }
+
+    assert.ok(state.sheet.top >= 0 && state.sheet.bottom <= state.window.bottom, `${where}: the staff is on the screen.`);
+    const used = state.rows.reduce((height, row) => height + row.room.height, 0);
+    // Only an upright phone needs a second line for the arrows.
+    const free = state.window.bottom - state.header.height - (state.footer.top >= state.header.bottom ? state.footer.height : 0);
+    // An upright tablet has more height than two rows of its width can use.
+    if (state.window.right > state.window.bottom || state.window.right < 640) {
+        assert.ok(used >= free - 90, `${where}: the staff has ${used} px of ${free} px.`);
+    }
+    for (const row of state.rows) {
+        assert.ok(isInside(row, row.room), `${where}: the picture is in its row.`);
+        assert.ok(Math.abs(row.room.height - state.rows[0].room.height) < 0.5, `${where}: the rows have equal room.`);
+    }
+    checkSharpness(state, where);
+};
+// Full screen shows both rows at once. The page scrolls, so its rows may be higher than all of a low screen.
+const checkIsLarger = (full, page, where) => {
+    const [fullHeight, pageHeight] = [full, page].map(({ rows }) => rows.reduce((height, row) => height + row.height, 0));
+    if (pageHeight < full.window.bottom - 120) {
+        assert.ok(fullHeight > pageHeight, `${where}: the rows have ${fullHeight} px, and ${pageHeight} px on the page.`);
+    }
+};
+const checkSharpness = (state, where) => {
+    for (const { width, height, pixels } of state.rows) {
+        assert.deepEqual(pixels, [Math.round(width * state.pixelRatio), Math.round(height * state.pixelRatio)], `${where}: sharp`);
+    }
+};
+
+// Where the cursor is in its row, as parts of the picture.
+const readCursor = page => page.evaluate(() => {
+    const cursor = [...document.querySelectorAll(".score-playback-cursor")].find(element => element.checkVisibility());
+    if (!cursor) {
+        return null;
+    }
+    const canvas = cursor.parentElement.querySelector("canvas").getBoundingClientRect();
+    const box = cursor.getBoundingClientRect();
+    return {
+        isShown: cursor.checkVisibility({ visibilityProperty: true }),
+        x: (box.left - canvas.left) / canvas.width,
+        middle: (box.top + box.height / 2 - canvas.top) / canvas.height,
+        height: box.height / canvas.height,
+    };
+});
+
+const countInk = page => page.locator(".score-canvas-layer canvas").first().evaluate(canvas => {
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    let ink = 0;
+    for (let index = 0; index < data.length; index += 4) {
+        ink += data[index] < 128 ? 1 : 0;
+    }
+    return ink / (canvas.width * canvas.height);
+});
+
+const getStaffTop = page => page.locator(".score-sheet").evaluate(sheet => sheet.getBoundingClientRect().top);
+
+const checkFreePlay = async size => {
+    const page = await open(size);
+    const where = `${size[0]}x${size[1]} free play`;
+    await button(page).scrollIntoViewIfNeeded();
+    const before = await measure(page);
+    checkPlace(before, where);
+    checkSharpness(before, where);
+    assert.equal(before.button.height, size[2] ? 44 : 36);
+
+    await enter(page);
+    const full = await measure(page);
+    assert.equal(full.fills, true);
+    checkFullScreen(full, `${where}, full screen`);
+    checkIsLarger(full, before, where);
+    assert.equal(full.rows.length, size[1] < lowWindowHeight ? 1 : 2);
+
+    // A MIDI key writes its note on the new, larger staff.
+    const empty = await countInk(page);
+    await page.evaluate(() => window.pressMidiKey(true, 76));
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.pressMidiKey(false, 76));
+    assert.ok(await countInk(page) > empty, `${where}: a played note is on the staff.`);
+
+    await page.evaluate(() => document.exitFullscreen());
+    await page.locator('.full-screen-button[title="Full screen"]').waitFor();
+    await page.waitForTimeout(200);
+    const after = await measure(page);
+    assert.ok(Math.abs(after.sheet.top - before.sheet.top) < 1, `${where}: the page is where it was.`);
+    assert.deepEqual(after.rows.map(row => row.pixels), before.rows.map(row => row.pixels), where);
+    await close(page);
+};
+
+const checkScore = async (size, index) => {
+    const page = await open(size);
+    const where = `${size[0]}x${size[1]} score ${index}`;
+    await openScore(page, index);
+    // Or the press would scroll the page to the button.
+    await button(page).scrollIntoViewIfNeeded();
+    const before = await measure(page);
+    checkPlace(before, where);
+    await enter(page);
+    const full = await measure(page);
+    checkFullScreen(full, `${where}, full screen`);
+    checkIsLarger(full, before, where);
+    assert.equal(full.labels.length, full.rows.length);
+
+    if (await page.getByRole("button", { name: "Next measure" }).isEnabled()) {
+        await page.getByRole("button", { name: "Next measure" }).click();
+        await page.waitForTimeout(300);
+        const next = await measure(page);
+        checkFullScreen(next, `${where}, next page`);
+        if (size[1] < lowWindowHeight) {
+            assert.notDeepEqual(next.labels, full.labels, `${where}: the second row takes the place of the first.`);
+            assert.deepEqual(next.rows[0].room, full.rows[0].room, where);
+        }
+        await page.getByRole("button", { name: "Previous measure" }).click();
+        await page.waitForTimeout(300);
+    }
+
+    // Options open over the page or beside the staff, and give the room back.
+    for (const name of ["Staff view", "Color key"]) {
+        await page.getByRole("button", { name, exact: true }).click();
+    }
+    await page.waitForTimeout(200);
+    const options = await page.evaluate(() => ["#grand-staff-view-options", "#grand-staff-color-key"].map(selector => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { height: box.height, bottom: box.bottom, isOnTop: Boolean(middle?.closest(selector)) };
+    }));
+    for (const box of options) {
+        assert.ok(box.isOnTop && box.height > 40 && box.bottom < size[1], `${where}: options ${JSON.stringify(options)}`);
+    }
+    for (const name of ["Staff view", "Color key"]) {
+        await page.getByRole("button", { name, exact: true }).click();
+    }
+    await page.waitForTimeout(200);
+    checkFullScreen(await measure(page), `${where}, options closed`);
+
+    await leave(page);
+    const after = await measure(page);
+    assert.ok(Math.abs(after.sheet.top - before.sheet.top) < 1, `${where}: the page is where it was.`);
+    assert.deepEqual(after.rows.map(row => row.pixels), before.rows.map(row => row.pixels), where);
+    await close(page);
+};
+
+const checkPlayback = async size => {
+    const page = await open(size);
+    const where = `${size[0]}x${size[1]} playback`;
+    await openScore(page, 1);
+    await page.getByRole("button", { name: "Play score" }).click();
+    await page.waitForTimeout(1200);
+    const before = await readCursor(page);
+    await enter(page);
+    const full = await readCursor(page);
+    assert.ok(full.x > before.x, `${where}: the cursor goes on from ${before.x} to ${full.x}.`);
+    assert.ok(Math.abs(full.middle - before.middle) < 0.03 && Math.abs(full.height - before.height) < 0.06,
+        `${where}: the cursor spans the staves, ${JSON.stringify([before, full])}`);
+    await page.waitForTimeout(500);
+    assert.ok((await readCursor(page)).x > full.x, `${where}: the cursor moves in full screen.`);
+
+    // The cursor goes on to the second row, which a low window then shows.
+    await page.locator(".score-row .score-canvas-layer-played").waitFor({ state: "attached", timeout: 30000 });
+    await page.waitForTimeout(300);
+    assert.equal((await readCursor(page)).isShown, true, `${where}: the row with the cursor shows.`);
+    checkFullScreen(await measure(page), `${where}, second row`);
+
+    // Another tempo ends the playback, with a message. A phone has the tempo in Staff view, which a low window shows in place
+    // of the staff, and the staff has the new state when it is back.
+    const staffView = page.getByRole("button", { name: "Staff view", exact: true });
+    const tempo = page.locator(".grand-staff-panel").getByRole("button", { name: "Increase tempo" });
+    if (size[2]) {
+        await staffView.click();
+        await tempo.last().click();
+        await staffView.click();
+    } else {
+        await tempo.first().click();
+    }
+    await page.waitForTimeout(300);
+    assert.equal((await readCursor(page)), null, `${where}: the cursor is gone.`);
+    const notice = page.locator(".status-chip");
+    await notice.waitFor();
+    assert.ok(await notice.evaluate(chip => {
+        const box = chip.getBoundingClientRect();
+        const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && middle.closest(".status-chip") === chip;
+    }), `${where}: a message shows.`);
+    const [corner, message] = [await button(page).boundingBox(), await notice.boundingBox()];
+    assert.ok(message.x + message.width <= corner.x || message.y + message.height <= corner.y, `${where}: the way out stays free.`);
+    await notice.getByRole("button").click();
+    await notice.waitFor({ state: "detached" });
+    await leave(page);
+    await close(page);
+};
+
+// A run ends when the focus leaves the play surface, as it would with a card that full screen hides.
+const checkRunAndFocus = async size => {
+    const page = await open(size);
+    const where = `${size[0]}x${size[1]} run`;
+    await openScore(page, 0);
+    await page.waitForFunction(() => document.activeElement.matches(".play-surface"));
+    await page.keyboard.press("t");
+    await page.getByRole("button", { name: "End practice" }).first().waitFor();
+    const isInCard = () => page.evaluate(() => document.activeElement.matches(".saved-score-row"));
+    await page.locator(".saved-score-row").first().focus();
+    assert.equal(await isInCard(), true, `${where}: a button in a card has the focus.`);
+    await enter(page);
+    assert.equal(await isInCard(), false, `${where}: the focus leaves the card before it is hidden.`);
+    await page.waitForTimeout(4500);
+    assert.ok(await page.getByRole("button", { name: "End practice" }).first().isVisible(), `${where}: practice goes on.`);
+    const during = await measure(page);
+    checkFullScreen(during, where);
+    assert.ok(await page.evaluate(() => document.activeElement.closest(".play-surface") !== null));
+    // The key that ends the run reaches the page.
+    await page.keyboard.press("c");
+    await page.getByRole("button", { name: "Start practice" }).first().waitFor();
+    const places = ({ controls }) => controls.map(({ left, top, width }) => [left, top, width].map(Math.round));
+    assert.deepEqual(places(await measure(page)), places(during), `${where}: the buttons stand still when the run and its grades end.`);
+    // A question before something is lost stands over the staff.
+    assert.ok(await page.evaluate(() => {
+        const dialog = document.querySelector(".play-surface > .confirm-dialog");
+        dialog.showModal();
+        const box = dialog.getBoundingClientRect();
+        const isOnTop = document.elementFromPoint(box.left + box.width / 2, box.top + 5) === dialog;
+        dialog.close();
+        return isOnTop;
+    }), `${where}: a dialog shows.`);
+    await close(page);
+};
+
+const checkKeyboardWithoutFullScreen = async size => {
+    const page = await open(size, false);
+    const where = `${size[0]}x${size[1]} without the browser's full screen`;
+    await button(page).focus();
+    const top = await getStaffTop(page);
+    await page.keyboard.press("Enter");
+    await page.locator('.full-screen-button[title="Exit full screen"]').waitFor();
+    await page.waitForTimeout(200);
+    const full = await measure(page);
+    assert.equal(full.fills, false);
+    checkFullScreen(full, where);
+    assert.ok(await button(page).evaluate(element => element === document.activeElement && element.matches(":focus-visible")));
+
+    await page.keyboard.press("Escape");
+    await page.locator('.full-screen-button[title="Full screen"]').waitFor();
+    await page.waitForTimeout(200);
+    assert.ok(Math.abs(await getStaffTop(page) - top) < 1, `${where}: the page is where it was.`);
+    assert.ok(await button(page).evaluate(element => element === document.activeElement), `${where}: the button keeps the focus.`);
+    await close(page);
+};
+
+for (const size of windows) {
+    await checkFreePlay(size);
+    for (const index of [1, 4]) {
+        await checkScore(size, index);
+    }
+    console.log(`${size[0]}x${size[1]} done`);
+}
+for (const size of [windows[0], windows[2], windows[5]]) {
+    await checkPlayback(size);
+    await checkRunAndFocus(size);
+    await checkKeyboardWithoutFullScreen(size);
+}
+await browser.close();
+console.log("The grand staff fills the screen and goes back.");

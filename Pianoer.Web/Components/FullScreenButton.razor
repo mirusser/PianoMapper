@@ -1,0 +1,52 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* js/full-screen.js listens to the press and makes the switch. It reports every change, because the browser can also end
+   full screen by itself, as with Escape. *@
+<button @ref="button"
+        class="button-quiet full-screen-button"
+        type="button"
+        aria-label="@Label"
+        title="@Label"
+        @onmousedown:preventDefault>
+    <ActionIcon Kind="@(isFullScreen ? ActionIconKind.ExitFullScreen : ActionIconKind.FullScreen)" />
+</button>
+
+@code {
+    private ElementReference button;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<FullScreenButton>? selfReference;
+    private bool isFullScreen;
+
+    private string Label => isFullScreen ? "Exit full screen" : "Full screen";
+
+    [JSInvokable]
+    public void HandleChanged(bool isOn)
+    {
+        isFullScreen = isOn;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        module = await JS.ImportModuleAsync("./js/full-screen.js");
+        selfReference = DotNetObjectReference.Create(this);
+        await module.InvokeModuleVoidAsync("attach", button, selfReference);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+        {
+            await module.InvokeModuleVoidAsync("detach");
+            await module.DisposeAsync();
+        }
+
+        selfReference?.Dispose();
+    }
+}

@@ -105,10 +105,14 @@ class DeployAwsTests(unittest.TestCase):
         for number, call in enumerate(call for call in self.calls("s3 cp") if "--recursive" in call):
             directory = self.state / f"sent-{number}"
             options = {flag: call[call.index(flag) + 1] for flag in call if flag.startswith("--c")}
-            only = call[call.index("--include") + 1] if "--include" in call else "*"
+            filters = [(flag, call[index + 1]) for index, flag in enumerate(call) if flag in ("--include", "--exclude")]
             for path in directory.rglob("*"):
                 key = str(path.relative_to(directory))
-                if path.is_file() and fnmatch(key, only):
+                included = True
+                for flag, pattern in filters:
+                    if fnmatch(key, pattern):
+                        included = flag == "--include"
+                if path.is_file() and included:
                     uploads[key] = {
                         "content": path.read_text(),
                         "cache": options.get("--cache-control"),
@@ -235,6 +239,8 @@ class DeployAwsTests(unittest.TestCase):
             "manifest.webmanifest": "manifest",
             "service-worker.js": "worker",
             "js/audio-clock.js": "clock",
+            "audio/piano/salamander-attribution.txt": "attribution",
+            "audio/salamander/ATTRIBUTION.txt": "other attribution",
             "fonts/pianoer-title.woff2": "font",
             "_framework/blazor.webassembly.js": "loader",
             "_framework/blazor.webassembly.js.br": "loader-br",
@@ -247,6 +253,7 @@ class DeployAwsTests(unittest.TestCase):
         for key, content in (
             ("index.html", "page"), ("manifest.webmanifest", "manifest"), ("service-worker.js", "worker"),
             ("js/audio-clock.js", "clock"), ("fonts/pianoer-title.woff2", "font"), ("_framework/blazor.webassembly.js", "loader"),
+            ("audio/piano/salamander-attribution.txt", "attribution"), ("audio/salamander/ATTRIBUTION.txt", "other attribution"),
         ):
             with self.subTest(key=key):
                 self.assertEqual(content, uploads[key]["content"])

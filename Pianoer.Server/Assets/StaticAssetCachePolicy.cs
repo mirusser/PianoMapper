@@ -13,16 +13,13 @@ internal static class StaticAssetCachePolicy
     private const string RevalidateEveryUse = "no-cache";
 
     // Framework files are fingerprinted and set their own caching. The piano samples are large and never change in place.
-    private static readonly PathString[] CacheablePrefixes = ["/_framework", "/audio"];
-
     internal static void Apply(HttpContext context)
     {
-        foreach (PathString prefix in CacheablePrefixes)
+        PathString path = context.Request.Path;
+        if (path.StartsWithSegments("/_framework") ||
+            (path.StartsWithSegments("/audio") && Path.GetExtension(path.Value) == ".mp3"))
         {
-            if (context.Request.Path.StartsWithSegments(prefix))
-            {
-                return;
-            }
+            return;
         }
 
         context.Response.Headers[HeaderNames.CacheControl] = RevalidateEveryUse;
