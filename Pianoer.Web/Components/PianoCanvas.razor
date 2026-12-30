@@ -180,6 +180,9 @@
                            KeyWidthPercentChanged="KeyWidthPercentChanged"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
+                           IsSustainDown="@IsSustainDown"
+                           IsSustainLatched="@IsSustainLatched"
+                           IsSustainLatchedChanged="IsSustainLatchedChanged"
                            Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
     }
 
@@ -317,6 +320,15 @@
         ShowsKeyboard && fullPianoKeyboard is not null
             ? fullPianoKeyboard.PulseNotesAsync(midiNumbers)
             : Task.CompletedTask;
+
+    internal Task UpdateSustainAsync(bool isDown, bool isLatched)
+    {
+        IsSustainDown = isDown;
+        IsSustainLatched = isLatched;
+        return ShowsKeyboard && fullPianoKeyboard is not null
+            ? fullPianoKeyboard.UpdateSustainAsync(isDown, isLatched)
+            : Task.CompletedTask;
+    }
 
     /// <summary>
     /// Scrolls the page to the staff, with the piano's keys if both fit, unless the staff is in view; on a touch screen the
@@ -539,6 +551,15 @@
 
     [Parameter]
     public EventCallback<BrowserPointerNoteOffEvent> PointerNoteOff { get; set; }
+
+    [Parameter]
+    public bool IsSustainDown { get; set; }
+
+    [Parameter]
+    public bool IsSustainLatched { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsSustainLatchedChanged { get; set; }
 
     /// <summary>The page's own panels, from Scores to Progress. They follow the staff and the piano's keys.</summary>
     [Parameter]

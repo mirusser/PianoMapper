@@ -13,6 +13,10 @@
                          Options="HandOptions"
                          Value="@Selection.Hands.ToString()"
                          OnChange="SelectHandAsync" />
+        <SegmentedPicker Label="Play as"
+                         Options="PlayAsOptions"
+                         Value="@(Selection.IsArpeggio ? Arpeggios : Chords)"
+                         OnChange="SelectPlayAsAsync" />
     </div>
     <div class="timing-field" role="radiogroup" aria-labelledby="guided-chords-key-label">
         <span id="guided-chords-key-label">@KeyLabel</span>
@@ -34,7 +38,7 @@
     <div class="button-row">
         <button type="button" class="button-primary" @onclick="OnStart">
             <ActionIcon Kind="@(IsRestart ? ActionIconKind.Restart : ActionIconKind.Play)" />
-            <span>@(Next is not null ? $"Next key: {Next.Key.TonicName}" : IsRestart ? "Restart chords" : "Start chords")</span>
+            <span>@(Next is not null ? $"Next key: {Next.Key.TonicName}" : $"{(IsRestart ? "Restart" : "Start")} {(Selection.IsArpeggio ? "arpeggios" : "chords")}")</span>
         </button>
     </div>
 </section>
@@ -56,6 +60,11 @@
     private static readonly DropdownOption[] HandOptions = Enum.GetValues<ChordExerciseHands>()
         .Select(hands => new DropdownOption(hands.ToString(), SightReadingLabels.ChordHands(hands)))
         .ToArray();
+
+    private const string Chords = "Chords";
+    private const string Arpeggios = "Arpeggios";
+
+    private static readonly DropdownOption[] PlayAsOptions = [new(Chords, Chords), new(Arpeggios, Arpeggios)];
 
     [Parameter, EditorRequired]
     public ChordExerciseOptions Selection { get; set; } = null!;
@@ -97,4 +106,7 @@
         Enum.TryParse(args.Value?.ToString(), out ChordExerciseHands hands) && Enum.IsDefined(hands)
             ? SelectAsync(Selection with { Hands = hands })
             : Task.CompletedTask;
+
+    private Task SelectPlayAsAsync(ChangeEventArgs args) =>
+        SelectAsync(Selection with { IsArpeggio = args.Value?.ToString() == Arpeggios });
 }

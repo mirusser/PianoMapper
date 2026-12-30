@@ -173,14 +173,17 @@ public sealed class SightReadingExercisePanelTests
 
     /// <summary>The progress line changes with every key, so a screen reader is told the result alone.</summary>
     [Theory]
-    [InlineData(ExercisePacing.WaitForMe, "Progress: 1 of 4 chords")]
-    [InlineData(ExercisePacing.PlayAlong, "Progress: 1 of 4 entrances have passed.")]
-    public async Task Progress_RunningAndComplete_AnnouncesOnlyTheResult(ExercisePacing pacing, string expectedProgress)
+    [InlineData(ExercisePacing.WaitForMe, true, "Progress: 1 of 4 chords")]
+    [InlineData(ExercisePacing.WaitForMe, false, "Progress: 1 of 4 notes")]
+    [InlineData(ExercisePacing.PlayAlong, true, "Progress: 1 of 4 entrances have passed.")]
+    public async Task Progress_RunningAndComplete_AnnouncesOnlyTheResult(
+        ExercisePacing pacing, bool isCountedInChords, string expectedProgress)
     {
         SightReadingExercisePresentation running = CreatePresentation() with
         {
             SelectedKind = PracticeExerciseKind.Chords,
             RunKind = PracticeExerciseKind.Chords,
+            IsCountedInChords = isCountedInChords,
             RunPacing = pacing,
             PromptCount = 4,
             CompletedPromptCount = 1,
@@ -244,6 +247,20 @@ public sealed class SightReadingExercisePanelTests
         string section = await RenderChordsSectionAsync(ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both });
 
         Assert.Equal(("Both hands", false), GetSelectedSegment(section, "Hands"));
+    }
+
+    [Theory]
+    [InlineData(false, "Chords", "Start chords")]
+    [InlineData(true, "Arpeggios", "Start arpeggios")]
+    public async Task GuidedChords_PlayAs_OffersChordsAndArpeggiosAndStartsTheChosenOne(
+        bool isArpeggio, string expected, string expectedStart)
+    {
+        string section = await RenderChordsSectionAsync(ChordExerciseOptions.Default with { IsArpeggio = isArpeggio });
+
+        Assert.Equal(["Chords", "Arpeggios"], GetRadios(section, "Play as").Select(radio => radio.Text));
+        Assert.Equal((expected, false), GetSelectedSegment(section, "Play as"));
+        Assert.Equal((expectedStart, false), GetButton(section, "<button type=\"button\" class=\"button-primary\""));
+        Assert.Contains("C major → F major → G major → C major", section, StringComparison.Ordinal);
     }
 
     /// <summary>How to play the chords is in the user guide.</summary>

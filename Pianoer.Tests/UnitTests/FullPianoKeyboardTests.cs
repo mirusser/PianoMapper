@@ -97,6 +97,7 @@ public sealed class FullPianoKeyboardTests
         Assert.All(rows[1..], row => Assert.Matches(
             "^\\s*<span class=\"piano-key-range\">A0–C8</span>\\s*<div class=\"piano-key-arrows\"[^>]*hidden[^>]*>\\s*<button[^>]*aria-label=\"Lower keys\"(?s:.*?)<button[^>]*aria-label=\"Higher keys\"",
             row));
+        Assert.DoesNotContain("Sustain", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -124,6 +125,7 @@ public sealed class FullPianoKeyboardTests
             Assert.Contains("role=\"group\" aria-label=\"88-key piano options\"", html, StringComparison.Ordinal);
             Assert.Matches("role=\"combobox\"[^>]*aria-label=\"Show note names\"[^>]*>\\s*<span[^>]*>Off</span>", html);
             Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*Highlight next keys\\s*</label>", html);
+            Assert.Matches("<label class=\"control-checkbox\">\\s*<input type=\"checkbox\"[^>]*>\\s*Sustain\\s*</label>", html);
             Assert.DoesNotContain("Highlight next keys during exercises", html, StringComparison.Ordinal);
         });
     }

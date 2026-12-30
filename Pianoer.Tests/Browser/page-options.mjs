@@ -43,7 +43,8 @@ const readShown = async names => {
         }
         Object.assign(choices, await card(name).evaluate((root, name) => Object.fromEntries(
             // Staff view holds the tempo as well, which is Timing's and shows only on a phone.
-            [...root.querySelectorAll("input:not(.staff-view-tempo input), [role=combobox], button[aria-pressed], .octave-range, .staff-size-value")]
+            // Sustain is a live pedal control, and its momentary state does not belong to saved page options.
+            [...root.querySelectorAll("input:not(.staff-view-tempo input, #piano-sustain), [role=combobox], button[aria-pressed], .octave-range, .staff-size-value")]
                 .filter(element => element.type !== "radio" || element.checked)
                 .map(element => {
                     const text = node => node?.textContent.trim().replace(/\s+/g, " ");
@@ -204,6 +205,7 @@ try {
     await openTab("Chords");
     await choose("Practice", "Chord pattern", /^Pop progression/);
     await choose("Practice", "Chord hands", /^Left hand/);
+    await choose("Practice", "Play as", /^Arpeggios/);
     await pick("Practice", /^\s*E♭/);
     await choose("Practice", "Mode", /^Pitch \+ rhythm/);
     await choose("Practice", "Pacing", /^Play along/);

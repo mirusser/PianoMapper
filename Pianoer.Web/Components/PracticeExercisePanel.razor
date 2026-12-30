@@ -263,7 +263,7 @@
         _ => "Next exercise",
     };
 
-    private string PromptUnit => Presentation.RunKind == PracticeExerciseKind.Chords
+    private string PromptUnit => Presentation.IsCountedInChords
         ? Presentation.PromptCount == 1 ? "chord" : "chords"
         : "notes";
 

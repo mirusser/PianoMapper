@@ -763,6 +763,7 @@ const checkPiano = async page => {
     await checkPianoHeader(page, 360, true);
     await toggle.click();
     assert.equal(await card.evaluate(element => element.open), true, "Opening Options leaves the keyboard panel open.");
+    assert.equal(await card.getByRole("checkbox", { name: "Sustain", exact: true }).count(), 1);
     for (const names of ["Off", "All notes", "All notes with octaves", "C notes with octaves"]) {
         await page.getByRole("combobox", { name: "Show note names" }).click();
         await page.getByRole("option", { name: names, exact: true }).click();
@@ -772,7 +773,7 @@ const checkPiano = async page => {
             await checkPianoHeader(page, width, true);
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);
-            assert.deepEqual(options.rows.map(row => row.texts.length), [1, 1, 1, 1], `Every option has its own row, as in Staff view ${at}.`);
+            assert.deepEqual(options.rows.map(row => row.texts.length), [1, 1, 1, 1, 1], `Every option has its own row, as in Staff view ${at}.`);
             assert.equal(await page.locator("#piano-key-options .dropdown-select-label").evaluate(label => label.scrollWidth > label.clientWidth),
                 false, `The chosen note names are not cut off ${at}.`);
         }

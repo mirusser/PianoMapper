@@ -89,6 +89,9 @@
                      KeyWidthPercentChanged="value => keyWidthPercent = value"
                      PointerNoteOn="@pointerNoteOn"
                      PointerNoteOff="@pointerNoteOff"
+                     IsSustainDown="@noteInputState.IsPedalDown"
+                     IsSustainLatched="@noteInputState.IsVirtualPedalDown"
+                     IsSustainLatchedChanged="SetVirtualSustainAsync"
                      ShowsKeyboard="@panelVisibility.IsVisible(PagePanel.PianoKeyboard)"
                      ShowsWaveform="@panelVisibility.IsVisible(PagePanel.Waveform)"
                      ShowsFrequencySpectrum="@panelVisibility.IsVisible(PagePanel.FrequencySpectrum)"
@@ -401,6 +404,7 @@
                                 Optional: MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
                                 White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
                                 Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
+                                Hold <kbd>Space</kbd> for sustain.
                             </p>
                         </section>
                     </div>
@@ -1030,6 +1034,7 @@
         NextScale = sightReadingExerciseCoordinator.NextScale,
         SelectedChordExercise = sightReadingExerciseCoordinator.SelectedChordExercise,
         NextChordExercise = sightReadingExerciseCoordinator.NextChordExercise,
+        IsCountedInChords = sightReadingExerciseCoordinator.IsCountedInChords,
         RhythmPreset = selectedPracticeKind == PracticeExerciseKind.NoteReading
             ? sightReadingExerciseCoordinator.EffectiveRhythmPreset
             : SightReadingRhythmPreset.Fixed,
@@ -1676,6 +1681,7 @@
         }
 
         ApplyOptions(options);
+        await SyncComputerPianoEnabledAsync();
         await SetSelectedScoreAsync(selectedScore);
         ShowScoreKeys();
         if (!IsSightReadingExerciseActive)
@@ -1969,14 +1975,24 @@
 
     private async Task SetComputerPianoEnabledAsync(ChangeEventArgs eventArgs)
     {
-        bool isEnabled = eventArgs.Value is true;
-        computerPianoState.SetEnabled(isEnabled);
+        computerPianoState.SetEnabled(eventArgs.Value is true);
+        await SyncComputerPianoEnabledAsync();
+    }
+
+    private async Task SyncComputerPianoEnabledAsync()
+    {
+        if (keyboardModule is not null)
+        {
+            await keyboardModule.InvokeModuleVoidAsync("setComputerPianoEnabled", computerPianoState.IsEnabled);
+        }
 
         // Stuck-note safety: turning the toggle off mid-hold must not leave a note sounding forever, since a
         // disabled computer piano will never see the matching key-up for whatever's still held.
-        if (!isEnabled)
+        if (!computerPianoState.IsEnabled)
         {
-            foreach (BrowserInputCommand command in computerPianoState.ReleaseAll(GetAnchorTime()))
+            TimeSpan eventTime = AudioSession.IsInitialized ? await AudioSession.GetCurrentTimeAsync() : TimeSpan.Zero;
+            await SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, false, eventTime.TotalSeconds);
+            foreach (BrowserInputCommand command in computerPianoState.ReleaseAll(eventTime))
             {
                 await ApplyInputCommandAsync(command);
             }
@@ -2157,7 +2173,7 @@
         return await confirmDialog.AskAsync(question(
             sightReadingExerciseCoordinator.CompletedPromptCount,
             sightReadingExerciseCoordinator.PromptCount,
-            sightReadingExerciseCoordinator.RunKind == PracticeExerciseKind.Chords));
+            sightReadingExerciseCoordinator.IsCountedInChords));
     }
 
     private Task<bool> ConfirmScoreReplacesRunAsync() => ConfirmRunLossAsync(
@@ -3654,6 +3670,11 @@
     {
         hasChosenPanels = true;
         panelVisibility.Toggle(panel);
+        if (panel == PagePanel.PianoKeyboard && !panelVisibility.IsVisible(panel))
+        {
+            await ReleaseVirtualSustainAsync();
+        }
+
         await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
     }
 
@@ -3670,8 +3691,16 @@
     {
         hasChosenPanels = true;
         panelVisibility.Hide(panel);
+        if (panel == PagePanel.PianoKeyboard)
+        {
+            await ReleaseVirtualSustainAsync();
+        }
+
         await panelVisibilityStore.SaveLocalAsync(panelVisibility, LocalLibrary);
     }
+
+    private Task ReleaseVirtualSustainAsync() =>
+        noteInputState.IsVirtualPedalDown ? SetVirtualSustainAsync(false) : Task.CompletedTask;
 
     private Task SetShowNoteLabelsAsync(ChangeEventArgs eventArgs)
     {
@@ -4119,6 +4148,13 @@
 
         TimeSpan eventTime = TimeSpan.FromSeconds(eventAudioTimeSeconds);
 
+        if (keyboardEvent.Code == "Space")
+        {
+            return computerPianoState.IsEnabled && !keyboardEvent.IsRepeat
+                ? SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, true, eventAudioTimeSeconds)
+                : Task.CompletedTask;
+        }
+
         // The computer-piano toggle takes priority over control shortcuts for any code it maps (e.g. KeyC/KeyV/KeyM
         // are both shortcuts and piano notes) — that's the documented tradeoff of opting in. When disabled, or for
         // a code it doesn't map, this returns an unhandled command and falls through to the shortcut table below,
@@ -4138,11 +4174,18 @@
     }
 
     [JSInvokable]
-    public Task HandleKeyUpAsync(BrowserKeyboardEvent keyboardEvent) =>
-        keyboardEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
+    public Task HandleKeyUpAsync(BrowserKeyboardEvent keyboardEvent)
+    {
+        if (keyboardEvent.Code == "Space")
+        {
+            return SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, false, keyboardEvent.EventAudioTimeSeconds);
+        }
+
+        return keyboardEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
             ? ApplyInputCommandAsync(
                 computerPianoState.HandleKeyUp(keyboardEvent.Code, TimeSpan.FromSeconds(eventAudioTimeSeconds)))
             : Task.CompletedTask;
+    }
 
     [JSInvokable]
     public Task HandleMidiMessageAsync(BrowserMidiEvent midiEvent)
@@ -4173,13 +4216,29 @@
     }
 
     [JSInvokable]
-    public Task HandleSustainPedalAsync(BrowserSustainPedalEvent pedalEvent)
+    public Task HandleSustainPedalAsync(BrowserSustainPedalEvent pedalEvent) =>
+        SetSustainPedalAsync(BrowserSustainPedalSource.Midi, pedalEvent.IsDown, pedalEvent.EventAudioTimeSeconds);
+
+    private async Task SetVirtualSustainAsync(bool isDown)
+    {
+        TimeSpan eventTime = AudioSession.IsInitialized ? await AudioSession.GetCurrentTimeAsync() : TimeSpan.Zero;
+        await SetSustainPedalAsync(BrowserSustainPedalSource.VirtualControl, isDown, eventTime.TotalSeconds);
+    }
+
+    private async Task SetSustainPedalAsync(BrowserSustainPedalSource source, bool isDown, double? eventAudioTimeSeconds)
     {
         // Without audio nothing sounds yet, but the first notes will want to know where the pedal is.
         BrowserInputCommand command = noteInputState.SetPedal(
-            pedalEvent.IsDown,
-            TimeSpan.FromSeconds(pedalEvent.EventAudioTimeSeconds ?? 0));
-        return audioClockAnchor is null ? Task.CompletedTask : ApplyInputCommandAsync(command);
+            isDown,
+            TimeSpan.FromSeconds(eventAudioTimeSeconds ?? 0),
+            source);
+        Task audioTask = audioClockAnchor is null ? Task.CompletedTask : ApplyInputCommandAsync(command);
+        if (pianoCanvas is not null)
+        {
+            await pianoCanvas.UpdateSustainAsync(noteInputState.IsPedalDown, noteInputState.IsVirtualPedalDown);
+        }
+
+        await audioTask;
     }
 
     /// <summary>
@@ -4289,6 +4348,7 @@
         }
 
         TimeSpan eventTime = TimeSpan.FromSeconds(audioTimeSeconds);
+        await SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, false, audioTimeSeconds);
 
         // Release computer-piano keys first: HandleKeyUpAsync never fires for a key that's still physically held
         // when focus/visibility is lost (no keyup event follows), so without this, BrowserComputerPianoState's own
@@ -4383,7 +4443,8 @@
             playSurface,
             inputReference,
             handledCodes,
-            headerAudio);
+            headerAudio,
+            computerPianoState.IsEnabled);
     }
 
     private void UpdateMidiConnectionStatus(BrowserMidiConnectionStatus status)

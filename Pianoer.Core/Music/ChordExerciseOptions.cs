@@ -1,6 +1,11 @@
 namespace Pianoer.Music;
 
-public sealed record ChordExerciseOptions(ChordExercisePattern Pattern, Scale Key, ChordExerciseHands Hands)
+/// <param name="IsArpeggio">Whether the triads are played one note at a time, up and back, instead of all keys together.</param>
+public sealed record ChordExerciseOptions(
+    ChordExercisePattern Pattern,
+    Scale Key,
+    ChordExerciseHands Hands,
+    bool IsArpeggio = false)
 {
     public static ChordExerciseOptions Default { get; } = new(
         ChordExercisePattern.MajorCadence,

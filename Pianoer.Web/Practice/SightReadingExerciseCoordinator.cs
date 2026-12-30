@@ -196,6 +196,9 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
 
     internal bool IsGuidedChordRun => chordRun is not null;
 
+    /// <summary>Whether a prompt of the run is a whole chord. An arpeggio asks for its notes one by one.</summary>
+    internal bool IsCountedInChords => chordRun is { IsArpeggio: false };
+
     internal ChordExerciseOptions? NextChordExercise
     {
         get
@@ -932,7 +935,7 @@ internal sealed class SightReadingExerciseCoordinator(NoteReadingSession session
             .Where(result => !result.IsFirstTryCorrect)
             .Select(result => (IReadOnlyList<ScoreNote>)result.ExpectedSourceNotes)
             .ToArray();
-        // Onset-graded runs keep their rhythm. Guided chords keep one whole-note chord per measure in every mode.
+        // Onset-graded runs keep their rhythm. Guided chords keep each chord's measure in every mode.
         Score missedScore = RunMode.GetGradedAxes().HasFlag(GradedAxes.Onset) || IsGuidedChordRun
             ? SightReadingExerciseComposer.ComposeFromMissedMeasures(
                 Score!,

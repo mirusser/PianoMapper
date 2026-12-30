@@ -72,6 +72,8 @@ In **Practice**, open **Chords** and choose a chord pattern, a key or root, and 
 
 A triad has three notes. For a single C triad, try C–E–G (major), C–E♭–G (minor), C–E♭–G♭ (diminished), or C–E–G♯ (augmented). Each chord occupies one measure. Play all three keys together, then release them before the next chord. Turn on **Highlight next keys** for a visual guide. [Open Music Theory on triads](https://viva.pressbooks.pub/openmusictheory/chapter/triads/).
 
+**Play as** chooses between **Chords**, which asks for the three keys together, and **Arpeggios**, which asks for the same notes one at a time: up through the chord and back in quarter notes, C–E–G–E for a C major chord. It works with every chord pattern, key and hand. The hand stays where the chord puts it, so the fingering is the chord's. With **Both hands**, the left hand holds its note for the whole measure while the right hand plays the arpeggio. Robert Hutchinson's [Music Theory for the 21st-Century Classroom](https://musictheory.pugetsound.edu/) describes arpeggios over a bass line, and arpeggios that go up and back down through a chord, on pages 171 to 173 of the PDF edition.
+
 The diminished and minor patterns use the roots of the minor keys, so you get C♯ and G♯ where the major patterns have D♭ and A♭.
 
 **Major inversions** and **Minor inversions** take one triad through root position, first inversion, second inversion, and back down. In C that is C–E–G, E–G–C, G–C–E, E–G–C, C–E–G. The panel names an inversion by its lowest note after a slash: C/E is a C major chord with E at the bottom.
@@ -82,7 +84,7 @@ For one-hand practice, use a MIDI piano, the computer keys, or multitouch on the
 
 With **Fingering** on in **Staff view**, every chord shows the usual fingers for its hand. They are the same in every key: 1-3-5, 1-2-5 and 1-3-5 for the right hand's root position, first inversion and second inversion, and 5-3-1, 5-3-1 and 5-2-1 for the left hand's ([Pianote on chord inversions](https://www.pianote.com/blog/how-to-practice-chord-inversions/)). With **Both hands**, the left hand's single notes get fingers that keep the hand in one place: 5 on the lowest note, and the finger that lies over each of the others.
 
-The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths. A progression in **Pitch only** counts toward the **Chords** path when it is one of its levels.
+The exercise uses the selected pitch mode, pacing, and tempo. Review and retry work as in the other exercises, and **Next key** continues the selected pattern around the circle of fifths. A progression in **Pitch only** counts toward the **Chords** path when it is one of its levels. Arpeggios are kept in your history, but the path asks for whole chords, so they don't count toward it.
 
 ## Timing
 

@@ -49,6 +49,7 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, ignoreHTTPSErrors: true });
 await context.addInitScript(() => {
+    localStorage.setItem("pianomapper-panel-visibility-v1", JSON.stringify({ FreePlay: true }));
     // A Roland piano whose keys and pedal the script moves, and what it is sent.
     const createPort = (id, type) => ({
         id, type, name: "Roland Digital Piano", manufacturer: "Roland", state: "connected", open: async () => { }, close: async () => { },
@@ -162,6 +163,59 @@ try {
     await page.locator(".sound-source-option:enabled").nth(1).waitFor({ state: "attached", timeout: 60000 });
     await chooseSound("This device");
 
+    const options = page.locator(".piano-keyboard-card").getByRole("button", { name: "Options", exact: true });
+    const sustain = page.locator("#piano-key-options").getByRole("checkbox", { name: "Sustain", exact: true });
+    assert.equal(await sustain.count(), 0, "Sustain belongs to the piano options");
+    await options.click();
+    const waitForPedal = async (isLatched, isDown) => {
+        await page.waitForFunction(([latched, down]) => {
+            const checkbox = document.querySelector("#piano-sustain");
+            return checkbox?.checked === latched && checkbox.getAttribute("aria-description") === (down ? "Pedal down" : "Pedal up");
+        }, [isLatched, isDown]);
+    };
+    const checkLocalFocus = async () => assert.equal(
+        await page.locator(".play-surface").evaluate(surface => getComputedStyle(surface).outlineStyle),
+        "none", "Changing sustain does not outline the play surface");
+
+    await sustain.check();
+    await waitForPedal(true, true);
+    await checkLocalFocus();
+    await options.click();
+    await sustain.waitFor({ state: "detached" });
+    await clickG4();
+    await waitForSounding(1, "the virtual pedal holds a clicked key");
+    assert.equal(await page.locator(".piano-key-active").count(), 0, "the released on-screen key is no longer lit");
+    await options.click();
+    await waitForPedal(true, true);
+    await movePedal(true);
+    await sustain.uncheck();
+    await waitForPedal(false, true);
+    await checkLocalFocus();
+    await waitForSounding(1, "the physical pedal is still down after the virtual pedal is released");
+    await movePedal(false);
+    await waitForPedal(false, false);
+    await waitForSounding(0, "the last pedal release ends the note");
+
+    await page.locator(".play-tools-card > summary").click();
+    const computerPiano = page.getByRole("checkbox", { name: "Play notes with the keyboard" });
+    await computerPiano.check();
+    await page.locator(".play-surface").focus();
+    await page.keyboard.down("Space");
+    await waitForPedal(false, true);
+    await page.keyboard.press("z");
+    await waitForSounding(1, "holding Space sustains a computer-key note");
+    await page.keyboard.up("Space");
+    await waitForPedal(false, false);
+    await waitForSounding(0, "releasing Space ends the sustained note");
+    await sustain.focus();
+    await page.keyboard.press("Space");
+    await waitForPedal(true, true);
+    await checkLocalFocus();
+    await page.keyboard.press("Space");
+    await waitForPedal(false, false);
+    await computerPiano.uncheck();
+    await page.locator(".play-tools-card > summary").click();
+
     // Free play: the pedal holds keys that were let go, of the piano and of the page, and not those of a new pedal.
     await press(true, c4, e4);
     await waitForSounding(2, "two keys sound");
@@ -215,6 +269,16 @@ try {
         await page.evaluate(() => window.takeSentNotes().map(({ isOn, note }) => [isOn, note])), [[true, g4]],
         "the piano gets the key of the page alone, and no release yet");
     await movePedal(false);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(() => window.takeSentNotes().map(({ isOn, note }) => [isOn, note])), [[false, g4]]);
+
+    await sustain.check();
+    await waitForPedal(true, true);
+    await clickG4();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(() => window.takeSentNotes().map(({ isOn, note }) => [isOn, note])), [[true, g4]]);
+    await sustain.uncheck();
+    await waitForPedal(false, false);
     await page.waitForTimeout(300);
     assert.deepEqual(await page.evaluate(() => window.takeSentNotes().map(({ isOn, note }) => [isOn, note])), [[false, g4]]);
 

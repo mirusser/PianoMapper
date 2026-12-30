@@ -26,7 +26,8 @@ internal static class PageOptionsSamples
         Chords = new ChordExerciseOptions(
             ChordExercisePattern.PopProgression,
             ScaleCatalog.Find("BFlatMajorScale")!,
-            ChordExerciseHands.Both),
+            ChordExerciseHands.Both,
+            IsArpeggio: true),
         NoteReadingTiming = new(NoteReadingMode.RhythmOnly, ExercisePacing.PlayAlong, 45),
         ScaleTiming = new(NoteReadingMode.PitchAndRhythm, ExercisePacing.PlayAlong, 90),
         ChordTiming = new(NoteReadingMode.PitchAndHold, ExercisePacing.PlayAlong, 72),

@@ -227,6 +227,31 @@ public sealed class BrowserNoteInputStateTests
         Assert.Equal(BrowserInputCommandKind.PedalUp, state.SetPedal(isDown: false, TimeSpan.FromSeconds(4)).Kind);
     }
 
+    [Fact]
+    public void SetPedal_ThreeSourcesHoldThePedal_ReleasesOnlyWhenAllAreUp()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(true, TimeSpan.Zero, BrowserSustainPedalSource.VirtualControl);
+        state.SetPedal(true, TimeSpan.Zero, BrowserSustainPedalSource.ComputerKey);
+        state.SetPedal(true, TimeSpan.Zero);
+        PerformedNote note = state.StartNote("pointer:1", MiddleC, TimeSpan.FromSeconds(1), 80).Note!;
+        state.ReleaseNote("pointer:1", TimeSpan.FromSeconds(2));
+
+        Assert.True(state.IsVirtualPedalDown);
+        Assert.Equal(BrowserInputCommandKind.None,
+            state.SetPedal(false, TimeSpan.FromSeconds(3), BrowserSustainPedalSource.VirtualControl).Kind);
+        Assert.False(state.IsVirtualPedalDown);
+        Assert.Equal(BrowserInputCommandKind.None,
+            state.SetPedal(false, TimeSpan.FromSeconds(4)).Kind);
+        Assert.True(state.IsPedalDown);
+        Assert.True(note.IsHeldByPedal);
+
+        Assert.Equal(BrowserInputCommandKind.PedalUp,
+            state.SetPedal(false, TimeSpan.FromSeconds(5), BrowserSustainPedalSource.ComputerKey).Kind);
+        Assert.False(state.IsPedalDown);
+        Assert.Equal(TimeSpan.FromSeconds(5), note.SoundEndTime);
+    }
+
     /// <summary>Whatever plays the key again, a string sounds once.</summary>
     [Fact]
     public void StartNote_KeyThePedalStillHolds_EndsTheEarlierNote()

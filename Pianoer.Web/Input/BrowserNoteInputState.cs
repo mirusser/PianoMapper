@@ -15,7 +15,11 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
     private readonly Dictionary<string, PerformedNote> activeNotes = new(StringComparer.Ordinal);
     // Notes whose key is up and that only the pedal still holds.
     private readonly List<PerformedNote> pedalHeldNotes = [];
-    private bool isPedalDown;
+    private readonly HashSet<BrowserSustainPedalSource> downPedals = [];
+
+    internal bool IsPedalDown => downPedals.Count > 0;
+
+    internal bool IsVirtualPedalDown => downPedals.Contains(BrowserSustainPedalSource.VirtualControl);
 
     internal int ActiveNoteCount => activeNotes.Count;
 
@@ -66,8 +70,8 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
             return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
         }
 
-        timeline.Complete(note, eventTime, isPedalDown);
-        if (isPedalDown)
+        timeline.Complete(note, eventTime, IsPedalDown);
+        if (IsPedalDown)
         {
             pedalHeldNotes.Add(note);
         }
@@ -83,17 +87,21 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
     /// <summary>
     /// Moves the sustain pedal. Coming up, it ends every note it still held (<see cref="BrowserInputCommandKind.PedalUp"/>);
-    /// going down it changes nothing yet.
+    /// going down it changes nothing yet. All the inputs share one pedal, so it only comes up when the last input releases it.
     /// </summary>
-    internal BrowserInputCommand SetPedal(bool isDown, TimeSpan eventTime)
+    internal BrowserInputCommand SetPedal(bool isDown, TimeSpan eventTime, BrowserSustainPedalSource source = BrowserSustainPedalSource.Midi)
     {
-        if (isDown == isPedalDown)
+        bool wasDown = IsPedalDown;
+        if (isDown)
         {
-            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+            downPedals.Add(source);
+        }
+        else
+        {
+            downPedals.Remove(source);
         }
 
-        isPedalDown = isDown;
-        if (isDown)
+        if (!wasDown || IsPedalDown)
         {
             return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
         }

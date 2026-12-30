@@ -33,6 +33,14 @@
                            @onchange="args => ShowKeyColorsChanged.InvokeAsync(args.Value is true)" />
                     Color keys by note
                 </label>
+                <label class="control-checkbox">
+                    <input type="checkbox"
+                           id="piano-sustain"
+                           checked="@isSustainLatched"
+                           aria-description="@(isSustainDown ? "Pedal down" : "Pedal up")"
+                           @onchange="args => IsSustainLatchedChanged.InvokeAsync(args.Value is true)" />
+                    Sustain
+                </label>
                 <SegmentedPicker Label="Key width"
                                  Options="KeyWidthOptions"
                                  Value="@KeyWidthPercent.ToString(CultureInfo.InvariantCulture)"
@@ -115,10 +123,12 @@
     private HashSet<int>? renderedActiveMidiNumbers;
     private HashSet<int>? renderedNextMidiNumbers;
     private bool shouldRender;
-    private bool needsOptionsRender;
+    private bool needsControlRender;
     private bool isKeyOptionsOpen;
     private bool lastShowNextKeyHints;
     private bool lastShowKeyColors;
+    private bool isSustainDown;
+    private bool isSustainLatched;
     private KeyLabelMode lastKeyLabels;
     private int lastKeyWidthPercent = NormalKeyWidthPercent;
     private ElementReference keyboardSurface;
@@ -170,6 +180,15 @@
     [Parameter]
     public EventCallback<BrowserPointerNoteOffEvent> PointerNoteOff { get; set; }
 
+    [Parameter]
+    public bool IsSustainDown { get; set; }
+
+    [Parameter]
+    public bool IsSustainLatched { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsSustainLatchedChanged { get; set; }
+
     [Parameter, EditorRequired]
     public EventCallback Hide { get; set; }
 
@@ -194,12 +213,13 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        needsOptionsRender |= (isKeyOptionsOpen && lastShowNextKeyHints != ShowNextKeyHints) ||
+        needsControlRender |= (isKeyOptionsOpen && lastShowNextKeyHints != ShowNextKeyHints) ||
             lastShowKeyColors != ShowKeyColors || lastKeyLabels != KeyLabels || lastKeyWidthPercent != KeyWidthPercent;
         lastShowNextKeyHints = ShowNextKeyHints;
         lastShowKeyColors = ShowKeyColors;
         lastKeyLabels = KeyLabels;
         lastKeyWidthPercent = KeyWidthPercent;
+        SetSustainState(IsSustainDown, IsSustainLatched);
         if (SetNotes(ActiveMidiNumbers, NextMidiNumbers))
         {
             await PushNotesAsync();
@@ -232,6 +252,26 @@
             ? module.InvokeModuleVoidAsync("pulseNotes", keyboardSurface, midiNumbers.ToArray()).AsTask()
             : Task.CompletedTask;
 
+    internal Task UpdateSustainAsync(bool isDown, bool isLatched)
+    {
+        IsSustainDown = isDown;
+        IsSustainLatched = isLatched;
+        return SetSustainState(isDown, isLatched) ? InvokeAsync(StateHasChanged) : Task.CompletedTask;
+    }
+
+    private bool SetSustainState(bool isDown, bool isLatched)
+    {
+        if (isSustainDown == isDown && isSustainLatched == isLatched)
+        {
+            return false;
+        }
+
+        isSustainDown = isDown;
+        isSustainLatched = isLatched;
+        needsControlRender |= isKeyOptionsOpen;
+        return isKeyOptionsOpen;
+    }
+
     private bool SetNotes(IReadOnlySet<int> activeMidiNumbers, IReadOnlySet<int> nextMidiNumbers)
     {
         bool hasChanged = renderedActiveMidiNumbers is null ||
@@ -252,12 +292,12 @@
         return true;
     }
 
-    protected override bool ShouldRender() => (shouldRender && module is null) || needsOptionsRender;
+    protected override bool ShouldRender() => (shouldRender && module is null) || needsControlRender;
 
     private void ToggleKeyOptions()
     {
         isKeyOptionsOpen = !isKeyOptionsOpen;
-        needsOptionsRender = true;
+        needsControlRender = true;
     }
 
     private Task SelectKeyLabelsAsync(ChangeEventArgs args) =>
@@ -302,7 +342,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        needsOptionsRender = false;
+        needsControlRender = false;
         if (!firstRender)
         {
             return;

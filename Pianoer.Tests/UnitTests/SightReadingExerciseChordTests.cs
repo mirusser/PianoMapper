@@ -120,10 +120,106 @@ public sealed class SightReadingExerciseChordTests
         Assert.Equal("G", coordinator.NextChordExercise?.Key.TonicName);
     }
 
+    [Fact]
+    public void StartChords_Arpeggios_AskForOneKeyAtATimeAndCountAsNotes()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.StartChords(Tolerance);
+        Assert.True(coordinator.IsCountedInChords);
+
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { IsArpeggio = true });
+        coordinator.StartChords(Tolerance);
+
+        Assert.False(coordinator.IsCountedInChords);
+        Assert.Equal(16, coordinator.PromptCount);
+        foreach (int key in new[] { 60, 64, 67, 64, 65 })
+        {
+            ScoreNote expected = Assert.Single(coordinator.Session.ExpectedNotes);
+            Assert.Equal(key, expected.Pitch.MidiNumber);
+            Assert.True(coordinator.Session.Check(expected.Pitch).DidAdvance);
+            coordinator.Session.Release(expected.Pitch);
+        }
+    }
+
+    /// <summary>Played as written, with the bass note held under the four notes of its measure, nothing is a mistake.</summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndOrder)]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.PitchAndRhythm)]
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
+    public void Complete_ArpeggiosWithBothHandsPlayedAsWritten_AreCleanInEveryMode(NoteReadingMode mode)
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both, IsArpeggio = true });
+        coordinator.SetMode(mode, PracticeExerciseKind.Chords);
+        coordinator.SetPacing(ExercisePacing.WaitForMe, PracticeExerciseKind.Chords);
+        coordinator.StartChords(Tolerance);
+
+        PlayAsWritten(coordinator);
+
+        Assert.Equal(SightReadingExercisePhase.Review, coordinator.Phase);
+        Assert.Equal((16, 16, 0), (coordinator.PromptCount, coordinator.FirstTryCorrectCount, coordinator.WrongAttemptCount));
+    }
+
+    [Fact]
+    public void Complete_Arpeggios_AreStoredUnderTheirOwnNameAndGoOnInTheNextKey()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { IsArpeggio = true });
+        coordinator.StartChords(Tolerance);
+        PlayAsWritten(coordinator);
+
+        SightReadingSessionSummary summary = Assert.IsType<SightReadingSessionSummary>(coordinator.ConsumeCompletionSummary());
+        Assert.Equal("C major · I–IV–V–I · Arpeggios", summary.PresetId);
+        Assert.Equal(PracticeExerciseKind.Chords, summary.GetKind());
+
+        coordinator.StartChords(Tolerance);
+        Assert.Equal("G major · I–IV–V–I · Arpeggios", coordinator.Score!.Title);
+    }
+
+    [Fact]
+    public void RetryMissed_OneArpeggioNoteMissed_RepeatsItsWholeMeasure()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { IsArpeggio = true });
+        coordinator.StartChords(Tolerance);
+        coordinator.Session.Check(new Pitch(NoteLetter.D, 0, 4));
+        PlayAsWritten(coordinator);
+
+        Assert.True(coordinator.RetryMissed(Tolerance));
+
+        ScoreMeasure missed = Assert.Single(coordinator.Score!.Measures);
+        Assert.Equal([60, 64, 67, 64], missed.Notes.Select(note => note.Pitch.MidiNumber));
+        Assert.Equal(4, coordinator.PromptCount);
+        Assert.False(coordinator.IsCountedInChords);
+    }
+
     private static SightReadingExerciseCoordinator CreateCoordinator()
     {
         var time = new FakeTimeProvider();
         return new SightReadingExerciseCoordinator(new NoteReadingSession(time), time);
+    }
+
+    /// <summary>Presses and releases every key at its written time, a release before a press at the same moment.</summary>
+    private static void PlayAsWritten(SightReadingExerciseCoordinator coordinator)
+    {
+        TimeSpan beat = TimeSpan.FromMinutes(1 / coordinator.Score!.Tempo.BeatsPerMinute);
+        var keys = ScoreDerivation.Flatten(coordinator.Score).SelectMany(note => new[]
+        {
+            (Beat: note.OnsetBeats, IsPress: true, note.Pitch),
+            (Beat: note.OnsetBeats + note.DurationBeats, IsPress: false, note.Pitch),
+        });
+        foreach ((double at, bool isPress, Pitch pitch) in keys.OrderBy(key => key.Beat).ThenBy(key => key.IsPress))
+        {
+            if (isPress)
+            {
+                coordinator.Session.Check(pitch, at * beat);
+            }
+            else
+            {
+                coordinator.Session.Release(pitch, at * beat);
+            }
+        }
     }
 
     private static void Finish(SightReadingExerciseCoordinator coordinator)

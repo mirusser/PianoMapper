@@ -3,13 +3,30 @@ import { toAudioTime } from "./audio-clock.js";
 let attachedKeyboard;
 const pianoKeyInputTypes = new Set(["checkbox", "file", "radio"]);
 
-export function attach(element, dotNetReference, handledCodes, headerAudio) {
+export function attach(element, dotNetReference, handledCodes, headerAudio, isComputerPianoEnabled = false) {
     dispose();
 
     const surfaces = headerAudio ? [element, headerAudio] : [element];
     const handledCodeSet = new Set(handledCodes);
+    let isSpaceHeld = false;
     const keyDown = event => {
         if (isEditableTarget(event.target)) {
+            return;
+        }
+
+        if (event.code === "Space" && isComputerPianoEnabled) {
+            if (isSpaceHeld) {
+                event.preventDefault();
+                return;
+            }
+
+            if (event.repeat || event.target?.closest?.("button, input, summary, a, [role=button]")) {
+                return;
+            }
+
+            isSpaceHeld = true;
+            event.preventDefault();
+            invoke(dotNetReference, "HandleKeyDownAsync", createKeyboardEvent(event));
             return;
         }
 
@@ -21,6 +38,13 @@ export function attach(element, dotNetReference, handledCodes, headerAudio) {
         invoke(dotNetReference, "HandleKeyDownAsync", createKeyboardEvent(event));
     };
     const keyUp = event => {
+        if (event.code === "Space" && isSpaceHeld) {
+            isSpaceHeld = false;
+            event.preventDefault();
+            invoke(dotNetReference, "HandleKeyUpAsync", createKeyboardEvent(event));
+            return;
+        }
+
         if (isEditableTarget(event.target) || !handledCodeSet.has(event.code)) {
             return;
         }
@@ -40,6 +64,7 @@ export function attach(element, dotNetReference, handledCodes, headerAudio) {
             return;
         }
 
+        isSpaceHeld = false;
         const eventAudioTimeSeconds = toAudioTime(performance.now());
         queueMicrotask(() => invoke(dotNetReference, "HandleFocusLostAsync", eventAudioTimeSeconds));
     };
@@ -55,7 +80,17 @@ export function attach(element, dotNetReference, handledCodes, headerAudio) {
         surface.addEventListener("focusout", focusLost);
     }
     document.addEventListener("visibilitychange", visibilityChanged);
-    attachedKeyboard = { surfaces, keyDown, keyUp, focusLost, visibilityChanged };
+    const setEnabled = enabled => {
+        isComputerPianoEnabled = enabled;
+        if (!enabled) {
+            isSpaceHeld = false;
+        }
+    };
+    attachedKeyboard = { surfaces, keyDown, keyUp, focusLost, visibilityChanged, setEnabled };
+}
+
+export function setComputerPianoEnabled(enabled) {
+    attachedKeyboard?.setEnabled(enabled);
 }
 
 export function dispose() {

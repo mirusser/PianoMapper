@@ -279,6 +279,51 @@ public sealed class PianoInputLatencyTests
         Assert.Equal(TimeSpan.FromSeconds(3), note.SoundEndTime);
     }
 
+    [Fact]
+    public async Task HandleKeyDownAsync_SpaceWithComputerPianoEnabled_HoldsUntilSpaceIsReleased()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        ((BrowserComputerPianoState)GetField(page, "computerPianoState")).SetEnabled(true);
+        await page.HandleKeyDownAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 1 });
+        PlayMidiKey(page, 60, downSeconds: 1.1, upSeconds: 2);
+        Assert.Equal(["noteOff midi:60 2 True"], js.SoundEnds);
+
+        await page.HandleKeyUpAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 3 });
+        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 3"], js.SoundEnds);
+    }
+
+    [Fact]
+    public async Task HandleKeyUpAsync_SpaceWithMidiPedalDown_KeepsNotesUntilMidiPedalComesUp()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        ((BrowserComputerPianoState)GetField(page, "computerPianoState")).SetEnabled(true);
+        await page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+        await page.HandleKeyDownAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 1.1 });
+        PlayMidiKey(page, 60, downSeconds: 1.2, upSeconds: 2);
+        await page.HandleKeyUpAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 3 });
+        Assert.Equal(["noteOff midi:60 2 True"], js.SoundEnds);
+
+        await page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = false, EventAudioTimeSeconds = 4 });
+        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 4"], js.SoundEnds);
+    }
+
+    [Fact]
+    public async Task HandleFocusLostAsync_SpaceIsHeld_ReleasesItWithoutWaitingForKeyUp()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        ((BrowserComputerPianoState)GetField(page, "computerPianoState")).SetEnabled(true);
+        await page.HandleKeyDownAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 1 });
+        PlayMidiKey(page, 60, downSeconds: 1.1, upSeconds: 2);
+
+        await page.HandleFocusLostAsync(3);
+        PlayMidiKey(page, 62, downSeconds: 4, upSeconds: 5);
+
+        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 3", "noteOff midi:62 5 False"], js.SoundEnds);
+    }
+
     /// <summary>The learner can have a foot on the pedal before the browser lets audio start.</summary>
     [Fact]
     public async Task HandleSustainPedalAsync_BeforeAudioStarts_IsRememberedForTheFirstNotes()

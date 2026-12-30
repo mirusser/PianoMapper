@@ -100,6 +100,7 @@ internal static class PageOptionsJson
             [nameof(ChordExerciseOptions.Pattern)] = settings.Chords.Pattern.ToString(),
             [nameof(ChordExerciseOptions.Key)] = settings.Chords.Key.Id,
             [nameof(ChordExerciseOptions.Hands)] = settings.Chords.Hands.ToString(),
+            [nameof(ChordExerciseOptions.IsArpeggio)] = settings.Chords.IsArpeggio,
         },
         [nameof(ExerciseSettings.NoteReadingTiming)] = WriteTiming(settings.NoteReadingTiming),
         [nameof(ExerciseSettings.ScaleTiming)] = WriteTiming(settings.ScaleTiming),
@@ -219,7 +220,8 @@ internal static class PageOptionsJson
                 // Minor and diminished triads were stored with major keys until 2026-12-25.
                 ChordExerciseComposer.GetKey(
                     chordPattern, ReadScale(chords, nameof(ChordExerciseOptions.Key)) ?? defaults.Chords.Key),
-                ReadName<ChordExerciseHands>(chords, nameof(ChordExerciseOptions.Hands)) ?? defaults.Chords.Hands),
+                ReadName<ChordExerciseHands>(chords, nameof(ChordExerciseOptions.Hands)) ?? defaults.Chords.Hands,
+                Read(chords, nameof(ChordExerciseOptions.IsArpeggio), defaults.Chords.IsArpeggio)),
             NoteReadingTiming = ReadTiming(stored, nameof(ExerciseSettings.NoteReadingTiming), isGuided: false),
             ScaleTiming = ReadTiming(stored, nameof(ExerciseSettings.ScaleTiming), isGuided: true),
             ChordTiming = ReadTiming(stored, nameof(ExerciseSettings.ChordTiming), isGuided: true),

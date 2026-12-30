@@ -113,6 +113,21 @@ const checkMouse = async page => {
 
 const checkTouch = async (page, devTools) => {
     const touch = (type, ...touchPoints) => devTools.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const options = pianoOptions(page);
+    await options.tap();
+    const sustain = page.getByRole("checkbox", { name: "Sustain", exact: true });
+    await sustain.locator("..").tap();
+    await page.waitForFunction(() => document.querySelector("#piano-sustain")?.getAttribute("aria-description") === "Pedal down");
+    await page.locator('[data-pitch="C4"]').scrollIntoViewIfNeeded();
+    await touch("touchStart", await at(page, "C4"));
+    await touch("touchEnd");
+    await checkLook(page, "C4", "plainWhite", "while it sounds under the virtual pedal");
+    assert.equal(await page.evaluate(async () => (await import("/js/audio.js")).getActiveNoteCount()), 1);
+    await sustain.locator("..").tap();
+    await checkNothingSounds(page, "after lifting the virtual pedal");
+    await options.click();
+    await page.locator('[data-pitch="C4"]').scrollIntoViewIfNeeded();
+
     const c4 = await at(page, "C4");
     for (let tap = 0; tap < 2; tap++) {
         await touch("touchStart", c4);
@@ -135,7 +150,12 @@ const checkTouch = async (page, devTools) => {
     await checkNothingSounds(page, "after a slide");
     assert.equal(await page.evaluate(() => window.startedNotes), 15, "A fast slide plays every white key on its way.");
 
-    await touch("touchStart", c4);
+    await options.click();
+    await sustain.check();
+    await page.waitForFunction(() => document.querySelector("#piano-sustain")?.getAttribute("aria-description") === "Pedal down");
+    await options.click();
+    await page.locator('[data-pitch="C4"]').scrollIntoViewIfNeeded();
+    await touch("touchStart", await at(page, "C4"));
     await checkLook(page, "C4", "pressed", "before the piano is hidden");
     await page.locator(".piano-keyboard-card .panel-hide-button").evaluate(button => button.click());
     await page.locator(".piano-keyboard-card").waitFor({ state: "detached" });

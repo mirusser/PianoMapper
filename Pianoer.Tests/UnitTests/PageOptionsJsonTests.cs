@@ -241,6 +241,17 @@ public sealed class PageOptionsJsonTests
         Assert.DoesNotContain("FitsOneOctave", PageOptionsJson.Serialize(options), StringComparison.Ordinal);
     }
 
+    /// <summary>Chords stored before there were arpeggios are still played with all keys together.</summary>
+    [Fact]
+    public void Parse_ChordsStoredBeforeArpeggios_ArePlayedTogether()
+    {
+        Music.ChordExerciseOptions chords = PageOptionsJson.Parse(
+            """{"Exercise":{"Chords":{"Pattern":"MinorCadence","Key":"AHarmonicMinorScale","Hands":"Both"}}}""").Exercise.Chords;
+
+        Assert.Equal(Music.ChordExercisePattern.MinorCadence, chords.Pattern);
+        Assert.False(chords.IsArpeggio);
+    }
+
     /// <summary>
     /// Until 2026-12-28 there was a tick box for the click after the count-in. Unticked, the count-in still clicked.
     /// </summary>

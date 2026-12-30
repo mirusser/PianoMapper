@@ -1,12 +1,13 @@
 namespace Pianoer.Music;
 
 /// <summary>
-/// Writes one simultaneous triad per measure, with its fingering. A progression, and a triad with its inversions, uses the
-/// key signature of its tonic.
+/// Writes one triad per measure, with its fingering: all keys together, or as an arpeggio. A progression, and a triad with
+/// its inversions, uses the key signature of its tonic.
 /// </summary>
 public static class ChordExerciseComposer
 {
     private static readonly NoteValue WholeNote = new(1);
+    private static readonly NoteValue QuarterNote = new(4);
     private static readonly TimeSignature Meter = new(4, new NoteValue(4));
     private const int LittleFinger = 5;
     private static readonly IReadOnlyList<Scale> MajorKeys = Array.AsReadOnly(
@@ -55,7 +56,13 @@ public static class ChordExerciseComposer
         }));
     }
 
-    public static string GetTitle(ChordExerciseOptions options) => options.Pattern switch
+    /// <summary>
+    /// The exercise's name. A run is stored under it, and the guided path knows its levels by it, so an arpeggio says so.
+    /// </summary>
+    public static string GetTitle(ChordExerciseOptions options) =>
+        options.IsArpeggio ? $"{GetChordsTitle(options)} · Arpeggios" : GetChordsTitle(options);
+
+    private static string GetChordsTitle(ChordExerciseOptions options) => options.Pattern switch
     {
         ChordExercisePattern.MajorCadence => $"{options.Key.TonicName} major · I–IV–V–I",
         ChordExercisePattern.MinorCadence => $"{options.Key.TonicName} minor · i–iv–V–i",
@@ -102,6 +109,11 @@ public static class ChordExerciseComposer
         int[] fingers = GetTriadFingers(triad, options.TriadStaff);
         IEnumerable<ScoreNote> notes = triad.Select((pitch, index) =>
             CreateNote(pitch, options.TriadStaff, fingers[index], index > 0));
+        if (options.IsArpeggio)
+        {
+            notes = Arpeggiate(notes.ToArray());
+        }
+
         if (options.IsGrandStaff)
         {
             Pitch bassNote = GetBassNote(triad);
@@ -110,6 +122,17 @@ public static class ChordExerciseComposer
 
         return new ScoreMeasure(notes.ToArray(), []);
     }
+
+    /// <summary>
+    /// The triad one note to a beat, up and back to its middle note. The hand stays in place, so every note keeps its finger.
+    /// </summary>
+    private static IEnumerable<ScoreNote> Arpeggiate(ScoreNote[] triad) =>
+        new[] { triad[0], triad[1], triad[2], triad[1] }.Select((note, beat) => note with
+        {
+            NoteValue = QuarterNote,
+            BeatOffset = beat,
+            IsChordContinuation = false,
+        });
 
     /// <summary>
     /// The left hand's note with both hands. The lowest note of all decides the inversion, so it doubles the lowest one of

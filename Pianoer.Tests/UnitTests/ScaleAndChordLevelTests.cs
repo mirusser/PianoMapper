@@ -173,6 +173,22 @@ public sealed class ScaleAndChordLevelTests
             progress => Assert.Equal(0, progress.WindowSessionCount));
     }
 
+    /// <summary>The levels of the Chords path ask for all keys of a chord together.</summary>
+    [Fact]
+    public void Evaluate_ArpeggiosOfALevelsChords_DoNotCount()
+    {
+        SightReadingSessionSummary[] runs = [.. ExerciseLevelCatalog.ChordLevels.Select(level =>
+        {
+            SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+            coordinator.SetChordExercise(level.Exercise with { IsArpeggio = true });
+            return Play(coordinator, () => coordinator.StartChords(Tolerance));
+        })];
+
+        Assert.All(
+            LevelProgression.Evaluate(History(runs), PracticeExerciseKind.Chords).Levels,
+            progress => Assert.Equal(0, progress.WindowSessionCount));
+    }
+
     [Theory]
     [InlineData(PracticeExerciseKind.NoteReading)]
     [InlineData(PracticeExerciseKind.Scales)]

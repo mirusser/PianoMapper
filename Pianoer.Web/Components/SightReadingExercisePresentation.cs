@@ -52,6 +52,9 @@ public sealed record SightReadingExercisePresentation
 
     public ChordExerciseOptions? NextChordExercise { get; init; }
 
+    /// <summary>Whether the prompts of the exercise on screen are whole chords, not notes.</summary>
+    public bool IsCountedInChords { get; init; }
+
     public required SightReadingRhythmPreset RhythmPreset { get; init; }
 
     /// <summary>The rhythm the learner chose, also while a grand staff or chords lock <see cref="RhythmPreset"/>.</summary>

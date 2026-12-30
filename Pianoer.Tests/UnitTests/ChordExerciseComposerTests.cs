@@ -218,6 +218,71 @@ public sealed class ChordExerciseComposerTests
                 samePitch => Assert.Single(samePitch.Select(note => note.Fingering).Distinct()));
         });
 
+    /// <summary>
+    /// An arpeggio plays one chord note at a time and can go up and back down through the chord (Hutchinson, p. 171-173).
+    /// </summary>
+    [Theory]
+    [InlineData(
+        ChordExercisePattern.MajorCadence, "C", ChordExerciseHands.Right,
+        "C4 E4 G4 E4|F4 A4 C5 A4|G4 B4 D5 B4|C4 E4 G4 E4", "1353|1353|1353|1353")]
+    [InlineData(
+        ChordExercisePattern.MinorInversions, "A", ChordExerciseHands.Left,
+        "A2 C3 E3 C3|C3 E3 A3 E3|E3 A3 C4 A3|C3 E3 A3 E3|A2 C3 E3 C3", "5313|5313|5212|5313|5313")]
+    public void Compose_Arpeggios_PlayEachTriadUpAndBackInQuarterNotes(
+        ChordExercisePattern pattern,
+        string tonic,
+        ChordExerciseHands hands,
+        string expected,
+        string expectedFingers)
+    {
+        Scale key = ChordExerciseComposer.GetKeys(pattern).Single(scale => scale.TonicName == tonic);
+
+        Score score = ChordExerciseComposer.Compose(new ChordExerciseOptions(pattern, key, hands, IsArpeggio: true), 60);
+
+        Assert.Equal(
+            expected.Split('|'),
+            score.Measures.Select(measure => string.Join(' ', measure.Notes.Select(note => note.Pitch))));
+        Assert.Equal(expectedFingers.Split('|'), score.Measures.Select(measure => GetFingers(measure.Notes)));
+        Assert.All(score.Measures, measure =>
+        {
+            Assert.Equal([0, 1, 2, 3], measure.Notes.Select(note => note.BeatOffset));
+            Assert.All(measure.Notes, note =>
+            {
+                Assert.Equal(new NoteValue(4), note.NoteValue);
+                Assert.False(note.IsChordContinuation);
+            });
+        });
+    }
+
+    [Fact]
+    public void Compose_ArpeggiosWithBothHands_HoldTheBassNoteUnderTheWholeMeasure()
+    {
+        ChordExerciseOptions options = ChordExerciseOptions.Default with { Hands = ChordExerciseHands.Both, IsArpeggio = true };
+
+        Score score = ChordExerciseComposer.Compose(options, 60);
+
+        Assert.Equal(["C3", "F3", "G3", "C3"], GetBassNotes(score).Select(note => note.Pitch.ToString()));
+        Assert.Equal("5215", GetFingers(GetBassNotes(score)));
+        Assert.All(GetBassNotes(score), note => Assert.Equal((0, new NoteValue(1)), (note.BeatOffset, note.NoteValue)));
+        Assert.Equal(
+            ["C4 E4 G4 E4", "F4 A4 C5 A4", "G4 B4 D5 B4", "C4 E4 G4 E4"],
+            score.Measures.Select(measure => string.Join(
+                ' ', measure.Notes.Where(note => note.Staff == Staff.Treble).Select(note => note.Pitch))));
+    }
+
+    /// <summary>History and the guided path know an exercise by its title, so arpeggios need their own.</summary>
+    [Theory]
+    [MemberData(nameof(Patterns))]
+    public void GetTitle_Arpeggios_IsTheChordsTitleAndSaysSo(ChordExercisePattern pattern)
+    {
+        var chords = new ChordExerciseOptions(
+            pattern, ChordExerciseComposer.GetKeys(pattern)[0], ChordExerciseHands.Right);
+
+        string title = ChordExerciseComposer.GetTitle(chords with { IsArpeggio = true });
+
+        Assert.Equal($"{ChordExerciseComposer.GetTitle(chords)} · Arpeggios", title);
+    }
+
     public static TheoryData<ChordExercisePattern> Patterns => new(Enum.GetValues<ChordExercisePattern>());
 
     public static TheoryData<ChordExercisePattern, ChordExerciseHands> PatternsAndHands

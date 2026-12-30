@@ -29,6 +29,58 @@ class FakeInputElement {
     }
 }
 
+test("Space sustains only while computer-key playing is enabled and keeps native button activation", async () => {
+    const originalDocument = globalThis.document;
+    const originalInputElement = globalThis.HTMLInputElement;
+    const originalTextAreaElement = globalThis.HTMLTextAreaElement;
+    const originalSelectElement = globalThis.HTMLSelectElement;
+    globalThis.document = new FakeElement();
+    globalThis.HTMLInputElement = FakeInputElement;
+    globalThis.HTMLTextAreaElement = class { };
+    globalThis.HTMLSelectElement = class { };
+    try {
+        const surface = new FakeElement();
+        const calls = [];
+        const reference = {
+            invokeMethodAsync(methodName, argument) {
+                calls.push({ methodName, argument });
+                return Promise.resolve();
+            },
+        };
+        const send = (name, target = {}, repeat = false) => {
+            let prevented = false;
+            surface.listeners.get(name)({
+                target, code: "Space", repeat, timeStamp: 1000,
+                preventDefault() { prevented = true; },
+            });
+            return prevented;
+        };
+        await withAudioClock(1000, 5, () => {
+            attach(surface, reference, [], undefined, false);
+            assert.equal(send("keydown"), false);
+            assert.equal(send("keyup"), false);
+            attach(surface, reference, [], undefined, true);
+            const button = { closest: selector => selector.includes("button") ? {} : null };
+            assert.equal(send("keydown", button), false);
+            assert.equal(send("keyup", button), false);
+            assert.equal(send("keydown"), true);
+            assert.equal(send("keydown", {}, true), true);
+            // Focus can move to a button or input between the two events.
+            assert.equal(send("keyup", button), true);
+        });
+        assert.deepEqual(calls.map(({ methodName, argument }) => [methodName, argument.code, argument.eventAudioTimeSeconds]), [
+            ["HandleKeyDownAsync", "Space", 5],
+            ["HandleKeyUpAsync", "Space", 5],
+        ]);
+    } finally {
+        dispose();
+        restoreGlobal("document", originalDocument);
+        restoreGlobal("HTMLInputElement", originalInputElement);
+        restoreGlobal("HTMLTextAreaElement", originalTextAreaElement);
+        restoreGlobal("HTMLSelectElement", originalSelectElement);
+    }
+});
+
 test("handled shortcuts from non-editable inputs reach the play surface", () => {
     const originalDocument = globalThis.document;
     const originalInputElement = globalThis.HTMLInputElement;
