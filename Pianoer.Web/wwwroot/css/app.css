@@ -6754,12 +6754,28 @@ kbd {
     .staff-full-screen .score-page-navigation > button {
         width: 2.75rem;
     }
+
+    /* "Resume" fits beside "Start practice", and "Resume score" stands out of the button. */
+    .staff-full-screen .staff-transport-play > span > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
 }
 
 @media (max-width: 48rem) {
     .staff-full-screen .status-chip {
         right: 0.25rem;
         max-width: none;
+    }
+
+    /* It scrolls and has no box here, so it brings the room for its marks' white rims, and stands clear of the buttons. */
+    .staff-full-screen .grand-staff-panel > .color-key {
+        margin-left: -2px;
+        padding-bottom: 0.5rem;
+        padding-left: 2px;
     }
 }
 

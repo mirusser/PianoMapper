@@ -343,6 +343,24 @@ test("in full screen the staff fills the window, and of the rest of the page onl
     assert.ok(layer(declarations(".status-chip")) > layer(declarations(".grand-staff-panel")));
 });
 
+// Browser/full-screen.mjs measures the marks and the button in a browser.
+test("in full screen the color key leaves its marks' white rims whole, in line with the page", async () => {
+    const rules = await readRules();
+    const rim = declarationsOf(rules, ".legend-light .legend-mark").match(/box-shadow:\s*0 0 0 ([\d.]+px)/)[1];
+    const key = declarationsOf(rules, ".staff-full-screen .grand-staff-panel > .color-key", narrowWindow);
+
+    assert.equal(key.match(/padding-left:\s*([^;]*);/)?.[1], rim, "It scrolls, so what stands out of its padding is cut off.");
+    assert.equal(key.match(/margin-left:\s*([^;]*);/)?.[1], `-${rim}`);
+});
+
+test("in full screen on a phone on its side the playback button shows one word and is still called Play score", async () => {
+    const rules = await readRules();
+    const rest = declarationsOf(rules, ".staff-full-screen .staff-transport-play > span > span", "@media (39rem < width <= 60rem) and (pointer: coarse)");
+
+    assert.match(rest, /clip-path:\s*inset\(50%\);/);
+    assert.doesNotMatch(rest, /display|visibility/, "A screen reader reads the whole name.");
+});
+
 test("the full screen button is as large as the arrows beside it", async () => {
     const rules = await readRules();
     const size = (selector, media) => ["width", "min-height"]

@@ -7,7 +7,8 @@
                 aria-keyshortcuts="@(CanPlayScore && !IsPlaybackActive ? "P" : null)"
                 @onclick="TogglePlayback">
             <ActionIcon Kind="@(IsPlaybackActive && !IsPlaybackPaused ? ActionIconKind.Pause : ActionIconKind.Play)" />
-            <span>@PlaybackLabel</span>
+            @* In full screen on a phone on its side there is room for the first word only (app.css). *@
+            <span>@PlaybackAction <span>score</span></span>
         </button>
         <button class="button-quiet staff-transport-stop"
                 type="button"
@@ -41,5 +42,7 @@
     [Parameter]
     public RenderFragment? TempoContent { get; set; }
 
-    private string PlaybackLabel => !IsPlaybackActive ? "Play score" : IsPlaybackPaused ? "Resume score" : "Pause score";
+    private string PlaybackAction => !IsPlaybackActive ? "Play" : IsPlaybackPaused ? "Resume" : "Pause";
+
+    private string PlaybackLabel => $"{PlaybackAction} score";
 }

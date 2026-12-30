@@ -8,9 +8,9 @@ assert.ok(url, "Set PIANOMAPPER_URL to a running Pianoer, also the one that make
 const portrait = [[320, 640], [360, 700], [390, 760], [412, 840]];
 const landscape = [[640, 360], [667, 340], [740, 340], [764, 340], [844, 390], [915, 412]];
 const desktop = [[560, 900], [700, 900], [900, 900], [1000, 900], [1090, 900], [1232, 900], [1240, 900], [1280, 900], [1920, 1000]];
-// Every text of the run button on a phone, and of the playback button beside it.
+// Every text of the run button on a phone, and of the playback button beside it, where "score" follows in its own element.
 const commands = ["Start exercise", "End exercise", "Start practice", "End practice", "Practice again"];
-const playbacks = ["Play score", "Pause score", "Resume score"];
+const playbacks = ["Play ", "Pause ", "Resume "];
 // The grade a run shows, and the text beside it: only a count-in and a finished run have one.
 const texts = [[null, "Count-in 1 of 4"], ["Missed", null], ["Too short", null], ["Wrong pitch", null], ["Wrong pitch", "Accuracy 88.8%"]];
 

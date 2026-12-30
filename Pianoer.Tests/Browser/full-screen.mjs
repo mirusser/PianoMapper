@@ -209,6 +209,68 @@ const checkButtonLines = async size => {
     await close(page);
 };
 
+// On a phone on its side the playback button keeps its place and holds each of its texts, also where its row is tightest.
+const checkPlaybackButton = async widths => {
+    const page = await open([widths[0], 340, touch], false);
+    await openScore(page, 1);
+    await enter(page);
+    const playback = page.locator(".staff-transport-play");
+    const places = new Map();
+    for (const name of ["Play score", "Pause score", "Resume score"]) {
+        await page.getByRole("button", { name, exact: true }).waitFor();
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 340 });
+            await page.waitForTimeout(100);
+            const { room, padding, place } = await playback.evaluate(element => {
+                const [box, icon, label] = [element, element.querySelector("svg"), element.querySelector(":scope > span")]
+                    .map(part => part.getBoundingClientRect());
+                return {
+                    room: Math.min(icon.left - box.left, box.right - label.right),
+                    padding: parseFloat(getComputedStyle(element).paddingLeft),
+                    place: [box.left, box.right].map(Math.round),
+                };
+            });
+            assert.ok(room >= padding, `${width}x340: ${name} has ${room} px to the button's edges.`);
+            assert.deepEqual(place, places.get(width) ?? place, `${width}x340: the button keeps its place as ${name}.`);
+            places.set(width, place);
+        }
+        await playback.click();
+    }
+    await close(page);
+};
+
+// The color key scrolls where it has no room, which must not cut the white rims its marks have on a light staff.
+const checkColorKey = async size => {
+    const page = await open(size);
+    const where = `${size[0]}x${size[1]} color key`;
+    await openScore(page, 1);
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
+    await page.locator(".staff-theme-choices > button", { hasText: "Light" }).click();
+    await page.getByRole("button", { name: "Staff view", exact: true }).click();
+    await enter(page);
+    await page.getByRole("button", { name: "Color key", exact: true }).click();
+    const { rims, isCut, spaces } = await page.locator("#grand-staff-color-key").evaluate(key => {
+        const edges = key.getBoundingClientRect();
+        const marks = [...key.querySelectorAll(".legend-mark")].map(mark => ({
+            rim: parseFloat(getComputedStyle(mark).boxShadow.match(/([\d.]+)px$/)?.[1]), box: mark.getBoundingClientRect(),
+        }));
+        const rows = [...key.querySelectorAll(".legend > span")].map(row => row.getBoundingClientRect());
+        return {
+            rims: marks.map(({ rim }) => rim),
+            isCut: marks.some(({ rim, box }) => box.left - rim < edges.left || box.right + rim > edges.right ||
+                box.top - rim < edges.top || box.bottom + rim > edges.bottom),
+            spaces: {
+                row: rows[1].top - rows[0].bottom,
+                buttons: document.querySelector(".run-bar-command").getBoundingClientRect().top - rows.at(-1).bottom,
+            },
+        };
+    });
+    assert.deepEqual(rims, [2, 2, 2], `${where}: every mark has its rim.`);
+    assert.equal(isCut, false, `${where}: no rim is cut off.`);
+    assert.ok(spaces.buttons > spaces.row, `${where}: its last row is nearer to its own rows than to the buttons, ${JSON.stringify(spaces)}`);
+    await close(page);
+};
+
 // A finger that has left the screen leaves no button lit.
 const checkTap = async size => {
     const page = await open(size);
@@ -512,6 +574,10 @@ const checkKeyboardWithoutFullScreen = async size => {
 
 for (const size of [[320, 640, touch], [360, 500, touch], windows[0], [412, 915, touch]]) {
     await checkButtonLines(size);
+}
+await checkPlaybackButton([640, 667, 740, 750, 764, 780, 800, 844, 915, 960]);
+for (const size of [windows[0], windows[1], windows[3], [844, 390, touch]]) {
+    await checkColorKey(size);
 }
 await checkTap(windows[0]);
 await checkFocusRing(windows[0]);
