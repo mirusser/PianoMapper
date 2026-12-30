@@ -43,11 +43,11 @@ const readShown = async names => {
         }
         Object.assign(choices, await card(name).evaluate((root, name) => Object.fromEntries(
             // Staff view holds the tempo as well, which is Timing's and shows only on a phone.
-            [...root.querySelectorAll("input:not(.staff-view-tempo input), [role=combobox], button[aria-pressed], .octave-range")]
+            [...root.querySelectorAll("input:not(.staff-view-tempo input), [role=combobox], button[aria-pressed], .octave-range, .staff-size-value")]
                 .filter(element => element.type !== "radio" || element.checked)
                 .map(element => {
                     const text = node => node?.textContent.trim().replace(/\s+/g, " ");
-                    const label = element.getAttribute("aria-label") ?? element.closest(".octave-controls")?.getAttribute("aria-label") ??
+                    const label = element.getAttribute("aria-label") ?? element.closest(".octave-controls, .staff-size-controls")?.getAttribute("aria-label") ??
                         text(element.closest("label")?.querySelector("span") ?? element.closest("label"));
                     return element.type === "radio" ? [`${name}: ${element.closest(".labelled-picker")?.getAttribute("aria-label") ?? element.name}`, text(element.closest("label"))]
                         : [`${name}: ${label}`, element.type === "checkbox" ? element.checked
@@ -86,7 +86,7 @@ const open = async () => {
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Staff view", exact: true }).click();
-    await page.getByRole("button", { name: "Key options", exact: true }).click();
+    await card("Piano").getByRole("button", { name: "Options", exact: true }).click();
     await page.locator("details:not([open])").evaluateAll(all => all.forEach(details => { details.open = true; }));
     await settled();
 };
@@ -160,8 +160,10 @@ try {
         await tick("Staff", label);
     }
     await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
+    await card("Staff").getByRole("button", { name: "Smaller staff" }).click();
     await settled();
     await choose("Piano", "Show note names", /^C notes with octaves/);
+    await choose("Piano", "Key width", /^2×$/);
     await tick("Piano", /^\s*Highlight next keys\s*$/);
     await tick("Piano", /^\s*Color keys by note\s*$/);
     await tick("Free play", "Play notes with the keyboard");
@@ -228,7 +230,7 @@ try {
     await page.locator("#panel-menu").getByRole("checkbox", { name: "88-key piano" }).check();
     await page.keyboard.press("Escape");
     assert.equal(await card("Piano").locator(".piano-key-label").count(), 8);
-    await card("Piano").getByRole("button", { name: "Key options" }).click();
+    await card("Piano").getByRole("button", { name: "Options", exact: true }).click();
     const keyHint = card("Piano").getByRole("checkbox", { name: "Highlight next keys", exact: true });
     assert.equal(await keyHint.isChecked(), true, "Hiding and showing the piano keeps next-key highlighting.");
 
@@ -239,6 +241,7 @@ try {
     for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"]) {
         assert.equal(shared[`Staff: ${label}`], changed[`Staff: ${label}`], `${label} keeps its free-play choice in a loaded score.`);
     }
+    assert.equal(shared["Staff: Staff size"], "75%", "The staff size is for free play and scores.");
     assert.equal(await keyHint.isChecked(), true, "Next-key highlighting keeps its free-play choice in a loaded score.");
     const nextKeys = card("Piano").locator(".piano-key-next");
     await nextKeys.first().waitFor();
@@ -262,6 +265,7 @@ try {
     assertEveryChoiceChanged(firstWithScore, changedWithScore);
     const pedalThroughout = card("Loaded score").getByRole("checkbox", { name: "Pedal the whole piece", exact: true });
     assert.equal(await pedalThroughout.count(), 0, "Czerny has no pedal sign.");
+    await page.locator('[aria-controls="score-options"]').click();
     await page.locator("#score-file").setInputFiles({
         name: `${lonePedal}.musicxml`, mimeType: "application/xml", buffer: Buffer.from(lonePedalScore),
     });

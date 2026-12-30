@@ -99,11 +99,11 @@
                                                    SecondaryScoreOverlay is { PlayedBars.Count: > 0 })" />
         }
         <div class="piano-canvas-stack @(UsesRowLayout ? "piano-canvas-stack-score" : null)">
-            <div class="score-sheet @(IsLightMode ? "score-sheet-light" : null)">
+            <div class="score-sheet @(IsLightMode ? "score-sheet-light" : null)" style="@FormattableString.Invariant($"--staff-scale: {StaffScale}")">
                 @if (IsScoreView && PrimaryScoreRangeLabel is not null)
                 {
                     <div class="score-row-label @(GetCurrentRowClass(PrimaryScoreRowStatus))">
-                        <span>@PrimaryScoreRangeLabel</span>
+                        <span><span class="score-row-label-spoken">Measures </span>@PrimaryScoreRangeLabel</span>
                         @if (TimingGauge is not null)
                         {
                             <TimingGauge State="@TimingGauge" />
@@ -138,7 +138,7 @@
                     @if (SecondaryScoreRangeLabel is not null)
                     {
                         <div class="score-row-label @(GetCurrentRowClass(SecondaryScoreRowStatus))">
-                            <span>@SecondaryScoreRangeLabel</span>
+                            <span><span class="score-row-label-spoken">Measures </span>@SecondaryScoreRangeLabel</span>
                             @if (SecondaryScoreRowStatus is not null)
                             {
                                 <span class="score-row-status">@SecondaryScoreRowStatus</span>
@@ -176,6 +176,8 @@
                            ShowNextKeyHintsChanged="ShowNextKeyHintsChanged"
                            ShowKeyColors="@ShowKeyColors"
                            ShowKeyColorsChanged="ShowKeyColorsChanged"
+                           KeyWidthPercent="@KeyWidthPercent"
+                           KeyWidthPercentChanged="KeyWidthPercentChanged"
                            PointerNoteOn="PointerNoteOn"
                            PointerNoteOff="PointerNoteOff"
                            Hide="() => HidePanel.InvokeAsync(PagePanel.PianoKeyboard)" />
@@ -429,6 +431,10 @@
     [Parameter]
     public bool ShowBeatLines { get; set; }
 
+    /// <summary>In percent; see <see cref="StaffSizePicker.Sizes"/>.</summary>
+    [Parameter]
+    public int StaffSize { get; set; } = 100;
+
     [Parameter]
     public bool CanResetScoreHighlights { get; set; }
 
@@ -523,6 +529,12 @@
     public EventCallback<bool> ShowKeyColorsChanged { get; set; }
 
     [Parameter]
+    public int KeyWidthPercent { get; set; } = FullPianoKeyboard.NormalKeyWidthPercent;
+
+    [Parameter]
+    public EventCallback<int> KeyWidthPercentChanged { get; set; }
+
+    [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }
 
     [Parameter]
@@ -566,6 +578,7 @@
     private bool lastPushedShowBeatLines;
     private bool lastPushedSecondaryShowBeatLines;
     private readonly TaskCompletionSource firstSceneRendered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private double lastPushedStaffScale = double.NaN;
     private double lastPushedPrimaryVerticalFitScale = double.NaN;
     private double lastPushedReservedPrimaryRowFitScale = 1;
     private double lastPushedSecondaryVerticalFitScale = double.NaN;
@@ -574,6 +587,8 @@
     private bool HasSecondaryRow => Scene.Kind == PianoCanvasSceneKind.GrandStaff && SecondaryScene is not null;
 
     private bool UsesRowLayout => IsScoreView || HasSecondaryRow;
+
+    private double StaffScale => StaffSize / 100d;
 
     private static string? GetCurrentRowClass(string? rowStatus) =>
         rowStatus == CurrentRowStatus ? "score-row-label-current" : null;
@@ -592,11 +607,11 @@
         : $"Live grand staff, keyboard octave {SelectedOctave}";
 
     private string PrimarySceneLabel => IsScoreView && PrimaryScoreRangeLabel is not null
-        ? $"{SceneLabel}, {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"
+        ? $"{SceneLabel}, Measures {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"
         : SceneLabel;
 
     private string SecondarySceneLabel => IsScoreView
-        ? $"{SceneLabel}, {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
+        ? $"{SceneLabel}, Measures {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
         : $"Live grand staff, second row, keyboard octave {SelectedOctave}";
 
     private double GetGrandStaffVerticalFitScale(IPianoCanvasScene scene) =>
@@ -644,6 +659,12 @@
                 AnalysisLayout,
                 scoreCursorElement);
             await module.InvokeModuleVoidAsync("initializeScoreCanvas", secondaryCanvas, secondaryScoreCursorElement);
+        }
+
+        if (StaffScale != lastPushedStaffScale)
+        {
+            lastPushedStaffScale = StaffScale;
+            await module!.InvokeModuleVoidAsync("setStaffScale", StaffScale);
         }
 
         double primaryVerticalFitScale = GetGrandStaffVerticalFitScale(Scene);

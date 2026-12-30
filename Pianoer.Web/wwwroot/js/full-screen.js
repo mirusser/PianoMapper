@@ -5,6 +5,7 @@
 import { fitRows } from "./canvas.js";
 
 const fullScreenClass = "staff-full-screen";
+const quietFocus = "data-quiet-focus";
 
 let isOn = false;
 let attached;
@@ -13,6 +14,7 @@ export function attach(button, dotNetReference) {
     detach();
 
     const panel = button.closest(".grand-staff-panel");
+    const playSurface = panel.closest(".play-surface");
     const getPanelTop = () => panel.getBoundingClientRect().top;
     let panelTop = 0;
 
@@ -24,12 +26,14 @@ export function attach(button, dotNetReference) {
         isOn = shouldFill;
         if (isOn && !panel.contains(document.activeElement)) {
             // Or the focus would be lost with the panel that has it, which stops a run (keyboard.js).
-            panel.closest(".play-surface").focus({ preventScroll: true });
+            playSurface.focus({ preventScroll: true });
         }
 
         document.documentElement.classList.toggle(fullScreenClass, isOn);
         fitRows();
         if (!isOn) {
+            // The learner did not go to the focused surface with Tab, so app.css puts no ring round it.
+            playSurface.toggleAttribute(quietFocus, document.activeElement === playSurface);
             // The staff goes back to its place in the window, also when a phone was turned meanwhile.
             scrollBy({ top: getPanelTop() - panelTop, behavior: "instant" });
         }
@@ -64,10 +68,15 @@ export function attach(button, dotNetReference) {
         }
     };
 
+    // Leaving the browser's window blurs the surface too, and its focus comes back with the window.
+    const focusLeft = () => playSurface.toggleAttribute(quietFocus,
+        document.activeElement === playSurface && playSurface.hasAttribute(quietFocus));
+
     button.addEventListener("click", click);
+    playSurface.addEventListener("blur", focusLeft);
     document.addEventListener("fullscreenchange", screenChanged);
     document.addEventListener("keydown", keyDown);
-    attached = { button, click, screenChanged, keyDown };
+    attached = { button, playSurface, click, focusLeft, screenChanged, keyDown };
 }
 
 export function detach() {
@@ -75,8 +84,9 @@ export function detach() {
         return;
     }
 
-    const { button, click, screenChanged, keyDown } = attached;
+    const { button, playSurface, click, focusLeft, screenChanged, keyDown } = attached;
     button.removeEventListener("click", click);
+    playSurface.removeEventListener("blur", focusLeft);
     document.removeEventListener("fullscreenchange", screenChanged);
     document.removeEventListener("keydown", keyDown);
     attached = undefined;

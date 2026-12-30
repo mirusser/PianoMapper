@@ -17,6 +17,8 @@ const enableAudio = async page => {
     await page.locator(".sound-source-picker button:enabled").first().waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
 };
+// The .NET tools in a debug build ask for this file, which only `dotnet watch` has.
+const isMissingToolFile = message => message.location().url.endsWith("/_framework/dotnet-browser-tools/hot-reload-settings.json");
 const open = async ([width, height, options], { panels = {}, reducedMotion } = {}) => {
     const context = await browser.newContext({ ...options, reducedMotion, viewport: { width, height }, ignoreHTTPSErrors: true });
     await context.addInitScript(panels => {
@@ -25,7 +27,7 @@ const open = async ([width, height, options], { panels = {}, reducedMotion } = {
     const page = await context.newPage();
     page.errors = [];
     page.on("pageerror", error => page.errors.push(error.message));
-    page.on("console", message => message.type() === "error" && page.errors.push(message.text()));
+    page.on("console", message => message.type() === "error" && !isMissingToolFile(message) && page.errors.push(message.text()));
     await page.goto(url);
     await enableAudio(page);
     return page;
@@ -116,10 +118,11 @@ const playToTheEnd = async page => {
     }
     await page.getByText("Complete:").first().waitFor({ timeout: 5000 });
 };
+const pianoOptions = page => page.locator(".piano-keyboard-card").getByRole("button", { name: "Options", exact: true });
 const showNextKeys = async page => {
-    await page.getByRole("button", { name: "Key options" }).click();
+    await pianoOptions(page).click();
     await page.getByRole("checkbox", { name: "Highlight next keys", exact: true }).check();
-    await page.getByRole("button", { name: "Key options" }).click();
+    await pianoOptions(page).click();
 };
 // A reading run on record in which G4 went wrong, for the drill of weak notes.
 const recordWeakNote = page => page.evaluate(async () => {
@@ -314,6 +317,7 @@ const checkOpenedScores = async size => {
     assert.equal((await place(page)).scrollY, from, `The page stays when the exercise goes on at ${width} x ${height}`);
     await page.locator(".exercise-progress").getByRole("button", { name: "End exercise" }).click();
 
+    await page.locator('[aria-controls="score-options"]').click();
     await page.locator("#score-file").evaluate(input => input.closest("section, div").scrollIntoView({ behavior: "instant", block: "center" }));
     await page.locator("#score-file").setInputFiles(new URL("../Fixtures/grand-staff-demo.musicxml", import.meta.url).pathname);
     await page.locator(".unsaved-import strong").waitFor();
@@ -498,13 +502,13 @@ const checkPianoOnComputer = async () => {
     const lower = page.getByRole("button", { name: "Lower keys" });
     assert.equal(await lower.isVisible(), false, "No arrows while the whole piano is in view.");
     assert.equal(await keysInView(page), "A0–C8");
-    await page.getByRole("button", { name: "Key options" }).click();
-    const keyOptions = () => page.getByRole("button", { name: "Key options" }).evaluate(button => button.getBoundingClientRect().left);
+    await pianoOptions(page).click();
+    const keyOptions = () => pianoOptions(page).evaluate(button => button.getBoundingClientRect().left);
     const left = await keyOptions();
     await page.getByRole("combobox", { name: "Show note names" }).click();
     await page.getByRole("option", { name: "All notes with octaves" }).click();
     await lower.waitFor();
-    assert.equal(await keyOptions(), left, "Key options stays where it is.");
+    assert.equal(await keyOptions(), left, "The piano's Options button stays where it is.");
     assert.ok(await areKeysInView(page, ["C4"]));
     await page.locator(".full-piano-keyboard-scroll").hover();
     await page.mouse.wheel(-100, 0);

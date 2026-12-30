@@ -331,17 +331,48 @@ test("in a narrow computer window the tiles of Staff view fill their rows", asyn
     assert.match(declarationsOf(rules, ".octave-stepper", narrowWindow), /flex:\s*1;/);
 });
 
+// Browser/full-screen.mjs taps them.
+test("a finger that has left the screen leaves no button of the staff lit", async () => {
+    const hovers = (await readRules()).filter(({ selectors }) => selectors.some(selector =>
+        /^(button|\.button-\w+|\.octave-stepper > button|\.staff-size-stepper > button|\.staff-header-tools > button|\.staff-transport-stepper > button|\.staff-metronome|\.full-screen-button):hover/.test(selector)));
+
+    assert.ok(hovers.length >= 9);
+    assert.ok(hovers.every(({ media, body }) => media === "@media (hover: hover)" || /background:\s*transparent;/.test(body)));
+});
+
 // Browser/staff-controls.mjs measures these rows in a browser.
 test("on a phone Staff view is a list with a full-width row for every setting", async () => {
     const rules = await readRules();
     const onPhone = selector => declarationsOf(rules, selector, touchOrNarrow);
-    const field = onPhone(".staff-view-options > :is(.staff-theme-field, .octave-controls, .measures-per-page)");
+    const field = onPhone(".staff-view-options > :is(.staff-theme-field, .octave-controls, .staff-size-controls, .timing-field, .staff-view-tempo)");
 
     assert.match(onPhone(".staff-view-options"), /grid-template-columns:\s*minmax\(0, 1fr\);/);
     assert.match(onPhone(".staff-view-options > .control-checkbox"), /justify-content:\s*space-between;/);
     assert.match(onPhone(".staff-view-options > .control-checkbox"), /min-height:\s*44px;/);
     assert.match(field, /width:\s*100%;/);
     assert.match(field, /margin:\s*0;/);
+});
+
+// Browser/piano-keys.mjs measures the keys in a browser.
+test("the piano's keys are as wide as ever until the learner makes them wider, and the note names still get their room", async () => {
+    const rules = await readRules();
+    const piano = declarationsOf(rules, ".full-piano-keyboard");
+
+    assert.match(piano, /--least-width:\s*64rem;/);
+    assert.match(piano, /(?<![\w-])width:\s*calc\(var\(--key-width\) \* max\(100%, var\(--least-width\)\)\);/);
+    assert.match(declarationsOf(rules, ".full-piano-keyboard-name-labels"), /--least-width:\s*84rem;/);
+    assert.match(declarationsOf(rules, ".full-piano-keyboard-octave-labels"), /--least-width:\s*112rem;/);
+});
+
+// Browser/page-header.mjs compares the picture and presses it in a browser.
+test("the title in the header is a link that looks like plain text", async () => {
+    const rules = await readRules();
+    const link = declarationsOf(rules, ".eyebrow > a");
+
+    assert.match(link, /(?<![\w-])color:\s*inherit;/);
+    assert.match(link, /text-decoration:\s*none;/);
+    assert.ok(declarationsOf(rules, "a:focus-visible"));
+    assert.deepEqual(rules.filter(({ selectors }) => selectors.some(selector => /\.eyebrow.*:(hover|active)/.test(selector))), []);
 });
 
 // Browser/staff-controls.mjs measures these rows in a browser.
@@ -646,7 +677,7 @@ test("on a phone the whole sheet scrolls sideways in one piece", async () => {
     const rules = await readRules();
 
     assert.match(declarationsOf(rules, ".piano-canvas-stack-score", phone), /overflow-x:\s*auto;/);
-    assert.match(declarationsOf(rules, ".piano-canvas-stack-score > .score-sheet", phone), /min-width:\s*40rem;/);
+    assert.match(declarationsOf(rules, ".piano-canvas-stack-score > .score-sheet", phone), /min-width:\s*calc\(40rem \* var\(--staff-scale\)\);/);
 });
 
 // Browser/piano-keys.mjs presses, slides and taps the keys in a browser.
@@ -654,7 +685,7 @@ test("a piano key takes no hover or press look of other buttons, and a pressed k
     const rules = await readRules();
     const hover = ".piano-key:hover:not(:disabled, .piano-key-active)";
 
-    assert.ok(declarationsOf(rules, "button:hover:not(:disabled, .piano-key)"));
+    assert.ok(declarationsOf(rules, "button:hover:not(:disabled, .piano-key)", "@media (hover: hover)"));
     assert.match(declarationsOf(rules, "button:active:not(:disabled, .piano-key)"), /transform:\s*translateY\(1px\);/);
     // A finger leaves no pointer behind that could leave the key again, so on a touch screen a hover would stay.
     assert.match(declarationsOf(rules, hover, "@media (hover: hover)"), /background:\s*#463264;/);

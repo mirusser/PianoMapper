@@ -4,7 +4,7 @@ These are real piano and keyboard scores. The matching `*-audiveris.mxl` files a
 
 The `*-audiveris.omr` files are the project files that Audiveris wrote next to the readings the app keeps, recorded on December 20, 2026. Those readings have the same notes as the stored archives. Each project file is reduced to what `AudiverisProject` reads: the size of the page, its staves and bars, the recognized symbols and their links. Only Mozart's has the black-and-white picture of the page, because the other PDFs hold their symbols as characters. They fall under the license of their score.
 
-The PDFs can also be imported in the app: under **Scores**, select **AI review for imports**, then choose the file.
+The PDFs can also be imported in the app: under **Scores**, open **Import**, select **AI review for imports**, then choose the file.
 
 | Fixture | Source and license | Features to check |
 | --- | --- | --- |

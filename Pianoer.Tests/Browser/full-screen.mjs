@@ -8,9 +8,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
 assert.ok(url, "Set PIANOMAPPER_URL to a running Pianoer, also the one that make starts.");
 const touch = { isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
-const windows = [[360, 780, touch], [764, 340, touch], [764, 360, touch], [768, 1024, touch], [1366, 640], [1366, 768], [1440, 900], [2560, 1300]];
+const windows = [[360, 780, touch], [764, 340, touch], [764, 360, touch], [768, 1024, touch], [1366, 640], [1366, 768], [1440, 900], [2560, 1300],
+    [600, 800, touch]];
 // Below this height one row shows at a time (app.css).
 const lowWindowHeight = 576;
+// Up to this width, an upright phone, the buttons have two lines (app.css).
+const twoLinesWidth = 624;
 const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE,
     args: ["--autoplay-policy=no-user-gesture-required"],
@@ -36,6 +39,8 @@ const open = async ([width, height, options], hasFullScreen = true) => {
     page.on("pageerror", error => page.errors.push(error.message));
     await page.goto(url);
     await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
+    // Only once audio runs does the page hear its keys and take the focus from a score that is opened.
+    await page.locator(".sound-source-option:enabled").first().waitFor({ state: "attached", timeout: 60000 });
     page.windowHeight = height;
     return page;
 };
@@ -72,11 +77,13 @@ const measure = page => page.evaluate(() => {
         panel: toBox(panel),
         sheet: box(".score-sheet"),
         stack: box(".piano-canvas-stack"),
-        header: box(".grand-staff-header"),
-        footer: box(".grand-staff-footer"),
         button: box(".full-screen-button"),
         controls: [...panel.querySelectorAll(".grand-staff-header :is(button, input), .grand-staff-footer button")].filter(isShown)
-            .map(control => ({ name: control.ariaLabel ?? control.textContent.trim(), ...toBox(control) })),
+            .map(control => ({
+                name: control.ariaLabel ?? control.textContent.trim(), isButton: control.matches("button"),
+                isCut: control.scrollWidth > control.clientWidth, ...toBox(control),
+            })),
+        readout: toBox(panel.querySelector(".run-bar-readout")),
         rows: [...panel.querySelectorAll(".score-canvas-layer")].filter(isShown).map(layer => {
             const canvas = layer.querySelector("canvas");
             return { room: toBox(layer), ...toBox(canvas), pixels: [canvas.width, canvas.height] };
@@ -111,13 +118,16 @@ const checkFullScreen = (state, where) => {
     }
 
     assert.ok(state.sheet.top >= 0 && state.sheet.bottom <= state.window.bottom, `${where}: the staff is on the screen.`);
+    const middles = state.controls.filter(control => control.isButton).map(({ top, bottom }) => (top + bottom) / 2);
+    const lines = new Set(middles.map(middle => middles.findIndex(other => Math.abs(other - middle) < 2)));
+    assert.equal(lines.size, state.window.right <= twoLinesWidth ? 2 : 1, `${where}: the buttons' lines`);
+    assert.ok(state.button.right <= state.sheet.right + 0.5, `${where}: the way out ends with the staff, off the screen's edge.`);
+
     const used = state.rows.reduce((height, row) => height + row.room.height, 0);
-    // Only an upright phone needs a second line for the arrows.
-    const free = state.window.bottom - state.header.height - (state.footer.top >= state.header.bottom ? state.footer.height : 0);
-    // An upright tablet has more height than two rows of its width can use.
-    if (state.window.right > state.window.bottom || state.window.right < 640) {
-        assert.ok(used >= free - 90, `${where}: the staff has ${used} px of ${free} px.`);
-    }
+    const free = Math.min(...state.controls.map(control => control.top));
+    // An upright screen has more height than rows of its width can use (canvas.js).
+    const highest = state.rows.length * Math.max(0.475 * state.window.right, 304);
+    assert.ok(used >= Math.min(free - 90, highest - 2), `${where}: the staff has ${used} px of ${free} px.`);
     for (const row of state.rows) {
         assert.ok(isInside(row, row.room), `${where}: the picture is in its row.`);
         assert.ok(Math.abs(row.room.height - state.rows[0].room.height) < 0.5, `${where}: the rows have equal room.`);
@@ -134,6 +144,152 @@ const checkIsLarger = (full, page, where) => {
 const checkSharpness = (state, where) => {
     for (const { width, height, pixels } of state.rows) {
         assert.deepEqual(pixels, [Math.round(width * state.pixelRatio), Math.round(height * state.pixelRatio)], `${where}: sharp`);
+    }
+};
+
+// The buttons of an upright phone take two lines in every state and stay where they are, with the figures between them.
+const checkButtonLines = async size => {
+    const page = await open(size);
+    const [width, height] = size;
+    const places = [];
+    const check = async (state, readout) => {
+        const where = `${width}x${height}, ${state}`;
+        const measured = await measure(page);
+        checkFullScreen(measured, where);
+        for (const { name, isCut, ...box } of measured.controls) {
+            assert.ok(!isCut, `${where}: ${name} fits its button.`);
+            assert.ok(box.height >= 44 && box.width >= (name === "Stop score" ? 40 : 44), `${where}: ${name} has room for a finger.`);
+            const known = places.find(place => overlaps(place, box));
+            assert.deepEqual([box.left, box.right].map(Math.round), [(known ?? box).left, (known ?? box).right].map(Math.round),
+                `${where}: ${name} stands where a button stood before.`);
+            places.push(box);
+        }
+        const text = page.locator(".run-bar-readout");
+        if (readout && width >= 360) {
+            assert.match(await text.innerText(), readout, where);
+            assert.ok(!measured.controls.some(control => overlaps(control, measured.readout)), `${where}: the figures cover no button.`);
+            assert.ok(await text.evaluate(element => element.scrollWidth <= element.clientWidth), `${where}: the figures fit.`);
+        }
+    };
+    const play = async notes => {
+        for (const note of notes) {
+            await page.evaluate(value => window.pressMidiKey(true, value), note);
+            await page.waitForTimeout(150);
+            await page.evaluate(value => window.pressMidiKey(false, value), note);
+            await page.waitForTimeout(150);
+        }
+    };
+
+    await enter(page);
+    await check("free play");
+    await page.getByRole("button", { name: "Start exercise" }).click();
+    await page.getByRole("button", { name: "End exercise" }).first().waitFor();
+    await play([21]);
+    await check("exercise", /Wrong pitch/);
+    await page.getByRole("button", { name: "End exercise" }).first().click();
+    await leave(page);
+    await openScore(page, 1);
+    await enter(page);
+    await check("score");
+    await play([61]);
+    await check("note checking", /Wrong pitch/);
+    await page.getByRole("button", { name: "Play score" }).click();
+    await page.waitForTimeout(700);
+    await check("playback");
+    await page.getByRole("button", { name: "Pause score" }).click();
+    await page.getByRole("button", { name: "Resume score" }).waitFor();
+    await check("paused playback");
+    await page.getByRole("button", { name: "Stop score" }).click();
+    await page.getByRole("button", { name: "Start practice" }).first().click();
+    await page.getByText(/^Count-in 2/).first().waitFor({ state: "attached" });
+    await check("count-in", /^Count-in\n?\s?2\s?of\s?4$/);
+    await page.waitForFunction(() => !/Count-in/.test(document.querySelector(".run-bar-readout").textContent));
+    await play([61]);
+    await check("practice", /Wrong pitch/);
+    await close(page);
+};
+
+// A finger that has left the screen leaves no button lit.
+const checkTap = async size => {
+    const page = await open(size);
+    await openScore(page, 1);
+    const look = locator => locator.evaluate(element => {
+        const { backgroundColor, borderBottomColor, color } = getComputedStyle(element);
+        return [backgroundColor, borderBottomColor, color].join();
+    });
+    const tap = async locator => {
+        await locator.scrollIntoViewIfNeeded();
+        const box = await locator.boundingBox();
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        await page.waitForTimeout(500);
+    };
+    const before = await look(button(page));
+    await tap(button(page));
+    assert.equal(await look(button(page)), before, "The way out does not look pressed.");
+    const next = page.getByRole("button", { name: "Next measure" });
+    const lookOfNext = await look(next);
+    await tap(next);
+    await page.getByRole("button", { name: "Previous measure" }).and(page.locator(":enabled")).waitFor();
+    assert.equal(await look(next), lookOfNext);
+
+    // Nor a row of Staff view, once its switch is as it was.
+    await tap(page.getByRole("button", { name: "Staff view", exact: true }));
+    const row = page.locator(".staff-view-options > .control-checkbox", { hasText: "Note lengths" });
+    const lookOfRow = await look(row);
+    await tap(row);
+    await tap(row);
+    assert.equal(await look(row), lookOfRow);
+    await close(page);
+};
+
+// The staff gets the focus when it takes the screen, which must not leave a ring round it, whichever way out.
+const checkFocusRing = async size => {
+    const getRing = page => page.locator(".play-surface").evaluate(surface => {
+        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(surface);
+        return { isFocused: surface === document.activeElement, ring: outlineStyle === "none" ? null : `${outlineWidth} ${outlineColor}` };
+    });
+    const tap = async page => {
+        await button(page).scrollIntoViewIfNeeded();
+        const { x, y, width, height } = await button(page).boundingBox();
+        await (size[2] ? page.touchscreen.tap(x + width / 2, y + height / 2) : page.mouse.click(x + width / 2, y + height / 2));
+    };
+    const befores = {
+        "a new page": async () => {},
+        "an opened score": page => openScore(page, 1),
+        "a computer key": async page => {
+            await page.locator(".play-surface").evaluate(surface => surface.focus());
+            await page.keyboard.press("a");
+        },
+    };
+    const waysOut = {
+        "its button": tap,
+        // The headless browser stays in full screen on Escape.
+        Escape: async page => {
+            await page.keyboard.press("Escape");
+            await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+        },
+        "the browser": page => page.evaluate(() => document.exitFullscreen()),
+    };
+    for (const [before, prepare] of Object.entries(befores)) {
+        for (const [wayOut, goOut] of Object.entries(waysOut)) {
+            const page = await open(size);
+            await prepare(page);
+            await tap(page);
+            await page.locator('.full-screen-button[title="Exit full screen"]').waitFor();
+            assert.equal((await getRing(page)).ring, null, `full screen after ${before}`);
+            await goOut(page);
+            await page.locator('.full-screen-button[title="Full screen"]').waitFor();
+            await page.waitForTimeout(200);
+            assert.deepEqual(await getRing(page), { isFocused: true, ring: null }, `${before}, back with ${wayOut}`);
+
+            // Tab still shows where the focus is.
+            await page.evaluate(() => document.activeElement.blur());
+            const first = page.locator(".play-surface :is(button:enabled, [tabindex='0'], summary)").first();
+            await first.focus();
+            await page.keyboard.press("Shift+Tab");
+            assert.deepEqual(await getRing(page), { isFocused: true, ring: "3px rgb(255, 123, 213)" }, "reached with the keyboard");
+            await close(page);
+        }
     }
 };
 
@@ -354,6 +510,13 @@ const checkKeyboardWithoutFullScreen = async size => {
     await close(page);
 };
 
+for (const size of [[320, 640, touch], [360, 500, touch], windows[0], [412, 915, touch]]) {
+    await checkButtonLines(size);
+}
+await checkTap(windows[0]);
+await checkFocusRing(windows[0]);
+await checkFocusRing(windows[5]);
+console.log("buttons and focus done");
 for (const size of windows) {
     await checkFreePlay(size);
     for (const index of [1, 4]) {

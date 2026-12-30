@@ -12,22 +12,15 @@
                     @onclick="ToggleKeyOptions"
                     @onclick:preventDefault>
                 <ActionIcon Kind="ActionIconKind.Sliders" />
-                <span>Key options</span>
+                <span>Options</span>
             </button>
         </div>
         <PanelHideButton Panel="88-key piano" Hide="Hide" />
     </summary>
     @if (isKeyOptionsOpen)
     {
-        <div class="view-options" id="piano-key-options" role="group" aria-label="Key options">
-            <div class="controls view-option-controls">
-                <div class="timing-field">
-                    <span>Show note names</span>
-                    <DropdownSelect Label="Show note names"
-                                    Options="NoteLabelModeOptions"
-                                    Value="@KeyLabels.ToString()"
-                                    OnChange="SelectKeyLabelsAsync" />
-                </div>
+        <div class="view-options" id="piano-key-options" role="group" aria-label="88-key piano options">
+            <div class="controls view-option-controls staff-view-options">
                 <label class="control-checkbox">
                     <input type="checkbox"
                            checked="@ShowNextKeyHints"
@@ -40,11 +33,23 @@
                            @onchange="args => ShowKeyColorsChanged.InvokeAsync(args.Value is true)" />
                     Color keys by note
                 </label>
+                <SegmentedPicker Label="Key width"
+                                 Options="KeyWidthOptions"
+                                 Value="@KeyWidthPercent.ToString(CultureInfo.InvariantCulture)"
+                                 OnChange="SelectKeyWidthAsync" />
+                <div class="timing-field">
+                    <span>Show note names</span>
+                    <DropdownSelect Label="Show note names"
+                                    Options="NoteLabelModeOptions"
+                                    Value="@KeyLabels.ToString()"
+                                    OnChange="SelectKeyLabelsAsync" />
+                </div>
             </div>
         </div>
     }
     <div class="full-piano-keyboard-scroll">
         <div class="@KeyboardClass"
+             style="--key-width: @GetKeyWidthFactor(KeyWidthPercent)"
              @ref="keyboardSurface"
              role="group"
              aria-label="@KeyboardAriaLabel">
@@ -97,6 +102,15 @@
         new(nameof(KeyLabelMode.CNotes), "C notes with octaves"),
     ];
 
+    internal const int NormalKeyWidthPercent = 100;
+
+    /// <summary>The widths to choose from. The browser stores the chosen one.</summary>
+    internal static readonly IReadOnlyList<int> KeyWidthPercents = [NormalKeyWidthPercent, 150, 200, 250];
+
+    private static readonly DropdownOption[] KeyWidthOptions =
+        [.. KeyWidthPercents.Select(percent => new DropdownOption(
+            percent.ToString(CultureInfo.InvariantCulture), $"{GetKeyWidthFactor(percent)}×"))];
+
     private IReadOnlyList<PianoKeyboardKey> keys = [];
     private HashSet<int>? renderedActiveMidiNumbers;
     private HashSet<int>? renderedNextMidiNumbers;
@@ -106,6 +120,7 @@
     private bool lastShowNextKeyHints;
     private bool lastShowKeyColors;
     private KeyLabelMode lastKeyLabels;
+    private int lastKeyWidthPercent = NormalKeyWidthPercent;
     private ElementReference keyboardSurface;
     private ElementReference navigationInHeading;
     private ElementReference navigationUnderKeys;
@@ -142,6 +157,13 @@
     [Parameter]
     public EventCallback<bool> ShowKeyColorsChanged { get; set; }
 
+    /// <summary>How wide the keys are, in percent of the width they have by themselves.</summary>
+    [Parameter]
+    public int KeyWidthPercent { get; set; } = NormalKeyWidthPercent;
+
+    [Parameter]
+    public EventCallback<int> KeyWidthPercentChanged { get; set; }
+
     [Parameter]
     public EventCallback<BrowserPointerNoteOnEvent> PointerNoteOn { get; set; }
 
@@ -173,10 +195,11 @@
     protected override async Task OnParametersSetAsync()
     {
         needsOptionsRender |= (isKeyOptionsOpen && lastShowNextKeyHints != ShowNextKeyHints) ||
-            lastShowKeyColors != ShowKeyColors || lastKeyLabels != KeyLabels;
+            lastShowKeyColors != ShowKeyColors || lastKeyLabels != KeyLabels || lastKeyWidthPercent != KeyWidthPercent;
         lastShowNextKeyHints = ShowNextKeyHints;
         lastShowKeyColors = ShowKeyColors;
         lastKeyLabels = KeyLabels;
+        lastKeyWidthPercent = KeyWidthPercent;
         if (SetNotes(ActiveMidiNumbers, NextMidiNumbers))
         {
             await PushNotesAsync();
@@ -241,6 +264,13 @@
         Enum.TryParse(args.Value?.ToString(), out KeyLabelMode labels) && Enum.IsDefined(labels)
             ? KeyLabelsChanged.InvokeAsync(labels)
             : Task.CompletedTask;
+
+    private Task SelectKeyWidthAsync(ChangeEventArgs args) =>
+        int.TryParse(args.Value?.ToString(), CultureInfo.InvariantCulture, out int percent) && KeyWidthPercents.Contains(percent)
+            ? KeyWidthPercentChanged.InvokeAsync(percent)
+            : Task.CompletedTask;
+
+    private static string GetKeyWidthFactor(int percent) => (percent / 100.0).ToString(CultureInfo.InvariantCulture);
 
     private string? GetNoteLabel(PianoKeyboardKey key) => KeyLabels switch
     {

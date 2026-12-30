@@ -22,7 +22,7 @@ The [user guide](docs/user-guide.md) covers practice modes, timing, notation, ke
 
 ## 🎼 Bring your own scores
 
-Import MusicXML (`.mxl`, `.musicxml`, `.xml`) or use the hosted app to recognize JPEG, PNG and PDF sheet music with Audiveris. Drop a file on the picker under **Scores**. Saved scores can be downloaded as MusicXML.
+Import MusicXML (`.mxl`, `.musicxml`, `.xml`) or use the hosted app to recognize JPEG, PNG and PDF sheet music with Audiveris. Open **Import** in **Scores** and drop a file on the picker. Saved scores can be downloaded as MusicXML.
 
 Optional [AI review](docs/ai-image-review.md) can help correct recognized scores. See [supported notation](docs/user-guide.md#what-musicxml-import-covers), [image and PDF import](docs/user-guide.md#image-and-pdf-import) and the [boundaries](#-boundaries) before importing.
 

@@ -18,8 +18,8 @@ export function attach(container, controls, isPlayed) {
     };
     const describe = () => describeKeysInView(view, controls);
     for (const { arrows: { children: [lower, higher] } } of controls) {
-        lower.addEventListener("click", () => moveByOctave(view, -1));
-        higher.addEventListener("click", () => moveByOctave(view, 1));
+        lower.addEventListener("click", () => moveKeys(view, -1));
+        higher.addEventListener("click", () => moveKeys(view, 1));
     }
 
     scroller.addEventListener("scroll", describe);
@@ -33,7 +33,7 @@ export function attach(container, controls, isPlayed) {
             place(view);
         }
     });
-    // Also called once at the start, when the closed card is opened, and when the phone is turned or the key names change.
+    // Also called once at the start, when the closed card is opened, and when the phone is turned or the keys get another width.
     const observer = new ResizeObserver(() => {
         if (scroller.clientWidth > 0) {
             for (const { arrows } of controls) {
@@ -79,10 +79,13 @@ function middleOf({ container, range }) {
     return (container.clientLeft + (lowest.offsetLeft + highest.offsetLeft + highest.offsetWidth) / 2) / container.offsetWidth;
 }
 
-function moveByOctave(view, direction) {
+// By an octave, or by the keys in view when a card shows fewer wide keys than that: no key may be skipped, because a finger
+// has no other way to it.
+function moveKeys(view, direction) {
     const { container, scroller, whiteKeys } = view;
-    const octave = whiteKeysPerOctave * container.offsetWidth / whiteKeys.length;
-    choosePlace(view, limit(scroller, view.left + direction * octave));
+    const keyWidth = container.offsetWidth / whiteKeys.length;
+    const keysInView = Math.max(1, Math.floor(scroller.clientWidth / keyWidth));
+    choosePlace(view, limit(scroller, view.left + direction * Math.min(whiteKeysPerOctave, keysInView) * keyWidth));
     place(view, matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
 }
 

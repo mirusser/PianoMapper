@@ -295,11 +295,60 @@ const checkRunGoesOn = async size => {
     await page.context().close();
 };
 
+// The title loads the page again. It is a link that looks like the text it was: only a keyboard shows where it is.
+const checkTitle = async size => {
+    const page = await open(size);
+    const at = `at ${size[0]} px`;
+    const title = page.getByRole("link", { name: "PianoER", exact: true });
+    const read = () => title.evaluate(link => {
+        const [own, text] = [getComputedStyle(link), getComputedStyle(link.parentElement)];
+        const looks = ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "textTransform", "color"];
+        const [box, line] = [link.getBoundingClientRect(), link.parentElement.getBoundingClientRect()];
+        return {
+            differs: looks.filter(look => own[look] !== text[look]), underline: own.textDecorationLine, background: own.backgroundColor,
+            border: own.borderStyle, padding: own.padding, outline: own.outlineStyle, gradient: text.backgroundImage !== "none",
+            isOnLine: Math.abs(box.left - line.left) < 1 && box.right <= line.right + 1,
+        };
+    });
+    const plain = {
+        differs: [], underline: "none", background: "rgba(0, 0, 0, 0)", border: "none", padding: "0px", outline: "none", gradient: true, isOnLine: true,
+    };
+    assert.deepEqual(await read(), plain, `The title looks like plain text ${at}.`);
+    const { x, y, width, height } = await title.boundingBox();
+    // A finger may land above or below the letters. The menu button beside it keeps its own room.
+    const hits = await page.evaluate(points => points.map(([x, y]) => document.elementFromPoint(x, y)?.closest("a, button")?.className ?? "none"),
+        [[x + width / 2, y + height / 2 - 20], [x + width / 2, y + height / 2 + 20], [x - 14, y + height / 2]]);
+    assert.deepEqual(hits.slice(0, 2), ["", ""], `The title is 44 px high for a finger ${at}.`);
+    assert.match(hits[2], /panel-menu-toggle/, `The menu button is still beside it ${at}.`);
+
+    const loadsAgain = async (act, how) => {
+        await page.evaluate(() => { window.isOldPage = true; });
+        await Promise.all([page.waitForEvent("load"), act()]);
+        await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
+        assert.equal(await page.evaluate(() => window.isOldPage), undefined, `${how} loads the page again ${at}.`);
+        assert.equal(page.url(), new URL("./", url).href);
+    };
+    if (size[2]) {
+        await loadsAgain(() => title.tap(), "A tap on the title");
+    } else {
+        await title.hover();
+        assert.deepEqual(await read(), plain, `The title does not change under the mouse ${at}.`);
+        await loadsAgain(() => title.click(), "A click on the title");
+    }
+    for (let count = 0; count < 5 && !await title.evaluate(link => link === document.activeElement); count++) {
+        await page.keyboard.press("Tab");
+    }
+    assert.equal((await read()).outline, "solid", `The keyboard shows that the title has the focus ${at}.`);
+    await loadsAgain(() => page.keyboard.press("Enter"), "Enter on the title");
+    await page.context().close();
+};
+
 try {
     for (const size of windows) {
         await checkPlace(size);
     }
     for (const size of [phone, desktop]) {
+        await checkTitle(size);
         await checkOverStaff(size);
         await checkAudioMenu(size);
     }

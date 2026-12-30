@@ -85,7 +85,8 @@ public sealed record GrandStaffRunBarState(
         return input.PracticeState switch
         {
             PracticeSessionState.CountingIn => new GrandStaffRunBarState(
-                string.Create(CultureInfo.InvariantCulture, $"Count-in {input.CountInTicksDue} of {input.CountInTickCount}"),
+                // The figures stay together where a phone in full screen has two short lines for the text.
+                string.Create(CultureInfo.InvariantCulture, $"Count-in {input.CountInTicksDue}\u00a0of\u00a0{input.CountInTickCount}"),
                 LastGrade: null,
                 GrandStaffRunBarCommand.EndPractice,
                 "End practice",

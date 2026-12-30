@@ -5,8 +5,68 @@
 @inject TimeProvider Time
 @inject ILogger<ScoreFilePicker> Logger
 
-@* The key is set once and then left alone, so it is among the options of the Scores panel, away from the import it is for. *@
 <SectionContent SectionId="SavedScoreLibrary.OptionsSection">
+    <div class="score-file-picker">
+        @* The file input fills the zone unseen, so a click anywhere opens the file chooser and a file dropped anywhere on it
+           is read through the same OnChange. *@
+        <div class="score-drop-area">
+            <label class="score-drop-zone@(dragDepth > 0 ? " score-drop-zone-over" : null)"
+                   @ondragenter="EnterDrag"
+                   @ondragleave="LeaveDrag"
+                   @ondrop="EndDrag">
+                <InputFile @key="inputGeneration"
+                           id="score-file"
+                           OnChange="SelectFileAsync"
+                           disabled="@isLoadingScore"
+                           accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
+                           aria-labelledby="@DropLineId"
+                           aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
+                <span class="score-drop-zone-prompt">
+                    <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
+                    </svg>
+                    <span class="score-drop-zone-copy">
+                        <strong id="@DropLineId">Import your score</strong>
+                        <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
+                    </span>
+                </span>
+                @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
+                   from the start, so a screen reader announces what appears in it. *@
+                <span class="score-drop-zone-progress" role="status">
+                    @if (isLoadingScore)
+                    {
+                        <span class="score-loading-spinner" aria-hidden="true"></span>
+                        <span class="score-drop-zone-copy">
+                            <strong>@(serverImport.Ahead is null ? "Importing score…" : "Waiting in line…")</strong>
+                            <span class="control-note">@(DescribePlace(serverImport.Ahead) ?? loadingNote)</span>
+                        </span>
+                    }
+                </span>
+            </label>
+            @if (serverImport.CanCancel)
+            {
+                @* A press must not take the focus from the play surface: losing it stops a timed run. *@
+                <button class="button-quiet score-import-cancel" type="button" @onclick="serverImport.Cancel"
+                        @onmousedown:preventDefault>Cancel</button>
+            }
+        </div>
+        <label class="control-checkbox ai-import-choice" title="@(Importer.HasSecureServer ? null : "AI review needs HTTPS")">
+            <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
+            AI review for imports
+        </label>
+        @* Always here, so a screen reader announces the text that appears in it. *@
+        <p class="ai-key-request" role="status">
+            @if (IsKeyMissing)
+            {
+                <text>AI review needs your OpenRouter key.</text>
+            }
+        </p>
+        @if (IsKeyMissing)
+        {
+            <button class="button-quiet" type="button" @onclick="EnterKeyAsync">Enter key</button>
+        }
+    </div>
     @if (!Importer.HasSecureServer)
     {
         <p class="control-note">OpenRouter keys require HTTPS.</p>
@@ -54,69 +114,10 @@
         <p class="inline-alert" id="@KeyErrorId" role="alert">@keyError</p>
     }
 </SectionContent>
-<div class="score-file-picker">
-    @* The file input fills the zone unseen, so a click anywhere opens the file chooser and a file dropped anywhere on it
-       is read through the same OnChange. *@
-    <div class="score-drop-area">
-        <label class="score-drop-zone@(dragDepth > 0 ? " score-drop-zone-over" : null)"
-               @ondragenter="EnterDrag"
-               @ondragleave="LeaveDrag"
-               @ondrop="EndDrag">
-            <InputFile @key="inputGeneration"
-                       id="score-file"
-                       OnChange="SelectFileAsync"
-                       disabled="@isLoadingScore"
-                       accept=".mxl,.musicxml,.xml,.jpg,.jpeg,.png,.pdf,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,application/xml,text/xml,image/jpeg,image/png,application/pdf"
-                       aria-labelledby="@DropLineId"
-                       aria-describedby="@(error is null ? DropNoteId : $"{DropNoteId} {ErrorId}")" />
-            <span class="score-drop-zone-prompt">
-                <svg class="score-drop-zone-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
-                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13" />
-                </svg>
-                <span class="score-drop-zone-copy">
-                    <strong id="@DropLineId">Import your score</strong>
-                    <span class="control-note" id="@DropNoteId">MusicXML, image or PDF, up to 10 MiB</span>
-                </span>
-            </span>
-            @* It stands over the prompt while a score loads, so nothing moves. Like the result below, this live region is there
-               from the start, so a screen reader announces what appears in it. *@
-            <span class="score-drop-zone-progress" role="status">
-                @if (isLoadingScore)
-                {
-                    <span class="score-loading-spinner" aria-hidden="true"></span>
-                    <span class="score-drop-zone-copy">
-                        <strong>@(serverImport.Ahead is null ? "Importing score…" : "Waiting in line…")</strong>
-                        <span class="control-note">@(DescribePlace(serverImport.Ahead) ?? loadingNote)</span>
-                    </span>
-                }
-            </span>
-        </label>
-        @if (serverImport.CanCancel)
-        {
-            @* A press must not take the focus from the play surface: losing it stops a timed run. *@
-            <button class="button-quiet score-import-cancel" type="button" @onclick="serverImport.Cancel"
-                    @onmousedown:preventDefault>Cancel</button>
-        }
-    </div>
+<div class="score-import-feedback">
     @if (error is not null && refusal is null)
     {
         <p class="inline-alert" id="@ErrorId" role="alert">@error</p>
-    }
-    <label class="control-checkbox ai-import-choice" title="@(Importer.HasSecureServer ? null : "AI review needs HTTPS")">
-        <input type="checkbox" @bind="aiImport.IsRequested" disabled="@(isLoadingScore || isSavingKey || !Importer.HasSecureServer)" />
-        AI review for imports
-    </label>
-    @* Always here, so a screen reader announces the text that appears in it. *@
-    <p class="ai-key-request" role="status">
-        @if (IsKeyMissing)
-        {
-            <text>AI review needs your OpenRouter key.</text>
-        }
-    </p>
-    @if (IsKeyMissing)
-    {
-        <button class="button-quiet" type="button" @onclick="EnterKeyAsync">Enter key</button>
     }
     @if (restoreError is not null)
     {
@@ -242,7 +243,7 @@
     private string keyInput = string.Empty;
     private bool isSavingKey;
     private string? keyError;
-    // Why a key kept from an earlier visit is not back. Shown at the import, because the options are closed by then.
+    // Why a key kept from an earlier visit is not back. Shown below the library even when the options are closed.
     private string? restoreError;
     // The server's refusal of the last AI import, and its file, which is kept ready to import without AI.
     private AiScoreImportOutcome? refusal;
@@ -255,7 +256,7 @@
     // What the last import loaded, and what to know about it.
     private string? result;
     private string? resultNote;
-    // Why the last file could not be loaded, shown as an alert under the input; the technical detail goes to the log.
+    // Why the last file could not be loaded, shown as an alert below the saved scores; the technical detail goes to the log.
     private string? error;
     private IReadOnlyList<string> manualFixes = [];
     // The version of the AI import that opened, which the manual fixes are about, by its id once it is in the library.

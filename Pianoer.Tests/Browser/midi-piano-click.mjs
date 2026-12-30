@@ -19,8 +19,8 @@ await context.addInitScript(() => {
     });
     const piano = createPort("piano", "input", "Roland Digital Piano:Roland Digital Piano MIDI 1 24:0");
     const ownOutput = createPort("own-output", "input", "WebMIDI output:Output connection 130:0");
-    const deliver = (input, data) =>
-        input.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() });
+    const deliver = (input, data, timeStamp = performance.now()) =>
+        input.onmidimessage?.({ data: new Uint8Array(data), timeStamp });
     let sentNotes = [];
     const output = {
         ...createPort("piano-output", "output", piano.name),
@@ -28,7 +28,9 @@ await context.addInitScript(() => {
             if (data[0] >> 4 === 9) {
                 sentNotes.push({ note: data[1], channel: (data[0] & 0x0f) + 1 });
             }
-            setTimeout(() => [piano, ownOutput].forEach(input => deliver(input, data)), timestamp - performance.now());
+            // The browser notes when a message comes in, however busy the page is by then.
+            const returned = Math.max(timestamp, performance.now());
+            setTimeout(() => [piano, ownOutput].forEach(input => deliver(input, data, returned)), returned - performance.now());
         },
     };
     const toMap = ports => new Map(ports.map(port => [port.id, port]));

@@ -16,18 +16,16 @@
                     aria-controls="score-options"
                     @onclick="ToggleOptions"
                     @onclick:preventDefault>
-                <ActionIcon Kind="ActionIconKind.Sliders" />
-                <span>Options</span>
+                <ActionIcon Kind="ActionIconKind.Upload" />
+                <span>Import</span>
             </button>
         </div>
         <PanelHideButton Panel="Scores" Hide="Hide" />
     </summary>
-    @if (isOptionsOpen)
-    {
-        <div class="view-options" id="score-options" role="group" aria-label="Scores options">
-            <SectionOutlet SectionId="OptionsSection" />
-        </div>
-    }
+    @* The file input must stay mounted while an import reads from it, even when the options are closed. *@
+    <div class="view-options" id="score-options" role="group" aria-label="Score import" hidden="@(!isOptionsOpen)">
+        <SectionOutlet SectionId="OptionsSection" />
+    </div>
     <div class="score-library-column">
         @if (savedScores is null)
         {
@@ -212,7 +210,7 @@
     [Parameter]
     public EventCallback Hide { get; set; }
 
-    /// <summary>The way to load a score from a file, drawn below the saved scores.</summary>
+    /// <summary>The file importer, which provides the options and shows its results below the saved scores.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 

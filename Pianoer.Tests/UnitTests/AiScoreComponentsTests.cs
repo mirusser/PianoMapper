@@ -231,24 +231,23 @@ public sealed class AiScoreComponentsTests
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), new BrowserRuntime(), scheme);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         RenderedElement choice = Assert.Single(renderer.Elements(), element => element.Attribute("class") == "control-checkbox ai-import-choice");
         Assert.Equal(expected, choice.Attribute("title"));
     }
 
     [Fact]
-    public async Task Piano_ScoresOptions_HoldTheKeyAndNotTheAiChoice()
+    public async Task Piano_ScoresOptions_HoldTheImportAndAiChoiceAboveTheKey()
     {
         await using var services = CreatePageServices(new PageHandler(new SavedScorePage([], 0)) { Remembered = true }, MinuetStore());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
 
         RenderedElement closed = Assert.Single(renderer.Elements(), IsScoresOptions);
-        Assert.Contains("Options", closed.Text, StringComparison.Ordinal);
+        Assert.Contains("Import", closed.Text, StringComparison.Ordinal);
         Assert.Equal("false", closed.Attribute("aria-expanded"));
-        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("id") == "score-options" || element.Text == "Saved");
-        Assert.Contains(renderer.Elements(), element => element.Attribute("class") == "control-checkbox ai-import-choice");
+        Assert.Equal(bool.TrueString, Assert.Single(renderer.Elements(), element => element.Attribute("id") == "score-options").Attribute("hidden"));
 
         await renderer.ClickAsync(IsScoresOptions);
 
@@ -256,13 +255,20 @@ public sealed class AiScoreComponentsTests
         RenderedElement[] options = [.. renderer.Elements()
             .SkipWhile(element => element.Attribute("id") != "score-options")
             .TakeWhile(element => element.Attribute("class") != "score-library-column")];
+        Assert.Null(options[0].Attribute("hidden"));
+        Assert.Equal("Score import", options[0].Attribute("aria-label"));
+        int file = Array.FindIndex(options, element => element.Attribute("id") == "score-file");
+        int choice = Array.FindIndex(options, element => element.Attribute("class") == "control-checkbox ai-import-choice");
+        int key = Array.FindIndex(options, element => element.Attribute("class") == "ai-key");
+        Assert.True(file >= 0 && file < choice && choice < key);
         Assert.Contains(options, element => element.Text == "Saved");
         Assert.Equal(["Replace", "Forget"], options.Where(element => element.Name == "button").Select(element => element.Text));
-        Assert.DoesNotContain(options, element => element.Text.Contains("AI review for imports", StringComparison.Ordinal));
+        Assert.Single(renderer.Elements(), element => element.Attribute("id") == "score-file");
 
         await renderer.ClickAsync(IsScoresOptions);
 
-        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("id") == "score-options");
+        Assert.Equal(bool.TrueString, Assert.Single(renderer.Elements(), element => element.Attribute("id") == "score-options").Attribute("hidden"));
+        Assert.Single(renderer.Elements(), element => element.Attribute("id") == "score-file");
     }
 
     /// <summary>The key is among the panel's options, so the choice that needs one leads there. It never moves the focus itself.</summary>
@@ -273,12 +279,13 @@ public sealed class AiScoreComponentsTests
         var browser = (SilentPageRuntime)services.GetRequiredService<IJSRuntime>();
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
+        await renderer.ClickAsync(IsScoresOptions);
         Assert.DoesNotContain(renderer.Elements(), IsEnterKey);
 
         await renderer.RequestAiAsync();
 
         Assert.Contains(renderer.Elements(), element => element.Attribute("role") == "status" && element.Text.Trim() == "AI review needs your OpenRouter key.");
-        Assert.DoesNotContain(renderer.Elements(), element => element.Attribute("id") == "score-options");
+        Assert.Equal("true", Assert.Single(renderer.Elements(), IsScoresOptions).Attribute("aria-expanded"));
         Assert.Empty(browser.Focused);
 
         await renderer.ClickAsync("Enter key");
@@ -369,13 +376,13 @@ public sealed class AiScoreComponentsTests
 
     /// <summary>What went wrong with a key kept from an earlier visit shows without opening the options.</summary>
     [Fact]
-    public async Task ScoreFilePicker_RememberedKeyUnavailable_SaysSoBesideTheAiChoice()
+    public async Task ScoreFilePicker_RememberedKeyUnavailable_ShowsAnImportAlert()
     {
         var handler = new PageHandler(new SavedScorePage([], 0)) { RestoreRefusal = ScoreImageAiRefusal.StorageUnavailable };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         Assert.Equal("Remembered key storage is unavailable. Try again later.", Alert(renderer).Text);
     }
@@ -403,7 +410,7 @@ public sealed class AiScoreComponentsTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
+            (await renderer.RenderComponentAsync<PickerWithOptions>()).ToHtmlString());
 
         Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Supported score files", html, StringComparison.Ordinal);
@@ -416,7 +423,7 @@ public sealed class AiScoreComponentsTests
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
-            (await renderer.RenderComponentAsync<ScoreFilePicker>()).ToHtmlString());
+            (await renderer.RenderComponentAsync<PickerWithOptions>()).ToHtmlString());
 
         int start = html.IndexOf("<label class=\"score-drop-zone", StringComparison.Ordinal);
         Assert.True(start >= 0, html);
@@ -444,7 +451,7 @@ public sealed class AiScoreComponentsTests
     {
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         var file = new DragEventArgs { DataTransfer = new DataTransfer { Types = ["Files"] } };
 
         // Crossing the zone's border on to the file input inside enters the input before it leaves the border.
@@ -467,7 +474,7 @@ public sealed class AiScoreComponentsTests
     {
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         await renderer.RaiseAsync("ondragenter", new DragEventArgs { DataTransfer = new DataTransfer { Types = ["text/plain"] } });
 
@@ -509,7 +516,7 @@ public sealed class AiScoreComponentsTests
         var file = new Pipe();
         await using var services = CreateServices(new PageHandler(new SavedScorePage([], 0)), new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>(new() { [nameof(ScoreFilePicker.ConfirmReplaceAsync)] = () => answer.Task });
+        await renderer.RenderPickerAsync(new() { [nameof(ScoreFilePicker.ConfirmReplaceAsync)] = () => answer.Task });
 
         Task importing = renderer.SelectFileAsync(new FileStub("prelude.musicxml") { Content = file.Reader.AsStream() });
         Assert.False(IsDisabled(FileInput(renderer)));
@@ -532,7 +539,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = conversion.Task, Ahead = 2 };
         await using var services = CreateServices(handler, new BrowserRuntime(), time: time);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
         Assert.Contains("Importing score…", DropZoneProgress(renderer).Text, StringComparison.Ordinal);
 
@@ -562,7 +569,7 @@ public sealed class AiScoreComponentsTests
         };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         if (isAiImport)
         {
             await renderer.RequestAiAsync();
@@ -586,7 +593,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(refusal) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
 
@@ -604,7 +611,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(StoppedImport()) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         if (isAi)
         {
             await renderer.RequestAiAsync();
@@ -622,7 +629,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(refusal) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         await renderer.RequestAiAsync();
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
         handler.Conversion = Task.FromResult(StoppedImport());
@@ -659,7 +666,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(converted) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>(new()
+        await renderer.RenderPickerAsync(new()
         {
             [nameof(ScoreFilePicker.IsPlaying)] = () => isPlaying,
             [nameof(ScoreFilePicker.ConfirmReplaceAsync)] = () => Task.FromResult(mayReplace),
@@ -694,7 +701,9 @@ public sealed class AiScoreComponentsTests
         await using var services = CreatePageServices(handler, new ScoreStoreStub(new SavedScorePage([], 0)));
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
+        await renderer.ClickAsync(IsScoresOptions);
         Task importing = renderer.SelectFileAsync(new FileStub("prelude.png"));
+        await renderer.ClickAsync(IsScoresOptions);
         await renderer.ClickAsync(IsRunButton("Start exercise"));
 
         await renderer.Dispatcher.InvokeAsync(() => conversion.SetResult(ConvertedScore()));
@@ -718,6 +727,7 @@ public sealed class AiScoreComponentsTests
         await using var services = CreatePageServices(ReviewingServer(), MinuetStore());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
+        await renderer.ClickAsync(IsScoresOptions);
         await renderer.RequestAiAsync();
         await renderer.ClickAsync(IsRunButton("Start exercise"));
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
@@ -741,7 +751,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Remembered = true, Conversion = Task.FromResult(refusal) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         await renderer.RequestAiAsync();
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
         Assert.Contains("Too many people are waiting.", Alert(renderer).Text, StringComparison.Ordinal);
@@ -765,7 +775,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(refusal) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         await renderer.SelectFileAsync(new FileStub(name, size));
 
@@ -787,7 +797,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(converted) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        ScoreFilePicker picker = await renderer.RenderAsync<ScoreFilePicker>();
+        ScoreFilePicker picker = await renderer.RenderPickerAsync();
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
         Assert.Contains("Imported prelude", ImportResult(renderer).Text, StringComparison.Ordinal);
         Assert.Contains("measure 4 may be misread", ImportResult(renderer).Text, StringComparison.Ordinal);
@@ -805,7 +815,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(refusal) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        ScoreFilePicker picker = await renderer.RenderAsync<ScoreFilePicker>();
+        ScoreFilePicker picker = await renderer.RenderPickerAsync();
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
 
         await renderer.Dispatcher.InvokeAsync(picker.ClearImportMessage);
@@ -830,6 +840,7 @@ public sealed class AiScoreComponentsTests
         await using var services = CreatePageServices(handler, store);
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
+        await renderer.ClickAsync(IsScoresOptions);
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
         Assert.Contains("Imported prelude", ImportResult(renderer).Text, StringComparison.Ordinal);
 
@@ -848,6 +859,7 @@ public sealed class AiScoreComponentsTests
         await using var services = CreatePageServices(handler, MinuetStore());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.RenderAsync<Piano>();
+        await renderer.ClickAsync(IsScoresOptions);
         await renderer.RequestAiAsync();
 
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
@@ -1083,7 +1095,7 @@ public sealed class AiScoreComponentsTests
     {
         await using var services = CreateServices(UnreachableServer(), new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         await renderer.SelectFileAsync(new FileStub(name));
 
@@ -1098,7 +1110,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { IsServerOff = true };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
 
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
 
@@ -1139,7 +1151,7 @@ public sealed class AiScoreComponentsTests
         PageHandler handler = UnreachableServer();
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
+        await renderer.RenderPickerAsync();
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
 
         await renderer.ClickAsync(AlternateRecognizerButton);
@@ -1163,7 +1175,7 @@ public sealed class AiScoreComponentsTests
         var handler = new PageHandler(new SavedScorePage([], 0)) { Conversion = Task.FromResult(conversion) };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>(new()
+        await renderer.RenderPickerAsync(new()
         {
             [nameof(ScoreFilePicker.ConfirmReplaceAsync)] = () =>
             {
@@ -1194,8 +1206,8 @@ public sealed class AiScoreComponentsTests
         };
         await using var services = CreateServices(handler, new BrowserRuntime());
         await using var renderer = new InteractiveRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        await renderer.RenderAsync<ScoreFilePicker>();
-        await renderer.RaiseAsync("onchange", new ChangeEventArgs { Value = true });
+        await renderer.RenderPickerAsync();
+        await renderer.RequestAiAsync();
 
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
 
@@ -1269,10 +1281,13 @@ public sealed class AiScoreComponentsTests
 
     private static bool IsEnterKey(RenderedElement element) => element.Name == "button" && element.Text.Trim() == "Enter key";
 
-    /// <summary>The score picker, and before it the options of the Scores panel, where the picker puts its key settings.</summary>
+    /// <summary>The score picker with the options outlet where its import and key controls appear.</summary>
     private sealed class PickerWithOptions : ComponentBase
     {
         private bool areOptionsOpen = true;
+
+        [Parameter]
+        public Dictionary<string, object?> PickerParameters { get; set; } = [];
 
         internal void Show(bool areOptionsOpen)
         {
@@ -1282,15 +1297,19 @@ public sealed class AiScoreComponentsTests
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
-            if (areOptionsOpen)
-            {
-                builder.OpenComponent<SectionOutlet>(0);
-                builder.AddComponentParameter(1, nameof(SectionOutlet.SectionId), SavedScoreLibrary.OptionsSection);
-                builder.CloseComponent();
-            }
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "hidden", !areOptionsOpen);
+            builder.OpenComponent<SectionOutlet>(2);
+            builder.AddComponentParameter(3, nameof(SectionOutlet.SectionId), SavedScoreLibrary.OptionsSection);
+            builder.CloseComponent();
+            builder.CloseElement();
 
-            builder.OpenComponent<ScoreFilePicker>(2);
-            builder.AddComponentParameter(3, nameof(ScoreFilePicker.KeyRequested), EventCallback.Factory.Create(this, () => Show(areOptionsOpen: true)));
+            builder.OpenComponent<ScoreFilePicker>(4);
+            builder.AddComponentParameter(5, nameof(ScoreFilePicker.KeyRequested), EventCallback.Factory.Create(this, () => Show(areOptionsOpen: true)));
+            foreach ((string name, object? value) in PickerParameters)
+            {
+                builder.AddComponentParameter(6, name, value);
+            }
             builder.CloseComponent();
         }
     }
@@ -1468,6 +1487,7 @@ public sealed class AiScoreComponentsTests
     private static async Task ImportWithAiAsync(InteractiveRenderer renderer)
     {
         await renderer.RenderAsync<Piano>();
+        await renderer.ClickAsync(IsScoresOptions);
         await renderer.RequestAiAsync();
         await renderer.SelectFileAsync(new FileStub("prelude.png"));
     }
@@ -1603,6 +1623,12 @@ public sealed class AiScoreComponentsTests
                 await RenderRootComponentAsync(rootComponentId, ParameterView.FromDictionary(parameters ?? []));
                 return component;
             });
+
+        internal async Task<ScoreFilePicker> RenderPickerAsync(Dictionary<string, object?>? parameters = null)
+        {
+            await RenderAsync<PickerWithOptions>(new() { [nameof(PickerWithOptions.PickerParameters)] = parameters ?? [] });
+            return Components(rootComponentId).OfType<ScoreFilePicker>().Single();
+        }
 
         /// <summary>
         /// Chooses <paramref name="files"/> in the score picker's file input, or closes its file chooser when there are none; the

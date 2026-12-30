@@ -474,8 +474,12 @@ const checkLayout = async (options, isPhone) => {
     const at = `at ${options.viewport.width} px`;
     const metronome = page.locator("#staff-metronome");
     const layout = () => page.evaluate(async () => {
-        // A press moves the button down by a pixel, like every other one.
-        await Promise.all(document.getElementById("staff-metronome").getAnimations().map(animation => animation.finished));
+        // A press moves the button down by a pixel, like every other one, and Chrome keeps it pressed for a moment after a tap.
+        const pressed = document.getElementById("staff-metronome");
+        while (pressed.matches(":active") || pressed.getAnimations().length > 0) {
+            await new Promise(requestAnimationFrame);
+        }
+
         const header = document.querySelector(".grand-staff-header");
         const { top: headerTop } = header.getBoundingClientRect();
         const box = element => {

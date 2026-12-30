@@ -88,7 +88,7 @@ public sealed class GrandStaffRunBarStateTests
             CountInTickCount = 4,
         });
 
-        Assert.Equal("Count-in 2 of 4", state.Progress);
+        Assert.Equal("Count-in 2\u00a0of\u00a04", state.Progress);
         Assert.Equal(GrandStaffRunBarCommand.EndPractice, state.Command);
         Assert.Equal("End practice", state.CommandLabel);
     }

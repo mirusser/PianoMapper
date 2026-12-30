@@ -142,6 +142,35 @@ test("an arrow moves the piano by an octave, and stops at the ends", () => {
     assert.equal(higher.attributes["aria-disabled"], "false");
 });
 
+test("an arrow skips no key when the card is narrower than an octave of wide keys", () => {
+    const piano = createPiano(340);
+    showKeys(piano.container, 60, 60, true);
+    // Three and a half keys are in view.
+    piano.resize(350, 52 * 100);
+    const start = piano.scroller.scrollLeft;
+
+    piano.press("higher");
+    assert.equal(piano.scroller.scrollLeft, start + 3 * 100);
+    piano.press("lower");
+    piano.press("lower");
+    assert.equal(piano.scroller.scrollLeft, start - 3 * 100);
+
+    piano.resize(60, 52 * 100);
+    piano.press("higher");
+    assert.equal(piano.moves.at(-1), "smooth", "Even a card narrower than a key moves on.");
+    assert.ok(piano.scroller.scrollLeft > start - 3 * 100);
+});
+
+test("wider keys keep the key in the middle where it is", () => {
+    const piano = createPiano(340);
+    showKeys(piano.container, 60, 60, true);
+
+    piano.resize(340, 2.5 * pianoWidth);
+    assert.equal(piano.inView(), "G3–F4", "Middle C stays in the middle.");
+    piano.resize(340);
+    assert.equal(piano.inView(), "B2–D5");
+});
+
 test("the row under the keys names the same keys as the one in the heading, and its arrows work too", () => {
     const piano = createPiano(340);
     showKeys(piano.container, 60, 60, true);

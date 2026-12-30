@@ -36,7 +36,7 @@ public sealed class FullPianoKeyboardTests
             Assert.Contains("aria-expanded=\"false\"", html, StringComparison.Ordinal);
             string summary = html[html.IndexOf("<summary", StringComparison.Ordinal)..html.IndexOf("</summary>", StringComparison.Ordinal)];
             Assert.Contains("aria-controls=\"piano-key-options\"", summary, StringComparison.Ordinal);
-            Assert.Contains("Key options", summary, StringComparison.Ordinal);
+            Assert.Contains("<span>Options</span>", summary, StringComparison.Ordinal);
             Assert.Contains("M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M9 13v4", summary, StringComparison.Ordinal);
             Assert.Contains("aria-label=\"Hide 88-key piano\"", summary, StringComparison.Ordinal);
             Assert.DoesNotContain("panel-description", html, StringComparison.Ordinal);
@@ -121,6 +121,7 @@ public sealed class FullPianoKeyboardTests
 
             string html = root.ToHtmlString();
             Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
+            Assert.Contains("role=\"group\" aria-label=\"88-key piano options\"", html, StringComparison.Ordinal);
             Assert.Matches("role=\"combobox\"[^>]*aria-label=\"Show note names\"[^>]*>\\s*<span[^>]*>Off</span>", html);
             Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*Highlight next keys\\s*</label>", html);
             Assert.DoesNotContain("Highlight next keys during exercises", html, StringComparison.Ordinal);
@@ -201,6 +202,87 @@ public sealed class FullPianoKeyboardTests
             Assert.DoesNotContain("full-piano-keyboard-colored", html, StringComparison.Ordinal);
             Assert.Matches("<input type=\"checkbox\"[^>]*>\\s*Color keys by note\\s*</label>", html);
             Assert.DoesNotContain("<input type=\"checkbox\" checked", html, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>Like Staff view: the switches first, then the settings with more than two choices.</summary>
+    [Fact]
+    public async Task Keyboard_OptionsOpened_HasStaffViewsLayoutWithTheSwitchesFirst()
+    {
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime, UnusedJsRuntime>()
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? host = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => host = captured),
+            }));
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(FullPianoKeyboard).GetMethod("ToggleKeyOptions", flags)!.Invoke(host!.Keyboard, null);
+            host.Render();
+
+            string html = root.ToHtmlString();
+            Assert.Contains("class=\"controls view-option-controls staff-view-options\"", html, StringComparison.Ordinal);
+            int[] positions = new[] { "Highlight next keys", "Color keys by note", "aria-label=\"Key width\"", "aria-label=\"Show note names\"" }
+                .Select(option => html.IndexOf(option, StringComparison.Ordinal)).ToArray();
+            Assert.All(positions, position => Assert.InRange(position, 0, int.MaxValue));
+            Assert.Equal(positions.Order(), positions);
+        });
+    }
+
+    [Fact]
+    public async Task Keyboard_KeyWidthChosen_WidensThePianoAlsoOnceItsOptionsAreClosed()
+    {
+        var runtime = new RecordingJsRuntime();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IJSRuntime>(runtime)
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            KeyboardHost? capturedHost = null;
+            var root = await renderer.RenderComponentAsync<KeyboardHost>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(KeyboardHost.Captured)] = (Action<KeyboardHost>)(captured => capturedHost = captured),
+            }));
+            var host = capturedHost!;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            async Task InvokeAsync(string method, params object[] args)
+            {
+                if (typeof(FullPianoKeyboard).GetMethod(method, flags)!.Invoke(host.Keyboard, args) is Task task)
+                {
+                    await task;
+                }
+                host.Render();
+            }
+
+            await InvokeAsync("OnAfterRenderAsync", true);
+            await InvokeAsync("ToggleKeyOptions");
+            string html = System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
+            Assert.Contains("style=\"--key-width: 1\"", html, StringComparison.Ordinal);
+            Assert.Matches("<input type=\"radio\"[^>]*value=\"100\" checked[^>]*>\\s*1×", html);
+
+            await InvokeAsync("SelectKeyWidthAsync", new ChangeEventArgs { Value = "250" });
+            html = System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
+            Assert.Equal(250, host.KeyWidthPercent);
+            Assert.Contains("style=\"--key-width: 2.5\"", html, StringComparison.Ordinal);
+            Assert.Matches("<input type=\"radio\"[^>]*value=\"250\" checked[^>]*>\\s*2.5×", html);
+
+            await InvokeAsync("SelectKeyWidthAsync", new ChangeEventArgs { Value = "175" });
+            Assert.Equal(250, host.KeyWidthPercent);
+
+            await InvokeAsync("ToggleKeyOptions");
+            await InvokeAsync("OnAfterRenderAsync", false);
+            host.KeyWidthPercent = 150;
+            host.Render();
+            Assert.Contains("style=\"--key-width: 1.5\"", root.ToHtmlString(), StringComparison.Ordinal);
         });
     }
 
@@ -448,6 +530,7 @@ public sealed class FullPianoKeyboardTests
         public HashSet<int> Next { get; } = [];
         public bool ShowNextKeyHints { get; set; }
         public bool ShowKeyColors { get; set; }
+        public int KeyWidthPercent { get; set; } = FullPianoKeyboard.NormalKeyWidthPercent;
         public PianoKeyRange Shown { get; set; } = PianoKeyRange.MiddleC;
         public KeyLabelMode Labels { get; private set; }
         public FullPianoKeyboard? Keyboard { get; private set; }
@@ -470,7 +553,12 @@ public sealed class FullPianoKeyboardTests
                 nameof(FullPianoKeyboard.KeyLabelsChanged),
                 EventCallback.Factory.Create<KeyLabelMode>(this, labels => Labels = labels));
             builder.AddComponentParameter(7, nameof(FullPianoKeyboard.ShowKeyColors), ShowKeyColors);
-            builder.AddComponentReferenceCapture(8, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
+            builder.AddComponentParameter(8, nameof(FullPianoKeyboard.KeyWidthPercent), KeyWidthPercent);
+            builder.AddComponentParameter(
+                9,
+                nameof(FullPianoKeyboard.KeyWidthPercentChanged),
+                EventCallback.Factory.Create<int>(this, percent => KeyWidthPercent = percent));
+            builder.AddComponentReferenceCapture(10, keyboard => Keyboard = (FullPianoKeyboard)keyboard);
             builder.CloseComponent();
         }
     }

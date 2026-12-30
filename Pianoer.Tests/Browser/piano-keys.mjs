@@ -143,8 +143,10 @@ const checkTouch = async (page, devTools) => {
     await touch("touchEnd");
 };
 
+const pianoOptions = page => page.locator(".piano-keyboard-card").getByRole("button", { name: "Options", exact: true });
+
 const checkKeyColors = async page => {
-    const options = page.locator(".piano-keyboard-card").getByRole("button", { name: "Key options" });
+    const options = pianoOptions(page);
     const readTints = () => page.evaluate(async () => {
         const { darkPitchClassColors, lightPitchClassColors } = await import("/js/pitch-class-colors.js");
         const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -194,11 +196,124 @@ const checkKeyColors = async page => {
     }
 };
 
+// Wider keys are as high as before and keep the look of the piano. A finger still gets to every one of them.
+const checkKeyWidth = async (page, devTools) => {
+    const chooseWidth = async name => {
+        await page.getByRole("radiogroup", { name: "Key width" }).getByRole("radio", { name, exact: true }).locator("..").click();
+        await page.waitForTimeout(200);
+    };
+    const measure = () => page.evaluate(() => {
+        const box = pitch => document.querySelector(`[data-pitch="${pitch}"]`).getBoundingClientRect();
+        const [c, cSharp, d] = ["C4", "C#4", "D4"].map(box);
+        const card = document.querySelector(".full-piano-keyboard-scroll").getBoundingClientRect();
+        return {
+            white: c.width, height: c.height, black: cSharp.width / c.width, blackHeight: cSharp.height,
+            // Where the black key stands on the line between the two white ones, in white keys.
+            offset: ((cSharp.left + cSharp.right) / 2 - (c.right + d.left) / 2) / c.width,
+            // The place of middle C in the card, in px from the card's middle.
+            middle: (c.left + c.right) / 2 - (card.left + card.right) / 2,
+            overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+    });
+    const isClose = (first, second, most) => Math.abs(first - second) <= most;
+    const card = page.locator(".full-piano-keyboard-scroll");
+    const arrow = name => page.getByRole("button", { name, exact: true });
+    const settled = () => page.waitForTimeout(700);
+
+    const isTouch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    await pianoOptions(page).click();
+    assert.equal(await page.getByRole("radio", { name: "1×", exact: true }).isChecked(), true, "The keys start at the width they always had.");
+    const normal = await measure();
+    for (const [name, factor] of [["1.5×", 1.5], ["2×", 2], ["2.5×", 2.5]]) {
+        await chooseWidth(name);
+        const wide = await measure();
+        const at = `at ${name}: ${JSON.stringify({ normal, wide })}`;
+        assert.ok(isClose(wide.white / normal.white, factor, 0.02), `The keys are ${factor} times as wide ${at}`);
+        assert.ok(wide.height === normal.height && wide.blackHeight === normal.blackHeight, `The keys are as high as before ${at}`);
+        assert.ok(isClose(wide.black, normal.black, 0.02) && isClose(wide.offset, normal.offset, 0.02), `The black keys stand where they did ${at}`);
+        assert.ok(isClose(wide.middle, 0, wide.white / 2), `Middle C stays in the middle ${at}`);
+        assert.ok(wide.overflow <= 0, `The page is not wider than the window ${at}`);
+    }
+    if (isTouch) {
+        assert.ok((await measure()).white >= 44, "The widest keys are full touch targets.");
+    }
+
+    // The arrows go from end to end, and each key is whole in the card at one of the stops.
+    const whole = new Set();
+    const readWhole = async () => (await card.evaluate(card => {
+        const { left, right } = card.getBoundingClientRect();
+        return [...card.querySelectorAll(".piano-key")].filter(key => {
+            const box = key.getBoundingClientRect();
+            return box.left >= left - 1 && box.right <= right + 1;
+        }).map(key => key.dataset.pitch);
+    })).forEach(pitch => whole.add(pitch));
+    const press = async name => {
+        await (isTouch ? arrow(name).tap() : arrow(name).click());
+        await settled();
+    };
+    for (let count = 0; count < 20 && await arrow("Lower keys").getAttribute("aria-disabled") !== "true"; count++) {
+        await press("Lower keys");
+    }
+    await readWhole();
+    for (let count = 0; count < 20 && await arrow("Higher keys").getAttribute("aria-disabled") !== "true"; count++) {
+        await press("Higher keys");
+        await readWhole();
+    }
+    assert.equal(whole.size, 88, `The arrows bring every key into view: ${[...whole]}`);
+
+    // A place at the end holds through narrower keys and back.
+    const last = page.locator(".piano-key-range").filter({ visible: true });
+    const end = await last.innerText();
+    assert.match(end, /–C8$/);
+    await chooseWidth("1×");
+    await settled();
+    await chooseWidth("2.5×");
+    await settled();
+    assert.equal(await last.innerText(), end, "The piano comes back to where the learner had it.");
+
+    // Every key plays at its new place.
+    const key = page.locator('[data-pitch="B7"]');
+    if (isTouch) {
+        // On its side a phone shows the options or the keys, not both.
+        await card.evaluate(keys => keys.scrollIntoView({ behavior: "instant", block: "center" }));
+        const { x, y, width, height } = await key.boundingBox();
+        await devTools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 4, y: y + height - 8 }] });
+        await checkLook(page, "B7", "pressed", "near the left edge of a wide key");
+        await devTools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + width - 4, y: y + height - 8 }] });
+        await checkLook(page, "B7", "pressed", "near the right edge of a wide key");
+        await devTools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await checkNothingSounds(page, "after the wide key");
+    }
+
+    // The width goes with the piano, also with the options closed, folded, hidden and after a reload.
+    const { white } = await measure();
+    await pianoOptions(page).click();
+    assert.equal((await measure()).white, white, "The keys stay wide once the options are closed.");
+    const pianoCard = page.locator(".piano-keyboard-card");
+    for (const isOpen of [false, true]) {
+        await pianoCard.evaluate((element, isOpen) => { element.open = isOpen; }, isOpen);
+        await settled();
+    }
+    assert.equal((await measure()).white, white, "The keys stay wide once the panel was folded.");
+    assert.equal(await last.innerText(), end, "Folding the panel does not move the piano.");
+    await page.reload();
+    await page.waitForFunction(
+        () => document.querySelector("#audio-controls-popover .button-primary")?.disabled === true, null, { timeout: 90000 });
+    await card.waitFor();
+    await page.waitForTimeout(300);
+    const reloaded = await measure();
+    assert.equal(reloaded.white, white, "The next visit has the same width.");
+    assert.ok(isClose(reloaded.middle, 0, white / 2), `The next visit starts around middle C: ${JSON.stringify(reloaded)}`);
+};
+
 try {
     await inPage({ viewport: { width: 1400, height: 900 } }, checkMouse);
     await inPage({ viewport: { width: 764, height: 360 }, ...touchScreen }, checkTouch);
     await inPage({ viewport: { width: 1400, height: 900 } }, checkKeyColors);
     await inPage({ viewport: { width: 360, height: 740 }, ...touchScreen }, checkKeyColors);
+    await inPage({ viewport: { width: 1400, height: 900 } }, checkKeyWidth);
+    await inPage({ viewport: { width: 360, height: 740 }, ...touchScreen }, checkKeyWidth);
+    await inPage({ viewport: { width: 764, height: 360 }, ...touchScreen }, checkKeyWidth);
     console.log("88-key piano checks passed.");
 } finally {
     await browser.close();

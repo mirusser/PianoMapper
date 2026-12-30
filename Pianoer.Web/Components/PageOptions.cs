@@ -31,6 +31,9 @@ internal sealed record PageOptions
 
     internal bool FixedStaffHeight { get; init; }
 
+    /// <summary>One of <see cref="StaffSizePicker.Sizes"/>, in percent.</summary>
+    internal int StaffSize { get; init; } = 100;
+
     internal int VisibleMeasureCount { get; init; } = GrandStaffLayout.DefaultVisibleMeasureCount;
 
     internal int Octave { get; init; } = 4;
@@ -41,6 +44,9 @@ internal sealed record PageOptions
 
     /// <summary>The piano's keys in the colors of the note length bars.</summary>
     internal bool ShowKeyColors { get; init; }
+
+    /// <summary>How wide the piano's keys are; one of <see cref="FullPianoKeyboard.KeyWidthPercents"/>.</summary>
+    internal int KeyWidthPercent { get; init; } = FullPianoKeyboard.NormalKeyWidthPercent;
 
     /// <summary>The staff that playback of a score plays; null for both.</summary>
     internal Staff? PlaybackStaff { get; init; }

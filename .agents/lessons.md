@@ -120,7 +120,7 @@
 
 [layout] Don't put a panel, or anything else that comes and goes, between the header and the grand staff — the staff is the first panel, the 88-key piano stands right under it, and the others follow in the ☰ menu's order; the header's message lies over the header, also on a phone. (cause: the user wants the staff on top of the page with the piano next to it)
 
-[layout] Don't put what a card's options hold in its body, or the piano's range and arrows above the keys on a phone — a card's options open from a button with the Staff view icon in its heading, left of Hide ("Key options" on the 88-key piano, "Options" with the OpenRouter key in Scores), and the range and arrows stand in a row under the keys on phones and in the heading on wide screens. (cause: the user wanted the space above the keys, then the range and arrows under them on a phone)
+[layout] Don't put what a card's options hold in its body, or the piano's range and arrows above the keys on a phone — a card's options open from a button with the Staff view icon in its heading, left of Hide ("Options", on the 88-key piano and, with the OpenRouter key, in Scores), and the range and arrows stand in a row under the keys on phones and in the heading on wide screens. (cause: the user wanted the space above the keys, then the range and arrows under them on a phone)
 
 [layout] Don't put a card's open/closed chevron before its Hide button — the pink chevron stands in the heading's right corner and Hide right before it, in line from card to card, on phones too. (cause: the user wants the arrow on the right)
 
@@ -165,3 +165,10 @@
 [layout] Don't repeat a section's title in the caption of the control right under it — leave the caption out and keep the group's `aria-label`. (cause: "Guided path" stood twice in Progress)
 [rendering] Don't move the live grand staff as ledger notes enter or leave either row — reserve the playable pitch range from the start and preserve pixel staff spacing. (cause: extreme notes made the live staff jump; supersedes the earlier draw-dependent fit lesson)
 [rendering] Don't make the full-range reservation the default — keep adaptive live fitting by default and offer Fixed staff height in Staff view for learners who want stationary rows. (cause: user chose the original compact view as the default)
+[layout] Don't give a card's options a checkbox layout of their own — use Staff view's `.staff-view-options` (switches first, then fields; a settings list on phones), and call the piano's button "Options". (cause: the user wanted the piano's "Key options" to look like Staff view)
+
+[layout] Call the Scores disclosure "Import" and use a horizontal divider below its controls on phones in both orientations. (cause: the user renamed Scores Options and requested separation from the library)
+[layout] Don't let the buttons of full screen on an upright phone take more than two lines — add a control to one of the two in `app.css` and check every state (free play, score, exercise, count-in, practice, paused) with `full-screen.mjs`. (cause: three half-empty lines took the staff's room)
+[layout] Don't write a `:hover` look outside `@media (hover: hover)` — a touch screen keeps it on a button after the tap. (cause: the way out of full screen looked pressed on the phone)
+[layout] Don't give a field in Staff view on a phone a size of its own — put it in the settings-list rules it shares with Staff theme and Octave, so that all fields have one width, height and place. (cause: the tempo's buttons were larger than the others)
+[copy] Don't write "Measures" in the label over a row of the grand staff — show only the numbers ("1–5") and keep the word for screen readers. (cause: the user finds the numbers enough)

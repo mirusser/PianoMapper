@@ -34,13 +34,17 @@ async function withPage(browser, action) {
     }
 
     // The learner last pressed something in another panel of the play surface, whose focus stops a run when it is lost.
-    const playSurface = {
+    const attributes = new Set();
+    const playSurface = Object.assign(new EventTarget(), {
         focus(options) {
             assert.deepEqual(options, { preventScroll: true });
             assert.equal(classes.size, 0, "The focus moves before its button is hidden.");
             page.activeElement = playSurface;
         },
-    };
+        hasAttribute: name => attributes.has(name),
+        toggleAttribute: (name, isOn) => attributes[isOn ? "add" : "delete"](name),
+    });
+    const isRingHidden = () => attributes.has("data-quiet-focus");
     page.activeElement = {};
     const button = new EventTarget();
     button.closest = () => ({
@@ -72,7 +76,8 @@ async function withPage(browser, action) {
     try {
         attach(button, reference);
         await action({
-            page, root, button, playSurface, classes, window, reported, press, pressEscape, leaveByBrowser: () => change(null),
+            page, root, button, playSurface, isRingHidden, classes, window, reported, press, pressEscape,
+            leaveByBrowser: () => change(null),
         });
     } finally {
         detach();
@@ -107,6 +112,38 @@ test("the play surface takes the focus from a panel that full screen hides, and 
         page.activeElement = button;
         await press();
         assert.equal(page.activeElement, button);
+    });
+});
+
+// Browser/full-screen.mjs looks at the ring itself.
+test("the play surface has no focus ring after full screen, whichever way out, until the focus leaves it", async () => {
+    const waysOut = [
+        ["taking the screen", page => page.press()],
+        ["taking the screen", page => page.leaveByBrowser()],
+        ["without full screen", page => page.press()],
+        ["without full screen", page => page.pressEscape()],
+    ];
+    for (const [browser, leave] of waysOut) {
+        await withPage(browser, async page => {
+            await page.press();
+            await leave(page);
+            assert.equal(page.isRingHidden(), true);
+
+            // The learner turns to another window and back.
+            page.playSurface.dispatchEvent(new Event("blur"));
+            assert.equal(page.isRingHidden(), true);
+
+            page.page.activeElement = {};
+            page.playSurface.dispatchEvent(new Event("blur"));
+            assert.equal(page.isRingHidden(), false, "Tab brings the ring back.");
+        });
+    }
+
+    await withPage("taking the screen", async ({ page, button, isRingHidden, press }) => {
+        page.activeElement = button;
+        await press();
+        await press();
+        assert.equal(isRingHidden(), false, "The focus is not on the play surface.");
     });
 });
 

@@ -22,6 +22,7 @@ public sealed class PageOptionsJsonTests
         Assert.False(options.SimpleFingerings);
         Assert.False(options.ShowNoteLengths);
         Assert.False(options.FixedStaffHeight);
+        Assert.Equal(100, options.StaffSize);
         Assert.Equal(4, options.Octave);
         Assert.Equal(new Music.Tempo(90), options.Tempo);
     }
@@ -69,11 +70,17 @@ public sealed class PageOptionsJsonTests
     [Theory]
     [InlineData("""{"IsLightMode":"no"}""")]
     [InlineData("""{"FixedStaffHeight":"true"}""")]
+    [InlineData("""{"StaffSize":25}""")]
+    [InlineData("""{"StaffSize":80}""")]
+    [InlineData("""{"StaffSize":"50"}""")]
     [InlineData("""{"VisibleMeasureCount":0}""")]
     [InlineData("""{"VisibleMeasureCount":13}""")]
     [InlineData("""{"VisibleMeasureCount":2.5}""")]
     [InlineData("""{"KeyLabels":"Colors"}""")]
     [InlineData("""{"KeyLabels":"3"}""")]
+    [InlineData("""{"KeyWidthPercent":175}""")]
+    [InlineData("""{"KeyWidthPercent":0}""")]
+    [InlineData("""{"KeyWidthPercent":"200"}""")]
     [InlineData("""{"NoteChecking":"RhythmOnly"}""")]
     [InlineData("""{"PracticeStaff":"Alto"}""")]
     [InlineData("""{"OtherStaffVolume":2}""")]

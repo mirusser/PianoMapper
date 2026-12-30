@@ -58,6 +58,7 @@ p {
 }
 
 .eyebrow {
+    position: relative;
     margin-bottom: 0;
     background: linear-gradient(90deg, #ff7bd5, #86e8f3);
     background-clip: text;
@@ -66,6 +67,21 @@ p {
     font-weight: 800;
     letter-spacing: 0.18em;
     text-transform: uppercase;
+}
+
+/* The title loads the page again and still looks like plain text: it keeps the gradient and has no hover or pressed look. */
+.eyebrow > a {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* As tall as the header's buttons for a finger, without taking room. */
+.eyebrow > a::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    content: "";
+    transform: translateY(-50%);
 }
 
 /* The latest message sits over the staff below the header controls without moving the page. */
@@ -275,6 +291,11 @@ p {
 .play-surface:focus-visible {
     outline: 3px solid #ff7bd5;
     outline-offset: min(0.25rem, var(--page-inset) - 3px);
+}
+
+/* After full screen, whose script leaves the focus here (js/full-screen.js): the ring is for a learner who comes with Tab. */
+.play-surface[data-quiet-focus] {
+    outline: none;
 }
 
 .timing-metronome-card {
@@ -624,7 +645,8 @@ p {
 }
 
 .midi-status-announcement,
-.score-auto-next-announcement {
+.score-auto-next-announcement,
+.score-row-label-spoken {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -776,9 +798,12 @@ button,
     transition: background 140ms ease, transform 140ms ease;
 }
 
-button:hover:not(:disabled, .piano-key),
-.file-button:hover:not(:has(input:disabled)) {
-    background: color-mix(in srgb, #43326b 80%, white);
+/* A finger that has left the screen would leave the button lit, here and at the buttons of the staff. */
+@media (hover: hover) {
+    button:hover:not(:disabled, .piano-key),
+    .file-button:hover:not(:has(input:disabled)) {
+        background: color-mix(in srgb, #43326b 80%, white);
+    }
 }
 
 button:active:not(:disabled, .piano-key),
@@ -786,12 +811,21 @@ button:active:not(:disabled, .piano-key),
     transform: translateY(1px);
 }
 
+@media (hover: none) {
+    button:active:not(:disabled, .piano-key),
+    .file-button:active:not(:has(input:disabled)) {
+        filter: brightness(1.3);
+    }
+}
+
 .button-primary {
     background: #bd338f;
 }
 
-.button-primary:hover:not(:disabled) {
-    background: color-mix(in srgb, #bd338f 80%, white);
+@media (hover: hover) {
+    .button-primary:hover:not(:disabled) {
+        background: color-mix(in srgb, #bd338f 80%, white);
+    }
 }
 
 .button-quiet {
@@ -800,9 +834,11 @@ button:active:not(:disabled, .piano-key),
     color: #ded1eb;
 }
 
-.button-quiet:hover:not(:disabled) {
-    border-color: #8d79ad;
-    background: rgb(255 255 255 / 9%);
+@media (hover: hover) {
+    .button-quiet:hover:not(:disabled) {
+        border-color: #8d79ad;
+        background: rgb(255 255 255 / 9%);
+    }
 }
 
 /* As bare as the chevron beside it: a frame in the heading of every card would draw the eye. */
@@ -815,8 +851,10 @@ button:active:not(:disabled, .piano-key),
     background: #c92a2a;
 }
 
-.button-danger:hover:not(:disabled) {
-    background: color-mix(in srgb, #c92a2a 80%, white);
+@media (hover: hover) {
+    .button-danger:hover:not(:disabled) {
+        background: color-mix(in srgb, #c92a2a 80%, white);
+    }
 }
 
 button:focus-visible,
@@ -873,6 +911,7 @@ kbd {
 }
 
 .octave-controls,
+.staff-size-controls,
 .staff-view-tempo {
     display: flex;
     gap: 0.5rem;
@@ -882,8 +921,9 @@ kbd {
     font-weight: 700;
 }
 
-/* One field with the octave between its two arrows. */
-.octave-stepper {
+/* One field with the octave or the staff's size between its two buttons. */
+.octave-stepper,
+.staff-size-stepper {
     display: flex;
     align-items: center;
     border: 1px solid #65547e;
@@ -892,7 +932,8 @@ kbd {
 }
 
 /* The see-through border keeps the button's fill inside the field's edge, and a press on it still counts. */
-.octave-stepper > button {
+.octave-stepper > button,
+.staff-size-stepper > button {
     width: 2.75rem;
     min-height: calc(2.55rem - 2px);
     padding: 0;
@@ -902,11 +943,15 @@ kbd {
     color: #ded1eb;
 }
 
-.octave-stepper > button:hover:not(:disabled) {
-    background: color-mix(in srgb, #43326b 80%, white) padding-box;
+@media (hover: hover) {
+    .octave-stepper > button:hover:not(:disabled),
+    .staff-size-stepper > button:hover:not(:disabled) {
+        background: color-mix(in srgb, #43326b 80%, white) padding-box;
+    }
 }
 
-.octave-range {
+.octave-range,
+.staff-size-value {
     flex: 1;
     min-width: 4.5rem;
     color: #fff8ff;
@@ -916,7 +961,8 @@ kbd {
 }
 
 @media (max-width: 32rem), (pointer: coarse) {
-    .octave-stepper > button {
+    .octave-stepper > button,
+    .staff-size-stepper > button {
         width: 3.5rem;
         min-height: 44px;
     }
@@ -2133,13 +2179,18 @@ kbd {
     overflow-wrap: anywhere;
 }
 
-/* Below the saved scores, set off by space. */
-.score-file-picker {
+/* The import controls in Options and their feedback below the saved scores. */
+.score-file-picker,
+.score-import-feedback {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem 1rem;
+    gap: 0.55rem 1rem;
     align-items: center;
-    margin-top: 1.25rem;
+    min-width: 0;
+}
+
+.score-import-feedback:has(> :not(:empty)) {
+    margin-top: 0.75rem;
 }
 
 .score-drop-area {
@@ -2270,6 +2321,14 @@ kbd {
     flex: 1 1 100%;
 }
 
+@media (max-width: 32rem), (pointer: coarse) {
+    .score-file-picker .ai-import-choice,
+    .score-file-picker > button,
+    .ai-key > :is(.ai-key-field, .control-checkbox, button) {
+        min-height: 44px;
+    }
+}
+
 /* AI review without a key: why it cannot run yet, with the way to the key beside it. */
 .score-file-picker .ai-key-request {
     flex-basis: auto;
@@ -2376,7 +2435,7 @@ kbd {
     margin-top: 0.75rem;
 }
 
-.score-file-picker p {
+:is(.score-file-picker, .score-import-feedback) p {
     flex-basis: 100%;
     min-width: 0;
     margin-bottom: 0;
@@ -2424,7 +2483,7 @@ kbd {
 
 /* A readable problem with what was just tried, under the control that tried it: a full rose border on a faint rose tint. */
 .inline-alert,
-.score-file-picker .inline-alert {
+.score-import-feedback .inline-alert {
     flex-basis: 100%;
     margin: 0;
     padding: 0.55rem 0.8rem;
@@ -3294,11 +3353,18 @@ kbd {
     white-space: nowrap;
 }
 
-.staff-header-tools > button:hover:not(:disabled),
 .staff-header-tools > .disclosure-toggle[aria-expanded="true"] {
     border-color: transparent;
     background: #392550;
     color: #fff8ff;
+}
+
+@media (hover: hover) {
+    .staff-header-tools > button:hover:not(:disabled) {
+        border-color: transparent;
+        background: #392550;
+        color: #fff8ff;
+    }
 }
 
 .staff-header-tools > button:focus-visible {
@@ -3516,8 +3582,10 @@ kbd {
     border-radius: 0 0.45rem 0.45rem 0;
 }
 
-.staff-transport-stepper > button:hover:not(:disabled) {
-    background: #463264;
+@media (hover: hover) {
+    .staff-transport-stepper > button:hover:not(:disabled) {
+        background: #463264;
+    }
 }
 
 .staff-transport-stepper > button:focus-visible {
@@ -3541,13 +3609,9 @@ kbd {
     transition: background 140ms ease, transform 140ms ease, opacity 140ms ease;
 }
 
-.staff-metronome:hover:not(:disabled) {
-    background: #392550;
-}
-
-/* A finger that has left the screen would leave the ink bright. */
 @media (hover: hover) {
     .staff-metronome:hover:not(:disabled) {
+        background: #392550;
         color: #fff8ff;
     }
 }
@@ -3634,20 +3698,38 @@ kbd {
         display: flex;
     }
 
+    /* A field like the octave's over it, with the tempo between the two buttons. */
     .staff-view-tempo > .staff-transport-tempo {
-        flex: 1;
+        gap: 0;
         padding-left: 0;
-        border-left: 0;
+        border: 1px solid #65547e;
+        border-radius: 0.6rem;
+        background: #251c42;
+    }
+
+    .staff-view-tempo .staff-transport-tempo-value {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .staff-view-tempo .staff-transport-tempo-value input {
+        font-size: 1rem;
     }
 
     .staff-view-tempo .staff-transport-stepper {
-        flex: 1;
+        display: contents;
     }
 
     .staff-view-tempo .staff-transport-stepper > button {
-        flex: 1;
-        min-width: 2.75rem;
-        min-height: 42px;
+        width: 2.75rem;
+        min-height: 44px;
+        border: 3px solid transparent;
+        border-radius: calc(0.6rem - 1px);
+        background: #43326b padding-box;
+    }
+
+    .staff-view-tempo .staff-transport-stepper > button:first-child {
+        order: -1;
     }
 }
 
@@ -3852,11 +3934,6 @@ kbd {
         --heading-gap: 0.15rem;
     }
 
-    .piano-keyboard-heading > .card-options-toolbar > button {
-        gap: 0.25rem;
-        padding-inline: 0.25rem;
-    }
-
     .piano-keyboard-heading > .panel-hide-button,
     .analysis-card > .control-card-heading > .panel-hide-button {
         width: 2.8rem;
@@ -3870,6 +3947,21 @@ kbd {
 #score-options,
 .analysis-card > .view-options {
     margin-bottom: 0.85rem;
+}
+
+#score-options[hidden] {
+    display: none;
+}
+
+/* On phones in either orientation, separate the import controls from the saved scores. */
+@media (max-width: 48rem), (max-width: 60rem) and (pointer: coarse) {
+    #score-options {
+        padding: 0 0 0.75rem;
+        border: 0;
+        border-bottom: 1px solid #51436c;
+        border-radius: 0;
+        background: none;
+    }
 }
 
 .legend {
@@ -3922,8 +4014,18 @@ kbd {
 }
 
 /* Its label belongs to it and not to the tile before it. */
-.staff-view-options > .octave-controls {
+.staff-view-options > :is(.octave-controls, .staff-size-controls) {
     margin-left: 0.4rem;
+}
+
+/* The widths of the piano's keys share one row. */
+.staff-view-options .segmented-picker-options {
+    flex-wrap: nowrap;
+}
+
+.staff-view-options .segmented-picker-options > label {
+    flex: 1 1 0;
+    min-width: 2.75rem;
 }
 
 .staff-theme-toggle {
@@ -3943,15 +4045,8 @@ kbd {
         min-height: 2.55rem;
     }
 
-    .staff-view-options .octave-stepper > button {
+    .staff-view-options :is(.octave-stepper, .staff-size-stepper) > button {
         border-width: 1px;
-    }
-}
-
-/* Up to 48rem every row of these tiles fills its panel; on a wider phone on its side the piano's do as well. */
-@media (max-width: 60rem) and (pointer: coarse) {
-    #piano-key-options > .view-option-controls > * {
-        flex: 1 1 auto;
     }
 }
 
@@ -3998,9 +4093,11 @@ kbd {
     color: #b9accf;
 }
 
-.full-screen-button:hover:not(:disabled) {
-    border-color: transparent;
-    color: #fff8ff;
+@media (hover: hover) {
+    .full-screen-button:hover:not(:disabled) {
+        border-color: transparent;
+        color: #fff8ff;
+    }
 }
 
 /* The arrows share the panel's width on a phone, with room for a fingertip. */
@@ -4469,9 +4566,11 @@ kbd {
     margin-top: 0.8rem;
 }
 
+/* --key-width is the learner's choice, 1 for keys that are only as wide as the card or the piano's least width makes them. */
 .full-piano-keyboard {
+    --least-width: 64rem;
     position: relative;
-    min-width: 64rem;
+    width: calc(var(--key-width) * max(100%, var(--least-width)));
     height: clamp(8rem, 12vw, 10rem);
     overflow: hidden;
     border: 0.3rem solid #0b0819;
@@ -4484,11 +4583,11 @@ kbd {
 }
 
 .full-piano-keyboard-name-labels {
-    min-width: 84rem;
+    --least-width: 84rem;
 }
 
 .full-piano-keyboard-octave-labels {
-    min-width: 112rem;
+    --least-width: 112rem;
 }
 
 .piano-key {
@@ -5917,7 +6016,13 @@ kbd {
         flex-basis: 30%;
     }
 
-    .staff-view-options > .octave-controls {
+    /* The piano's two fields share the row under its tiles, which are lower. */
+    #piano-key-options .timing-field {
+        flex-basis: 45%;
+    }
+
+    .staff-view-options > .octave-controls,
+    .staff-view-options > .staff-size-controls {
         flex-basis: 100%;
         margin-left: 0;
     }
@@ -5928,7 +6033,8 @@ kbd {
         align-items: center;
     }
 
-    .octave-stepper {
+    .octave-stepper,
+    .staff-size-stepper {
         flex: 1;
         max-width: 22rem;
     }
@@ -6058,9 +6164,10 @@ kbd {
     }
 }
 
-/* In intermediate computer windows the octave can share a row with the tiles, keeping its arrows close together. */
+/* In intermediate computer windows the octave and the staff's size share a row, keeping their buttons close together. */
 @media (38rem <= width <= 48rem) {
     .staff-view-options:has(> .octave-controls) > .control-checkbox,
+    .staff-view-options:has(> .octave-controls) > .staff-size-controls,
     .staff-view-options > .octave-controls {
         flex: 1 1 auto;
     }
@@ -6070,7 +6177,7 @@ kbd {
     }
 }
 
-@media (max-width: 32rem) {
+@media (max-width: 42rem) {
     /* The key takes the row, also once it is saved. Under it the remember option and the submit button share a row, or
        Replace and Forget do; Cancel has one of its own. */
     .ai-key > .control-checkbox,
@@ -6079,11 +6186,20 @@ kbd {
         flex: 1 1 0;
     }
 
-    .ai-key-field-saved,
+    .ai-key-field,
     .ai-key > button[type="submit"] + button {
         flex-basis: 100%;
     }
+}
 
+@media (max-width: 22rem) {
+    .ai-key > .control-checkbox,
+    .ai-key > button[type="submit"] {
+        flex-basis: 100%;
+    }
+}
+
+@media (max-width: 32rem) {
     .ai-key-request + button,
     .score-file-actions > button {
         flex: 1 0 auto;
@@ -6142,7 +6258,7 @@ kbd {
 
     .timing-gauge {
         gap: 0.35rem;
-        width: calc(100vw - 8.25rem);
+        width: calc(100vw - 5.25rem);
     }
 
     .timing-gauge-readout {
@@ -6317,7 +6433,7 @@ kbd {
     }
 
     .piano-canvas-stack-score > .score-sheet {
-        min-width: 40rem;
+        min-width: calc(40rem * var(--staff-scale));
     }
 
     .saved-score-bar {
@@ -6359,9 +6475,9 @@ kbd {
     }
 }
 
-/* Staff view on a phone is a settings list, with one full-width touch target per switch. */
+/* On a phone Staff view and the piano's options are a settings list, with one full-width touch target per switch. */
 @media (max-width: 32rem), (max-width: 60rem) and (pointer: coarse) {
-    #grand-staff-view-options {
+    .view-options:has(> .staff-view-options) {
         padding: 0;
         border: 0;
         border-radius: 0;
@@ -6395,8 +6511,13 @@ kbd {
     }
 
     .staff-view-options > .control-checkbox:hover:not(:has(input:disabled)) {
-        background: #251c42;
         border-color: #51436c;
+    }
+
+    @media (hover: hover) {
+        .staff-view-options > .control-checkbox:hover:not(:has(input:disabled)) {
+            background: #251c42;
+        }
     }
 
     .staff-view-options > :is(.staff-view-simple-note-names, .staff-view-simple-fingering) {
@@ -6425,7 +6546,7 @@ kbd {
         display: flex;
     }
 
-    .staff-view-options > :is(.staff-theme-field, .octave-controls, .measures-per-page) {
+    .staff-view-options > :is(.staff-theme-field, .octave-controls, .staff-size-controls, .timing-field, .staff-view-tempo) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) min(57%, 20rem);
         gap: 0.75rem;
@@ -6434,13 +6555,32 @@ kbd {
         margin: 0;
         padding: 0.5rem 0;
         border-bottom: 1px solid #51436c;
+        border-radius: 0;
         color: #ded1eb;
         font-size: 0.82rem;
         font-weight: 700;
     }
 
+    .staff-view-options > .timing-field:last-child {
+        border-bottom: 0;
+    }
+
+    /* As wide as the other fields, or wider for a long choice: the label beside it can take two lines. */
+    .staff-view-options > .timing-field:has(> .dropdown-select) {
+        grid-template-columns: minmax(0, 1fr) minmax(min(57%, 20rem), auto);
+    }
+
+    .staff-view-options .dropdown-select-control {
+        min-height: 46px;
+    }
+
+    .staff-view-options .segmented-picker-options > label {
+        min-width: 0;
+        min-height: 44px;
+        padding-inline: 0;
+    }
+
     .staff-theme-choices {
-        flex-wrap: nowrap;
         gap: 0;
         padding: 0;
     }
@@ -6463,36 +6603,25 @@ kbd {
         color: #fff8ff;
     }
 
-    .staff-theme-choices > button:hover:not([aria-pressed="true"]) {
-        background: #342853;
-        color: #fff8ff;
+    @media (hover: hover) {
+        .staff-theme-choices > button:hover:not([aria-pressed="true"]) {
+            background: #342853;
+            color: #fff8ff;
+        }
     }
 
-    .staff-view-options .octave-stepper {
+    .staff-view-options :is(.octave-stepper, .staff-size-stepper) {
         max-width: none;
         min-width: 0;
     }
 
-    .staff-view-options .octave-stepper > button {
+    .staff-view-options :is(.octave-stepper, .staff-size-stepper) > button {
         width: 2.75rem;
         min-height: 44px;
     }
 
     .staff-view-options .measures-per-page input {
         min-height: 46px;
-    }
-
-    .staff-view-tempo {
-        padding-top: 0.5rem;
-    }
-
-    .staff-view-tempo .staff-transport-stepper {
-        max-width: 20rem;
-        margin-left: auto;
-    }
-
-    .staff-view-tempo .staff-transport-stepper > button {
-        min-height: 44px;
     }
 }
 
@@ -6541,8 +6670,7 @@ kbd {
     padding-block: 0;
 }
 
-/* The rows share the sheet, and canvas.js draws each as large as its room. For its width a row is at most as high as the page
-   ever has it, 19rem to the 40rem of an upright phone: the notes grow with it, and a full measure needs the width. */
+/* The rows share the sheet, and canvas.js makes each as high as its room and the staff's size allow. */
 .staff-full-screen .piano-canvas-stack {
     grid-area: 1 / 1 / 2 / -1;
     min-height: 0;
@@ -6550,26 +6678,8 @@ kbd {
 }
 
 .staff-full-screen .score-sheet {
-    display: flex;
-    flex-direction: column;
+    align-content: start;
     height: 100%;
-}
-
-.staff-full-screen .score-row {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-}
-
-.staff-full-screen .score-canvas-layer {
-    contain: size;
-    flex: 1 1 0;
-    max-height: max(47.5vw, 19rem);
-}
-
-.staff-full-screen .score-row[hidden] {
-    display: none;
 }
 
 /* Options that are open stand between the staff, which gives them the room, and their buttons. */
@@ -6615,6 +6725,11 @@ kbd {
     margin-block: var(--page-inset) 0;
 }
 
+/* In line with the edge of the staff, and off the edge of the screen. */
+.staff-full-screen .full-screen-button {
+    margin-right: 0;
+}
+
 @media (max-width: 70rem) {
     .staff-full-screen .staff-header-tools > .disclosure-toggle {
         justify-content: center;
@@ -6642,6 +6757,10 @@ kbd {
         width: 2.75rem;
         height: 2.75rem;
         margin: 0;
+    }
+
+    .staff-full-screen .staff-metronome::after {
+        content: none;
     }
 
     .staff-full-screen .staff-metronome > svg {
@@ -6680,54 +6799,150 @@ kbd {
     }
 }
 
-/* An upright phone: the arrows take a line of their own. */
+/* An upright phone has two lines of buttons in every state: what starts and stops, and under it the staff's own buttons with the
+   arrows and the exit. The count-in, the grade or the accuracy stands between those, on two lines where it has no more room. */
 @media (max-width: 39rem) {
-    .staff-full-screen .grand-staff-header {
-        grid-column: 1 / -1;
+    .staff-full-screen .grand-staff-panel {
+        grid-template: minmax(0, 1fr) repeat(4, auto) / auto minmax(0, 1fr) auto;
+        column-gap: 0;
+    }
+
+    .staff-full-screen .grand-staff-header,
+    .staff-full-screen .grand-staff-header > .controls {
+        display: contents;
+    }
+
+    .staff-full-screen .grand-staff-header .run-bar-actions {
+        grid-area: 4 / 1 / 5 / -1;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr) auto;
+        margin-top: var(--page-inset);
+    }
+
+    .staff-full-screen .run-bar-actions :is(.run-bar-command, .staff-transport-play, .staff-transport-stop) {
+        min-height: 2.75rem;
+    }
+
+    .staff-full-screen .grand-staff-header .staff-header-tools {
+        display: flex;
+        grid-area: 5 / 1;
+        gap: 0;
+        margin-top: 0.25rem;
+    }
+
+    .staff-full-screen .grand-staff-header .staff-header-tools > button {
+        width: 2.75rem;
+        padding: 0;
+    }
+
+    .staff-full-screen .grand-staff-header .run-bar-readout {
+        grid-area: 5 / 2;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0 0.35rem;
+        min-width: 0;
+        margin-top: 0.25rem;
+        padding-inline: 0.25rem;
+        font-size: 0.72rem;
+        line-height: 1.2;
+        text-align: center;
+    }
+
+    .staff-full-screen .grand-staff-header :is(.run-bar-grade, .run-bar-progress) {
+        white-space: normal;
+    }
+
+    /* The accuracy sums the grades up, and there is no room for both. */
+    .staff-full-screen .run-bar-grade:has(+ .run-bar-progress) {
+        display: none;
     }
 
     .staff-full-screen .grand-staff-footer {
-        grid-area: 5 / 1 / 6 / -1;
+        grid-area: 5 / 3;
+        gap: 0;
         margin-top: 0.25rem;
+    }
+
+    .staff-full-screen .score-page-navigation {
+        gap: 0;
+    }
+
+    .staff-full-screen .score-page-navigation > button {
+        width: 2.75rem;
     }
 }
 
-/* A window too low for two rows, as on a phone on its side, shows one row at a time, the one that is played. */
+/* Room for "Resume score" beside "Start practice". */
+@media (width < 24rem) {
+    .staff-full-screen .grand-staff-header :is(.run-bar-actions, .staff-transport-playback) {
+        gap: 0.3rem;
+    }
+
+    .staff-full-screen :is(.run-bar-command, .staff-transport-play) {
+        font-size: 0.8125rem;
+    }
+}
+
+/* The narrowest phones have no room for the figures, and Play score is a picture. */
+@media (width < 22.5rem) {
+    .staff-full-screen .grand-staff-header .run-bar-actions {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    .staff-full-screen .staff-transport-play {
+        min-width: 0;
+        width: 2.75rem;
+        padding: 0;
+    }
+
+    .staff-full-screen .staff-transport-play > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .staff-full-screen .grand-staff-header .run-bar-readout {
+        display: none;
+    }
+}
+
+/* Rows that are too high for two, as in the low window of a phone on its side, show one at a time, the one that is played
+   (canvas.js). */
+.staff-full-screen .score-sheet[data-one-row] {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+.staff-full-screen .score-sheet[data-one-row] > .score-row-label {
+    grid-area: 1 / 1;
+}
+
+.staff-full-screen .score-sheet[data-one-row] > .score-canvas-layer {
+    grid-area: 2 / 1;
+}
+
+.staff-full-screen .score-sheet[data-one-row] > .score-row {
+    grid-area: 1 / 1 / 3 / 2;
+    border-top: 0;
+    visibility: hidden;
+}
+
+.staff-full-screen .score-sheet[data-one-row]:has(> .score-row > :is(.score-row-label-current, .score-canvas-layer-played))
+    > :is(.score-row-label, .score-canvas-layer) {
+    visibility: hidden;
+}
+
+.staff-full-screen .score-sheet[data-one-row] > .score-row:has(> :is(.score-row-label-current, .score-canvas-layer-played)) {
+    visibility: inherit;
+}
+
+.staff-full-screen .grand-staff-panel:not(:has(> :is(.view-options, .color-key))) .timing-gauge {
+    visibility: visible;
+}
+
 @media (height < 36rem) {
     .staff-full-screen .grand-staff-panel {
         grid-template-rows: minmax(0, 1fr) minmax(0, max-content) auto auto;
-    }
-
-    .staff-full-screen .score-sheet {
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
-    }
-
-    .staff-full-screen .score-sheet > .score-row-label {
-        grid-area: 1 / 1;
-    }
-
-    .staff-full-screen .score-sheet > .score-canvas-layer {
-        grid-area: 2 / 1;
-    }
-
-    .staff-full-screen .score-row {
-        grid-area: 1 / 1 / 3 / 2;
-        border-top: 0;
-        visibility: hidden;
-    }
-
-    .staff-full-screen .score-sheet:has(> .score-row > :is(.score-row-label-current, .score-canvas-layer-played))
-        > :is(.score-row-label, .score-canvas-layer) {
-        visibility: hidden;
-    }
-
-    .staff-full-screen .score-sheet > .score-row:has(> :is(.score-row-label-current, .score-canvas-layer-played)) {
-        visibility: inherit;
-    }
-
-    .staff-full-screen .grand-staff-panel:not(:has(> :is(.view-options, .color-key))) .timing-gauge {
-        visibility: visible;
     }
 
     /* Open options have the staff's whole place. The staff goes on unseen, to be as it should when they close. */

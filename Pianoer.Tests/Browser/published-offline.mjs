@@ -97,6 +97,7 @@ try {
         assert.deepEqual(offlineFonts.filter(font => font.family === family).map(font => font.status), Array(count).fill("loaded"),
             `${family} is available offline.`);
     }
+    await page.locator('[aria-controls="score-options"]').click();
     await page.locator("#score-file").setInputFiles(music.pathname);
     await page.getByRole("button", { name: "Save score", exact: true }).click();
     await page.getByRole("button", { name: "Save changes" }).waitFor();

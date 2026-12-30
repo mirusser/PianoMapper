@@ -14,6 +14,10 @@ import { notationFontFamily } from "./staff-fonts.js";
 const canvases = new Map();
 let scoreFrameTimestamp;
 let scoreFrameAudioTime;
+// The Staff size option: 1 for the rows' own size, on the page and in full screen.
+let staffScale = 1;
+// Whether the rows had labels when they last got their room in full screen.
+let screenHasRowLabels = false;
 
 // Scene contract: every ordinal below is matched by hand against a C# enum, because this scene
 // object crosses the JS interop seam as plain numbers with no shared source of truth. Changing
@@ -119,6 +123,8 @@ const preparedScoreHeightTolerancePixels = 0.1;
 // The heights that the rows have on the page (app.css), and that the notation is laid out for: see GrandStaffVerticalFit.cs.
 const lowestRowHeight = 216;
 const highestRowHeight = 304;
+// The line between the rows (.score-row).
+const rowDividerPixels = 1;
 const canvasPadding = 18;
 const canvasBackground = "#030712";
 const defaultStaffSpace = 11;
@@ -189,12 +195,11 @@ const wholeNoteHead = {
     opening: { radiusX: 0.448, radiusY: 0.328, rotation: 72 * Math.PI / 180 },
     openingRoom: 0.533,
 };
-// The thinnest part of an open head's stroke is 0.1 staff space, which on a short canvas is less than a pixel and fades.
-const openHeadMinimumStrokePixels = 1;
 // Staff lines, ledger lines, barlines and stems are ruled in one weight, as in the same table of the book. On a short canvas
-// that is less than a pixel, which would fade.
+// that is less than a pixel, which would fade. The thinnest part of an open head's stroke, 0.1 staff space, would fade too.
 const ruledLineInStaffSpaces = 0.08;
-const ruledLineMinimumPixels = 1;
+// A pixel of the page, or of the screen where a small staff is zoomed out.
+let thinnestLinePixels = 1;
 const durationTrailWidth = 2;
 const noteFlagWidthInStaffSpaces = Math.max(...noteFlagOutline.filter((_, index) => index % 2 === 0));
 // An octave, also as in the book.
@@ -546,6 +551,7 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         verticalFitScale: 1,
         reservedRowFitScale: 1,
         zoom: 1,
+        unfittedRowHeight: undefined,
     };
     state.resizeObserver = new ResizeObserver(() => {
         applyGrandStaffVerticalFitScale(canvas, state.verticalFitScale, state.reservedRowFitScale);
@@ -558,9 +564,10 @@ function initializeCanvas(canvas, waveformCanvas, spectrumCanvas, analysisLayout
         }
     });
     state.resizeObserver.observe(canvas);
-    if (canvas.parentElement) {
-        // In full screen the room of a row changes, and its canvas has to follow.
-        state.resizeObserver.observe(canvas.parentElement);
+    const sheet = canvas.closest(".score-sheet");
+    if (sheet) {
+        // In full screen the room for the rows changes, and their canvases have to follow.
+        state.resizeObserver.observe(sheet);
     }
     for (const analysisCanvas of [waveformCanvas, spectrumCanvas].filter(Boolean)) {
         state.resizeObserver.observe(analysisCanvas);
@@ -610,7 +617,7 @@ export function prepareScorePages(canvas, secondaryCanvas, pageCount, lookAheadP
         if (!page) {
             continue;
         }
-        const fittedHeight = isInFullScreen(state)
+        const fittedHeight = state.unfittedRowHeight !== undefined
             ? getRowHeightOnScreen(state, page.scene.verticalFitScale) / state.zoom
             : unfittedDrawableHeight / page.scene.verticalFitScale + 2 * canvasPadding;
         if (matchesPreparedScoreLayer(page.layer, width, fittedHeight, pixelRatio, isLightMode, showBeatLines)) {
@@ -658,6 +665,10 @@ export function render(canvas, sceneOrPageIndex, isWaveformVisible, isFrequencyS
     state.scoreFeedback = undefined;
     applyScoreFeedback(state, state.scoreOverlay?.feedback);
     state.scoreLayerDirty = true;
+    const screenSheet = isInFullScreen(state) ? canvas.closest(".score-sheet") : null;
+    if (screenSheet && (screenSheet.querySelector(".score-row-label") !== null) !== screenHasRowLabels) {
+        fitRowsToScreen();
+    }
     if (isScorePageReplacement) {
         requestDraw(state);
     } else {
@@ -814,6 +825,12 @@ export function fitRows() {
     }
 }
 
+// Scales the picture of every row, so playback and runs go on.
+export function setStaffScale(scale) {
+    staffScale = scale;
+    fitRows();
+}
+
 function applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFitScale) {
     const state = canvases.get(canvas);
     if (state) {
@@ -823,6 +840,7 @@ function applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFi
         }
 
         state.zoom = 1;
+        state.unfittedRowHeight = undefined;
     }
 
     canvas.style.removeProperty("height");
@@ -832,11 +850,20 @@ function applyGrandStaffVerticalFitScale(canvas, verticalFitScale, reservedRowFi
     if (!shouldReserveRow && layerStyle) {
         layerStyle.minHeight = "";
     }
-    if (!shouldExpandCanvas && !shouldReserveRow) {
+    if (!shouldExpandCanvas && !shouldReserveRow && staffScale === 1) {
         return;
     }
 
     const baselineHeight = canvas.getBoundingClientRect().height;
+    if (state && staffScale !== 1 && baselineHeight > 0) {
+        zoomRow(state, floorPixels(baselineHeight * staffScale), 1);
+        canvas.style.height = `${getRowHeightOnScreen(state, verticalFitScale)}px`;
+        if (shouldReserveRow && layerStyle) {
+            layerStyle.minHeight = `${getRowHeightOnScreen(state, reservedRowFitScale)}px`;
+        }
+        return;
+    }
+
     const drawableHeight = Math.max(0, baselineHeight - (canvasPadding * 2));
     if (shouldExpandCanvas) {
         canvas.style.height = `${(drawableHeight / verticalFitScale) + (canvasPadding * 2)}px`;
@@ -851,33 +878,58 @@ function isInFullScreen(state) {
     return state.canvas.closest(".staff-full-screen") !== null;
 }
 
-// In full screen app.css shares the window out between the rows, and each picture fills the room of its row: laid out for a
-// height the rows have on the page, and zoomed from there, so that the text grows with the notes and nothing that fits on the
-// page is cut off. Both rows and all pages of a score have the zoom at which the tallest one fits, or the staff would change
-// its size at the turn of a page.
+// In full screen the rows share the sheet. For its width a row is at most as high as the page ever has it, 19rem to the 40rem of
+// an upright phone: the notes grow with it, and a full measure needs the width. Where two rows have no room (a low window, as on
+// a phone on its side, or a large staff size), app.css shows one at a time, the one that is played. Both rows and all pages of a
+// score have the zoom at which the tallest one fits, or the staff would change its size at the turn of a page.
 function fitRowsToScreen() {
     const rows = [...canvases.values()]
-        .filter(isInFullScreen)
-        .map(state => ({ state, room: state.canvas.parentElement.getBoundingClientRect().height }))
-        .filter(({ room }) => room > 0);
-    const smallestFit = Math.min(...rows.flatMap(({ state }) => [
+        .filter(state => isInFullScreen(state) && state.canvas.parentElement.getBoundingClientRect().width > 0);
+    if (rows.length === 0) {
+        return;
+    }
+
+    const sheet = rows[0].canvas.closest(".score-sheet");
+    const label = sheet.querySelector(".score-row-label");
+    const labelHeight = label?.offsetHeight ?? 0;
+    screenHasRowLabels = label !== null;
+    const roomForOne = sheet.clientHeight - labelHeight;
+    const roomForTwo = ((sheet.clientHeight - rowDividerPixels) / 2) - labelHeight;
+    const isWindowLow = matchMedia("(height < 36rem)").matches;
+    const wholeRoom = rows.length === 1 || isWindowLow ? roomForOne : roomForTwo;
+    const wantedRoom = Math.min(wholeRoom, Math.max(innerWidth * 0.475, highestRowHeight)) * staffScale;
+    // A low window has room for two rows of half the size, but for a few pixels.
+    const showsOneRow = rows.length > 1 && (isWindowLow ? staffScale > 0.5 : wantedRoom > roomForTwo);
+    const room = floorPixels(Math.min(wantedRoom, rows.length === 1 || showsOneRow ? roomForOne : roomForTwo));
+    sheet.toggleAttribute("data-one-row", showsOneRow);
+
+    const smallestFit = Math.min(...rows.flatMap(state => [
         state.verticalFitScale,
         state.reservedRowFitScale,
         ...state.preparedScorePages.filter(Boolean).map(page => page.scene.verticalFitScale),
     ]));
-    for (const { state, room } of rows) {
-        const drawableHeight = (room - (2 * canvasPadding)) * smallestFit;
-        state.unfittedRowHeight =
-            Math.min(Math.max(drawableHeight + (2 * canvasPadding), lowestRowHeight), highestRowHeight);
-        state.zoom = room / getFittedHeight(state.unfittedRowHeight, smallestFit);
-        state.canvas.parentElement.style.minHeight = "";
+    for (const state of rows) {
+        zoomRow(state, room, smallestFit);
         state.canvas.style.height = `${getRowHeightOnScreen(state, state.verticalFitScale)}px`;
+        state.canvas.parentElement.style.minHeight = `${room}px`;
     }
 }
 
-// Whole pixels, or the browser would stretch the picture a little.
+// Lays a row out for a height the rows have on the page and zooms it from there to its room, so that the text grows with the
+// notes and nothing that fits on the page is cut off.
+function zoomRow(state, room, fit) {
+    state.unfittedRowHeight =
+        Math.min(Math.max(((room - (2 * canvasPadding)) * fit) + (2 * canvasPadding), lowestRowHeight), highestRowHeight);
+    state.zoom = room / getFittedHeight(state.unfittedRowHeight, fit);
+}
+
 function getRowHeightOnScreen(state, verticalFitScale) {
-    return Math.floor((getFittedHeight(state.unfittedRowHeight, verticalFitScale) * state.zoom) + 1e-6);
+    return floorPixels(getFittedHeight(state.unfittedRowHeight, verticalFitScale) * state.zoom);
+}
+
+// Whole pixels, or the browser would stretch the picture a little.
+function floorPixels(value) {
+    return Math.floor(value + 1e-6);
 }
 
 function getFittedHeight(height, verticalFitScale) {
@@ -987,8 +1039,10 @@ export function hitTestScoreNote(canvas, offsetX, offsetY) {
     }
 
     const staffSpace = getStaffSpace(state.scene, height);
-    const radiusX = Math.max(scoreNoteHitRadiusPixels, staffSpace * noteHeadWidthInStaffSpaces / 2);
-    const radiusY = Math.max(scoreNoteHitRadiusPixels, staffSpace * noteHeadHeightInStaffSpaces / 2);
+    // A finger stays as large as it is when the staff gets smaller.
+    const smallestRadius = scoreNoteHitRadiusPixels / Math.min(state.zoom, 1);
+    const radiusX = Math.max(smallestRadius, staffSpace * noteHeadWidthInStaffSpaces / 2);
+    const radiusY = Math.max(smallestRadius, staffSpace * noteHeadHeightInStaffSpaces / 2);
     let closestAddress = null;
     let closestDistance = Number.POSITIVE_INFINITY;
     for (const note of state.scene.notes) {
@@ -1103,6 +1157,7 @@ function draw(
     }
 
     const { context, width, height, pixelRatio } = surface;
+    setThinnestLine(pixelRatio);
     state.scoreCanvasWidth = width;
     state.scoreCanvasHeight = height;
     state.scoreCanvasPixelRatio = pixelRatio;
@@ -1388,6 +1443,7 @@ function matchesPreparedScoreLayer(layer, width, height, pixelRatio, isLightMode
 function paintScoreLayer(layer, state, width, height, pixelRatio) {
     // Assigning even the same dimensions clears the bitmap and resets the entire drawing context.
     sizeCanvas(layer, width, height, pixelRatio);
+    setThinnestLine(pixelRatio);
     const context = layer.getContext("2d");
     if (state.liveMeasurePayloads) {
         paintLiveMeasureTiles(context, layer, state, width, height, pixelRatio);
@@ -3952,7 +4008,7 @@ function getBarlineSpan(line, scene, width, staffSpace) {
  */
 function getRepeatSignShape(line, scene, width, staffSpace) {
     const heavyWidth = staffSpace * repeatHeavyLineInStaffSpaces;
-    const thinWidth = Math.max(staffSpace * repeatThinLineInStaffSpaces, ruledLineMinimumPixels);
+    const thinWidth = Math.max(staffSpace * repeatThinLineInStaffSpaces, thinnestLinePixels);
     const gap = staffSpace * repeatLineGapInStaffSpaces;
     const thinToDot = staffSpace * repeatThinLineToDotInStaffSpaces;
     const dotRadius = Math.max(staffSpace * dotRadiusInStaffSpaces, dotMinimumRadiusPixels);
@@ -4865,8 +4921,12 @@ function drawNoteBody(
     }
 }
 
+function setThinnestLine(pixelRatio) {
+    thinnestLinePixels = Math.max(1, 1 / pixelRatio);
+}
+
 function getRuledLineWidth(staffSpace) {
-    return Math.max(ruledLineMinimumPixels, staffSpace * ruledLineInStaffSpaces);
+    return Math.max(thinnestLinePixels, staffSpace * ruledLineInStaffSpaces);
 }
 
 // Closer than this, two X of a scene are one place whose sums were rounded differently.
@@ -4940,7 +5000,7 @@ function drawNoteHead(context, note, width, height, staffSpace, colorOverride, p
         const { radiusX: openingRadiusX, radiusY: openingRadiusY, rotation } = head.opening;
         const openingLength = Math.min(
             staffSpace * openingRadiusX,
-            (staffSpace * head.openingRoom) - openHeadMinimumStrokePixels);
+            (staffSpace * head.openingRoom) - thinnestLinePixels);
         // Starts the opening on its own oval: an ellipse is otherwise joined to the one before it by a line.
         context.moveTo(x + (openingLength * Math.cos(rotation)), y + (openingLength * Math.sin(rotation)));
         context.ellipse(x, y, openingLength, staffSpace * openingRadiusY, rotation, 0, Math.PI * 2);

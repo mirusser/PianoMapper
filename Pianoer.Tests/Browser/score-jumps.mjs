@@ -134,7 +134,7 @@ try {
         "The run is graded on the jumps' order.");
 
     // Note checking without a run: the highlighted next key leads through the jumps.
-    await page.getByRole("button", { name: "Key options" }).click();
+    await page.locator(".piano-keyboard-card").getByRole("button", { name: "Options", exact: true }).click();
     await page.getByRole("checkbox", { name: "Highlight next keys", exact: true }).check();
     await setting.uncheck();
     await setting.check();

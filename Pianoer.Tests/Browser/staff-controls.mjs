@@ -336,41 +336,75 @@ const savedScoreBar = page => page.evaluate(() => {
     };
 });
 
-// Options stands left of Hide and opens under the heading, and the AI choice is as wide as the box above it. The key's own
-// fields need HTTPS, so AiScoreComponentsTests covers those.
+// The import and AI choice share the options under the heading, ahead of the key settings and the saved scores.
 const checkScoreOptions = async page => {
     const card = page.locator(".score-card");
-    const toggle = card.getByRole("button", { name: "Options", exact: true });
+    const toggle = card.getByRole("button", { name: "Import", exact: true });
     const content = card.locator("#score-options");
+    const file = content.locator("#score-file");
+    const originalInput = await file.elementHandle();
     assert.equal(await toggle.locator("svg.action-icon").count(), 1);
     for (const isOpen of [false, true]) {
         assert.equal(await toggle.getAttribute("aria-expanded"), String(isOpen));
-        assert.equal(await content.count(), isOpen ? 1 : 0);
-        for (const [width, height] of [...portrait, ...landscape, [1280, 900], [1920, 1080]]) {
+        assert.equal(await content.isVisible(), isOpen);
+        assert.equal(await content.locator(".score-drop-zone").isVisible(), isOpen);
+        assert.equal(await content.locator(".ai-import-choice").isVisible(), isOpen);
+        for (const [width, height] of [...portrait, [500, 800], ...landscape, [1280, 900], [1920, 1080]]) {
             await page.setViewportSize({ width, height });
             const at = `with the options ${isOpen ? "open" : "closed"} at ${width} px`;
-            const { heading, options, hide, title, box, search, zone, choice, isCut, overflow } = await card.evaluate(element => {
+            const { heading, options, hide, title, box, search, zone, choice, key, field, remember, submit, borders, isCut, overflow } = await card.evaluate(element => {
                 const box = selector => element.querySelector(selector)?.getBoundingClientRect().toJSON();
                 const parts = [...element.querySelectorAll(":scope > summary :is(h2, button)")];
+                const style = getComputedStyle(element.querySelector("#score-options"));
                 return {
                     heading: box("summary"), title: box("h2"), options: box("summary [aria-controls='score-options']"),
                     hide: box(".panel-hide-button"), box: box("#score-options"), search: box(".saved-score-search"),
                     zone: box(".score-drop-zone"), choice: box(".ai-import-choice"),
+                    key: box(".ai-key") ?? box("#score-options > .control-note"),
+                    field: box(".ai-key label.ai-key-field"), remember: box(".ai-key .control-checkbox"), submit: box(".ai-key button[type='submit']"),
+                    borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
                     isCut: parts.some(part => part.scrollWidth > part.clientWidth), overflow: document.documentElement.scrollWidth - innerWidth,
                 };
             });
             const middle = part => part.top + part.height / 2;
             assert.ok([title, hide].every(part => Math.abs(middle(part) - middle(options)) < 1), `The heading is one line ${at}.`);
             assert.ok(title.right < options.left && options.right <= hide.left && !isCut && overflow <= 0, `The heading fits ${at}.`);
-            assert.ok(options.height >= (width < 1280 ? 44 : 32), `Options is easy to hit ${at}.`);
-            assert.ok(Math.abs(choice.left - zone.left) < 1 && Math.abs(choice.right - zone.right) < 1 && choice.top > zone.bottom,
-                `The AI choice stands under the box, as wide as it ${at}.`);
-            assert.ok(!box || (box.top >= heading.bottom - 1 && box.bottom < search.top), `The options stand between the heading and the search ${at}.`);
+            assert.ok(options.height >= (width < 1280 ? 44 : 32), `Import is easy to hit ${at}.`);
+            if (isOpen) {
+                assert.ok(Math.abs(choice.left - zone.left) < 1 && Math.abs(choice.right - zone.right) < 1 && choice.top > zone.bottom,
+                    `The AI choice stands under the box, as wide as it ${at}.`);
+                assert.ok(key && key.top > choice.bottom, `The key settings follow the import controls ${at}.`);
+                assert.ok(box.top >= heading.bottom - 1 && box.bottom < search.top, `The options stand between the heading and the search ${at}.`);
+                assert.ok(choice.height >= 44, `The AI choice is easy to tap ${at}.`);
+                if (width <= 960) {
+                    assert.deepEqual(borders, ["0px", "0px", "1px", "0px"], `A divider follows the import controls ${at}.`);
+                    assert.ok(Math.abs(zone.left - search.left) < 1 && Math.abs(zone.right - search.right) < 1,
+                        `The import and search share the card's full width ${at}.`);
+                } else {
+                    assert.deepEqual(borders, ["1px", "1px", "1px", "1px"], `The desktop import box keeps its border ${at}.`);
+                }
+                if (field && remember && submit) {
+                    if (width <= 672) {
+                        assert.ok(Math.abs(field.width - key.width) < 1 && remember.top > field.bottom, `The key field fills its own row ${at}.`);
+                        if (width <= 352) {
+                            assert.ok(submit.top > remember.bottom && Math.abs(remember.width - submit.width) < 1, `The key actions fill two rows ${at}.`);
+                        } else {
+                            assert.ok(Math.abs(remember.top - submit.top) < 1 && Math.abs(remember.left - key.left) < 1 &&
+                                Math.abs(submit.right - key.right) < 1, `The key actions fill one row ${at}.`);
+                        }
+                    } else {
+                        assert.ok([remember, submit].every(part => Math.abs(part.top - field.top) < 1), `The key controls share one row ${at}.`);
+                    }
+                }
+            }
         }
         await toggle.click();
-        assert.ok(await card.evaluate(element => element.open), "Options does not fold the card.");
+        assert.ok(await card.evaluate(element => element.open), "Import does not fold the card.");
     }
-    await content.waitFor({ state: "detached" });
+    await content.waitFor({ state: "hidden" });
+    assert.ok(await file.evaluate((current, original) => current === original, originalInput),
+        "Closing Import keeps the same file input mounted.");
+    await originalInput.dispose();
 };
 
 // The text about a graph opens from the icon left of Hide, between the heading and the graph, by mouse, finger and keyboard.
@@ -667,8 +701,8 @@ const phoneSizes = [...portrait, [568, 320], ...landscape];
 const checkPianoHeader = async (page, width, touch) => {
     const card = page.locator('details[aria-labelledby="full-piano-keyboard-heading"]');
     const heading = card.locator(":scope > summary");
-    const options = heading.getByRole("button", { name: "Key options" });
-    assert.equal(await options.count(), 1, "Key options belongs to the piano heading.");
+    const options = heading.getByRole("button", { name: "Options", exact: true });
+    assert.equal(await options.count(), 1, "The piano's options open from its heading.");
     assert.equal(await options.locator("svg.action-icon").count(), 1);
     assert.equal(await card.locator(".panel-description").count(), 0, "The piano has no separate options row.");
     const boxes = await heading.evaluate(header => {
@@ -690,13 +724,13 @@ const checkPianoHeader = async (page, width, touch) => {
     });
     const { options: button, hide, heading: frame, title, keys, navigations } = boxes;
     const middle = box => box.top + box.height / 2;
-    assert.ok(Math.abs(middle(button) - middle(hide)) < 1, `Key options shares the Hide row at ${width} px.`);
+    assert.ok(Math.abs(middle(button) - middle(hide)) < 1, `Options shares the Hide row at ${width} px.`);
     assert.ok(button.left >= frame.left && hide.right <= frame.right + 1 && !boxes.cut && boxes.overflow <= 0, `The keyboard header fits at ${width} px.`);
     // One of the two rows that name the keys in view: under the keys on a phone, else in the heading.
     assert.deepEqual(navigations.map(row => row.isInHeading), [!touch], `The range and its arrows are there once at ${width} px.`);
     const [{ range, arrows }] = navigations;
     if (touch) {
-        assert.ok(button.height >= 44, `Key options is easy to tap at ${width} px.`);
+        assert.ok(button.height >= 44, `Options is easy to tap at ${width} px.`);
         assert.ok(title.height < 30 && frame.height <= 45, `The heading keeps to one line at ${width} px.`);
         const at = `at ${width} px: ${JSON.stringify({ keys, range, arrows })}`;
         assert.equal(arrows.length, 2, `Both arrows are there ${at}`);
@@ -704,17 +738,17 @@ const checkPianoHeader = async (page, width, touch) => {
             `The range and its arrows share a row under the keys ${at}`);
         assert.ok(Math.abs(range.left - keys.left) < 1 && Math.abs(arrows[1].right - keys.right) < 1, `The row is as wide as the keys ${at}`);
     } else {
-        assert.ok([range, ...arrows].every(part => Math.abs(middle(part) - middle(button)) < 1), `The range and its arrows are in line with Key options at ${width} px.`);
+        assert.ok([range, ...arrows].every(part => Math.abs(middle(part) - middle(button)) < 1), `The range and its arrows are in line with Options at ${width} px.`);
     }
 };
 
 const checkPiano = async page => {
     const card = page.locator('details[aria-labelledby="full-piano-keyboard-heading"]');
-    const toggle = card.getByRole("button", { name: "Key options" });
+    const toggle = card.getByRole("button", { name: "Options", exact: true });
     await toggle.waitFor({ timeout: 60000 });
     await checkPianoHeader(page, 360, true);
     await toggle.click();
-    assert.equal(await card.evaluate(element => element.open), true, "Opening Key options leaves the keyboard panel open.");
+    assert.equal(await card.evaluate(element => element.open), true, "Opening Options leaves the keyboard panel open.");
     for (const names of ["Off", "All notes", "All notes with octaves", "C notes with octaves"]) {
         await page.getByRole("combobox", { name: "Show note names" }).click();
         await page.getByRole("option", { name: names, exact: true }).click();
@@ -724,7 +758,7 @@ const checkPiano = async page => {
             await checkPianoHeader(page, width, true);
             const options = await rowsIn(page, "#piano-key-options .view-option-controls");
             assertRowsFill(options, at);
-            assert.equal(options.rows.flatMap(row => row.texts).length, 3);
+            assert.deepEqual(options.rows.map(row => row.texts.length), [1, 1, 1, 1], `Every option has its own row, as in Staff view ${at}.`);
             assert.equal(await page.locator("#piano-key-options .dropdown-select-label").evaluate(label => label.scrollWidth > label.clientWidth),
                 false, `The chosen note names are not cut off ${at}.`);
         }
@@ -792,7 +826,7 @@ const checkRunButtons = async page => {
         }
     };
 
-    const keyOptions = page.getByRole("group", { name: "Key options", exact: true });
+    const keyOptions = page.getByRole("group", { name: "88-key piano options", exact: true });
     const keyHint = keyOptions.getByRole("checkbox", { name: "Highlight next keys", exact: true });
     const nextKeys = page.locator(".piano-key-next");
     const checkKeyHint = async expected => {
@@ -1091,11 +1125,12 @@ const phone = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch:
 
 // A computer keeps the buttons of these cards as wide as their texts.
 const checkCardsOnComputer = async page => {
-    const keyOptions = () => page.getByRole("button", { name: "Key options" }).evaluate(button => {
+    const toggle = page.locator(".piano-keyboard-card").getByRole("button", { name: "Options", exact: true });
+    const keyOptions = () => toggle.evaluate(button => {
         const { left, width, height } = button.getBoundingClientRect();
         return { left, width, height };
     });
-    await page.getByRole("button", { name: "Key options" }).click({ timeout: 60000 });
+    await toggle.click({ timeout: 60000 });
     await page.getByRole("checkbox", { name: "Highlight next keys", exact: true }).check();
     await checkPianoHeader(page, 1280, false);
     const before = await keyOptions();
@@ -1242,7 +1277,7 @@ const checkStaffView = async state => {
 
     for (const [width, height] of [...portrait, ...landscape]) {
         await page.setViewportSize({ width, height });
-        const { rows, switches, themeButtons, buttons, overflow } = await page.evaluate(() => {
+        const { rows, switches, themeButtons, buttons, fields, overflow } = await page.evaluate(() => {
             const panel = document.querySelector("#grand-staff-view-options").getBoundingClientRect();
             const parts = [...document.querySelector(".staff-view-options").children].filter(part => part.checkVisibility());
             const rows = parts.map(part => {
@@ -1259,11 +1294,15 @@ const checkStaffView = async state => {
                 const { left, width, height } = button.getBoundingClientRect();
                 return { left, width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
             });
-            return { rows, switches, themeButtons, buttons, overflow: document.documentElement.scrollWidth - innerWidth };
+            const fields = parts.filter(part => !part.classList.contains("control-checkbox")).map(part => {
+                const { left, right, height } = part.lastElementChild.getBoundingClientRect();
+                return [left, right, height].map(Math.round).join();
+            });
+            return { rows, switches, themeButtons, buttons, fields, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
-        assert.equal(rows.length, state === "free staff" ? 11 : 10, `Every Staff view setting has its own row ${at}.`);
+        assert.equal(rows.length, state === "free staff" ? 12 : 11, `Every Staff view setting has its own row ${at}.`);
         assert.ok(rows.every((row, i) => Math.abs(row.left) < 1 && Math.abs(row.right) < 1 &&
             (i === 0 || row.top >= rows[i - 1].bottom - 0.5)), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
         const labels = ["Note names", "Simple note names", "Fingering", "Simple fingering", "Note lengths", "Beat lines", "Metronome"];
@@ -1274,6 +1313,8 @@ const checkStaffView = async state => {
         assert.ok(switches.every(item => item.height >= 44 && item.height < 50 && item.switchWidth >= 36 && item.right < 10),
             `Every switch is at the right of a touch-sized row ${at}: ${JSON.stringify(switches)}`);
         assert.ok(themeButtons.length === 2 && themeButtons.flat().every(size => size >= 44), `The theme choices are easy to hit ${at}.`);
+        // Staff theme, Staff size, Tempo, and Octave or Measures per page.
+        assert.deepEqual(fields, Array(4).fill(fields[0]), `The fields have one size and place ${at}.`);
         assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
         if (state === "free staff") {
             assert.deepEqual(buttons.map(({ name, title, text }) => [name, title, text]),
@@ -1399,6 +1440,7 @@ const checkGrandStaffTransport = async () => {
     }
     await page.getByRole("button", { name: "Unload score" }).click();
     await page.waitForFunction(() => document.querySelector(".staff-transport-play").disabled);
+    await page.locator('[aria-controls="score-options"]').click();
     await page.locator("#score-file").setInputFiles(new URL("../Fixtures/grand-staff-demo.musicxml", import.meta.url).pathname);
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
     const save = page.getByRole("button", { name: "Save score", exact: true });

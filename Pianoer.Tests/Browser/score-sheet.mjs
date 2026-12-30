@@ -152,6 +152,13 @@ const checkSheet = async size => {
     }
     assert.deepEqual(labels.map(label => label.height), [labelHeight, labelHeight]);
     assert.deepEqual(statuses, ["Current"]);
+    assert.deepEqual(
+        await page.locator(".score-row-label > span:first-child").evaluateAll(ranges => ranges.map(range => {
+            const word = range.querySelector(".score-row-label-spoken");
+            return [range.textContent, range.lastChild.textContent, getComputedStyle(word).clipPath];
+        })),
+        [["Measures 1–5", "1–5", "inset(50%)"], ["Measures 6–10", "6–10", "inset(50%)"]],
+        `The numbers show and only a screen reader gets the word ${at}`);
 
     // The whole sheet scrolls in one piece, up to its other edge.
     assert.equal(sheet.left, 0);

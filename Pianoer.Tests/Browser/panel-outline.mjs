@@ -17,6 +17,9 @@ const open = async ([width, height, options], isShown = true) => {
     const context = await browser.newContext({ ...options, viewport: { width, height }, ignoreHTTPSErrors: true });
     await context.addInitScript(choices => {
         localStorage.setItem("pianomapper-panel-visibility-v1", choices);
+        // Opening a score scrolls to the staff. The page has to stand still for the pictures: while it moves, Chromium can show
+        // the page's own colour where the next part is not drawn yet.
+        window.scrollTo = () => {};
     }, JSON.stringify(Object.fromEntries(panels.map(panel => [panel, isShown]))));
     const page = await context.newPage();
     await page.goto(url);
@@ -91,13 +94,21 @@ const checkStrings = async (size, { left, right }) => {
         }
     }
 
-    // Nothing that a panel holds stands on its strings.
+    // Nothing that a panel holds stands on its strings. What is in a scroll box, such as the saved scores or the piano's keys,
+    // counts only as far as the box shows it: the rest has a place on the page too, but cannot be seen there.
     const covered = await page.locator(".settings-card").evaluateAll((cards, heights) => cards.flatMap(card => {
         const edge = card.getBoundingClientRect();
         return [...card.querySelectorAll("*")].filter(element => element.checkVisibility()).filter(element => {
-            const { left, right, bottom, width } = element.getBoundingClientRect();
-            const scroller = element.parentElement.closest(".full-piano-keyboard-scroll");
-            return width > 0 && !scroller && (left < edge.left + 7 && bottom > edge.bottom - heights.left ||
+            let { left, right, bottom, width } = element.getBoundingClientRect();
+            for (let box = element.parentElement; box !== card; box = box.parentElement) {
+                if (/auto|scroll/.test(getComputedStyle(box).overflow)) {
+                    const shown = box.getBoundingClientRect();
+                    left = Math.max(left, shown.left);
+                    right = Math.min(right, shown.right);
+                    bottom = Math.min(bottom, shown.bottom);
+                }
+            }
+            return width > 0 && (left < edge.left + 7 && bottom > edge.bottom - heights.left ||
                 right > edge.right - 7 && bottom > edge.bottom - heights.right || bottom > edge.bottom - 7);
         }).map(element => `${card.querySelector("h2").textContent}: ${element.className || element.tagName}`);
     }), { left: left.side, right: right.side });

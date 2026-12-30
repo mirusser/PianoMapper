@@ -153,8 +153,19 @@ public sealed class PianoCanvasTests
         string html = await RenderCanvasAsync(isScoreView: isScoreView, rowStatuses: isScoreView ? ("Current", "Look ahead") : null);
 
         Match sheet = Assert.Single(Regex.Matches(
-            html, "<div class=\"score-sheet score-sheet-light\">.*</canvas>.*</canvas>", RegexOptions.Singleline));
+            html, "<div class=\"score-sheet score-sheet-light\"[^>]*>.*</canvas>.*</canvas>", RegexOptions.Singleline));
         Assert.Equal(expectedLabels, Regex.Count(sheet.Value, "<div class=\"score-row-label"));
+    }
+
+    /// <summary>An upright phone's sheet is wider than the screen, and app.css makes it narrower with the staff.</summary>
+    [Theory]
+    [InlineData(100, "1")]
+    [InlineData(75, "0.75")]
+    public async Task PianoCanvas_StaffSize_GivesTheSheetItsScale(int staffSize, string expectedScale)
+    {
+        string html = await RenderCanvasAsync(staffSize: staffSize);
+
+        Assert.Contains($"style=\"--staff-scale: {expectedScale}\"", html, StringComparison.Ordinal);
     }
 
     /// <summary>The page remembers the choice, so the staff opens with it.</summary>
@@ -175,6 +186,14 @@ public sealed class PianoCanvasTests
         string html = await RenderCanvasAsync(showsKeyboard: true, keyLabels: KeyLabelMode.CNotes);
 
         Assert.Equal(8, Regex.Count(html, "class=\"piano-key-label\""));
+    }
+
+    [Fact]
+    public async Task PianoCanvas_KeyWidth_WidensThePianosKeys()
+    {
+        string html = await RenderCanvasAsync(showsKeyboard: true, keyWidthPercent: 200);
+
+        Assert.Contains("style=\"--key-width: 2\"", html, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -207,6 +226,21 @@ public sealed class PianoCanvasTests
         Match label = Assert.Single(Regex.Matches(
             html, "<div class=\"score-row-label score-row-label-current\">.*?</div>", RegexOptions.Singleline));
         Assert.Contains("<span class=\"score-row-status\">Current</span>", label.Value, StringComparison.Ordinal);
+    }
+
+    /// <summary>Only the numbers are in sight, and bare numbers say nothing to a screen reader, so it is told what they count.</summary>
+    [Fact]
+    public async Task PianoCanvas_ScoreRows_ShowTheMeasureNumbersAndSpeakTheWord()
+    {
+        string html = System.Net.WebUtility.HtmlDecode(
+            await RenderCanvasAsync(isScoreView: true, rowStatuses: ("Current", "Look ahead")));
+
+        Assert.Equal(
+            ["1–5", "6–10"],
+            Regex.Matches(html, "<span><span class=\"score-row-label-spoken\">Measures </span>(?<shown>[^<]*)</span>")
+                .Select(label => label.Groups["shown"].Value));
+        Assert.Contains("aria-label=\"Grand staff for the loaded score, Measures 1–5, Current\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Grand staff for the loaded score, Measures 6–10, Look ahead\"", html, StringComparison.Ordinal);
     }
 
     /// <summary>The countdown stands where the first row's status was, which would show past its round ends.</summary>
@@ -276,7 +310,9 @@ public sealed class PianoCanvasTests
         (string Upper, string Lower)? rowStatuses = null,
         string? panelContent = null,
         bool isLightMode = true,
-        KeyLabelMode keyLabels = KeyLabelMode.None)
+        KeyLabelMode keyLabels = KeyLabelMode.None,
+        int staffSize = 100,
+        int keyWidthPercent = FullPianoKeyboard.NormalKeyWidthPercent)
     {
         await using var services = new ServiceCollection()
             .AddLogging()
@@ -289,7 +325,9 @@ public sealed class PianoCanvasTests
             {
                 [nameof(PianoCanvas.ShowsKeyboard)] = showsKeyboard,
                 [nameof(PianoCanvas.IsLightMode)] = isLightMode,
+                [nameof(PianoCanvas.StaffSize)] = staffSize,
                 [nameof(PianoCanvas.KeyLabels)] = keyLabels,
+                [nameof(PianoCanvas.KeyWidthPercent)] = keyWidthPercent,
                 [nameof(PianoCanvas.ShowsWaveform)] = showsWaveform,
                 [nameof(PianoCanvas.ShowsFrequencySpectrum)] = showsFrequencySpectrum,
                 [nameof(PianoCanvas.IsScoreView)] = isScoreView,
@@ -297,8 +335,8 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.AutoNextSecondsRemaining)] = autoNextSecondsRemaining,
                 [nameof(PianoCanvas.AutoNextSeconds)] = autoNextSeconds,
                 [nameof(PianoCanvas.AutoRestart)] = autoRestart,
-                [nameof(PianoCanvas.PrimaryScoreRangeLabel)] = rowStatuses is null ? null : "Measures 1–5",
-                [nameof(PianoCanvas.SecondaryScoreRangeLabel)] = rowStatuses is null ? null : "Measures 6–10",
+                [nameof(PianoCanvas.PrimaryScoreRangeLabel)] = rowStatuses is null ? null : "1–5",
+                [nameof(PianoCanvas.SecondaryScoreRangeLabel)] = rowStatuses is null ? null : "6–10",
                 [nameof(PianoCanvas.PrimaryScoreRowStatus)] = rowStatuses?.Upper,
                 [nameof(PianoCanvas.SecondaryScoreRowStatus)] = rowStatuses?.Lower,
                 [nameof(PianoCanvas.PanelContent)] = (RenderFragment)(builder => builder.AddMarkupContent(0, panelContent)),

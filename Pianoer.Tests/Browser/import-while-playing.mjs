@@ -52,7 +52,13 @@ const open = async () => {
     return { context, page, answer };
 };
 
-const chooseFile = (page, file) => page.locator(".score-drop-zone input[type=file]").setInputFiles(file);
+const chooseFile = async (page, file) => {
+    const options = page.locator('[aria-controls="score-options"]');
+    if (await options.getAttribute("aria-expanded") === "false") {
+        await options.click();
+    }
+    await page.locator(".score-drop-zone input[type=file]").setInputFiles(file);
+};
 const chooseImage = page => chooseFile(page, { name: "clean.png", mimeType: "image/png", buffer: readFileSync(fixture("clean.png")) });
 const loadedTitle = async page => {
     const heading = page.locator(".loaded-score-card > summary > span").first();
@@ -93,6 +99,8 @@ try {
         const before = await loadedTitle(page);
         await chooseImage(page);
         await page.locator(".score-import-cancel").waitFor();
+        await page.locator('[aria-controls="score-options"]').click();
+        await page.locator("#score-options").waitFor({ state: "hidden" });
         await run.start(page);
         await page.waitForTimeout(1500);
         assert.ok(await run.isRunning(page), `${run.name} runs during the import`);
