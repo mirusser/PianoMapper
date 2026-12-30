@@ -266,6 +266,16 @@ public sealed class PianoCanvasTests
         Assert.Equal(header, html.LastIndexOf("class=\"visualization-panel-header grand-staff-header\"", StringComparison.Ordinal));
     }
 
+    /// <summary>The page shows no title over the staff's buttons, but screen readers still find and name the panel by it.</summary>
+    [Fact]
+    public async Task PianoCanvas_Rendered_NamesTheStaffsPanelByItsHeading()
+    {
+        string html = await RenderCanvasAsync();
+
+        Assert.Contains("aria-labelledby=\"piano-view-heading\"", html, StringComparison.Ordinal);
+        Assert.Contains("<h2 id=\"piano-view-heading\">Grand staff</h2>", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PianoCanvas_Rendered_LeavesShowingPanelsToThePanelMenu()
     {

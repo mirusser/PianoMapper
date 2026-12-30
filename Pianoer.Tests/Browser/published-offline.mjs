@@ -93,7 +93,7 @@ try {
     const offlineFonts = await page.evaluate(async () => [...await document.fonts.ready].map(font => ({
         family: font.family.replaceAll('"', ""), status: font.status,
     })));
-    for (const [family, count] of [["PianoER Title", 1], ["PianoER Notation", 4], ["PianoER Music", 1], ["PianoER Symbols", 1]]) {
+    for (const [family, count] of [["PianoER Title", 1], ["PianoER Piece", 1], ["PianoER Notation", 4], ["PianoER Music", 1], ["PianoER Symbols", 1]]) {
         assert.deepEqual(offlineFonts.filter(font => font.family === family).map(font => font.status), Array(count).fill("loaded"),
             `${family} is available offline.`);
     }

@@ -11,6 +11,16 @@
     descent-override: 29.9%;
 }
 
+/* Figtree Italic at weight 600 with the flat, natural and sharp of the staff's music font, for the title above the staff
+   (fonts/pianoer-piece.LICENSE.txt). */
+@font-face {
+    font-family: "PianoER Piece";
+    src: url("../fonts/pianoer-piece.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: italic;
+    font-display: block;
+}
+
 :root {
     /* How far content stands in from the screen, from the card around it, and from a box inside that card. */
     --page-inset: clamp(0.25rem, 0.75vw, 0.75rem);
@@ -552,9 +562,8 @@ p {
     margin-bottom: 0.85rem;
 }
 
-/* On a phone the metronome is as tall as the capitals of the title beside it. */
+/* On a phone the metronome is as tall as the capitals of a title. */
 .control-card-heading h2,
-.visualization-panel-header h2,
 .staff-metronome {
     font-family: "PianoER Title", Inter, ui-sans-serif, system-ui, sans-serif;
 }
@@ -646,7 +655,8 @@ p {
 
 .midi-status-announcement,
 .score-auto-next-announcement,
-.score-row-label-spoken {
+.score-row-label-spoken,
+.grand-staff-header h2 {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3269,10 +3279,16 @@ kbd {
     white-space: nowrap;
 }
 
+/* A long title is only cut off sideways: accents and tails stand out of its line. A j at the start has room for its tail. */
 .piece-heading > h2 {
+    overflow: clip visible;
+    margin-left: -0.2em;
+    padding-left: 0.2em;
     color: #fff8ff;
+    font-family: "PianoER Piece", Inter, ui-sans-serif, system-ui, sans-serif;
     font-size: 1.35rem;
-    font-weight: 800;
+    font-style: italic;
+    font-weight: 600;
     line-height: 1.55rem;
 }
 
@@ -3293,40 +3309,30 @@ kbd {
     margin: 0;
 }
 
-.visualization-panel-header h2 {
-    margin: 0;
-    font-size: 1.1rem;
-    font-weight: 800;
-    line-height: 1.5rem;
-}
-
-/* Keep the staff configuration and run readout in a stable row. On wide screens the transport joins that row. */
+/* A short line says what is on the staff and how the run goes, over the buttons: the run's from the left edge, the staff's at
+   the right one. The line is as tall without a grade, so the staff never moves. A full window has all of it in one row. */
 .grand-staff-header {
     position: relative;
     display: grid;
+    grid-template-rows: 1.2rem auto;
     grid-template-columns: max-content minmax(0, 1fr) max-content;
     gap: 0.55rem 0.85rem;
 }
 
 .grand-staff-header > .visualization-panel-title,
-.grand-staff-header .run-bar {
+.grand-staff-header .run-bar,
+.grand-staff-header > .controls {
     display: contents;
 }
 
-.grand-staff-header h2 {
+.grand-staff-header .panel-context {
     grid-row: 1;
     grid-column: 1;
 }
 
-.grand-staff-header > .controls,
-.grand-staff-header > .panel-context {
-    grid-row: 1;
+.grand-staff-header > .controls > .controls {
+    grid-row: 2;
     grid-column: 3;
-    justify-self: end;
-}
-
-.grand-staff-header > .controls {
-    flex: none;
 }
 
 .staff-header-tools {
@@ -3425,7 +3431,7 @@ kbd {
 
 .run-bar-actions {
     grid-row: 2;
-    grid-column: 1 / -1;
+    grid-column: 1 / 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -3444,8 +3450,9 @@ kbd {
 }
 
 /* The command and the playback controls take one row whatever the command says, so the staff stays at one height from free
-   play to a loaded score or an exercise. Where an exercise's name has no room, its button does without. */
-@media (max-width: 44rem) {
+   play to a loaded score or an exercise. Where an exercise's name has no room, its button does without: in a narrow window, and
+   in one that just has room for the staff's own buttons in that row. */
+@media (max-width: 44rem), (56rem < width <= 64rem) {
     .run-bar-command-long {
         display: none;
     }
@@ -3733,12 +3740,12 @@ kbd {
     }
 }
 
-/* There, and in a window with no room for it after the tempo, the metronome stands in the header's top right corner, as
-   tall as the capitals of its title. */
+/* There, and in a window with no room for it after the tempo, the metronome stands in the header's top right corner, on the
+   line of what is on the staff. */
 @media (max-width: 37.5rem), (max-width: 60rem) and (pointer: coarse) {
     .staff-metronome {
         position: absolute;
-        top: 0;
+        top: -0.17rem;
         right: 0;
         width: auto;
         min-height: 0;
@@ -3778,37 +3785,37 @@ kbd {
     }
 }
 
-/* What else stands in that corner keeps clear of the metronome. */
+/* The latest grade stands in that corner too, clear of the metronome. */
 @media (max-width: 32rem) {
-    .grand-staff-header:has(.staff-metronome) .run-bar-progress {
-        margin-right: 1.5rem;
+    .grand-staff-header:has(.staff-metronome) .run-bar-readout {
+        margin-right: 1.6rem;
     }
 }
 
-@media (32rem < width <= 37.5rem), (32rem < width <= 60rem) and (pointer: coarse) {
-    .grand-staff-header:has(.staff-metronome) .panel-context {
-        margin-right: 1.5rem;
+/* The accuracy sums the grades up, and a small phone has no room for both. */
+@media (width < 24rem) {
+    .run-bar-grade:has(+ .run-bar-progress) {
+        display: none;
     }
 }
 
-@media (width > 110rem) {
+@media (width > 77rem) {
     .grand-staff-header {
-        /* The third column holds the longest grade, so the grades that follow one another start at one place. */
-        grid-template-columns: max-content minmax(0, 1fr) minmax(7rem, max-content) max-content;
+        /* The second column holds the longest grade, so the grades that follow one another start at one place. */
+        grid-template-rows: auto;
+        grid-template-columns: minmax(0, 1fr) minmax(7rem, max-content) max-content;
     }
 
     .run-bar-actions {
         grid-row: 1;
-        grid-column: 2;
+        grid-column: 1;
     }
 
-    .run-bar-readout {
+    .grand-staff-header > .controls {
+        display: flex;
+        flex: none;
+        grid-row: 1;
         grid-column: 3;
-    }
-
-    .grand-staff-header > .controls,
-    .grand-staff-header > .panel-context {
-        grid-column: 4;
     }
 }
 
@@ -5885,14 +5892,8 @@ kbd {
 
 /* In narrower windows and on the smallest phones on their side, give the staff-view buttons their own stable row. */
 @media (32rem < width <= 56rem) {
-    .grand-staff-header > .controls {
-        display: contents;
-    }
-
-    .grand-staff-header .panel-context {
-        grid-row: 1;
-        grid-column: 3;
-        justify-self: end;
+    .run-bar-actions {
+        grid-column: 1 / -1;
     }
 
     .grand-staff-header > .controls > .controls {
@@ -5900,22 +5901,11 @@ kbd {
         grid-column: 1 / -1;
         justify-self: end;
     }
-
 }
 
 /* A phone on its side has the tempo in Staff view, which leaves room for all the header's buttons on one row: the run's and
    the playback's share what the staff's leave them. An exercise's name has no room there. */
 @media (40rem <= width <= 60rem) and (pointer: coarse) {
-    .grand-staff-header > .controls {
-        display: contents;
-    }
-
-    .grand-staff-header .panel-context {
-        grid-row: 1;
-        grid-column: 3;
-        justify-self: end;
-    }
-
     .grand-staff-header > .controls > .controls {
         grid-row: 2;
         grid-column: 3;
@@ -6333,47 +6323,20 @@ kbd {
     }
 
     .piece-heading > h2 {
-        font-size: 1.1rem;
+        font-size: 1.15rem;
         line-height: 1.35rem;
     }
 
-    /* Keep the count-in and the grade in two fixed rows. The practice and transport controls fill the width below them. */
+    /* The practice and transport controls fill the width below the line with the count-in and the grade. */
     .grand-staff-header {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-rows: auto 1.2rem;
+        grid-template-rows: 1.2rem;
         gap: 0 0.85rem;
         align-items: center;
     }
 
-    .grand-staff-header .run-bar-readout,
-    .grand-staff-header > .controls {
-        display: contents;
-    }
-
-    .grand-staff-header .panel-context,
-    .grand-staff-header .run-bar-grade {
-        grid-row: 2;
-    }
-
-    .grand-staff-header .panel-context {
-        grid-column: 1;
-        justify-self: start;
-    }
-
-    .grand-staff-header .run-bar-progress,
-    .grand-staff-header .run-bar-grade {
-        grid-column: 2;
-        justify-self: end;
-        min-width: 0;
-    }
-
-    .grand-staff-header .run-bar-progress {
-        grid-row: 1;
-    }
-
     .grand-staff-header .run-bar-actions {
-        grid-row: 3;
         grid-column: 1 / -1;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -6403,7 +6366,7 @@ kbd {
 
     .grand-staff-header > .controls > .controls {
         display: grid;
-        grid-row: 4;
+        grid-row: 3;
         grid-column: 1 / -1;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: stretch;
@@ -6753,6 +6716,7 @@ kbd {
 @media (max-width: 60rem) {
     .staff-full-screen .staff-metronome {
         position: relative;
+        top: 0;
         grid-area: 1 / 3;
         width: 2.75rem;
         height: 2.75rem;
@@ -6840,7 +6804,7 @@ kbd {
         justify-content: center;
         gap: 0 0.35rem;
         min-width: 0;
-        margin-top: 0.25rem;
+        margin: 0.25rem 0 0;
         padding-inline: 0.25rem;
         font-size: 0.72rem;
         line-height: 1.2;

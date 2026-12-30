@@ -534,7 +534,7 @@ const checkOtherPages = async () => {
 
 try {
     // One page at a time: when several load at once, some never get past "Loading Pianoer…".
-    for (const size of [[320, 640, touch], [540, 800, touch], ...windows, [1920, 1080]]) {
+    for (const size of [[320, 640, touch], [540, 800, touch], ...windows, [1100, 900], [1920, 1080]]) {
         await checkStaffKeepsItsPlace(size);
     }
     for (const size of windows) {

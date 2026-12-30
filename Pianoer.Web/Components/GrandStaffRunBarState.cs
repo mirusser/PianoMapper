@@ -43,7 +43,7 @@ internal sealed record GrandStaffRunBarInput
 }
 
 /// <summary>
-/// The run bar beside the grand staff's heading: the latest grade of the run on the staff and one command (start or end),
+/// The run bar in the grand staff's header: the latest grade of the run on the staff and one command (start or end),
 /// so a learner whose eyes are on the staff never has to look for the page's status or the cards.
 /// </summary>
 /// <param name="Progress">

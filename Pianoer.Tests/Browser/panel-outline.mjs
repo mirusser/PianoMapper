@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-// The fine line over every panel, the strings in the lower corners of an open one, and the font of the panels' titles.
+// The fine line over every panel, the strings in the lower corners of an open one, the font of the panels' titles, and the one of
+// the title above the staff.
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
 assert.ok(url, "Set PIANOMAPPER_URL to a running Pianoer, also the one that make starts.");
 const touch = { isMobile: true, hasTouch: true };
 const titleFont = "PianoER Title";
+const pieceFont = "PianoER Piece";
+// Letters of the languages that titles come in, and the signs of the exercises' names.
+const letters = "jazz, Żal, ŻÓŁĆ źdźbło, Święta noc, Dvořák, Příběh, Für Elise, Straße, Œuvre à l'été, Año, Ő, Ș – “Nº 5” · F♯ B♭ E♮";
 const panels = ["ImportedScore", "LoadedScore", "FreePlay", "Notation", "TimingAndMetronome", "PianoKeyboard",
     "NoteReadingExercise", "Progress", "Waveform", "FrequencySpectrum", "DeviceStorage"];
 
@@ -158,19 +162,50 @@ const checkLine = async () => {
 };
 
 // Each title is drawn in the font that comes with the app, letter by letter: what stands behind it in the list changes nothing.
-const readTitles = page => page.locator(".settings-card > summary > h2, .visualization-panel-header h2").evaluateAll((titles, font) =>
+const readTitles = (page, selector = ".settings-card > summary > h2", font = titleFont) => page.locator(selector).evaluateAll((titles, font) =>
     titles.filter(title => title.checkVisibility()).map(title => {
-        const { fontFamily, height } = getComputedStyle(title);
+        const { fontFamily, fontStyle, height } = getComputedStyle(title);
         const canvas = document.createElement("canvas").getContext("2d");
         const [serif, monospace] = ["serif", "monospace"].map(fallback => {
-            canvas.font = `700 100px "${font}", ${fallback}`;
+            canvas.font = `${fontStyle} 700 100px "${font}", ${fallback}`;
             return canvas.measureText(title.textContent).width;
         });
         return {
             name: title.textContent, height, isOwnFont: fontFamily.startsWith(`"${font}"`) && serif === monospace &&
                 [...document.fonts].some(face => face.family.includes(font) && face.status === "loaded"),
         };
-    }), titleFont);
+    }), font);
+// The letters that the box of a title cuts, on its left, upper or lower side.
+const measureCutLetters = title => {
+    const style = getComputedStyle(title);
+    const canvas = document.createElement("canvas").getContext("2d");
+    canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const [line, left] = [style.lineHeight, style.paddingLeft].map(Number.parseFloat);
+    return [...title.textContent].filter(letter => {
+        const ink = canvas.measureText(letter);
+        const baseline = (line + ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2;
+        const over = style.overflowY === "visible" ? [] : [ink.actualBoundingBoxAscent - baseline, ink.actualBoundingBoxDescent - (line - baseline)];
+        return Math.max(ink.actualBoundingBoxLeft - left, ...over) > 0.5;
+    });
+};
+// The title above the staff, with an exercise on the staff. Its space is as high as it was without one, in any font, and so
+// the staff keeps its place.
+const checkPieceTitle = async (page, isOwnFont, at) => {
+    const measure = () => page.evaluate(() => [".piece-heading", ".visualization-panel"].map(selector => {
+        const { top, height } = document.querySelector(selector).getBoundingClientRect();
+        return selector === ".piece-heading" ? height : top + scrollY;
+    }));
+    const before = await measure();
+    await page.locator(".run-bar-command").evaluate(button => button.click());
+    const title = page.locator(".piece-heading > h2");
+    await title.waitFor();
+    assert.equal(await title.evaluate(title => getComputedStyle(title).fontStyle), "italic");
+    await title.evaluate((title, letters) => { title.textContent = letters; }, letters);
+    const [read] = await readTitles(page, ".piece-heading > h2", pieceFont);
+    assert.equal(read.isOwnFont, isOwnFont, `The title above the staff ${isOwnFont ? "has every letter in its own font" : "goes without its font"} ${at}.`);
+    assert.deepEqual(await measure(), before, `The title above the staff moves nothing ${at}.`);
+    assert.deepEqual(await title.evaluate(measureCutLetters), [], `The title above the staff shows its letters whole ${at}.`);
+};
 const checkTitles = async () => {
     // Without a service worker, as on a phone behind the development server's certificate warning, and with every card hidden.
     const page = await open([360, 780, { ...touch, serviceWorkers: "block" }], false);
@@ -183,9 +218,10 @@ const checkTitles = async () => {
     }
     await page.keyboard.press("Escape");
     const titles = await readTitles(page);
-    assert.equal(titles.length, 11, "Every panel but Loaded score, which needs a score.");
+    assert.equal(titles.length, 10, "Every card but Loaded score, which needs a score.");
     assert.deepEqual(titles.filter(title => !title.isOwnFont), [], "Every title is in the app's font, offline too.");
-    assert.deepEqual(titles.map(title => title.height), ["24px", ...Array(10).fill("22px")], "The titles' rows keep their height.");
+    assert.deepEqual(titles.map(title => title.height), Array(10).fill("22px"), "The titles' rows keep their height.");
+    await checkPieceTitle(page, true, "on a phone, offline");
     await page.context().close();
 };
 
@@ -201,7 +237,8 @@ const checkMissingFont = async () => {
     assert.deepEqual(errors, []);
     const titles = await readTitles(page);
     assert.ok(titles.every(title => !title.isOwnFont));
-    assert.deepEqual([...new Set(titles.map(title => title.height))], ["24px", "22px"]);
+    assert.deepEqual([...new Set(titles.map(title => title.height))], ["22px"]);
+    await checkPieceTitle(page, false, "when the font does not arrive");
     await context.close();
 };
 

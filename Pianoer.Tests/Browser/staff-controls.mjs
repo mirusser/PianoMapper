@@ -7,7 +7,7 @@ const url = process.env.PIANOMAPPER_URL;
 assert.ok(url, "Set PIANOMAPPER_URL to a running Pianoer, also the one that make starts.");
 const portrait = [[320, 640], [360, 700], [390, 760], [412, 840]];
 const landscape = [[640, 360], [667, 340], [740, 340], [764, 340], [844, 390], [915, 412]];
-const desktop = [[700, 900], [1000, 900], [1090, 900], [1280, 900], [1920, 1000]];
+const desktop = [[560, 900], [700, 900], [900, 900], [1000, 900], [1090, 900], [1232, 900], [1240, 900], [1280, 900], [1920, 1000]];
 // Every text of the run button on a phone, and of the playback button beside it.
 const commands = ["Start exercise", "End exercise", "Start practice", "End practice", "Practice again"];
 const playbacks = ["Play score", "Pause score", "Resume score"];
@@ -43,15 +43,27 @@ const measure = (page, text) => page.evaluate(text => {
     const buttons = [...header.querySelectorAll("button:not(.run-bar-command)")].filter(button => button.checkVisibility()).map(box);
     const staffButtons = [...header.querySelectorAll(":scope > .controls > .controls button")].map(box);
     const [left, , width] = box(header);
+    // What the header shows, by its place in the window. Of a text that is the text itself, which can stand out of its box.
+    const parts = [...header.querySelectorAll("button, .panel-context, .run-bar-grade, .run-bar-progress")]
+        .filter(part => part.checkVisibility()).map(part => {
+            const content = document.createRange();
+            content.selectNodeContents(part);
+            return [part.getAttribute("aria-label") ?? part.innerText.trim(), (part.matches("button") ? part : content).getBoundingClientRect()];
+        });
+    const covered = parts.flatMap(([name, box], index) => parts.slice(index + 1)
+        .filter(([, other]) => box.left < other.right - 1 && other.left < box.right - 1 && box.top < other.bottom - 1 && other.top < box.bottom - 1)
+        .map(([other]) => `${name} and ${other}`));
     const result = {
         still: {
             header: box(header),
             staff: box(document.querySelector(".score-canvas-layer")).slice(0, 2),
-            heading: box(header.querySelector("h2")).slice(0, 2),
+            context: box(header.querySelector(".panel-context")).slice(0, 2),
             run: box(header.querySelector(".run-bar-command")),
             grade: grade && innerWidth > 512 && !text?.[1] ? box(grade)[0] : undefined,
             buttons,
         },
+        covered,
+        leftEdge: left,
         rightEdge: left + width,
         buttonsEnd: staffButtons.at(-1)[0] + staffButtons.at(-1)[2],
         overflow: document.documentElement.scrollWidth - innerWidth,
@@ -96,11 +108,13 @@ const run = async (sizes, options, check) => {
         await resize(size);
         const grades = new Set();
         for (const text of [undefined, ...texts]) {
-            const { still: { grade, ...still }, rightEdge, buttonsEnd, overflow } = await measure(page, text);
+            const { still: { grade, ...still }, covered, leftEdge, rightEdge, buttonsEnd, overflow } = await measure(page, text);
             const { grade: _, ...before } = idle.get(size).still;
             const at = `${size[0]} px, ${text ?? "the run's own texts"}`;
             assert.deepEqual(still, before, `The staff header stands still at ${at}.`);
+            assert.equal(still.run[0], leftEdge, `The run button stands at the left edge at ${at}.`);
             assert.equal(buttonsEnd, rightEdge, `The staff buttons end at the right edge at ${at}.`);
+            assert.deepEqual(covered, [], `Nothing in the staff header stands on something else at ${at}.`);
             assert.ok(overflow <= 0, `The page is not wider than the window at ${at}.`);
             if (grade !== undefined) {
                 grades.add(grade);

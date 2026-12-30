@@ -125,18 +125,28 @@ test("the groups in a panel have no frame, line or fill of their own, in any win
 });
 
 // A file, because the site's content security policy allows no font in the stylesheet itself (deploy/aws/site.yaml).
-test("the panels' title font is loaded as the page starts and comes with its license", async () => {
+// Browser/panel-outline.mjs checks their letters in a browser, and the page without them.
+test("the fonts of the panels' titles and of the title above the staff are loaded as the page starts and come with their license", async () => {
     const stylesheet = await readFile(stylesheetUrl, "utf8");
-    const [, family, source] = stylesheet.match(/@font-face \{\s*font-family: "([^"]+)";\s*src: url\("([^"]+)"\)/);
-    const file = new URL(source, stylesheetUrl);
+    const rules = await readRules();
+    const start = await readFile(new URL("../js/start.js", stylesheetUrl), "utf8");
+    const faces = [...stylesheet.matchAll(/@font-face \{\s*font-family: "([^"]+)";\s*src: url\("([^"]+)"\)([^}]*)/g)];
+    const titles = [[".control-card-heading h2", ""], [".piece-heading > h2", "italic "]];
 
-    assert.match(await readFile(new URL("../js/start.js", stylesheetUrl), "utf8"), new RegExp(`document\\.fonts\\.load\\('1rem "${family}"'\\)`));
-    assert.equal((await readFile(file)).toString("latin1", 0, 4), "wOF2");
-    assert.match(await readFile(new URL(file.href.replace(/\.woff2$/, ".LICENSE.txt")), "utf8"), /SIL OPEN FONT LICENSE Version 1\.1/);
-    // The license asks for another name for a changed copy.
-    assert.doesNotMatch(family, /Lexend/);
-    for (const title of [".control-card-heading h2", ".visualization-panel-header h2"]) {
-        assert.match(declarationsOf(await readRules(), title), new RegExp(`font-family:\\s*"${family}", Inter,`), title);
+    assert.equal(faces.length, titles.length);
+    for (const [index, [, family, source, descriptors]] of faces.entries()) {
+        const [title, style] = titles[index];
+        const file = new URL(source, stylesheetUrl);
+        assert.match(declarationsOf(rules, title), new RegExp(`font-family:\\s*"${family}", Inter,`), title);
+        assert.ok(start.includes(`document.fonts.load('${style}1rem "${family}"')`), family);
+        // A browser would slant an italic font once more if its face did not say what it is.
+        for (const italic of [declarationsOf(rules, title), descriptors]) {
+            assert.equal(/font-style:\s*italic;/.test(italic), style !== "", title);
+        }
+        assert.equal((await readFile(file)).toString("latin1", 0, 4), "wOF2");
+        assert.match(await readFile(new URL(file.href.replace(/\.woff2$/, ".LICENSE.txt")), "utf8"), /SIL OPEN FONT LICENSE Version 1\.1/);
+        // The license asks for another name for a changed copy.
+        assert.doesNotMatch(family, /Lexend|Figtree/);
     }
 });
 
@@ -225,15 +235,32 @@ test("on a phone the staff header's run button and its row of staff buttons take
     }
 });
 
-// A grade comes and goes during a run; the staff under the header must not move with it.
-test("on a phone the staff header keeps the grade's row at one height, with or without a grade", async () => {
-    const rules = await readRules();
-    const rows = declarationsOf(rules, ".grand-staff-header", phone).match(/grid-template-rows:\s*auto ([\d.]+)rem;/);
+test("the grand staff's title is there for screen readers only and takes no room", async () => {
+    const title = declarationsOf(await readRules(), ".grand-staff-header h2");
 
-    assert.ok(Number(rows?.[1]) * 16 >= 18, "the grade is 18 px tall");
-    for (const cell of [".grand-staff-header .panel-context", ".grand-staff-header .run-bar-grade"]) {
-        assert.match(declarationsOf(rules, cell, phone), /grid-row:\s*2;/, cell);
+    assert.match(title, /position:\s*absolute;/);
+    assert.match(title, /clip-path:\s*inset\(50%\);/);
+    assert.doesNotMatch(title, /display:\s*none|visibility:\s*hidden/, "Those hide it from screen readers too.");
+});
+
+// A grade comes and goes during a run; the staff under the header must not move with it.
+test("the staff header's first line has one height, with or without a grade", async () => {
+    const rules = await readRules();
+
+    for (const media of [undefined, phone]) {
+        const rows = declarationsOf(rules, ".grand-staff-header", media).match(/grid-template-rows:\s*([\d.]+)rem(?: auto)?;/);
+        assert.ok(Number(rows?.[1]) * 16 >= 18, `the grade is 18 px tall ${media}`);
     }
+    for (const cell of [".grand-staff-header .panel-context", ".run-bar-readout"]) {
+        assert.match(declarationsOf(rules, cell), /grid-row:\s*1;/, cell);
+    }
+});
+
+test("a full window has all of the staff header in one row, with the buttons first", async () => {
+    const actions = declarationsOf(await readRules(), ".run-bar-actions", "@media (width > 77rem)");
+
+    assert.match(actions, /grid-row:\s*1;/);
+    assert.match(actions, /grid-column:\s*1;/);
 });
 
 // Browser/staff-controls.mjs measures both of these in a browser.
@@ -253,7 +280,8 @@ test("the title above the staff takes the same height with any text or none, so 
 
 test("every run command takes one line, which no exercise name can break", async () => {
     const rules = await readRules();
-    const narrow = "@media (max-width: 44rem)";
+    // Over 56rem the staff's own buttons share the row.
+    const narrow = "@media (max-width: 44rem), (56rem < width <= 64rem)";
     const wide = "@media (width > 44rem)";
 
     assert.match(declarationsOf(rules, ".run-bar-command-short"), /display:\s*none;/);
@@ -267,7 +295,7 @@ test("the staff's own buttons keep their place whatever the run bar shows", asyn
     const rules = await readRules();
     const narrowerHeader = "@media (32rem < width <= 56rem)";
 
-    assert.match(declarationsOf(rules, ".grand-staff-header > .controls"), /flex:\s*none;/);
+    assert.match(declarationsOf(rules, ".grand-staff-header > .controls", "@media (width > 77rem)"), /flex:\s*none;/);
     assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", narrowerHeader), /grid-row:\s*3;/);
     assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", narrowerHeader), /justify-self:\s*end;/);
 });
@@ -279,7 +307,9 @@ test("on a phone on its side the staff header's buttons share one row", async ()
     const sharedWithUpright = "@media (22.5rem <= width <= 32rem), (40rem <= width <= 60rem) and (pointer: coarse)";
 
     assert.match(declarationsOf(rules, ".run-bar-actions"), /grid-row:\s*2;/);
-    assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", onItsSide), /grid-row:\s*2;/);
+    for (const media of [undefined, onItsSide]) {
+        assert.match(declarationsOf(rules, ".grand-staff-header > .controls > .controls", media), /grid-row:\s*2;/, media);
+    }
     assert.match(declarationsOf(rules, ".run-bar-command-long", onItsSide), /display:\s*none;/, "An exercise's name has no room there.");
     assert.match(declarationsOf(rules, ".run-bar-command-short", onItsSide), /display:\s*inline;/);
     assert.match(declarationsOf(rules, ".grand-staff-header .run-bar-actions", sharedWithUpright), /grid-template-columns:/);

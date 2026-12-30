@@ -486,14 +486,13 @@ const checkLayout = async (options, isPhone) => {
             const { left, right, top, bottom, height } = element.getBoundingClientRect();
             return { left, right, top: top - headerTop, bottom: bottom - headerTop, height };
         };
-        const title = header.querySelector("h2");
         const metronome = document.getElementById("staff-metronome");
-        const { fontWeight, fontSize, fontFamily } = getComputedStyle(title);
+        const { fontWeight, fontSize, fontFamily } = getComputedStyle(metronome);
         const text = document.createElement("canvas").getContext("2d");
         text.font = `${fontWeight} ${fontSize} ${fontFamily}`;
         const visible = selector => [...header.querySelectorAll(selector)].filter(element => element.checkVisibility());
         return {
-            header: box(header), title: box(title), picture: box(metronome.querySelector("svg")), button: box(metronome),
+            header: box(header), picture: box(metronome.querySelector("svg")), button: box(metronome),
             capitals: text.measureText("H").actualBoundingBoxAscent,
             tempo: box(header.querySelector(".staff-transport-stepper")),
             context: box(header.querySelector(".panel-context")),
@@ -502,14 +501,16 @@ const checkLayout = async (options, isPhone) => {
         };
     });
     const rested = await layout();
-    const { header, title, picture, button, capitals, tempo, context, buttons, overflow } = rested;
+    const { header, picture, button, capitals, tempo, context, buttons, overflow } = rested;
     assert.ok(overflow <= 0, `The metronome does not widen the page ${at}.`);
     if (isPhone) {
         assert.ok(picture.height <= capitals && picture.height > capitals * 0.9,
-            `The metronome is as tall as the title's capitals ${at}: ${picture.height} and ${capitals} px`);
-        assert.ok(Math.abs(picture.right - header.right) < 1 && picture.top >= header.top && picture.bottom <= title.bottom,
+            `The metronome is as tall as the capitals of a panel's title ${at}: ${picture.height} and ${capitals} px`);
+        assert.ok(Math.abs(picture.right - header.right) < 1 && picture.top >= header.top,
             `It stands in the header's top right corner ${at}.`);
-        assert.ok(context.top >= title.bottom || context.right <= picture.left - 8, `The staff's state is left of it ${at}.`);
+        assert.ok(Math.abs(context.left - header.left) < 1 && context.right <= picture.left - 8 &&
+            Math.abs((context.top + context.bottom) - (picture.top + picture.bottom)) < 3,
+            `The staff's state is on its line, at the left ${at}: ${JSON.stringify([context, picture])}`);
         // A finger hits it on 44 x 44 px, and hits every other button where it did before.
         const missed = await page.evaluate(() => {
             const metronome = document.getElementById("staff-metronome");
@@ -532,7 +533,7 @@ const checkLayout = async (options, isPhone) => {
         assert.ok(Math.abs(button.top - tempo.top) < 1 && button.height <= tempo.height + 1, `It is in the tempo's row ${at}.`);
     }
 
-    const box = ({ header, title, picture, button, context, buttons }) => ({ header, title, picture, button, context, buttons });
+    const box = ({ header, picture, button, context, buttons }) => ({ header, picture, button, context, buttons });
     await press(page);
     await page.locator("#staff-metronome[data-beat]").waitFor();
     const running = await layout();
