@@ -356,6 +356,9 @@ public sealed class SightReadingLabelsTests
         Assert.Equal(
             new SessionDescription("C major", "Inversions · Right\u00a0hand"),
             SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[3]));
+        Assert.Equal(
+            new SessionDescription("C major", "I–IV–V–I · Arpeggios · Both\u00a0hands"),
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[14]));
     }
 
     [Fact]

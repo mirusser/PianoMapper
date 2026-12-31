@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Pianoer.Music;
 using Pianoer.Practice;
+using Pianoer.Scores;
 using Pianoer.Web.Async;
 using Pianoer.Web.Audio;
 using Pianoer.Web.Components;
+using Pianoer.Web.Importing;
 using Pianoer.Web.Input;
 using Pianoer.Web.Pages;
 using Pianoer.Web.Playback;
@@ -201,7 +203,7 @@ public sealed class PianoInputLatencyTests
         SetField(page, "selectedScore", score);
         var session = (NoteReadingSession)GetField(page, "noteReadingSession");
         session.Reset(score);
-        var command = new BrowserInputCommand(BrowserInputCommandKind.NoteOn, true, "test", first.Pitch,
+        var command = new BrowserInputCommand(BrowserInputCommandKind.NoteOn, "test", first.Pitch,
             EventTime: TimeSpan.FromSeconds(1), Velocity: 80);
         Task processing = (Task)typeof(Piano).GetMethod("HandleNoteOnCommandAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(page, [command])!;
@@ -211,7 +213,7 @@ public sealed class PianoInputLatencyTests
         {
             Assert.False(processing.IsCompleted);
             Assert.Equal(second, Assert.Single(session.ExpectedNotes));
-            var nextCommand = new BrowserInputCommand(BrowserInputCommandKind.NoteOn, true, "next", second.Pitch,
+            var nextCommand = new BrowserInputCommand(BrowserInputCommandKind.NoteOn, "next", second.Pitch,
                 EventTime: TimeSpan.FromSeconds(1.1), Velocity: 80);
             secondProcessing = (Task)typeof(Piano)
                 .GetMethod("HandleNoteOnCommandAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -241,7 +243,7 @@ public sealed class PianoInputLatencyTests
         Assert.Equal(TimeSpan.FromSeconds(42), clock.StartTime);
 
         _ = InvokeCommandHandler(page, "HandleClearCommandAsync", new BrowserInputCommand(
-            BrowserInputCommandKind.Clear, true, EventTime: TimeSpan.FromSeconds(50)));
+            BrowserInputCommandKind.Clear, EventTime: TimeSpan.FromSeconds(50)));
         Assert.Null(clock.StartTime);
 
         _ = PressKey(page, TimeSpan.FromSeconds(55));
@@ -371,51 +373,6 @@ public sealed class PianoInputLatencyTests
         Assert.Equal(TimeSpan.FromSeconds(3), note.SoundEndTime);
     }
 
-    [Fact]
-    public async Task HandleKeyDownAsync_SpaceWithComputerPianoEnabled_HoldsUntilSpaceIsReleased()
-    {
-        var js = new DelayedAudioRuntime();
-        Piano page = await CreatePageWithAudioAsync(js);
-        ((BrowserComputerPianoState)GetField(page, "computerPianoState")).SetEnabled(true);
-        await page.HandleKeyDownAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 1 });
-        PlayMidiKey(page, 60, downSeconds: 1.1, upSeconds: 2);
-        Assert.Equal(["noteOff midi:60 2 True"], js.SoundEnds);
-
-        await page.HandleKeyUpAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 3 });
-        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 3"], js.SoundEnds);
-    }
-
-    [Fact]
-    public async Task HandleKeyUpAsync_SpaceWithMidiPedalDown_KeepsNotesUntilMidiPedalComesUp()
-    {
-        var js = new DelayedAudioRuntime();
-        Piano page = await CreatePageWithAudioAsync(js);
-        ((BrowserComputerPianoState)GetField(page, "computerPianoState")).SetEnabled(true);
-        await page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
-        await page.HandleKeyDownAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 1.1 });
-        PlayMidiKey(page, 60, downSeconds: 1.2, upSeconds: 2);
-        await page.HandleKeyUpAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 3 });
-        Assert.Equal(["noteOff midi:60 2 True"], js.SoundEnds);
-
-        await page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = false, EventAudioTimeSeconds = 4 });
-        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 4"], js.SoundEnds);
-    }
-
-    [Fact]
-    public async Task HandleFocusLostAsync_SpaceIsHeld_ReleasesItWithoutWaitingForKeyUp()
-    {
-        var js = new DelayedAudioRuntime();
-        Piano page = await CreatePageWithAudioAsync(js);
-        ((BrowserComputerPianoState)GetField(page, "computerPianoState")).SetEnabled(true);
-        await page.HandleKeyDownAsync(new BrowserKeyboardEvent { Code = "Space", EventAudioTimeSeconds = 1 });
-        PlayMidiKey(page, 60, downSeconds: 1.1, upSeconds: 2);
-
-        await page.HandleFocusLostAsync(3);
-        PlayMidiKey(page, 62, downSeconds: 4, upSeconds: 5);
-
-        Assert.Equal(["noteOff midi:60 2 True", "liftPedal 3", "noteOff midi:62 5 False"], js.SoundEnds);
-    }
-
     /// <summary>The learner can have a foot on the pedal before the browser lets audio start.</summary>
     [Fact]
     public async Task HandleSustainPedalAsync_BeforeAudioStarts_IsRememberedForTheFirstNotes()
@@ -517,6 +474,34 @@ public sealed class PianoInputLatencyTests
         Assert.False(click.IsRunning);
     }
 
+    /// <summary>A finished import that opened by itself, or another score, replaced the edited one without a word.</summary>
+    [Fact]
+    public async Task FingeringEdit_UntilItsScoreIsSavedOrReplaced_CountsAsWorkToLose()
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        Score score = CreateOneNoteScore();
+        Guid id = Guid.NewGuid();
+        var saved = new SavedScoreDetails(id, score, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        await InvokeMethod(page, "HandleScoreLoadedAsync", new ScoreImportSelection(score, id));
+        Assert.False(HasWorkToLose(page));
+
+        await InvokeMethod(page, "ApplyFingeringEditAsync", score);
+        Assert.True(HasWorkToLose(page));
+        await InvokeMethod(page, "HandleSavedScoreRenamed", new SavedScoreSummary(id, "New", 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch));
+        Assert.True(HasWorkToLose(page));
+
+        await InvokeMethod(page, "HandleSavedScoreSaved", saved);
+        Assert.False(HasWorkToLose(page));
+
+        await InvokeMethod(page, "ApplyFingeringEditAsync", score);
+        await InvokeMethod(page, "HandleScoreLoadedAsync", new ScoreImportSelection(score, id));
+        Assert.False(HasWorkToLose(page));
+
+        await InvokeMethod(page, "ApplyFingeringEditAsync", score);
+        await InvokeMethod(page, "HandleScoreUnloadedAsync");
+        Assert.False(HasWorkToLose(page));
+    }
+
     // The page's audio is on, and its keys never finish loading: only what a key does at once is looked at.
     private static async Task<Piano> CreatePageWithAudioAsync(DelayedAudioRuntime? js = null)
     {
@@ -552,12 +537,15 @@ public sealed class PianoInputLatencyTests
 
     private static Task StopGrandStaffAsync(Piano page) => InvokeMethod(page, "StopGrandStaffAsync");
 
-    private static Task InvokeMethod(Piano page, string name) =>
-        (Task)typeof(Piano).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, [])!;
+    private static bool HasWorkToLose(Piano page) =>
+        (bool)typeof(Piano).GetMethod("IsRunInProgress", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, [])!;
+
+    private static Task InvokeMethod(Piano page, string name, params object[] arguments) =>
+        typeof(Piano).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, arguments) as Task ?? Task.CompletedTask;
 
     private static Task PressKey(Piano page, TimeSpan eventTime) =>
         InvokeCommandHandler(page, "HandleNoteOnCommandAsync", new BrowserInputCommand(
-            BrowserInputCommandKind.NoteOn, true, "test", new Pitch(NoteLetter.C, 0, 4), EventTime: eventTime, Velocity: 80));
+            BrowserInputCommandKind.NoteOn, "test", new Pitch(NoteLetter.C, 0, 4), EventTime: eventTime, Velocity: 80));
 
     private static Score CreateOneNoteScore() => new("Test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
         [new ScoreMeasure([new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble)], [])]);

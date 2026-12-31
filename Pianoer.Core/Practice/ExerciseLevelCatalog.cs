@@ -107,7 +107,10 @@ public static class ExerciseLevelCatalog
         Scale(19, "G major · Both hands", ScaleType.Major, NoteLetter.G, ScaleHands.Together),
     ];
 
-    /// <summary>The inversions of a key follow its cadence, whose first chord they turn over.</summary>
+    /// <summary>
+    /// The inversions of a key follow its cadence, whose first chord they turn over. The arpeggios come last and take the
+    /// chords and the order of the first three levels, so that playing a chord one note at a time is the only new thing.
+    /// </summary>
     public static IReadOnlyList<ChordLevel> ChordLevels { get; } =
     [
         Chords(1, "Right hand", ChordExercisePattern.MajorCadence, NoteLetter.C, ChordExerciseHands.Right),
@@ -122,6 +125,9 @@ public static class ExerciseLevelCatalog
         Chords(10, "Both hands", ChordExercisePattern.MajorCadence, NoteLetter.F, ChordExerciseHands.Both),
         Chords(11, "Both hands", ChordExercisePattern.PopProgression, NoteLetter.C, ChordExerciseHands.Both),
         Chords(12, "Both hands", ChordExercisePattern.PopProgression, NoteLetter.G, ChordExerciseHands.Both),
+        Chords(13, "Right hand", ChordExercisePattern.MajorCadence, NoteLetter.C, ChordExerciseHands.Right, isArpeggio: true),
+        Chords(14, "Left hand", ChordExercisePattern.MajorCadence, NoteLetter.C, ChordExerciseHands.Left, isArpeggio: true),
+        Chords(15, "Both hands", ChordExercisePattern.MajorCadence, NoteLetter.C, ChordExerciseHands.Both, isArpeggio: true),
     ];
 
     /// <summary>The levels of one path.</summary>
@@ -171,12 +177,14 @@ public static class ExerciseLevelCatalog
         string handsName,
         ChordExercisePattern pattern,
         NoteLetter tonic,
-        ChordExerciseHands hands)
+        ChordExerciseHands hands,
+        bool isArpeggio = false)
     {
         var exercise = new ChordExerciseOptions(
             pattern,
             FindKey(ChordExerciseComposer.GetKeys(pattern), tonic),
-            hands);
+            hands,
+            isArpeggio);
         return new ChordLevel(number, $"{ChordExerciseComposer.GetTitle(exercise)} · {handsName}", exercise);
     }
 

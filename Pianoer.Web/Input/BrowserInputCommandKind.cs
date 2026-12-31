@@ -7,11 +7,5 @@ internal enum BrowserInputCommandKind
     NoteOff,
     PedalUp,
     Clear,
-    OctaveChanged,
-    PreviousMeasures,
-    NextMeasures,
-    StartScorePlayback,
-    StartPractice,
-    PlayRandomMeasure,
     ReleaseHeldNotes,
 }

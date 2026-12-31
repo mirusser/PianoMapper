@@ -344,12 +344,14 @@ const checkFocusRing = async size => {
             await page.waitForTimeout(200);
             assert.deepEqual(await getRing(page), { isFocused: true, ring: null }, `${before}, back with ${wayOut}`);
 
-            // Tab still shows where the focus is.
+            // Tab passes the staff by. A ring shows only when it is given the focus of a button that a keyboard user pressed.
             await page.evaluate(() => document.activeElement.blur());
             const first = page.locator(".play-surface :is(button:enabled, [tabindex='0'], summary)").first();
             await first.focus();
             await page.keyboard.press("Shift+Tab");
-            assert.deepEqual(await getRing(page), { isFocused: true, ring: "3px rgb(255, 123, 213)" }, "reached with the keyboard");
+            assert.equal(await page.evaluate(() => document.querySelector(".play-surface").contains(document.activeElement)), false, "Tab passes the staff by");
+            await page.locator(".play-surface").evaluate(surface => surface.focus());
+            assert.deepEqual(await getRing(page), { isFocused: true, ring: "3px rgb(255, 123, 213)" }, "given the focus of a keyboard user");
             await close(page);
         }
     }
@@ -522,7 +524,7 @@ const checkRunAndFocus = async size => {
     const where = `${size[0]}x${size[1]} run`;
     await openScore(page, 0);
     await page.waitForFunction(() => document.activeElement.matches(".play-surface"));
-    await page.keyboard.press("t");
+    await page.getByRole("button", { name: "Start practice" }).first().click();
     await page.getByRole("button", { name: "End practice" }).first().waitFor();
     const isInCard = () => page.evaluate(() => document.activeElement.matches(".saved-score-row"));
     await page.locator(".saved-score-row").first().focus();
@@ -534,8 +536,7 @@ const checkRunAndFocus = async size => {
     const during = await measure(page);
     checkFullScreen(during, where);
     assert.ok(await page.evaluate(() => document.activeElement.closest(".play-surface") !== null));
-    // The key that ends the run reaches the page.
-    await page.keyboard.press("c");
+    await page.getByRole("button", { name: "End practice" }).first().click();
     await page.getByRole("button", { name: "Start practice" }).first().waitFor();
     const places = ({ controls }) => controls.map(({ left, top, width }) => [left, top, width].map(Math.round));
     assert.deepEqual(places(await measure(page)), places(during), `${where}: the buttons stand still when the run and its grades end.`);

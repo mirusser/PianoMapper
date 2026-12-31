@@ -277,7 +277,7 @@
     [Parameter]
     public bool HasLoadedScore { get; set; }
 
-    /// <summary>Whether something runs that opening a score would end. A finished import then waits for the learner.</summary>
+    /// <summary>Whether opening a score would end or lose something. A finished import then waits for the learner.</summary>
     [Parameter]
     public Func<bool>? IsPlaying { get; set; }
 
@@ -667,7 +667,7 @@
         ManualFixes: [],
         ScoreLoaded));
 
-    // The learner can go on playing while the server works, and a score that opens by itself would end that.
+    // The learner can go on playing or editing while the server works, and a score that opens by itself would end that.
     private async Task OpenOrHoldAsync(FinishedImport import)
     {
         if (serverImport.IsRunning && IsPlaying?.Invoke() == true)

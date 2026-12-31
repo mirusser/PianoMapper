@@ -40,12 +40,11 @@
         <HeaderStaff />
         <StatusNotice Message="@AudioStatus" Version="@audioStatusVersion" IsWarning="@isStatusWarning" />
     </header>
-    <section @ref="playSurface" class="play-surface" tabindex="0" aria-label="Piano play surface">
+    <section @ref="playSurface" class="play-surface" tabindex="-1" aria-label="Piano play surface">
         <PieceHeading Title="@PieceDescription?.Name" Details="@PieceDescription?.Details" />
         <PianoCanvas @ref="pianoCanvas"
                      Scene="@canvasScene"
                      SecondaryScene="@secondaryCanvasScene"
-                     SelectedOctave="@keyboardState.CurrentOctave"
                      IsScoreView="@(NotationScore is not null)"
                      ExerciseKind="@sightReadingExerciseCoordinator.RunKind"
                      ShowsGradeColors="@CanShowGradeColors"
@@ -177,10 +176,6 @@
                                @bind:set="SelectVisibleMeasureCountAsync" />
                     </label>
                 }
-                else
-                {
-                    <OctavePicker Octave="@keyboardState.CurrentOctave" OctaveChanged="ChangeOctaveAsync" />
-                }
                 @* Only a phone shows it here, in place of the one in the header. *@
                 <div class="staff-view-tempo">
                     <span>Tempo</span>
@@ -202,8 +197,7 @@
                                 @onclick="ShowPreviousMeasures"
                                 disabled="@(!CanShowPreviousMeasures)"
                                 aria-label="Previous measure"
-                                title="Previous measure"
-                                aria-keyshortcuts="[">
+                                title="Previous measure">
                             <ActionIcon Kind="ActionIconKind.ChevronLeft" />
                         </button>
                         <button class="button-quiet"
@@ -211,8 +205,7 @@
                                 @onclick="ShowNextMeasures"
                                 disabled="@(!CanShowNextMeasures)"
                                 aria-label="Next measure"
-                                title="Next measure"
-                                aria-keyshortcuts="]">
+                                title="Next measure">
                             <ActionIcon Kind="ActionIconKind.ChevronRight" />
                         </button>
                     </div>
@@ -361,16 +354,12 @@
                             <span class="section-box-kicker" id="play-tools-heading">Actions</span>
                             <div class="button-row">
                                 <button type="button" @onclick="ClearNotesAsync" disabled="@(!AudioSession.IsInitialized)">
-                                    Clear notes @if (!computerPianoState.IsEnabled) { <kbd>C</kbd> }
+                                    Clear notes
                                 </button>
                                 <button type="button" @onclick="PlayRandomMeasureAsync" disabled="@(!AudioSession.IsInitialized)">
-                                    Random measure @if (!computerPianoState.IsEnabled) { <kbd>M</kbd> }
+                                    Random measure
                                 </button>
                             </div>
-                            @if (computerPianoState.IsEnabled)
-                            {
-                                <p class="control-note">C and M play notes while computer-key playing is on. Use these buttons or turn it off to use the shortcuts.</p>
-                            }
                         </section>
 
                         <section class="section-box" aria-labelledby="audio-midi-heading">
@@ -384,29 +373,6 @@
                             <button class="button-quiet" type="button" @onclick="ShowTimingAsync" disabled="@(!AudioSession.IsInitialized)">
                                 Show input latency
                             </button>
-                        </section>
-
-                        <section class="section-box play-card-full-row" aria-labelledby="computer-piano-heading">
-                            <span class="section-box-kicker" id="computer-piano-heading">Computer keyboard</span>
-                            <div class="control-grid">
-                                <label class="control-checkbox">
-                                    <input type="checkbox"
-                                           checked="@computerPianoState.IsEnabled"
-                                           @onchange="SetComputerPianoEnabledAsync"
-                                           aria-describedby="computer-piano-help" />
-                                    Play notes with the keyboard
-                                </label>
-                            </div>
-                            @if (NotationScore is not null)
-                            {
-                                <OctavePicker Octave="@keyboardState.CurrentOctave" OctaveChanged="ChangeOctaveAsync" />
-                            }
-                            <p class="control-note" id="computer-piano-help">
-                                Optional: MIDI and on-screen keys work without it. Focus the piano play surface to play, starting at C@(keyboardState.CurrentOctave).
-                                White keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <kbd>.</kbd>.
-                                Black keys: <kbd>S</kbd> <kbd>D</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd>.
-                                Hold <kbd>Space</kbd> for sustain.
-                            </p>
                         </section>
                     </div>
                 </details>
@@ -815,10 +781,8 @@
     private readonly KeyboardPlaybackPulseTracker keyboardPlaybackPulseTracker = new();
     private readonly TempoFeedbackTracker tempoFeedbackTracker = new();
     private readonly TapTempoTracker manualTapTempoTracker = new();
-    private readonly BrowserKeyboardState keyboardState;
     private readonly BrowserNoteInputState noteInputState;
     private readonly BrowserMidiInputState midiInputState;
-    private readonly BrowserComputerPianoState computerPianoState;
     private readonly GrandStaffSceneCache upperGrandStaffSceneCache = new();
     private readonly GrandStaffSceneCache lowerGrandStaffSceneCache = new();
     private readonly Dictionary<int, GrandStaffSceneCache> playbackScorePageCaches = [];
@@ -850,7 +814,7 @@
     // What the notice says while audio is off. Empty while audio starts or runs.
     private string audioOffMessage = string.Empty;
     private readonly EarlyKeyPresses earlyKeyPresses = new();
-    private IJSObjectReference? keyboardModule;
+    private IJSObjectReference? focusModule;
     private IJSObjectReference? midiModule;
     private DotNetObjectReference<Piano>? inputReference;
     private static readonly (GrandStaffScene Upper, GrandStaffScene Lower) initialLiveRows =
@@ -886,6 +850,8 @@
     private int loadedScoreRevision;
     private byte[]? loadedSource;
     private ReceivedScoreIdentity? receivedScoreIdentity;
+    // Whether the loaded score has fingerings that saving would keep and another score would replace.
+    private bool hasUnsavedFingerings;
     private int selectedFirstMeasure;
     private int selectedLastMeasure;
     private Staff? practiceStaff;
@@ -1467,10 +1433,8 @@
         // would also rerender the whole page on dispatch and again when the audio task completes.
         pointerNoteOn = new(null, HandlePointerNoteOnAsync);
         pointerNoteOff = new(null, HandlePointerNoteOffAsync);
-        keyboardState = new BrowserKeyboardState(initialOctave: 4);
         noteInputState = new BrowserNoteInputState(noteTimeline);
         midiInputState = new BrowserMidiInputState(noteInputState);
-        computerPianoState = new BrowserComputerPianoState(noteInputState);
         sightReadingExerciseCoordinator = new SightReadingExerciseCoordinator(noteReadingSession);
     }
 
@@ -1601,7 +1565,6 @@
         FixedStaffHeight = fixedStaffHeight,
         StaffSize = staffSize,
         VisibleMeasureCount = visibleMeasureCount,
-        Octave = keyboardState.CurrentOctave,
         KeyLabels = keyLabels,
         ShowNextKeys = showNextKeyHints,
         ShowKeyColors = showKeyColors,
@@ -1615,7 +1578,6 @@
         PlayOtherStaff = playOtherPracticeStaff,
         OtherStaffVolume = otherPracticeStaffVolume,
         RepeatPassage = repeatPracticePassage,
-        IsComputerPianoEnabled = computerPianoState.IsEnabled,
         TimeSignature = freePlayTiming.TimeSignature,
         Tempo = freePlayTiming.Tempo,
         OnTimeToleranceMilliseconds = OnTimeToleranceMilliseconds,
@@ -1639,7 +1601,6 @@
         fixedStaffHeight = options.FixedStaffHeight;
         staffSize = options.StaffSize;
         visibleMeasureCount = options.VisibleMeasureCount;
-        keyboardState.ChangeOctave(options.Octave, TimeSpan.Zero);
         keyLabels = options.KeyLabels;
         showNextKeyHints = options.ShowNextKeys;
         showKeyColors = options.ShowKeyColors;
@@ -1653,7 +1614,6 @@
         playOtherPracticeStaff = options.PlayOtherStaff;
         otherPracticeStaffVolume = options.OtherStaffVolume;
         repeatPracticePassage = options.RepeatPassage;
-        computerPianoState.SetEnabled(options.IsComputerPianoEnabled);
         freePlayTiming = (options.TimeSignature, options.Tempo);
         if (timingBeforeSightReadingExercise is not null && importedScore is null)
         {
@@ -1689,7 +1649,6 @@
         }
 
         ApplyOptions(options);
-        await SyncComputerPianoEnabledAsync();
         await SetSelectedScoreAsync(selectedScore);
         ShowScoreKeys();
         if (!IsSightReadingExerciseActive)
@@ -1869,7 +1828,7 @@
         {
             audioClockAnchor = await AudioSession.InitializeAsync();
             soundSource = await AudioSession.GetSoundSourceAsync();
-            await AttachKeyboardAsync();
+            await AttachFocusAsync();
             if (AudioStatus is AudioBlockedPrompt or AudioStartFailedStatus)
             {
                 AudioStatus = string.Empty;
@@ -1978,33 +1937,7 @@
 
     private async Task ClearNotesAsync()
     {
-        await ApplyInputCommandAsync(keyboardState.Clear(GetAnchorTime()));
-    }
-
-    private async Task SetComputerPianoEnabledAsync(ChangeEventArgs eventArgs)
-    {
-        computerPianoState.SetEnabled(eventArgs.Value is true);
-        await SyncComputerPianoEnabledAsync();
-    }
-
-    private async Task SyncComputerPianoEnabledAsync()
-    {
-        if (keyboardModule is not null)
-        {
-            await keyboardModule.InvokeModuleVoidAsync("setComputerPianoEnabled", computerPianoState.IsEnabled);
-        }
-
-        // Stuck-note safety: turning the toggle off mid-hold must not leave a note sounding forever, since a
-        // disabled computer piano will never see the matching key-up for whatever's still held.
-        if (!computerPianoState.IsEnabled)
-        {
-            TimeSpan eventTime = AudioSession.IsInitialized ? await AudioSession.GetCurrentTimeAsync() : TimeSpan.Zero;
-            await SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, false, eventTime.TotalSeconds);
-            foreach (BrowserInputCommand command in computerPianoState.ReleaseAll(eventTime))
-            {
-                await ApplyInputCommandAsync(command);
-            }
-        }
+        await ApplyInputCommandAsync(new BrowserInputCommand(BrowserInputCommandKind.Clear, EventTime: GetAnchorTime()));
     }
 
     private async Task ConnectMidiAsync()
@@ -2105,6 +2038,7 @@
         fingeringGenerationStatus = null;
         importedScore = score;
         loadedScore = score;
+        hasUnsavedFingerings = false;
         // Together with the score: stopping what ran took a while, and in between the library would call the old score
         // unsaved, or save the new one over the old.
         loadedSavedScoreId = selection.SavedScoreId;
@@ -2129,9 +2063,7 @@
         }
 
         ResetScoreWindowPair();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
@@ -2184,12 +2116,18 @@
             sightReadingExerciseCoordinator.IsCountedInChords));
     }
 
-    private Task<bool> ConfirmScoreReplacesRunAsync() => ConfirmRunLossAsync(
-        RunLossQuestions.LoadScore,
-        sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active);
+    private async Task<bool> ConfirmScoreReplacesRunAsync() =>
+        await ConfirmRunLossAsync(
+            RunLossQuestions.LoadScore,
+            sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active) &&
+        await ConfirmFingeringLossAsync(RunLossQuestions.LoadScoreOverFingerings);
 
-    // What a score that opens by itself would end. With auto-next, the next exercise is about to start.
+    private async Task<bool> ConfirmFingeringLossAsync(ConfirmQuestion question) =>
+        !hasUnsavedFingerings || confirmDialog is null || await confirmDialog.AskAsync(question);
+
+    // What a score that opens by itself would end or lose. With auto-next, the next exercise is about to start.
     private bool IsRunInProgress() =>
+        hasUnsavedFingerings ||
         sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active ||
         sightReadingExerciseCoordinator.AutoNextRemaining is not null ||
         practiceCoordinator.IsActive ||
@@ -2228,6 +2166,7 @@
         loadedScoreRevision = savedScore.Revision;
         loadedSource = null;
         receivedScoreIdentity = null;
+        hasUnsavedFingerings = false;
         fingeringGenerationStatus = null;
         scoreFilePicker?.ClearImportMessage();
     }
@@ -2263,6 +2202,11 @@
 
     private async Task HandleScoreUnloadedAsync()
     {
+        if (!await ConfirmFingeringLossAsync(RunLossQuestions.UnloadScoreWithFingerings))
+        {
+            return;
+        }
+
         isLoadedScoreInfoOpen = false;
         ExitFingeringEditMode();
         await DiscardSightReadingExerciseAsync();
@@ -2272,6 +2216,7 @@
         fingeringGenerationStatus = null;
         importedScore = null;
         loadedScore = null;
+        hasUnsavedFingerings = false;
         await SetSelectedScoreAsync(null);
         ShowScoreKeys();
         loadedSavedScoreId = null;
@@ -2286,9 +2231,7 @@
         scoreWindowPair = null;
         secondaryCanvasScene = null;
         secondaryScoreCursorState = null;
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
@@ -2340,9 +2283,7 @@
         ShowScoreKeys();
         ResetNoteReadingSession();
         ResetScoreWindowPair();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
@@ -2400,9 +2341,7 @@
         RebuildScorePerformance();
         ResetNoteReadingSession();
         ResetScoreWindowPair();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
@@ -2849,9 +2788,7 @@
             await StopMetronomeAsync();
         }
 
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         midiInputState.Clear(currentTime);
         if (AudioSession.IsInitialized)
         {
@@ -3182,7 +3119,7 @@
         }
 
         await ClearNotesAsync();
-        // That disabled the button. Firefox gives its focus to nothing, and the computer keys would play no more.
+        // That disabled the button. Firefox gives its focus to nothing then, and Tab would start at the top of the page.
         await playSurface.FocusAsync(preventScroll: true);
     }
 
@@ -3400,9 +3337,6 @@
         return scorePageVisits;
     }
 
-    private Task ChangeOctaveAsync(int octave) =>
-        ApplyInputCommandAsync(keyboardState.ChangeOctave(octave, GetAnchorTime()));
-
     private void RememberTypedMeterNumerator(ChangeEventArgs eventArgs) =>
         typedMeterNumeratorText = eventArgs.Value?.ToString();
 
@@ -3553,9 +3487,7 @@
         if (IsIdleNoteCheckingActive && SightReadingLabels.IsTimingGraded(ActiveNoteReadingMode))
         {
             ResetNoteReadingSession();
-            TimeSpan currentTime = AudioSession.IsInitialized
-                ? await AudioSession.GetCurrentTimeAsync()
-                : TimeSpan.Zero;
+            TimeSpan currentTime = await GetCurrentAudioTimeAsync();
             RefreshCanvasScene(currentTime);
         }
     }
@@ -3659,9 +3591,7 @@
             ResetNoteReadingSession();
         }
 
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         if (metronomeWasRunning)
         {
             await StartMetronomeAsync();
@@ -3836,9 +3766,7 @@
         }
 
         ResetNoteReadingSession();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
@@ -4071,14 +3999,13 @@
     private async Task ApplyFingeringEditAsync(Score editedScore)
     {
         importedScore = editedScore;
+        hasUnsavedFingerings = true;
         loadedScore = ScoreTiming.Apply(importedScore, displayTimeSignature, displayTempo);
         await SetSelectedScoreAsync(loadedScore.Measures.Count == 0
             ? loadedScore
             : ScoreMeasureRange.Create(loadedScore, selectedFirstMeasure, selectedLastMeasure));
         ResetNoteReadingSession();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
@@ -4097,9 +4024,7 @@
 
         idleNoteReadingMode = mode;
         ResetNoteReadingSession();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
         if (!IsSightReadingExerciseActive)
         {
@@ -4120,9 +4045,7 @@
         ShowScoreKeys();
         ResetNoteReadingSession();
         ResetScoreWindowPair();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
         if (selectedScore is { } score &&
             !ScorePracticeSelection.FilterStaff(score, staff).Measures.Any(measure => measure.Notes.Count > 0))
@@ -4146,67 +4069,14 @@
 
         ResetNoteReadingSession();
         ResetScoreWindowPair();
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
     }
 
     private async Task RefreshNotationVisibilityAsync()
     {
-        TimeSpan currentTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan currentTime = await GetCurrentAudioTimeAsync();
         RefreshCanvasScene(currentTime);
-    }
-
-    [JSInvokable]
-    public Task HandleKeyDownAsync(BrowserKeyboardEvent keyboardEvent)
-    {
-        if (keyboardEvent.EventAudioTimeSeconds is not double eventAudioTimeSeconds)
-        {
-            return Task.CompletedTask;
-        }
-
-        TimeSpan eventTime = TimeSpan.FromSeconds(eventAudioTimeSeconds);
-
-        if (keyboardEvent.Code == "Space")
-        {
-            return computerPianoState.IsEnabled && !keyboardEvent.IsRepeat
-                ? SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, true, eventAudioTimeSeconds)
-                : Task.CompletedTask;
-        }
-
-        // The computer-piano toggle takes priority over control shortcuts for any code it maps (e.g. KeyC/KeyV/KeyM
-        // are both shortcuts and piano notes) — that's the documented tradeoff of opting in. When disabled, or for
-        // a code it doesn't map, this returns an unhandled command and falls through to the shortcut table below,
-        // so existing browser shortcuts are unaffected while the computer piano is off.
-        BrowserInputCommand pianoCommand = computerPianoState.HandleKeyDown(
-            keyboardEvent.Code,
-            keyboardEvent.IsRepeat,
-            keyboardState.CurrentOctave,
-            eventTime);
-        if (pianoCommand.IsHandled)
-        {
-            return ApplyInputCommandAsync(pianoCommand);
-        }
-
-        return ApplyInputCommandAsync(
-            keyboardState.HandleKeyDown(keyboardEvent.Code, keyboardEvent.IsRepeat, eventTime));
-    }
-
-    [JSInvokable]
-    public Task HandleKeyUpAsync(BrowserKeyboardEvent keyboardEvent)
-    {
-        if (keyboardEvent.Code == "Space")
-        {
-            return SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, false, keyboardEvent.EventAudioTimeSeconds);
-        }
-
-        return keyboardEvent.EventAudioTimeSeconds is double eventAudioTimeSeconds
-            ? ApplyInputCommandAsync(
-                computerPianoState.HandleKeyUp(keyboardEvent.Code, TimeSpan.FromSeconds(eventAudioTimeSeconds)))
-            : Task.CompletedTask;
     }
 
     [JSInvokable]
@@ -4243,7 +4113,7 @@
 
     private async Task SetVirtualSustainAsync(bool isDown)
     {
-        TimeSpan eventTime = AudioSession.IsInitialized ? await AudioSession.GetCurrentTimeAsync() : TimeSpan.Zero;
+        TimeSpan eventTime = await GetCurrentAudioTimeAsync();
         await SetSustainPedalAsync(BrowserSustainPedalSource.VirtualControl, isDown, eventTime.TotalSeconds);
     }
 
@@ -4264,7 +4134,7 @@
     }
 
     /// <summary>
-    /// Whether a key pressed on the connected piano starts a finished timed run of the score again, as T does, instead of
+    /// Whether a key pressed on the connected piano starts a finished timed run of the score again instead of
     /// being played. A run finishes only once its last note's time has passed and every key is up, so the press cannot be
     /// a late note of the piece. Keys pressed while that restart is being set up belong to the same press (the rest of a
     /// chord) and are taken by it too, whatever state the run has reached by then. A note-reading exercise's play-along
@@ -4354,9 +4224,7 @@
     // A piano that is no longer there cannot tell when its keys and its pedal come up.
     private async Task ReleaseMidiPianoAsync()
     {
-        TimeSpan eventTime = AudioSession.IsInitialized
-            ? await AudioSession.GetCurrentTimeAsync()
-            : TimeSpan.Zero;
+        TimeSpan eventTime = await GetCurrentAudioTimeAsync();
         await HandleSustainPedalAsync(new BrowserSustainPedalEvent { EventAudioTimeSeconds = eventTime.TotalSeconds });
         await ApplyInputCommandAsync(midiInputState.ReleaseAll(eventTime));
     }
@@ -4370,16 +4238,6 @@
         }
 
         TimeSpan eventTime = TimeSpan.FromSeconds(audioTimeSeconds);
-        await SetSustainPedalAsync(BrowserSustainPedalSource.ComputerKey, false, audioTimeSeconds);
-
-        // Release computer-piano keys first: HandleKeyUpAsync never fires for a key that's still physically held
-        // when focus/visibility is lost (no keyup event follows), so without this, BrowserComputerPianoState's own
-        // held-key bookkeeping would go stale — silently blocking that key from starting a new note the next time
-        // it's pressed, even though the underlying note already stopped sounding.
-        foreach (BrowserInputCommand command in computerPianoState.ReleaseAll(eventTime))
-        {
-            await ApplyInputCommandAsync(command);
-        }
 
         // Pointer/touch note-off relies on the browser delivering pointerup/pointercancel, which isn't guaranteed
         // when the tab loses focus or visibility mid-touch (unlike a physical MIDI key, which sends its own
@@ -4428,10 +4286,10 @@
             await StopMetronomeAsync();
         }
 
-        if (keyboardModule is not null)
+        if (focusModule is not null)
         {
-            await keyboardModule.InvokeModuleVoidAsync("dispose");
-            await keyboardModule.DisposeAsync();
+            await focusModule.InvokeModuleVoidAsync("dispose");
+            await focusModule.DisposeAsync();
         }
 
         if (midiModule is not null)
@@ -4443,30 +4301,22 @@
         inputReference?.Dispose();
     }
 
+    private async Task<TimeSpan> GetCurrentAudioTimeAsync() =>
+        AudioSession.IsInitialized ? await AudioSession.GetCurrentTimeAsync() : TimeSpan.Zero;
+
     private TimeSpan GetAnchorTime() =>
         TimeSpan.FromSeconds(audioClockAnchor?.AudioTimeSeconds ?? 0);
 
-    private async Task AttachKeyboardAsync()
+    private async Task AttachFocusAsync()
     {
-        keyboardModule ??= await JS.ImportModuleAsync("./js/keyboard.js");
+        focusModule ??= await JS.ImportModuleAsync("./js/play-surface-focus.js");
         inputReference ??= DotNetObjectReference.Create(this);
 
-        // Always include the computer-piano codes in the browser's "prevent default"/handled set, even though the
-        // toggle may currently be off — BrowserComputerPianoState.HandleKeyDown/Up simply no-op for those codes
-        // while disabled, so there's no observable difference, and it avoids having to re-attach with a different
-        // code list whenever the toggle changes at runtime.
-        string[] handledCodes = BrowserKeyBindings.HandledCodes
-            .Concat(BrowserComputerPianoBindings.HandledCodes)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        await keyboardModule.InvokeModuleVoidAsync(
+        await focusModule.InvokeModuleVoidAsync(
             "attach",
             playSurface,
             inputReference,
-            handledCodes,
-            headerAudio,
-            computerPianoState.IsEnabled);
+            headerAudio);
     }
 
     private void UpdateMidiConnectionStatus(BrowserMidiConnectionStatus status)
@@ -4550,34 +4400,13 @@
             case BrowserInputCommandKind.ReleaseHeldNotes:
                 await HandleReleaseHeldNotesCommandAsync(command);
                 break;
-            case BrowserInputCommandKind.OctaveChanged:
-                RefreshCanvasScene(command.EventTime);
-                break;
-            case BrowserInputCommandKind.PreviousMeasures:
-                ShowPreviousMeasures();
-                break;
-            case BrowserInputCommandKind.NextMeasures:
-                ShowNextMeasures();
-                break;
-            case BrowserInputCommandKind.StartScorePlayback:
-                await StartScorePlaybackAsync();
-                break;
-            case BrowserInputCommandKind.StartPractice:
-                await StartPracticeAsync();
-                break;
-            case BrowserInputCommandKind.PlayRandomMeasure:
-                await PlayRandomMeasureAsync();
-                break;
             default:
                 throw new InvalidOperationException($"Unsupported browser input command: {command.Kind}.");
         }
 
-        bool isPlayedNoteCommand = command.Kind is BrowserInputCommandKind.Clear or
-            BrowserInputCommandKind.ReleaseHeldNotes;
         // The running live ticker rebuilds the staff on its next tick: leaving it to do so makes a chord's keys cost one
         // rebuild between them, not one each.
-        if (isPlayedNoteCommand &&
-            !IsSceneRefreshedByVisualizationTicker(
+        if (!IsSceneRefreshedByVisualizationTicker(
                 visualizationTicker.IsRunning,
                 NotationScore is not null))
         {

@@ -273,19 +273,45 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
         Assert.True((bool)(await command.ExecuteScalarAsync())!);
     }
 
+    /// <summary>
+    /// The saved imports only serve retries. A database from before scores moved into the browser still holds the learner's
+    /// library, and some of its scores were imported.
+    /// </summary>
+    [Fact]
+    public async Task CreateImportPairAsync_OldImports_DeletesTheirScoresAndNothingElse()
+    {
+        byte[] file = Artifact("clean-audiveris.mxl");
+        await SetImportTimeAsync("2026-12-27 23:59:59+00");
+        var library = await CreatePairAsync(Guid.NewGuid(), file, file);
+        await SetImportTimeAsync("2027-01-24 23:59:59+00");
+        Guid expiredId = Guid.NewGuid();
+        var expired = await CreatePairAsync(expiredId, file, file);
+        await SetImportTimeAsync("2027-01-25 00:00:01+00");
+        var recent = await CreatePairAsync(Guid.NewGuid(), file, file);
+        Guid notImported = await SaveWithoutImportAsync("Old");
+
+        await SetImportTimeAsync("2027-02-01 00:00:00+00");
+        var added = await CreatePairAsync(Guid.NewGuid(), file, file);
+
+        Assert.Null(await artifacts.FindAsync(expired.OriginalId, CancellationToken.None));
+        Assert.Null(await FindTitleAsync(expired.OriginalId));
+        Assert.Null(await FindTitleAsync(expired.ImprovedId!.Value));
+        foreach (ScoreImportRecord kept in new[] { recent, library, added })
+        {
+            Assert.NotNull(await artifacts.FindAsync(kept.OriginalId, CancellationToken.None));
+            Assert.NotNull(await artifacts.FindAsync(kept.ImprovedId!.Value, CancellationToken.None));
+        }
+
+        Assert.Equal("Old", await FindTitleAsync(notImported));
+        // The record stays, so a late retry does not bring the scores back.
+        Assert.Equivalent(expired, await artifacts.FindImportAsync(expiredId, RequestHash, CancellationToken.None), strict: true);
+    }
+
     [Fact]
     public async Task FindAsync_OldOrUnknownScore_ReturnsNoArtifact()
     {
         // A score saved without a file, as every score was before AI import.
-        Guid old = Guid.NewGuid();
-        NpgsqlDataSource source = await database.GetDataSourceAsync(CancellationToken.None);
-        await using (NpgsqlConnection connection = await source.OpenConnectionAsync())
-        await using (NpgsqlTransaction transaction = await connection.BeginTransactionAsync())
-        {
-            await SavedScoreRepository.CreateInTransactionAsync(
-                connection, transaction, old, SavedScoreSamples.Create("Old"), CancellationToken.None);
-            await transaction.CommitAsync();
-        }
+        Guid old = await SaveWithoutImportAsync("Old");
 
         Assert.Equal("Old", await FindTitleAsync(old));
         Assert.Null(await artifacts.FindAsync(old, CancellationToken.None));
@@ -295,6 +321,26 @@ public sealed class ScoreArtifactRepositoryTests(PostgresFixture postgres) : IAs
     private Task<ScoreImportRecord> CreatePairAsync(Guid importId, byte[] original, byte[] improved) =>
         artifacts.CreateImportPairAsync(importId, RequestHash, SavedScoreSamples.Create("Example"), original,
             SavedScoreSamples.Create("Example - AI-improved"), improved, "Corrected one fingering.", [], CancellationToken.None);
+
+    private async Task<Guid> SaveWithoutImportAsync(string title)
+    {
+        Guid id = Guid.NewGuid();
+        NpgsqlDataSource source = await database.GetDataSourceAsync(CancellationToken.None);
+        await using NpgsqlConnection connection = await source.OpenConnectionAsync();
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
+        await SavedScoreRepository.CreateInTransactionAsync(
+            connection, transaction, id, SavedScoreSamples.Create(title), CancellationToken.None);
+        await transaction.CommitAsync();
+        return id;
+    }
+
+    // Imports take their time from the column's default, the database's clock.
+    private async Task SetImportTimeAsync(string time)
+    {
+        NpgsqlDataSource source = await database.GetDataSourceAsync(CancellationToken.None);
+        await using var command = source.CreateCommand($"ALTER TABLE score_imports ALTER COLUMN created_at SET DEFAULT '{time}';");
+        await command.ExecuteNonQueryAsync();
+    }
 
     private async Task<IReadOnlyList<string>> ListTitlesAsync() =>
         await SavedScoreRows.ListTitlesAsync(await database.GetDataSourceAsync(CancellationToken.None));

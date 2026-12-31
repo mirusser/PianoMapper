@@ -309,17 +309,31 @@ public sealed class LevelPictureTests
         });
     }
 
-    /// <summary>A scale is pictured on its way up, or out and in, and a progression as its four chords, all without stems.</summary>
+    /// <summary>
+    /// A scale is pictured on its way up, or out and in, a progression as its four chords and arpeggios as the first two, over
+    /// the left hand's notes with both hands. All of them have no stems.
+    /// </summary>
     [Theory]
     [InlineData(PracticeExerciseKind.Scales, 1, "50.5 47.5 44.5 41.5 38.5 35.5 32.5 29.5")]
     [InlineData(PracticeExerciseKind.Scales, 3, "28.5 26.5 24.5 22.5 20.5 18.5 16.5 14.5 36.5 38.5 40.5 42.5 44.5 46.5 48.5 50.5")]
     [InlineData(PracticeExerciseKind.Chords, 1, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5 50.5 44.5 38.5")]
+    [InlineData(PracticeExerciseKind.Chords, 13, "50.5 44.5 38.5 44.5 41.5 35.5 29.5 35.5")]
+    [InlineData(PracticeExerciseKind.Chords, 15, "28.5 24.5 20.5 24.5 22.5 18.5 14.5 18.5 50.5 44.5")]
     public async Task ScalesAndChords_ShowTheirNotes(PracticeExerciseKind path, int number, string expected)
     {
         XElement picture = await RenderAsync(ExerciseLevelCatalog.GetLevels(path)[number - 1]);
 
         Assert.Equal(expected, string.Join(' ', Heads(picture).Select(head => Text(head.Y))));
         Assert.All(Prompts(picture), prompt => Assert.Empty(prompt.Elements("rect")));
+    }
+
+    /// <summary>The left hand holds a note under four of the right hand's, so it stands under the first of them.</summary>
+    [Fact]
+    public async Task ArpeggiosWithBothHands_AlignTheHeldNotesWithTheFirstNoteOfTheirMeasure()
+    {
+        double[] positions = Prompts(await RenderAsync(ExerciseLevelCatalog.ChordLevels[14])).Select(prompt => Percent(prompt, "x")).ToArray();
+
+        Assert.Equal([positions[0], positions[4]], positions[8..]);
     }
 
     [Fact]
@@ -397,8 +411,11 @@ public sealed class LevelPictureTests
             Assert.InRange(box.Top, 1 - margin, 63 + margin);
             Assert.InRange(box.Bottom, 1 - margin, 63 + margin);
         });
-        // The upper staff's prompts come first; both staves have the same number of prompts.
-        foreach (XElement[] staff in prompts.Chunk(isGrandStaff ? prompts.Length / 2 : prompts.Length))
+        // The upper staff's prompts come first; the lower staff's start where the positions go back to the left.
+        int upperCount = isGrandStaff
+            ? Enumerable.Range(1, prompts.Length - 1).First(index => Percent(prompts[index], "x") < Percent(prompts[index - 1], "x"))
+            : prompts.Length;
+        foreach (XElement[] staff in new[] { prompts[..upperCount], prompts[upperCount..] })
         {
             double end = signaturesEnd;
             foreach (XElement prompt in staff)

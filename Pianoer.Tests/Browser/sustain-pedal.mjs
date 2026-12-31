@@ -196,25 +196,12 @@ try {
     await waitForPedal(false, false);
     await waitForSounding(0, "the last pedal release ends the note");
 
-    await page.locator(".play-tools-card > summary").click();
-    const computerPiano = page.getByRole("checkbox", { name: "Play notes with the keyboard" });
-    await computerPiano.check();
-    await page.locator(".play-surface").focus();
-    await page.keyboard.down("Space");
-    await waitForPedal(false, true);
-    await page.keyboard.press("z");
-    await waitForSounding(1, "holding Space sustains a computer-key note");
-    await page.keyboard.up("Space");
-    await waitForPedal(false, false);
-    await waitForSounding(0, "releasing Space ends the sustained note");
     await sustain.focus();
     await page.keyboard.press("Space");
     await waitForPedal(true, true);
     await checkLocalFocus();
     await page.keyboard.press("Space");
     await waitForPedal(false, false);
-    await computerPiano.uncheck();
-    await page.locator(".play-tools-card > summary").click();
 
     // Free play: the pedal holds keys that were let go, of the piano and of the page, and not those of a new pedal.
     await press(true, c4, e4);

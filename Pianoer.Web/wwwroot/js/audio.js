@@ -24,6 +24,8 @@ import {
 let audioContext;
 // Listens for the user gesture that audio waits for, until it comes or audio runs without one.
 let userGestureWait;
+// Starts audio again after the phone stopped it, from the moment it first ran.
+let interruptionWatch;
 let midiSoundWaits = false;
 let masterGain;
 let analyser;
@@ -193,6 +195,7 @@ export async function initialize() {
     }
 
     attachAudioClock(audioContext);
+    resumeAfterInterruptions();
     return {
         audioTimeSeconds: audioContext.currentTime,
     };
@@ -940,7 +943,7 @@ async function startAudioContext(timeoutMilliseconds) {
     }
 
     audioContext ??= new AudioContextType();
-    if (audioContext.state === "suspended") {
+    if (audioContext.state !== "running") {
         let timer;
         await Promise.race([
             audioContext.resume(),
@@ -954,8 +957,24 @@ async function startAudioContext(timeoutMilliseconds) {
     return audioContext.state === "running";
 }
 
+// Safari on iOS interrupts the context when the phone is locked or the page is left, and does not always start it again.
+function resumeAfterInterruptions() {
+    interruptionWatch?.abort();
+    interruptionWatch = new AbortController();
+    const resume = () => {
+        if (!document.hidden && audioContext.state !== "running" && audioContext.state !== "closed") {
+            // Refused, as in a call: the next gesture tries again.
+            audioContext.resume().catch(() => { });
+        }
+    };
+    for (const type of ["visibilitychange", ...userGestureEvents]) {
+        document.addEventListener(type, resume, { capture: true, signal: interruptionWatch.signal });
+    }
+}
+
 export async function dispose() {
     userGestureWait?.abort();
+    interruptionWatch?.abort();
     if (!audioContext) {
         return;
     }

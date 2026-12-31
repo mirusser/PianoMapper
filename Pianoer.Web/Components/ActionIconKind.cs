@@ -33,8 +33,6 @@ public enum ActionIconKind
     Plus,
     ChevronLeft,
     ChevronRight,
-    TriangleLeft,
-    TriangleRight,
     Sliders,
     Search,
     ColorKey,

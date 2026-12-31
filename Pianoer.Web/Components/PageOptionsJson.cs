@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Pianoer.Music;
 using Pianoer.Practice;
 using Pianoer.Web.Audio;
-using Pianoer.Web.Input;
 using Pianoer.Web.Pages;
 using Pianoer.Web.Practice;
 
@@ -54,7 +53,6 @@ internal static class PageOptionsJson
             [nameof(PageOptions.FixedStaffHeight)] = options.FixedStaffHeight,
             [nameof(PageOptions.StaffSize)] = options.StaffSize,
             [nameof(PageOptions.VisibleMeasureCount)] = options.VisibleMeasureCount,
-            [nameof(PageOptions.Octave)] = options.Octave,
             [nameof(PageOptions.KeyLabels)] = options.KeyLabels.ToString(),
             [nameof(PageOptions.ShowNextKeys)] = options.ShowNextKeys,
             [nameof(PageOptions.ShowKeyColors)] = options.ShowKeyColors,
@@ -68,7 +66,6 @@ internal static class PageOptionsJson
             [nameof(PageOptions.PlayOtherStaff)] = options.PlayOtherStaff,
             [nameof(PageOptions.OtherStaffVolume)] = options.OtherStaffVolume,
             [nameof(PageOptions.RepeatPassage)] = options.RepeatPassage,
-            [nameof(PageOptions.IsComputerPianoEnabled)] = options.IsComputerPianoEnabled,
             [BeatsPerMeasureName] = options.TimeSignature.Numerator,
             [BeatNoteName] = options.TimeSignature.BeatNoteValue.Denominator,
             [nameof(PageOptions.Tempo)] = options.Tempo.BeatsPerMinute,
@@ -140,11 +137,6 @@ internal static class PageOptionsJson
                 nameof(PageOptions.VisibleMeasureCount),
                 count => count is >= Piano.MinimumVisibleMeasureCount and <= Piano.MaximumVisibleMeasureCount)
                 ?? defaults.VisibleMeasureCount,
-            Octave = ReadInteger(
-                stored,
-                nameof(PageOptions.Octave),
-                octave => octave is >= BrowserKeyboardState.MinimumOctave and <= BrowserKeyboardState.MaximumOctave)
-                ?? defaults.Octave,
             KeyLabels = ReadName<KeyLabelMode>(stored, nameof(PageOptions.KeyLabels)) ?? defaults.KeyLabels,
             ShowNextKeys = Read(stored, nameof(PageOptions.ShowNextKeys), defaults.ShowNextKeys),
             ShowKeyColors = Read(stored, nameof(PageOptions.ShowKeyColors), defaults.ShowKeyColors),
@@ -160,7 +152,6 @@ internal static class PageOptionsJson
             PlayOtherStaff = Read(stored, nameof(PageOptions.PlayOtherStaff), defaults.PlayOtherStaff),
             OtherStaffVolume = ReadNumber(stored, nameof(PageOptions.OtherStaffVolume), defaults.OtherStaffVolume, 0, 1),
             RepeatPassage = Read(stored, nameof(PageOptions.RepeatPassage), defaults.RepeatPassage),
-            IsComputerPianoEnabled = Read(stored, nameof(PageOptions.IsComputerPianoEnabled), defaults.IsComputerPianoEnabled),
             TimeSignature = ReadTimeSignature(stored) ?? defaults.TimeSignature,
             Tempo = new Tempo(ReadNumber(
                 stored,

@@ -6,12 +6,6 @@
         <button class="run-bar-command"
                 type="button"
                 disabled="@(!State.CanRunCommand)"
-                aria-keyshortcuts="@(State.Command switch
-                {
-                    GrandStaffRunBarCommand.StartPractice => "T",
-                    GrandStaffRunBarCommand.EndPractice => "C",
-                    _ => null,
-                })"
                 @onclick="() => OnCommand.InvokeAsync(State.Command)">
             <ActionIcon Kind="@(State.Command is GrandStaffRunBarCommand.EndExercise or GrandStaffRunBarCommand.EndPractice
                 ? ActionIconKind.Stop : ActionIconKind.Play)" />

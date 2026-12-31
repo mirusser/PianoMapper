@@ -123,6 +123,60 @@ test("enabling audio fails instead of waiting forever when the context never run
     });
 });
 
+// Safari on iOS puts the context in the state "interrupted" when the phone is locked or the page is left, and leaves it there.
+for (const type of ["visibilitychange", "pointerdown", "pointerup", "keydown", "click"]) {
+    test(`audio that the phone interrupted goes on at the next ${type}`, async () => {
+        await withBrowser({ isAllowed: true }, async ({ contexts, press }) => {
+            await initialize();
+            contexts[0].state = "interrupted";
+
+            press(type);
+
+            assert.equal(contexts[0].state, "running");
+        });
+    });
+}
+
+test("audio interrupted before the page used it still starts", async () => {
+    await withBrowser({ isAllowed: true }, async ({ contexts, page }) => {
+        await startWithoutUserGesture(page);
+        contexts[0].state = "interrupted";
+
+        await initialize();
+
+        assert.equal(contexts[0].state, "running");
+    });
+});
+
+test("a page in the background, audio that runs and a closed page resume nothing", async () => {
+    await withBrowser({ isAllowed: true }, async ({ contexts, press }) => {
+        await initialize();
+        await initialize();
+        const [context] = contexts;
+        let resumeCount = 0;
+        context.resume = () => {
+            resumeCount++;
+            return Promise.reject(new Error("not now"));
+        };
+
+        press("click");
+        context.state = "interrupted";
+        document.hidden = true;
+        press("visibilitychange");
+        assert.equal(resumeCount, 0);
+
+        document.hidden = false;
+        press("visibilitychange");
+        await settle();
+        assert.equal(resumeCount, 1, "one listener, and a refusal is no error");
+
+        await dispose();
+        context.state = "interrupted";
+        press("click");
+        assert.equal(resumeCount, 1);
+    });
+});
+
 test("the start fails where the browser has no Web Audio", async () => {
     await withBrowser({ isAllowed: true, hasWebAudio: false }, async ({ page }) => {
         await assert.rejects(startWithoutUserGesture(page), /Web Audio is not supported/);
@@ -159,6 +213,14 @@ async function withBrowser({ isAllowed, hasWebAudio = true, navigator = {} }, bo
             });
         }
 
+        createAnalyser() {
+            return { connect() { } };
+        }
+
+        createGain() {
+            return { connect() { }, gain: {} };
+        }
+
         decodeAudioData() {
             this.decodedSampleCount++;
             return Promise.resolve(createFakeAudioBuffer());
@@ -185,6 +247,7 @@ async function withBrowser({ isAllowed, hasWebAudio = true, navigator = {} }, bo
             AudioContext: hasWebAudio ? FakeAudioContext : undefined,
             clearInterval() { },
             clearTimeout() { },
+            setInterval() { },
             setTimeout: (run, delay) => timers.push({ run, delay }),
         },
     };

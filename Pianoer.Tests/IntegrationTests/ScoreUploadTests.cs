@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Pianoer.Scores;
@@ -50,12 +51,47 @@ public sealed class ScoreUploadTests : IAsyncLifetime
     [InlineData(ScoreImageApi.AlternateConversionRoute, "photo.gif", "image/png")]
     [InlineData(ScoreImageApi.AlternateConversionRoute, "photo.jpg", "image/png")]
     [InlineData(ScoreImageApi.AlternateConversionRoute, ".png", "image/png")]
+    [InlineData(Standard, "..%2Fphoto.png", "image/png")]
+    [InlineData(Standard, "C%3A%5Cphoto.png", "image/png")]
+    [InlineData(Standard, "photo%0A.png", "image/png")]
+    [InlineData(Standard, "photo.png%00.gif", "image/png")]
     public async Task Convert_InvalidNameOrMediaType_RejectsBeforeRecognition(string route, string name, string mediaType)
     {
         using var request = Request(route, name, mediaType);
         using var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.False(runner.Started);
+    }
+
+    /// <summary>The app escapes the name. A page cached before it did so still sends plain ASCII names as they are.</summary>
+    [Theory]
+    [InlineData("%C5%BByczenie%20%E2%80%93%20100%25.png", "Życzenie – 100%.png")]
+    [InlineData("My photo (100% done).png", "My photo (100% done).png")]
+    public async Task ReadAsync_EscapedOrPlainName_KnowsTheRealName(string sent, string name)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Headers[ScoreImageApi.SourceNameHeader] = sent;
+        request.ContentType = "image/png";
+        request.Body = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", "clean.png"));
+
+        ScoreUpload upload = await ScoreUpload.ReadAsync(request, CancellationToken.None);
+
+        Assert.Equal(name, upload.Name);
+    }
+
+    [Theory]
+    [InlineData(250, true)]
+    [InlineData(252, false)]
+    public async Task ReadAsync_LongName_IsMeasuredUnescaped(int letters, bool isAccepted)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Headers[ScoreImageApi.SourceNameHeader] = Uri.EscapeDataString(new string('ż', letters) + ".png");
+        request.ContentType = "image/png";
+        request.Body = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ai-score-import", "clean.png"));
+
+        var exception = await Record.ExceptionAsync(() => ScoreUpload.ReadAsync(request, CancellationToken.None));
+
+        Assert.Equal(isAccepted, exception is null);
     }
 
     [Theory]

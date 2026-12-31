@@ -640,7 +640,7 @@ async function withPianoAudio(body, { hasCancelAndHold = false, quietMillisecond
 
     Object.defineProperty(globalThis, "document", {
         configurable: true,
-        value: { cookie: "", querySelector: () => null, querySelectorAll: () => [] },
+        value: { addEventListener() { }, cookie: "", querySelector: () => null, querySelectorAll: () => [] },
     });
     Object.defineProperty(globalThis, "fetch", {
         configurable: true,

@@ -10,7 +10,7 @@ public sealed partial class GrandStaffSceneBuilderTests
     private static readonly TimeSignature LiveRowsSignature = new(4, new NoteValue(4));
     private static readonly Tempo LiveRowsTempo = new(120);
 
-    // The octaves the computer keyboard can play from (BrowserKeyboardState clamps the current octave to 1-8).
+    // The piano's whole octaves with both of their neighbors.
     private const int LowestKeyboardOctave = 1;
     private const int HighestKeyboardOctave = 8;
     private const double StaffSpaceTolerance = 1e-9;

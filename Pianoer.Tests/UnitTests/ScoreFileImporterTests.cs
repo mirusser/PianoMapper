@@ -36,6 +36,32 @@ public sealed class ScoreFileImporterTests
         Assert.False(ScoreFileImporter.IsImageFile(name));
     }
 
+    /// <summary>A browser refuses a header value outside Latin-1, and the server one outside ASCII.</summary>
+    [Theory]
+    [InlineData("Życzenie.pdf", false)]
+    [InlineData("Für Elise – 100%.pdf", false)]
+    [InlineData("Für Elise – 100%.pdf", true)]
+    public async Task ReadAsync_NameWithSpecialLetters_SendsItEscaped(string name, bool withAi)
+    {
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = withAi
+                ? JsonContent.Create(new ScoreImageAiResult(ScoreImageAiStatus.NoChanges, CreateCompressedScore(), null,
+                    Guid.NewGuid(), null, "Summary", []))
+                : new StreamContent(new AsyncOnlyReadStream(CreateCompressedScore())),
+        });
+        var importer = new ScoreFileImporter(new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") });
+        await using var source = new MemoryStream("%PDF-1.7"u8.ToArray());
+
+        string? title = withAi
+            ? (await importer.ReadWithAiAsync(source, name, Guid.NewGuid(), SealedKey)).Original?.Score.Title
+            : (await importer.ReadAsync(source, name)).Score.Title;
+
+        Assert.Equal(Path.GetFileNameWithoutExtension(name), title);
+        Assert.All(handler.SourceName!, letter => Assert.True(char.IsAscii(letter)));
+        Assert.Equal(name, Uri.UnescapeDataString(handler.SourceName!));
+    }
+
     [Fact]
     public async Task ReadWithAlternateRecognizerAsync_Pdf_RejectsWithoutRequest()
     {

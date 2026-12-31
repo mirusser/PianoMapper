@@ -230,7 +230,7 @@ const checkOtherClicks = async () => {
     await page.locator("#staff-metronome:not([data-beat])").waitFor();
     await practice.getByRole("button", { name: "End exercise" }).click();
 
-    // One with timing owns the click: the metronome follows its count-in and its run and cannot be pressed. A MIDI key or T
+    // One with timing owns the click: the metronome follows its count-in and its run and cannot be pressed. A MIDI key
     // starts one without moving the focus, and disabling the metronome that has it does not end the run.
     await choose("Mode", /^Pitch \+ rhythm/);
     await practice.locator("label", { hasText: "Play along" }).click();

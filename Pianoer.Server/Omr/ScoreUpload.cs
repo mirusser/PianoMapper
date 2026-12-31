@@ -22,7 +22,9 @@ internal sealed class ScoreUpload(string name, string mediaType, byte[] bytes)
     internal static async Task<ScoreUpload> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         var names = request.Headers[ScoreImageApi.SourceNameHeader];
-        if (names.Count != 1 || names[0] is not { Length: > 0 and <= MaximumSourceNameLength } name ||
+        // The checks judge the real name. One that a page cached by the browser still sends unescaped passes through.
+        string name = Uri.UnescapeDataString(names.ToString());
+        if (names.Count != 1 || name.Length is 0 or > MaximumSourceNameLength ||
             name.IndexOfAny(['/', '\\', ':']) >= 0 || name.Any(char.IsControl) ||
             string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(name).Trim('.')) ||
             !ScoreImageApi.RecognizedMediaTypes.TryGetValue(Path.GetExtension(name), out string? type) ||

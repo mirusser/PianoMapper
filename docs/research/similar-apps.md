@@ -52,7 +52,7 @@ One smaller difference is **fingering for your hand**. You can lock the fingerin
 
 - **Teaching.** Video lessons, teacher accounts and licensed songs. Pianoer has guided paths but no lessons.
 - **iPhone and iPad.** Native apps connect to a MIDI piano there. Web MIDI has [limited browser support](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API), and midipiano.app sends iPhone and iPad users to a special browser.
-- **Acoustic pianos.** SightReader and Scoreflection can listen through the microphone. Pianoer needs MIDI, the on-screen piano or computer keys.
+- **Acoustic pianos.** SightReader and Scoreflection can listen through the microphone. Pianoer needs MIDI or the on-screen piano.
 - **Measured progress.** Piano Marvel's test gives a score from 100 to 1900 that can be compared over time.
 - **Known limits of ours.** Use of the sustain pedal isn't graded, timed exercises don't compensate for audio delay, a score can have one piano part with up to two staves, and scans must be checked by hand. See [Boundaries](../../README.md#-boundaries).
 - **License.** Etude is open source under MIT. This repository has no license file, so it shouldn't be described as open source yet.

@@ -10,7 +10,7 @@ public sealed class PageOptionsJsonTests
 {
     /// <summary>Plain notation: the learner turns on the hints they want.</summary>
     [Fact]
-    public void NewPage_StaffView_HasOnlyTheMetronomeOnAtOctaveFourAndNinetyBeatsPerMinute()
+    public void NewPage_StaffView_HasOnlyTheMetronomeOnAtNinetyBeatsPerMinute()
     {
         var options = new PageOptions();
 
@@ -23,7 +23,6 @@ public sealed class PageOptionsJsonTests
         Assert.False(options.ShowNoteLengths);
         Assert.False(options.FixedStaffHeight);
         Assert.Equal(100, options.StaffSize);
-        Assert.Equal(4, options.Octave);
         Assert.Equal(new Music.Tempo(90), options.Tempo);
     }
 
@@ -219,6 +218,24 @@ public sealed class PageOptionsJsonTests
         Assert.Equal(pattern, chords.Pattern.ToString());
         Assert.Equal(expected, chords.Key.Id);
         Assert.Contains(chords.Key, Music.ChordExerciseComposer.GetKeys(chords.Pattern));
+    }
+
+    /// <summary>
+    /// Until 2026-12-31 the computer keyboard could play notes from a chosen octave. Browsers and backup files still hold
+    /// both options.
+    /// </summary>
+    [Fact]
+    public void Parse_OptionsWithTheRemovedComputerPiano_KeepsTheOtherChoicesAndDropsThose()
+    {
+        string stored = PageOptionsJson.Serialize(PageOptionsSamples.Changed)
+            .Replace("{", "{\"IsComputerPianoEnabled\":true,\"Octave\":6,", StringComparison.Ordinal);
+
+        PageOptions options = PageOptionsJson.Parse(stored);
+
+        Assert.Equal(PageOptionsSamples.Changed, options);
+        string serialized = PageOptionsJson.Serialize(options);
+        Assert.DoesNotContain("IsComputerPianoEnabled", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Octave\"", serialized, StringComparison.Ordinal);
     }
 
     /// <summary>Until 2026-12-25 chords could be folded into one octave. A choice stored then changes nothing any more.</summary>

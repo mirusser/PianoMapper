@@ -29,4 +29,17 @@ public sealed class RunLossQuestionsTests
             question.Detail);
         Assert.Equal("Load score", question.ConfirmLabel);
     }
+
+    [Fact]
+    public void UnsavedFingerings_ScoreIsReplacedOrUnloaded_SaysWhatIsLostAndOnlyUnloadingIsDangerous()
+    {
+        const string loss = "Your changes to the fingering aren't saved.";
+
+        Assert.Equal(
+            new ConfirmQuestion("Load a score?", loss, "Load score", "Cancel"),
+            RunLossQuestions.LoadScoreOverFingerings);
+        Assert.Equal(
+            new ConfirmQuestion("Unload this score?", loss, "Unload score", "Cancel") { IsDestructive = true },
+            RunLossQuestions.UnloadScoreWithFingerings);
+    }
 }

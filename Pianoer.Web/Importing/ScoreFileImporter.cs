@@ -170,7 +170,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
             Content = new StreamContent(source),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
-        request.Headers.TryAddWithoutValidation(ScoreImageApi.SourceNameHeader, Path.GetFileName(sourceName));
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, Uri.EscapeDataString(Path.GetFileName(sourceName)));
         request.Headers.TryAddWithoutValidation(ScoreImageApi.ImportIdHeader, importId.ToString());
         AddConversionHeaders(request, ticket);
         EnsureHttps();
@@ -369,7 +369,7 @@ internal sealed class ScoreFileImporter(HttpClient httpClient)
             Content = new StreamContent(source),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
-        request.Headers.TryAddWithoutValidation(ScoreImageApi.SourceNameHeader, Path.GetFileName(sourceName));
+        request.Headers.Add(ScoreImageApi.SourceNameHeader, Uri.EscapeDataString(Path.GetFileName(sourceName)));
         AddConversionHeaders(request, ticket);
 
         using var response = await SendAsync(request, cancellationToken);

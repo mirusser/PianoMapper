@@ -3,9 +3,7 @@ using Pianoer.Music;
 namespace Pianoer.Web.Input;
 
 /// <summary>
-/// Maps a MIDI note number to a <see cref="Pitch"/> using sharps for every black key (never flats) — the same
-/// mapping both <see cref="BrowserMidiInputState"/> (from an actual MIDI device) and
-/// <see cref="BrowserComputerPianoBindings"/> (from the opt-in computer-key piano) need, so it lives in one place.
+/// Maps a MIDI note number to a <see cref="Pitch"/> using sharps for every black key (never flats).
 /// </summary>
 internal static class MidiPitchMapping
 {

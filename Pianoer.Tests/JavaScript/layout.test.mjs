@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { darkPitchClassColors, lightPitchClassColors } from "../../Pianoer.Web/wwwroot/js/pitch-class-colors.js";
+import { pianoPitchClassColors } from "../../Pianoer.Web/wwwroot/js/pitch-class-colors.js";
 
 const stylesheetUrl = new URL("../../Pianoer.Web/wwwroot/css/app.css", import.meta.url);
 const canvasScriptUrl = new URL("../../Pianoer.Web/wwwroot/js/canvas.js", import.meta.url);
@@ -337,7 +337,7 @@ test("in full screen the staff fills the window, and of the rest of the page onl
     for (const shown of [".grand-staff-panel", ".status-chip"]) {
         assert.match(declarations(shown), /visibility:\s*visible;/, shown);
     }
-    assert.doesNotMatch(declarations(".play-surface") + declarations("main"), /visibility|display/, "The piano keys need the focus of the play surface.");
+    assert.doesNotMatch(declarations(".play-surface") + declarations("main"), /visibility|display/, "A hidden play surface would lose the focus, which stops a run.");
     assert.match(declarations(".grand-staff-panel"), /position:\s*fixed;\s*inset:\s*0;/);
     assert.match(declarations(".status-chip"), /position:\s*fixed;/);
     assert.ok(layer(declarations(".status-chip")) > layer(declarations(".grand-staff-panel")));
@@ -375,14 +375,14 @@ test("in a narrow computer window the tiles of Staff view fill their rows", asyn
 
     assert.match(declarationsOf(rules, ".view-option-controls > :is(.control-checkbox, .timing-field)", narrowWindow), /flex:\s*1 1 auto;/);
     assert.match(declarationsOf(rules, ".staff-view-options > :is(.control-checkbox, .timing-field)", narrowWindow), /flex-basis:\s*30%;/);
-    assert.match(declarationsOf(rules, ".staff-view-options > .octave-controls", narrowWindow), /flex-basis:\s*100%;/);
-    assert.match(declarationsOf(rules, ".octave-stepper", narrowWindow), /flex:\s*1;/);
+    assert.match(declarationsOf(rules, ".staff-view-options > .staff-size-controls", narrowWindow), /flex-basis:\s*100%;/);
+    assert.match(declarationsOf(rules, ".staff-size-stepper", narrowWindow), /flex:\s*1;/);
 });
 
 // Browser/full-screen.mjs taps them.
 test("a finger that has left the screen leaves no button of the staff lit", async () => {
     const hovers = (await readRules()).filter(({ selectors }) => selectors.some(selector =>
-        /^(button|\.button-\w+|\.octave-stepper > button|\.staff-size-stepper > button|\.staff-header-tools > button|\.staff-transport-stepper > button|\.staff-metronome|\.full-screen-button):hover/.test(selector)));
+        /^(button|\.button-\w+|\.staff-size-stepper > button|\.staff-header-tools > button|\.staff-transport-stepper > button|\.staff-metronome|\.full-screen-button):hover/.test(selector)));
 
     assert.ok(hovers.length >= 9);
     assert.ok(hovers.every(({ media, body }) => media === "@media (hover: hover)" || /background:\s*transparent;/.test(body)));
@@ -392,7 +392,7 @@ test("a finger that has left the screen leaves no button of the staff lit", asyn
 test("on a phone Staff view is a list with a full-width row for every setting", async () => {
     const rules = await readRules();
     const onPhone = selector => declarationsOf(rules, selector, touchOrNarrow);
-    const field = onPhone(".staff-view-options > :is(.staff-theme-field, .octave-controls, .staff-size-controls, .timing-field, .staff-view-tempo)");
+    const field = onPhone(".staff-view-options > :is(.staff-theme-field, .staff-size-controls, .timing-field, .staff-view-tempo)");
 
     assert.match(onPhone(".staff-view-options"), /grid-template-columns:\s*minmax\(0, 1fr\);/);
     assert.match(onPhone(".staff-view-options > .control-checkbox"), /justify-content:\s*space-between;/);
@@ -769,25 +769,32 @@ test("the keys' colors are a tint under their names, and next and pressed keys s
         ];
     };
     const distance = (first, second) => Math.hypot(...toOklab(first).map((value, index) => value - toOklab(second)[index]));
+    const gradientDistance = (tint, stops) => stops.reduce((sum, [stop]) => sum + distance(tint, toRgb(stop)), 0) / stops.length;
 
-    for (const { kind, palette, pitchClasses, label } of [
-        { kind: "white", palette: lightPitchClassColors, pitchClasses: [0, 2, 4, 5, 7, 9, 11], label: "#20172d" },
-        { kind: "black", palette: darkPitchClassColors, pitchClasses: [1, 3, 6, 8, 10], label: "#ffffff" },
+    const share = Number(declarationsOf(rules, ".full-piano-keyboard-colored .piano-key")
+        .match(/--key-tint:\s*color-mix\(in srgb, var\(--key-color\) (\d+)%, transparent\);/)[1]) / 100;
+    assert.equal(share, 0.98);
+    for (const { kind, pitchClasses } of [
+        { kind: "white", pitchClasses: [0, 2, 4, 5, 7, 9, 11] },
+        { kind: "black", pitchClasses: [1, 3, 6, 8, 10] },
     ]) {
         const key = declarationsOf(rules, `.piano-key-${kind}`);
         assert.match(key, /background:\s*linear-gradient\(var\(--key-tint, transparent\) 0 0\),/, "Without the option there is no tint.");
-        const share = Number(declarationsOf(rules, `.full-piano-keyboard-colored .piano-key-${kind}`)
-            .match(/--key-tint:\s*color-mix\(in srgb, var\(--key-color\) (\d+)%, transparent\);/)[1]) / 100;
         const face = toRgb(key.match(/(#\w+) (?:18|55)%/)[1]);
         const state = name => declarationsOf(rules, `.piano-key-${kind}.piano-key-${name}`);
         const [next, active] = ["next", "active"].map(name => [...state(name).match(/background:\s*linear-gradient\((.*)\);/)[1].matchAll(/#\w+/g)]);
+        assert.match(state("next"), /box-shadow:\s*inset 0 -0\.\d+rem 0 #f5a524/);
+        assert.match(state("active"), /box-shadow:\s*inset 0 0 0\.55rem #fff/);
+        assert.match(state("active"), /transform:\s*translateY\(0\.\d+rem\)/);
 
         for (const pitchClass of pitchClasses) {
-            const tint = toRgb(palette[pitchClass][0]).map((channel, index) => channel * share + face[index] * (1 - share));
+            const [fill, label] = pianoPitchClassColors[pitchClass];
+            const tint = toRgb(fill).map((channel, index) => channel * share + face[index] * (1 - share));
             const where = `${kind} key, pitch class ${pitchClass}`;
             assert.ok(distance(tint, face) >= 0.05, `${where}: the color can be seen`);
-            assert.ok(distance(tint, toRgb(next.at(-1)[0])) >= 0.12, `${where}: next keys stand out`);
-            assert.ok(distance(tint, toRgb(active.at(1)[0])) >= 0.15, `${where}: pressed keys stand out`);
+            // The feedback spans the whole face with a vertical gradient and has distinct edges or movement.
+            assert.ok(gradientDistance(tint, next) >= 0.12, `${where}: next keys stand out`);
+            assert.ok(gradientDistance(tint, active) >= 0.15, `${where}: pressed keys stand out`);
             assert.ok(contrastRatio(tint, toRgb(label)) >= 4.5, `${where}: its name can be read`);
         }
     }

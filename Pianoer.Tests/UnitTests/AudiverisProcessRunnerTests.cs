@@ -5,20 +5,26 @@ namespace Pianoer.Tests.UnitTests;
 public sealed class AudiverisProcessRunnerTests
 {
     [Fact]
-    public async Task RunAsync_ChildEnvironment_RemovesReviewAndDatabaseSettings()
+    public async Task RunAsync_ChildEnvironment_RemovesReviewDatabaseAndImportSettings()
     {
         const string apiKey = "OPENROUTER_API_KEY";
         string? previousApiKey = Environment.GetEnvironmentVariable(apiKey);
         const string reviewKey = "AiScoreReview__TestSecret";
         const string databaseKey = "ConnectionStrings__TestSecret";
         const string colonKey = "aIsCoReReViEw:TestSecret";
+        const string importKey = "ScoreImports__TestSecret";
+        const string colonImportKey = "sCoReImPoRtS:TestSecret";
         string? previousReview = Environment.GetEnvironmentVariable(reviewKey);
         string? previousDatabase = Environment.GetEnvironmentVariable(databaseKey);
         string? previousColon = Environment.GetEnvironmentVariable(colonKey);
+        string? previousImport = Environment.GetEnvironmentVariable(importKey);
+        string? previousColonImport = Environment.GetEnvironmentVariable(colonImportKey);
         Environment.SetEnvironmentVariable(apiKey, "test-secret");
         Environment.SetEnvironmentVariable(reviewKey, "review-secret");
         Environment.SetEnvironmentVariable(databaseKey, "database-secret");
         Environment.SetEnvironmentVariable(colonKey, "colon-secret");
+        Environment.SetEnvironmentVariable(importKey, "import-secret");
+        Environment.SetEnvironmentVariable(colonImportKey, "import-secret");
         try
         {
             var runner = new AudiverisProcessRunner();
@@ -30,6 +36,7 @@ public sealed class AudiverisProcessRunnerTests
             Assert.False(result.StandardError.Contains(reviewKey + "=", StringComparison.OrdinalIgnoreCase));
             Assert.False(result.StandardError.Contains(databaseKey + "=", StringComparison.OrdinalIgnoreCase));
             Assert.False(result.StandardError.Contains(colonKey + "=", StringComparison.OrdinalIgnoreCase));
+            Assert.False(result.StandardError.Contains("import-secret", StringComparison.Ordinal));
             Assert.True(result.StandardError.Contains("PATH=", StringComparison.Ordinal));
             Assert.True(result.StandardError.Contains("HOME=", StringComparison.Ordinal));
         }
@@ -39,6 +46,8 @@ public sealed class AudiverisProcessRunnerTests
             Environment.SetEnvironmentVariable(reviewKey, previousReview);
             Environment.SetEnvironmentVariable(databaseKey, previousDatabase);
             Environment.SetEnvironmentVariable(colonKey, previousColon);
+            Environment.SetEnvironmentVariable(importKey, previousImport);
+            Environment.SetEnvironmentVariable(colonImportKey, previousColonImport);
         }
     }
 

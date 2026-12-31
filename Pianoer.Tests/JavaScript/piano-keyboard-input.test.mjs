@@ -7,7 +7,6 @@ import {
     pulseNotes,
     updateNotes,
 } from "../../Pianoer.Web/wwwroot/js/piano-keyboard-input.js";
-import { darkPitchClassColors, lightPitchClassColors } from "../../Pianoer.Web/wwwroot/js/pitch-class-colors.js";
 import { withAudioClock } from "./fake-audio-clock.mjs";
 
 test("repeated note pulses restart on the same highlighted key without changing its state", () => {
@@ -130,28 +129,26 @@ function createEvent(overrides) {
 const describeCalls = calls => calls.map(({ methodName, argument }) =>
     methodName === "HandlePointerNoteOnAsync" ? `${argument.pitch} on` : "off");
 
-test("every key gets the color of its pitch's length bar on the staff: white keys the light one, black keys the dark one", () => {
-    const createKey = (midi, isBlack) => {
+test("every key receives its pitch class's high-contrast color and readable label in every octave", () => {
+    const fills = ["#de1949", "#b84b00", "#ffb918", "#776200", "#b9ed22", "#189b45", "#007e66", "#4aebf4", "#005dbb", "#2255ce", "#7a32b9", "#e48cff"];
+    const darkLabels = new Set([2, 4, 5, 7, 11]);
+    const createKey = midi => {
         const properties = new Map();
         return {
             dataset: { midi: String(midi) },
-            classList: { contains: name => isBlack && name === "piano-key-black" },
             style: { setProperty: (name, value) => properties.set(name, value) },
             properties,
         };
     };
-    const [a0, c4, cSharp4, b4, c5] = [[21, false], [60, false], [61, true], [71, false], [72, false]].map(key => createKey(...key));
+    const keys = Array.from({ length: 88 }, (_, index) => createKey(index + 21));
 
-    attach(new FakeContainer([a0, c4, cSharp4, b4, c5]), new FakeDotNetReference());
+    attach(new FakeContainer(keys), new FakeDotNetReference());
 
-    const colors = [a0, c4, cSharp4, b4, c5].map(key => key.properties.get("--key-color"));
-    assert.deepEqual(colors, [
-        lightPitchClassColors[9][0],
-        lightPitchClassColors[0][0],
-        darkPitchClassColors[1][0],
-        lightPitchClassColors[11][0],
-        lightPitchClassColors[0][0],
-    ]);
+    for (const key of keys) {
+        const pitchClass = Number(key.dataset.midi) % 12;
+        assert.equal(key.properties.get("--key-color"), fills[pitchClass], `MIDI ${key.dataset.midi}`);
+        assert.equal(key.properties.get("--key-label-color"), darkLabels.has(pitchClass) ? "#20172d" : "#fff");
+    }
     dispose();
 });
 

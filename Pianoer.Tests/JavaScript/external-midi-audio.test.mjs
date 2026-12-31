@@ -40,6 +40,7 @@ test("audio initialization uses this device while the MIDI piano the learner cho
     Object.defineProperty(globalThis, "document", {
         configurable: true,
         value: {
+            addEventListener() { },
             cookie: "pianomapper-sound-source=external-midi",
             querySelector: () => null,
             querySelectorAll: () => [],
@@ -86,7 +87,7 @@ test("the MIDI piano's sound no longer waits once it is used", async () => {
     const output = { id: "roland", manufacturer: "Roland", name: "Roland", state: "connected", open: () => Promise.resolve(), close: () => Promise.resolve(), send() {} };
     const access = { inputs: new Map(), outputs: new Map([[output.id, output]]), onstatechange: null };
     const values = {
-        document: { cookie: "pianomapper-sound-source=external-midi", querySelector: () => null, querySelectorAll: () => [] },
+        document: { addEventListener() { }, cookie: "pianomapper-sound-source=external-midi", querySelector: () => null, querySelectorAll: () => [] },
         fetch: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }),
         navigator: { requestMIDIAccess: () => Promise.resolve(access) },
         window: { AudioContext: FakeAudioContext, clearInterval() {}, clearTimeout() {}, setInterval: () => 1, setTimeout: () => 1 },
@@ -121,6 +122,7 @@ test("audio initialization replaces a saved synth choice, which is no longer off
     Object.defineProperty(globalThis, "document", {
         configurable: true,
         value: {
+            addEventListener() { },
             cookie: "pianomapper-sound-source=synth",
             querySelector: () => null,
             querySelectorAll: () => [],
@@ -184,6 +186,7 @@ test("external MIDI sound sends generated notes to Roland without echoing its in
     Object.defineProperty(globalThis, "document", {
         configurable: true,
         value: {
+            addEventListener() { },
             cookie: "pianomapper-sound-source=external-midi",
             querySelector: () => null,
             querySelectorAll: () => [],
@@ -406,7 +409,7 @@ test("metronome accents the downbeat strongest and each beat group start in 6/8 
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
     Object.defineProperty(globalThis, "document", {
         configurable: true,
-        value: { cookie: "", querySelector: () => null, querySelectorAll: () => [] },
+        value: { addEventListener() { }, cookie: "", querySelector: () => null, querySelectorAll: () => [] },
     });
     Object.defineProperty(globalThis, "fetch", {
         configurable: true,
@@ -493,7 +496,7 @@ test("metronome started a few milliseconds after its anchor still sounds the anc
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
     Object.defineProperty(globalThis, "document", {
         configurable: true,
-        value: { cookie: "", querySelector: () => null, querySelectorAll: () => [] },
+        value: { addEventListener() { }, cookie: "", querySelector: () => null, querySelectorAll: () => [] },
     });
     Object.defineProperty(globalThis, "fetch", {
         configurable: true,
@@ -1021,6 +1024,7 @@ async function withExternalMidiMetronome(run) {
     Object.defineProperty(globalThis, "document", {
         configurable: true,
         value: {
+            addEventListener() { },
             cookie: "pianomapper-sound-source=external-midi",
             querySelector: () => null,
             querySelectorAll: () => [],

@@ -43,7 +43,7 @@ internal sealed class GrandStaffVerticalFit
     // A stem without an end of its own (an unbeamed, unimported note) is canvas.js's 3.5 staff spaces long.
     private const double DefaultStemLengthInStaffSpaces = 3.5;
 
-    // Reserve room for the entire MIDI input range, which also includes every computer-piano octave and on-screen key.
+    // Reserve room for the entire MIDI input range, which also includes every on-screen key.
     // A chord can turn its shared stem outward, so allow a full stem and stroke beyond either extreme; this also clears
     // accidentals, ledger lines and outward ties. No visible note is needed to establish these bounds.
     private static readonly InkEdge liveInputTop = GetLiveInputEdge(127, 1);

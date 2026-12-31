@@ -4,7 +4,6 @@
                 type="button"
                 disabled="@(!CanPlayScore)"
                 title="@(!CanPlayScore && !IsPlaybackActive ? "Load a saved score and enable audio" : PlaybackLabel)"
-                aria-keyshortcuts="@(CanPlayScore && !IsPlaybackActive ? "P" : null)"
                 @onclick="TogglePlayback">
             <ActionIcon Kind="@(IsPlaybackActive && !IsPlaybackPaused ? ActionIconKind.Pause : ActionIconKind.Play)" />
             @* In full screen on a phone on its side there is room for the first word only (app.css). *@

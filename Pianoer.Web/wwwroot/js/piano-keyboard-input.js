@@ -1,6 +1,6 @@
 import { toAudioTime } from "./audio-clock.js";
 import { attach as attachKeyboardView } from "./piano-keyboard-view.js";
-import { darkPitchClassColors, lightPitchClassColors } from "./pitch-class-colors.js";
+import { pianoPitchClassColors } from "./pitch-class-colors.js";
 
 export { showKeys } from "./piano-keyboard-view.js";
 
@@ -120,9 +120,9 @@ export function attach(container, dotNetReference) {
 // The stylesheet tints the keys with these while the learner has them on.
 function setKeyColors(container) {
     for (const key of container.querySelectorAll("[data-midi]")) {
-        const colors = key.classList.contains("piano-key-black") ? darkPitchClassColors : lightPitchClassColors;
-        const [fill] = colors[Number(key.dataset.midi) % 12];
+        const [fill, label] = pianoPitchClassColors[Number(key.dataset.midi) % 12];
         key.style.setProperty("--key-color", fill);
+        key.style.setProperty("--key-label-color", label);
     }
 }
 

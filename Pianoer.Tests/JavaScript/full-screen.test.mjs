@@ -135,7 +135,7 @@ test("the play surface has no focus ring after full screen, whichever way out, u
 
             page.page.activeElement = {};
             page.playSurface.dispatchEvent(new Event("blur"));
-            assert.equal(page.isRingHidden(), false, "Tab brings the ring back.");
+            assert.equal(page.isRingHidden(), false, "The ring can show again.");
         });
     }
 

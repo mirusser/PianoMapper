@@ -271,10 +271,10 @@ const checkStartsFromTheTop = async size => {
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     await place(page);
     await command.focus();
-    await page.keyboard.press("t");
+    await page.keyboard.press("Enter");
     const countIn = page.locator(".run-bar-progress", { hasText: /Count-in/ });
     await countIn.waitFor();
-    assertPlace(await place(page), "after T from the top");
+    assertPlace(await place(page), "after Enter from the top");
     assert.equal(await countIn.count(), 1, "The count-in goes on.");
     assert.ok(await command.evaluate(button => button === document.activeElement), "The scroll leaves the focus alone.");
     await close(page);
@@ -340,7 +340,7 @@ const checkLoadedScore = async size => {
     const running = page.locator(".run-bar-progress", { hasText: /Count-in/ });
     const starts = [
         ["Start", async button => button.click()],
-        ["T", async button => { await button.focus(); await page.keyboard.press("t"); }],
+        ["Enter", async button => { await button.focus(); await page.keyboard.press("Enter"); }],
     ];
     for (const [name, start] of starts) {
         await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
@@ -350,7 +350,7 @@ const checkLoadedScore = async size => {
         assertAtStaff(await place(page), `after ${name} of a loaded score at ${width} x ${height}`);
         assert.equal(await running.count(), 1, "The count-in goes on.");
         assert.ok(await button.evaluate(button => button === document.activeElement), "The scroll leaves the focus alone.");
-        await page.keyboard.press("c");
+        await button.evaluate(button => button.click());
         await running.waitFor({ state: "detached" });
     }
     await close(page);

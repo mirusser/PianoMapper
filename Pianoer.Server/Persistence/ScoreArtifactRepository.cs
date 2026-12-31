@@ -44,6 +44,17 @@ internal sealed class ScoreArtifactRepository(PostgresDatabase database)
         VALUES (@id, @content);
         """;
 
+    // The browser has its own copy of an import: the server's only answers a retry, from a page that is still open. Scores
+    // imported before 2026-12-28 can be the learner's library from before it moved into the browser: never delete those.
+    private const string DeleteOldImportsSql = """
+        DELETE FROM scores
+        WHERE id IN (
+            SELECT unnest(ARRAY[old.original_score_id, old.improved_score_id])
+            FROM score_imports old
+            JOIN score_imports added ON added.import_id = @importId
+            WHERE old.created_at >= '2026-12-28T00:00:00Z' AND old.created_at < added.created_at - interval '7 days');
+        """;
+
     private const string FindArtifactSql = """
         SELECT a.content, s.title
         FROM score_artifacts a
@@ -148,6 +159,12 @@ internal sealed class ScoreArtifactRepository(PostgresDatabase database)
         {
             await CreateArtifactAsync(connection, transaction, improvedId, improved, improvedArtifact, cancellationToken)
                 .ConfigureAwait(false);
+        }
+
+        await using (var delete = new NpgsqlCommand(DeleteOldImportsSql, connection, transaction))
+        {
+            delete.Parameters.AddWithValue("importId", importId);
+            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

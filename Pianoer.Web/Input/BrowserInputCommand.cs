@@ -4,7 +4,6 @@ namespace Pianoer.Web.Input;
 
 internal readonly record struct BrowserInputCommand(
     BrowserInputCommandKind Kind,
-    bool IsHandled,
     string? NoteId = null,
     Pitch? Pitch = null,
     PerformedNote? Note = null,

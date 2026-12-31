@@ -36,13 +36,11 @@ internal sealed record PageOptions
 
     internal int VisibleMeasureCount { get; init; } = GrandStaffLayout.DefaultVisibleMeasureCount;
 
-    internal int Octave { get; init; } = 4;
-
     internal KeyLabelMode KeyLabels { get; init; }
 
     internal bool ShowNextKeys { get; init; }
 
-    /// <summary>The piano's keys in the colors of the note length bars.</summary>
+    /// <summary>The piano's keys in the high-contrast pitch-class colors.</summary>
     internal bool ShowKeyColors { get; init; }
 
     /// <summary>How wide the piano's keys are; one of <see cref="FullPianoKeyboard.KeyWidthPercents"/>.</summary>
@@ -68,8 +66,6 @@ internal sealed record PageOptions
     internal double OtherStaffVolume { get; init; } = PracticePanel.DefaultOtherStaffVolume;
 
     internal bool RepeatPassage { get; init; }
-
-    internal bool IsComputerPianoEnabled { get; init; }
 
     /// <summary>The meter and tempo of free play. A loaded score has its own, which are saved with it.</summary>
     internal TimeSignature TimeSignature { get; init; } = new(4, new NoteValue(4));

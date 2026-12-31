@@ -24,8 +24,6 @@ In the code, a `Pitch` is **letter + alteration + octave** (`Pianoer.Core/Music/
 - a **MIDI number** (`Pitch.cs:27`). C4 = 60 and A4 = 69, which is what a MIDI keyboard sends over USB.
 - a **frequency** (`Pitch.cs:29`): `440 × 2^((midi−69)/12)`. A4 is 440 Hz, and middle C comes out at about 261.6 Hz.
 
-The README's computer-key layouts are chromatic. `A W S E D F R J U K I L ;` is one octave in order, with the letter keys placed to echo the black/white pattern.
-
 ## 2. Intervals, scales, keys
 
 An **interval** is the distance between two notes. It is named by counting letters, not semitones, with the starting note counted as 1. C→E is a "third". `PitchDistance.cs` does this: it compares diatonic indices and then says things like "a third higher" or "same note, an octave lower".

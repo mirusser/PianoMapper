@@ -168,7 +168,7 @@ const pianoOptions = page => page.locator(".piano-keyboard-card").getByRole("but
 const checkKeyColors = async page => {
     const options = pianoOptions(page);
     const readTints = () => page.evaluate(async () => {
-        const { darkPitchClassColors, lightPitchClassColors } = await import("/js/pitch-class-colors.js");
+        const { pianoPitchClassColors } = await import("/js/pitch-class-colors.js");
         const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
         const toRgb = color => {
             paint.fillStyle = color;
@@ -176,44 +176,84 @@ const checkKeyColors = async page => {
             paint.fillRect(0, 0, 1, 1);
             return [...paint.getImageData(0, 0, 1, 1).data];
         };
+        const luminance = rgb => {
+            const [r, g, b] = rgb.slice(0, 3).map(channel => {
+                const value = channel / 255;
+                return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
         return [...document.querySelectorAll(".piano-key")].map(key => {
             const isBlack = key.classList.contains("piano-key-black");
-            const [fill] = (isBlack ? darkPitchClassColors : lightPitchClassColors)[key.dataset.midi % 12];
-            const tint = getComputedStyle(key).backgroundImage.match(/^linear-gradient\((.+?\)) 0px/)[1];
-            return { pitch: key.dataset.pitch, tint: toRgb(tint), fill: toRgb(fill) };
+            const [fill, expectedLabel] = pianoPitchClassColors[key.dataset.midi % 12];
+            const background = getComputedStyle(key).backgroundImage;
+            const tint = toRgb(background.match(/^linear-gradient\((.+?\)) 0px/)[1]);
+            const label = toRgb(getComputedStyle(key.querySelector(".piano-key-label")).color);
+            const foreground = luminance(label);
+            // Check contrast at every stop of the key's underlying side gradient, after compositing the tint.
+            const stops = background.split("linear-gradient(90deg, ")[1].match(/rgb\([^)]+\)/g);
+            const contrast = Math.min(...stops.map(stop => {
+                const alpha = tint[3] / 255;
+                const blended = toRgb(stop).map((channel, i) => tint[i] * alpha + channel * (1 - alpha));
+                const light = luminance(blended);
+                return (Math.max(foreground, light) + 0.05) / (Math.min(foreground, light) + 0.05);
+            }));
+            return { pitch: key.dataset.pitch, isBlack, tint, fill: toRgb(fill), label, expectedLabel: toRgb(expectedLabel), contrast };
         });
     });
-    assert.ok((await readTints()).every(({ tint }) => tint[3] === 0), "The keys are plain until the learner turns their colors on.");
+    const checkPlainColors = async () => {
+        for (const { pitch, isBlack, tint, label } of await readTints()) {
+            assert.equal(tint[3], 0, `${pitch} is plain without the color option.`);
+            assert.deepEqual(label, isBlack ? [255, 255, 255, 255] : [32, 23, 45, 255], `${pitch} has its plain label.`);
+        }
+    };
+    const labelOf = pitch => page.locator(`[data-pitch="${pitch}"] .piano-key-label`).evaluate(label => getComputedStyle(label).color);
+
+    await options.click();
+    await page.getByRole("combobox", { name: "Show note names" }).click();
+    await page.getByRole("option", { name: "All notes", exact: true }).click();
+    await options.click();
+    await checkPlainColors();
 
     await options.click();
     await page.getByRole("checkbox", { name: "Color keys by note", exact: true }).check();
     await options.click();
     const tints = await readTints();
     assert.equal(tints.length, 88);
-    for (const { pitch, tint, fill } of tints) {
-        assert.ok(tint[3] > 100 && tint[3] < 160, `${pitch} is tinted, not painted over: ${tint}.`);
+    for (const { pitch, tint, fill, label, expectedLabel, contrast } of tints) {
+        assert.ok(tint[3] >= 249 && tint[3] < 255, `${pitch} has its saturated 98% tint: ${tint}.`);
         assert.ok(tint.slice(0, 3).every((channel, index) => Math.abs(channel - fill[index]) <= 2),
-            `${pitch} has the color of its note length bar on the staff: ${tint} for ${fill}.`);
+            `${pitch} has its high-contrast pitch-class color: ${tint} for ${fill}.`);
+        assert.deepEqual(label, expectedLabel, `${pitch} has its complementary label color.`);
+        assert.ok(contrast >= 4.5, `${pitch} label contrast is ${contrast.toFixed(2)}:1.`);
     }
 
     // The other looks stay as they are without the colors.
-    await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(true, note)));
-    await checkLook(page, "D4", "pressed", "with the colors on");
-    await checkLook(page, "D#4", "pressed", "with the colors on");
-    await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(false, note)));
+    await page.evaluate(() => [60, 61].forEach(note => window.pressMidiKey(true, note)));
+    await checkLook(page, "C4", "pressed", "with the colors on");
+    await checkLook(page, "C#4", "pressed", "with the colors on");
+    assert.equal(await labelOf("C4"), "rgb(255, 255, 255)");
+    await page.evaluate(() => [60, 61].forEach(note => window.pressMidiKey(false, note)));
     await page.locator(".piano-key").evaluateAll(keys => keys
-        .filter(key => ["D4", "D#4"].includes(key.dataset.pitch))
+        .filter(key => ["C4", "C#4"].includes(key.dataset.pitch))
         .forEach(key => key.classList.add("piano-key-next")));
-    await checkLook(page, "D4", "nextWhite", "with the colors on");
-    await checkLook(page, "D#4", "nextBlack", "with the colors on");
-    await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(true, note)));
-    await checkLook(page, "D4", "pressed", "as the next key");
-    await checkLook(page, "D#4", "pressed", "as the next key");
-    await page.evaluate(() => [62, 63].forEach(note => window.pressMidiKey(false, note)));
+    await checkLook(page, "C4", "nextWhite", "with the colors on");
+    await checkLook(page, "C#4", "nextBlack", "with the colors on");
+    assert.equal(await labelOf("C4"), "rgb(32, 23, 45)", "A next-key hint takes its usual dark label even on red C.");
+    await page.evaluate(() => [60, 61].forEach(note => window.pressMidiKey(true, note)));
+    await checkLook(page, "C4", "pressed", "as the next key");
+    await checkLook(page, "C#4", "pressed", "as the next key");
+    await page.evaluate(() => [60, 61].forEach(note => window.pressMidiKey(false, note)));
+    await page.locator(".piano-key-next").evaluateAll(keys => keys.forEach(key => key.classList.remove("piano-key-next")));
     if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
         await moveTo(page, "F4");
         await checkLook(page, "F4", "hovered", "with the colors on");
+        assert.equal(await labelOf("F4"), "rgb(255, 255, 255)", "Hover takes its usual light label.");
     }
+    await options.click();
+    await page.getByRole("checkbox", { name: "Color keys by note", exact: true }).uncheck();
+    await options.click();
+    await checkPlainColors();
 };
 
 // Wider keys are as high as before and keep the look of the piano. A finger still gets to every one of them.

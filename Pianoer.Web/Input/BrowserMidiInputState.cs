@@ -31,7 +31,7 @@ internal sealed class BrowserMidiInputState(BrowserNoteInputState noteInputState
         // here in the adapter rather than in the source-neutral state.
         if (midiEvent.Velocity == 0)
         {
-            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+            return new BrowserInputCommand(BrowserInputCommandKind.None);
         }
 
         return noteInputState.StartNote(

@@ -123,6 +123,8 @@ internal sealed class AudiverisProcessRunner : IAudiverisProcessRunner
         name.StartsWith("OPENROUTER_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("AiScoreReview__", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("AiScoreReview:", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("ScoreImports__", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("ScoreImports:", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase);
 

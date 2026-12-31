@@ -303,7 +303,8 @@ p {
     outline-offset: min(0.25rem, var(--page-inset) - 3px);
 }
 
-/* After full screen, whose script leaves the focus here (js/full-screen.js): the ring is for a learner who comes with Tab. */
+/* After full screen, whose script leaves the focus here (js/full-screen.js). The staff is no Tab stop: the ring is for a learner
+   at the keyboard whose button was disabled and gave the staff its focus. */
 .play-surface[data-quiet-focus] {
     outline: none;
 }
@@ -906,21 +907,6 @@ button:has(> .action-icon) {
     flex: none;
 }
 
-kbd {
-    display: inline-block;
-    min-width: 1.35rem;
-    margin-left: 0.25rem;
-    padding: 0.08rem 0.3rem;
-    border: 1px solid rgb(255 255 255 / 22%);
-    border-radius: 0.3rem;
-    background: rgb(23 17 45 / 65%);
-    color: #f7eafa;
-    font-family: inherit;
-    font-size: 0.72rem;
-    text-align: center;
-}
-
-.octave-controls,
 .staff-size-controls,
 .staff-view-tempo {
     display: flex;
@@ -931,8 +917,7 @@ kbd {
     font-weight: 700;
 }
 
-/* One field with the octave or the staff's size between its two buttons. */
-.octave-stepper,
+/* One field with the staff's size between its two buttons. */
 .staff-size-stepper {
     display: flex;
     align-items: center;
@@ -942,7 +927,6 @@ kbd {
 }
 
 /* The see-through border keeps the button's fill inside the field's edge, and a press on it still counts. */
-.octave-stepper > button,
 .staff-size-stepper > button {
     width: 2.75rem;
     min-height: calc(2.55rem - 2px);
@@ -954,13 +938,11 @@ kbd {
 }
 
 @media (hover: hover) {
-    .octave-stepper > button:hover:not(:disabled),
     .staff-size-stepper > button:hover:not(:disabled) {
         background: color-mix(in srgb, #43326b 80%, white) padding-box;
     }
 }
 
-.octave-range,
 .staff-size-value {
     flex: 1;
     min-width: 4.5rem;
@@ -971,7 +953,6 @@ kbd {
 }
 
 @media (max-width: 32rem), (pointer: coarse) {
-    .octave-stepper > button,
     .staff-size-stepper > button {
         width: 3.5rem;
         min-height: 44px;
@@ -1941,15 +1922,6 @@ kbd {
 
 .play-tools-layout > * {
     min-width: 0;
-}
-
-.play-card-full-row {
-    grid-column: 1 / -1;
-}
-
-/* The lone tile is as wide as one of the two groups above. */
-.play-card-full-row .control-grid {
-    max-width: calc((100% - 2rem) / 2);
 }
 
 .controls-centered {
@@ -3705,7 +3677,7 @@ kbd {
         display: flex;
     }
 
-    /* A field like the octave's over it, with the tempo between the two buttons. */
+    /* A field like the staff size's over it, with the tempo between the two buttons. */
     .staff-view-tempo > .staff-transport-tempo {
         gap: 0;
         padding-left: 0;
@@ -4021,7 +3993,7 @@ kbd {
 }
 
 /* Its label belongs to it and not to the tile before it. */
-.staff-view-options > :is(.octave-controls, .staff-size-controls) {
+.staff-view-options > .staff-size-controls {
     margin-left: 0.4rem;
 }
 
@@ -4052,7 +4024,7 @@ kbd {
         min-height: 2.55rem;
     }
 
-    .staff-view-options :is(.octave-stepper, .staff-size-stepper) > button {
+    .staff-view-options .staff-size-stepper > button {
         border-width: 1px;
     }
 }
@@ -4649,13 +4621,13 @@ kbd {
     box-shadow: 0 0.35rem 0.3rem rgb(0 0 0 / 50%);
 }
 
-/* js/piano-keyboard-input.js gives each key the color of its note length bars on the staff. */
-.full-piano-keyboard-colored .piano-key-white {
-    --key-tint: color-mix(in srgb, var(--key-color) 50%, transparent);
+/* js/piano-keyboard-input.js supplies the saturated pitch-class color and its contrasting label. */
+.full-piano-keyboard-colored .piano-key {
+    --key-tint: color-mix(in srgb, var(--key-color) 98%, transparent);
 }
 
-.full-piano-keyboard-colored .piano-key-black {
-    --key-tint: color-mix(in srgb, var(--key-color) 55%, transparent);
+.full-piano-keyboard-colored .piano-key:not(.piano-key-active, .piano-key-next) {
+    --resting-label-color: var(--key-label-color);
 }
 
 .piano-key-label {
@@ -4663,7 +4635,7 @@ kbd {
     bottom: 0.35rem;
     left: 0;
     width: 100%;
-    color: #20172d;
+    color: var(--resting-label-color, #20172d);
     font-size: 0.65rem;
     font-weight: 700;
     line-height: 1;
@@ -4672,7 +4644,7 @@ kbd {
 }
 
 .piano-key-black .piano-key-label {
-    color: #fff;
+    color: var(--resting-label-color, #fff);
 }
 
 .piano-key-white.piano-key-next {
@@ -5958,10 +5930,6 @@ kbd {
     .progress-charts {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-
-    .play-card-full-row .control-grid {
-        max-width: none;
-    }
 }
 
 @media (max-width: 48rem) {
@@ -6011,7 +5979,6 @@ kbd {
         flex-basis: 45%;
     }
 
-    .staff-view-options > .octave-controls,
     .staff-view-options > .staff-size-controls {
         flex-basis: 100%;
         margin-left: 0;
@@ -6023,7 +5990,6 @@ kbd {
         align-items: center;
     }
 
-    .octave-stepper,
     .staff-size-stepper {
         flex: 1;
         max-width: 22rem;
@@ -6151,19 +6117,6 @@ kbd {
 
     .analysis-canvas {
         height: 12rem;
-    }
-}
-
-/* In intermediate computer windows the octave and the staff's size share a row, keeping their buttons close together. */
-@media (38rem <= width <= 48rem) {
-    .staff-view-options:has(> .octave-controls) > .control-checkbox,
-    .staff-view-options:has(> .octave-controls) > .staff-size-controls,
-    .staff-view-options > .octave-controls {
-        flex: 1 1 auto;
-    }
-
-    .staff-view-options > .octave-controls {
-        margin-left: 0.4rem;
     }
 }
 
@@ -6509,7 +6462,7 @@ kbd {
         display: flex;
     }
 
-    .staff-view-options > :is(.staff-theme-field, .octave-controls, .staff-size-controls, .timing-field, .staff-view-tempo) {
+    .staff-view-options > :is(.staff-theme-field, .staff-size-controls, .timing-field, .staff-view-tempo) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) min(57%, 20rem);
         gap: 0.75rem;
@@ -6573,12 +6526,12 @@ kbd {
         }
     }
 
-    .staff-view-options :is(.octave-stepper, .staff-size-stepper) {
+    .staff-view-options .staff-size-stepper {
         max-width: none;
         min-width: 0;
     }
 
-    .staff-view-options :is(.octave-stepper, .staff-size-stepper) > button {
+    .staff-view-options .staff-size-stepper > button {
         width: 2.75rem;
         min-height: 44px;
     }

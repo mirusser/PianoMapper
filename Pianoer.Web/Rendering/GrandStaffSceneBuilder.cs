@@ -5236,8 +5236,8 @@ internal static class GrandStaffSceneBuilder
 
     /// <summary>
     /// Places the rows of the live staff on their canvases with one fit for all of them
-    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). Fixed staff height reserves the input range across all
-    /// keyboard octaves and visible notation changes.
+    /// (<see cref="GrandStaffVerticalFit.CreateForLiveRows"/>). Fixed staff height reserves the whole input range,
+    /// whatever notation is visible.
     /// </summary>
     internal static GrandStaffScene[] FitLiveRows(IReadOnlyList<GrandStaffScene> rows, bool fixedStaffHeight = false)
     {

@@ -31,6 +31,7 @@ const open = async () => {
         viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3, ignoreHTTPSErrors: true,
     });
     await context.addInitScript(() => {
+        localStorage.setItem("pianomapper-panel-visibility-v1", JSON.stringify({ Notation: true }));
         window.soundCount = 0;
         for (const source of [AudioBufferSourceNode, OscillatorNode]) {
             const { start } = source.prototype;
@@ -84,6 +85,25 @@ const runs = [
         isHeard: true,
         start: page => page.getByRole("button", { name: "Play score" }).first().click(),
         isRunning: page => page.getByRole("button", { name: "Pause score" }).first().isVisible(),
+    },
+    {
+        name: "an unsaved change of the fingering",
+        needsScore: true,
+        start: async page => {
+            await page.locator("#fingering-tools-heading").click();
+            page.once("dialog", dialog => dialog.accept());
+            await page.getByRole("button", { name: "Regenerate" }).click();
+            await page.getByRole("button", { name: "All fingerings" }).click();
+        },
+        isRunning: async page => await loadedTitle(page) === "long-study",
+        confirm: async page => {
+            const question = page.locator("dialog[open]", { hasText: "Your changes to the fingering aren't saved." });
+            await question.getByRole("button", { name: "Cancel" }).click();
+            await question.waitFor({ state: "hidden" });
+            assert.equal(await loadedTitle(page), "long-study", "Cancel keeps the changed score");
+            await page.getByRole("button", { name: "Open score" }).click();
+            await question.getByRole("button", { name: "Load score" }).click();
+        },
     },
 ];
 

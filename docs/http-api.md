@@ -5,14 +5,14 @@
 ## Database errors
 
 - Remembered keys require PostgreSQL. Temporary key submission works without it unless replacing a remembered key.
-- AI image import uses PostgreSQL to keep each import for retries. It returns the converted original for in-memory use when PostgreSQL is unreachable or saving fails (see below), and saves again without a restart once the database is back.
+- AI image import uses PostgreSQL to keep each import for retries. Saving one deletes the scores of imports that are more than 7 days old. Imports from before 2026-12-28 stay, because an older database can hold a learner's library. It returns the converted original for in-memory use when PostgreSQL is unreachable or saving fails (see below), and saves again without a restart once the database is back.
 - The host starts even when PostgreSQL is down and logs failures without the connection string. A missing `ConnectionStrings__PianoMapper` still stops startup.
 
 ## Score routes
 
 Conversions take turns in [a line](#the-import-line). Browser POSTs must be same-origin. Use HTTPS for remote uploads and for all AI operations. `make` listens on all network interfaces; `make run-release` binds to localhost.
 
-All three conversion routes accept a raw body up to 10 MiB and require a matching media type, file signature and `X-PianoMapper-Source-Name` basename of at most 255 characters. The standard and AI routes accept JPEG, static PNG and PDF. The alternate route accepts JPEG and static PNG. Before recognition, the server decodes the image or renders every PDF page locally. It checks for staves with barlines, paired or single, and large picture regions. Each page is limited to 12,000 pixels per side and 24 megapixels. PDFs are limited to 20 pages and 32 MiB of rendered PNGs. Screening failures stop the import. A `422` with `X-PianoMapper-Upload-Rejected: true` tells the picker to discard the file.
+All three conversion routes accept a raw body up to 10 MiB and require a matching media type, file signature and `X-PianoMapper-Source-Name`: the file's basename, percent-encoded as UTF-8, at most 255 characters once decoded. The standard and AI routes accept JPEG, static PNG and PDF. The alternate route accepts JPEG and static PNG. Before recognition, the server decodes the image or renders every PDF page locally. It checks for staves with barlines, paired or single, and large picture regions. Each page is limited to 12,000 pixels per side and 24 megapixels. PDFs are limited to 20 pages and 32 MiB of rendered PNGs. Screening failures stop the import. A `422` with `X-PianoMapper-Upload-Rejected: true` tells the picker to discard the file.
 
 | Route | Behavior |
 | --- | --- |
@@ -121,7 +121,7 @@ Send an empty HTTPS POST with the cookie and the `X-PianoMapper-Ai-Key` header. 
 
 - Body: the JPEG, PNG, or PDF, at most 10 MiB.
 - `Content-Type` matching the file extension: `image/jpeg`, `image/png`, or `application/pdf`.
-- `X-PianoMapper-Source-Name`: the file name, at most 255 characters.
+- `X-PianoMapper-Source-Name`: the file name, percent-encoded as UTF-8, at most 255 characters once decoded.
 - `X-PianoMapper-Import-Id`: a non-empty GUID the client picks. Repeat it to retry.
 - `X-PianoMapper-Ai-Key`: the `sealedKey` from `ai-key`. Send the matching cookie too. Retries require both, and the server checks the key with OpenRouter each time.
 
@@ -137,7 +137,7 @@ Send an empty HTTPS POST with the cookie and the `X-PianoMapper-Ai-Key` header. 
 | `importWarnings` | What the recognition is unsure about in the version that opens, for the learner, such as "measures 4, 10 may be misread". Empty when nothing is doubtful. |
 | `limitRemaining` | Credit left under the key's limit in US dollars before this review, or null when the key has no limit |
 
-A retry with the same id and file returns what the first request saved, without converting or reviewing again. Its `importWarnings` then name only measures that don't add up, were repaired or lack something the page prints, not lost measures or unread clefs. A provider refusal or content filter returns `422` without saving. Other AI review failures return `200` with the original and a failure status. That includes credit running out during the review itself (ImprovementFailed).
+A retry with the same id and file returns what the first request saved, without converting or reviewing again. Once the saved scores are deleted, it returns PreviouslyDeleted without them. Its `importWarnings` then name only measures that don't add up, were repaired or lack something the page prints, not lost measures or unread clefs. A provider refusal or content filter returns `422` without saving. Other AI review failures return `200` with the original and a failure status. That includes credit running out during the review itself (ImprovementFailed).
 
 **Errors** (plain text): the [AI refusals](#ai-refusals), and
 

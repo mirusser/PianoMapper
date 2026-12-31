@@ -52,6 +52,7 @@ public static class ScoreImageApi
 
     public const string ImportIdHeader = "X-PianoMapper-Import-Id";
 
+    /// <summary>The file's name, percent-encoded as UTF-8: a header cannot hold every letter of a name.</summary>
     public const string SourceNameHeader = "X-PianoMapper-Source-Name";
 
     /// <summary>

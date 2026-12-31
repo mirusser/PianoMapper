@@ -52,6 +52,9 @@ const open = async ([width, height, options]) => {
             return stop.apply(this, args);
         };
         window.countSounding = () => sounding.size;
+
+        window.pressedKeys = [];
+        window.addEventListener("keydown", event => window.pressedKeys.push([event.key, event.defaultPrevented]));
     });
     const page = await context.newPage();
     page.errors = [];
@@ -97,6 +100,24 @@ const checkEmpty = async (page, empty, message) => {
     await page.waitForTimeout(400);
     assert.deepEqual(await readStaff(page), empty, `${message}: the staff is as it was before the first key`);
     assert.equal(await page.locator(".piano-key-active").count(), 0, `${message}: no key is lit`);
+};
+
+// No letter is a shortcut: the staff keeps its page, nothing starts or stops, and the browser gets the key.
+const checkLetters = async (page, where) => {
+    const letters = ["a", "z", "v", "c", "p", "t", "m", "[", "]"];
+    const read = () => page.evaluate(() => ({
+        sounding: window.countSounding(),
+        labels: [...document.querySelectorAll(".run-bar-command, .staff-transport-play, .score-row-label")].map(label => label.textContent),
+        enabled: [...document.querySelectorAll(".staff-transport-stop, .score-page-navigation button")].map(button => !button.disabled),
+    }));
+    assert.equal(await page.evaluate(() => document.activeElement.className), "play-surface", `the staff has the focus ${where}`);
+    const before = await read();
+    for (const letter of letters) {
+        await page.keyboard.press(letter);
+        await page.waitForTimeout(200);
+        assert.deepEqual(await read(), before, `${letter} does nothing ${where}`);
+    }
+    assert.deepEqual(await page.evaluate(() => window.pressedKeys.splice(0)), letters.map(letter => [letter, false]), `no letter is swallowed ${where}`);
 };
 
 const checkSize = async size => {
@@ -189,29 +210,20 @@ const checkSize = async size => {
     await page.getByRole("button", { name: "Start metronome" }).first().waitFor({ timeout: 5000 });
     await checkEmpty(page, empty, `after Stop with the metronome on ${at}`);
 
-    if (!size[2].hasTouch) {
-        // Stop is disabled under the focus. The computer keys, also those still down, go on without another click.
-        await page.getByRole("checkbox", { name: "Play notes with the keyboard" }).check();
-        await page.locator(".play-surface").focus();
-        await page.keyboard.down("Space");
-        await page.keyboard.down("z");
-        await waitForSounding(page, 1, "a computer key sounds");
-        await stopButton(page).click();
-        await waitForSounding(page, 0, "Stop silences a computer key that is still down");
-        await page.keyboard.up("z");
-        await page.keyboard.up("Space");
-        await checkEmpty(page, empty, "after the computer keys came up");
-        await page.keyboard.press("z");
-        await checkStop(page, "Stop free play", true, "the computer keys play right after Stop");
-        await waitForSounding(page, 0, "and Space no longer holds them");
-        await stopButton(page).click();
-        await page.getByRole("checkbox", { name: "Play notes with the keyboard" }).uncheck();
-    }
+    // Stop is disabled under the focus, which goes to the staff. Letters do nothing there, and Clear notes empties it too.
+    await move(["moveKey", true, c4], ["moveKey", false, c4]);
+    await checkStop(page, "Stop free play", true, `a key after the click ${at}`);
+    await checkLetters(page, `on a free play staff with notes ${at}`);
+    await tools.getByRole("button", { name: "Clear notes" }).click();
+    await checkEmpty(page, empty, `after Clear notes ${at}`);
 
     // With a score on the staff Stop is about its playback only, and the score stays.
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     const context = page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" });
     await context.waitFor();
+    await page.locator(".play-surface").evaluate(surface => surface.focus({ preventScroll: true }));
+    assert.equal(await page.locator(".score-page-navigation button").last().isEnabled(), true, "the score has a next page");
+    await checkLetters(page, `on a score's first page ${at}`);
     await move(["moveKey", true, c4], ["moveKey", false, c4]);
     await page.waitForTimeout(300);
     await checkStop(page, "Stop score", false, `keys over a score leave Stop alone ${at}`);

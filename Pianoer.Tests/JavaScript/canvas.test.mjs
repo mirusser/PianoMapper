@@ -448,6 +448,7 @@ async function createScoreCursorHarness(currentTime) {
     // A frame's time is on the page clock, as a browser's is.
     Object.defineProperty(globalThis, "performance", { configurable: true, value: { now: () => pageClock.now } });
     globalThis.document = {
+        addEventListener() { },
         cookie: "pianomapper-sound-source=synth",
         createElement() {
             const canvas = new FakeCanvas();

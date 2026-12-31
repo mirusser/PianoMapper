@@ -141,6 +141,40 @@ public sealed class SightReadingExerciseChordTests
         }
     }
 
+    /// <summary>A step of the guided path plays its chords its own way, whatever Play as was left on.</summary>
+    [Theory]
+    [InlineData(1, true, 4, "C major · I–IV–V–I")]
+    [InlineData(4, true, 5, "C major · Inversions")]
+    [InlineData(13, false, 16, "C major · I–IV–V–I · Arpeggios")]
+    [InlineData(15, false, 16, "C major · I–IV–V–I · Arpeggios")]
+    public void GenerateRecommended_ChordLevel_ChoosesChordsOrArpeggiosItself(
+        int number, bool wasArpeggio, int expectedPromptCount, string expectedTitle)
+    {
+        ChordLevel level = ExerciseLevelCatalog.ChordLevels[number - 1];
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetChordExercise(ChordExerciseOptions.Default with { IsArpeggio = wasArpeggio });
+
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(level, null));
+
+        Assert.Equal(level.Exercise, coordinator.SelectedChordExercise);
+        Assert.NotEqual(wasArpeggio, coordinator.SelectedChordExercise.IsArpeggio);
+        Assert.Equal(wasArpeggio, coordinator.IsCountedInChords);
+        Assert.Equal((expectedPromptCount, expectedTitle), (coordinator.PromptCount, coordinator.Score!.Title));
+    }
+
+    [Fact]
+    public void NextChordExercise_ArpeggiosStartedAsRecommended_AreTheSameArpeggios()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ChordLevels[12], null));
+        PlayAsWritten(coordinator);
+
+        Assert.Equal(ExerciseLevelCatalog.ChordLevels[12].Exercise, coordinator.NextChordExercise);
+        coordinator.StartChords(Tolerance);
+
+        Assert.Equal("C major · I–IV–V–I · Arpeggios", coordinator.Score!.Title);
+    }
+
     /// <summary>Played as written, with the bass note held under the four notes of its measure, nothing is a mistake.</summary>
     [Theory]
     [InlineData(NoteReadingMode.PitchAndOrder)]

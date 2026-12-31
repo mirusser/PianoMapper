@@ -231,15 +231,14 @@ const checkMeasureNavigation = async page => {
         assert.equal((await button.innerText()).trim(), "", "Each navigation action is icon-only.");
         assert.equal(await button.locator("svg.action-icon").count(), 1);
     }
-    assert.equal(await pager.locator("kbd").count(), 0, "The arrows have no visible keycaps.");
     assert.equal(await previous.isDisabled(), true, "The first page cannot go back.");
     await next.click();
     await page.waitForFunction(() => !document.querySelector('.score-page-navigation button:first-child').disabled);
     await previous.focus();
-    await page.keyboard.press("[");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector('.score-page-navigation button:first-child').disabled);
     await next.focus();
-    await page.keyboard.press("]");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => !document.querySelector('.score-page-navigation button:first-child').disabled);
     await previous.click();
     await page.waitForFunction(() => document.querySelector('.score-page-navigation button:first-child').disabled);
@@ -1178,45 +1177,43 @@ const checkCardsOnComputer = async page => {
 
 const checkStaffViewOnComputer = async page => {
     await page.getByRole("button", { name: "Staff view", exact: true }).click({ timeout: 60000 });
-    const check = async ([width, height]) => {
+    const check = async ([width, height], isFreePlay) => {
         await page.setViewportSize({ width, height });
         assert.equal(await page.getByRole("group", { name: "Staff theme", exact: true }).count(), 0, "A computer keeps the compact theme button.");
         const sizes = await page.locator("#grand-staff-view-options").evaluate(panel => {
             const height = selector => panel.querySelector(selector)?.getBoundingClientRect().height;
             const theme = panel.querySelector(".staff-theme-toggle").getBoundingClientRect();
-            const arrows = [...panel.querySelectorAll(".octave-stepper button")].map(button => {
+            const arrows = [...panel.querySelectorAll(".staff-size-stepper button")].map(button => {
                 const style = getComputedStyle(button);
                 return button.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
             });
             const checkboxes = [...panel.querySelectorAll(".control-checkbox")].filter(tile => tile.checkVisibility()).map(tile => tile.textContent.trim());
             return { theme: theme.height, themeWidth: theme.width, tile: height(".control-checkbox"),
-                octave: height(".octave-stepper"), arrows, checkboxes };
+                size: height(".staff-size-stepper"), arrows, checkboxes };
         });
         const labels = ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Metronome"];
-        if (sizes.octave !== undefined) {
+        if (isFreePlay) {
             labels.push("Fixed staff height");
         }
         assert.deepEqual(sizes.checkboxes, labels);
         assert.ok(Math.abs(sizes.theme - sizes.tile) < 0.5 && Math.abs(sizes.themeWidth - sizes.tile) < 0.5,
             `The theme button matches the checkbox height at ${width} px: ${JSON.stringify(sizes)}.`);
-        if (sizes.octave !== undefined) {
-            assert.ok(Math.abs(sizes.octave - sizes.tile) < 0.5, `The octave field matches the checkbox height at ${width} px.`);
-            assert.ok(sizes.arrows.length === 2 && sizes.arrows.every(arrow => sizes.octave - arrow <= 4),
-                `The octave arrows fill the height of the field at ${width} px: ${JSON.stringify(sizes)}.`);
-        }
+        assert.ok(Math.abs(sizes.size - sizes.tile) < 0.5, `The staff size field matches the checkbox height at ${width} px.`);
+        assert.ok(sizes.arrows.length === 2 && sizes.arrows.every(arrow => sizes.size - arrow <= 4),
+            `The staff size buttons fill the height of the field at ${width} px: ${JSON.stringify(sizes)}.`);
     };
     for (const size of desktop) {
-        await check(size);
+        await check(size, true);
     }
     const theme = page.getByRole("button", { name: "Light mode", exact: true });
     const pressed = await theme.getAttribute("aria-pressed");
     await theme.click();
     await page.locator(`.staff-theme-toggle[aria-pressed="${pressed === "true" ? "false" : "true"}"]`).waitFor();
-    await check(desktop.at(-1));
+    await check(desktop.at(-1), true);
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
     for (const size of desktop.filter(([width]) => width > 768)) {
-        await check(size);
+        await check(size, false);
     }
 };
 
@@ -1292,7 +1289,7 @@ const checkStaffView = async state => {
 
     for (const [width, height] of [...portrait, ...landscape]) {
         await page.setViewportSize({ width, height });
-        const { rows, switches, themeButtons, buttons, fields, overflow } = await page.evaluate(() => {
+        const { rows, switches, themeButtons, fields, overflow } = await page.evaluate(() => {
             const panel = document.querySelector("#grand-staff-view-options").getBoundingClientRect();
             const parts = [...document.querySelector(".staff-view-options").children].filter(part => part.checkVisibility());
             const rows = parts.map(part => {
@@ -1305,19 +1302,15 @@ const checkStaffView = async state => {
                 return { text: part.textContent.trim(), height: box.height, switchWidth: input.width, right: box.right - input.right };
             });
             const themeButtons = [...document.querySelectorAll(".staff-theme-field button")].map(button => [button.offsetWidth, button.offsetHeight]);
-            const buttons = [...document.querySelectorAll(".octave-controls button")].map(button => {
-                const { left, width, height } = button.getBoundingClientRect();
-                return { left, width, height, name: button.getAttribute("aria-label"), title: button.title, text: button.innerText.trim() };
-            });
             const fields = parts.filter(part => !part.classList.contains("control-checkbox")).map(part => {
                 const { left, right, height } = part.lastElementChild.getBoundingClientRect();
                 return [left, right, height].map(Math.round).join();
             });
-            return { rows, switches, themeButtons, buttons, fields, overflow: document.documentElement.scrollWidth - innerWidth };
+            return { rows, switches, themeButtons, fields, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const at = `with a ${state} at ${width} px`;
         await checkStaffToolsLayout(page, width, true);
-        assert.equal(rows.length, state === "free staff" ? 12 : 11, `Every Staff view setting has its own row ${at}.`);
+        assert.equal(rows.length, 11, `Every Staff view setting has its own row ${at}.`);
         assert.ok(rows.every((row, i) => Math.abs(row.left) < 1 && Math.abs(row.right) < 1 &&
             (i === 0 || row.top >= rows[i - 1].bottom - 0.5)), `Staff view's rows fill the panel ${at}: ${JSON.stringify(rows)}`);
         const labels = ["Note names", "Simple note names", "Fingering", "Simple fingering", "Note lengths", "Beat lines", "Metronome"];
@@ -1328,42 +1321,9 @@ const checkStaffView = async state => {
         assert.ok(switches.every(item => item.height >= 44 && item.height < 50 && item.switchWidth >= 36 && item.right < 10),
             `Every switch is at the right of a touch-sized row ${at}: ${JSON.stringify(switches)}`);
         assert.ok(themeButtons.length === 2 && themeButtons.flat().every(size => size >= 44), `The theme choices are easy to hit ${at}.`);
-        // Staff theme, Staff size, Tempo, and Octave or Measures per page.
-        assert.deepEqual(fields, Array(4).fill(fields[0]), `The fields have one size and place ${at}.`);
+        // Staff theme, Staff size, Tempo, and with music on the staff Measures per page.
+        assert.deepEqual(fields, Array(state === "free staff" ? 3 : 4).fill(fields[0]), `The fields have one size and place ${at}.`);
         assert.ok(overflow <= 0, `Staff view does not widen the page ${at}.`);
-        if (state === "free staff") {
-            assert.deepEqual(buttons.map(({ name, title, text }) => [name, title, text]),
-                [["Octave down", "Octave down", ""], ["Octave up", "Octave up", ""]], `The octave buttons are icons with names ${at}.`);
-            assert.ok(buttons.every(button => button.width >= 44 && button.height >= 44), `The octave buttons are easy to hit ${at}.`);
-            const [down, up] = buttons;
-            assert.ok(up.left - (down.left + down.width) < 260, `The octave's two arrows stay close together ${at}: ${JSON.stringify(buttons)}`);
-        }
-    }
-
-    if (state === "free staff") {
-        const [down, up] = [page.getByRole("button", { name: "Octave down" }), page.getByRole("button", { name: "Octave up" })];
-        const staves = () => page.evaluate(async () => {
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            return [...document.querySelectorAll("canvas.piano-canvas")].map(canvas => canvas.toDataURL());
-        });
-        const emptyStaves = await staves();
-        const showsOctave = async octave => {
-            await page.waitForFunction(range => document.querySelector(".octave-range").textContent === range &&
-                document.querySelector(".grand-staff-header .panel-context").textContent.endsWith(range), `C${octave}–C${octave + 1}`);
-            // The picture also holds the canvas's height, which would push down everything below the staff.
-            assert.deepEqual(await staves(), emptyStaves, `The empty staves stay where they are at octave ${octave}.`);
-        };
-        await showsOctave(4);
-        for (let octave = 4; octave > 1; octave--) {
-            await down.click();
-            await showsOctave(octave - 1);
-        }
-        assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [true, false], "Octave 1 is the lowest.");
-        for (let octave = 1; octave < 8; octave++) {
-            await up.click();
-            await showsOctave(octave + 1);
-        }
-        assert.deepEqual([await down.isDisabled(), await up.isDisabled()], [false, true], "Octave 8 is the highest.");
     }
 
     await context.close();

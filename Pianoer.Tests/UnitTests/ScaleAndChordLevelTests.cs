@@ -60,6 +60,9 @@ public sealed class ScaleAndChordLevelTests
                 (10, "F major · I–IV–V–I · Both hands", "F major · I–IV–V–I", ChordExerciseHands.Both),
                 (11, "C major · I–V–vi–IV · Both hands", "C major · I–V–vi–IV", ChordExerciseHands.Both),
                 (12, "G major · I–V–vi–IV · Both hands", "G major · I–V–vi–IV", ChordExerciseHands.Both),
+                (13, "C major · I–IV–V–I · Arpeggios · Right hand", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Right),
+                (14, "C major · I–IV–V–I · Arpeggios · Left hand", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Left),
+                (15, "C major · I–IV–V–I · Arpeggios · Both hands", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Both),
             ],
             ExerciseLevelCatalog.ChordLevels.Select(level =>
                 (level.Number, level.Name, ChordExerciseComposer.GetTitle(level.Exercise), level.Exercise.Hands)));
@@ -68,7 +71,7 @@ public sealed class ScaleAndChordLevelTests
     [Theory]
     [InlineData(PracticeExerciseKind.NoteReading, 33)]
     [InlineData(PracticeExerciseKind.Scales, 19)]
-    [InlineData(PracticeExerciseKind.Chords, 12)]
+    [InlineData(PracticeExerciseKind.Chords, 15)]
     public void Evaluate_EveryLevelPlayedRightThreeTimes_PassesThatLevelAndNoOther(PracticeExerciseKind path, int levelCount)
     {
         IReadOnlyList<ExerciseLevel> levels = ExerciseLevelCatalog.GetLevels(path);
@@ -173,20 +176,56 @@ public sealed class ScaleAndChordLevelTests
             progress => Assert.Equal(0, progress.WindowSessionCount));
     }
 
-    /// <summary>The levels of the Chords path ask for all keys of a chord together.</summary>
+    /// <summary>
+    /// A level asks for whole chords or for arpeggios. The same chords played the other way count for the level that asks for
+    /// that, if there is one: levels 1 to 3 and 13 to 15 have the same chords.
+    /// </summary>
     [Fact]
-    public void Evaluate_ArpeggiosOfALevelsChords_DoNotCount()
+    public void Evaluate_ChordsOfALevelPlayedTheOtherWay_CountOnlyForTheLevelThatAsksForThat()
     {
-        SightReadingSessionSummary[] runs = [.. ExerciseLevelCatalog.ChordLevels.Select(level =>
+        int?[] countedFor = [.. ExerciseLevelCatalog.ChordLevels.Select(level =>
         {
             SightReadingExerciseCoordinator coordinator = CreateCoordinator();
-            coordinator.SetChordExercise(level.Exercise with { IsArpeggio = true });
-            return Play(coordinator, () => coordinator.StartChords(Tolerance));
+            coordinator.SetChordExercise(level.Exercise with { IsArpeggio = !level.Exercise.IsArpeggio });
+            SightReadingSessionSummary run = Play(coordinator, () => coordinator.StartChords(Tolerance));
+            return LevelProgression.Evaluate(History([run]), PracticeExerciseKind.Chords).Levels
+                .SingleOrDefault(progress => progress.WindowSessionCount > 0)?.Level.Number;
         })];
 
-        Assert.All(
-            LevelProgression.Evaluate(History(runs), PracticeExerciseKind.Chords).Levels,
-            progress => Assert.Equal(0, progress.WindowSessionCount));
+        Assert.Equal([13, 14, 15, null, null, null, null, null, null, null, null, null, 1, 2, 3], countedFor);
+    }
+
+    /// <summary>The path had only its twelve levels of whole chords until 2026-12-31.</summary>
+    [Fact]
+    public void Evaluate_EveryWholeChordLevelPassed_KeepsThemPassedAndGoesOnWithTheArpeggios()
+    {
+        ChordLevel[] wholeChords = [.. ExerciseLevelCatalog.ChordLevels.Take(12)];
+
+        LevelProgressionReport report = LevelProgression.Evaluate(
+            History(wholeChords.SelectMany(level => Repeat(3, () => Play(level)))),
+            PracticeExerciseKind.Chords);
+
+        Assert.False(report.AllLevelsPassed);
+        Assert.Equal(12, report.PassedLevelCount);
+        Assert.Equal(13, report.Recommended.Level.Number);
+        Assert.Equal(
+            [.. Enumerable.Repeat(LevelStatus.Passed, 12), LevelStatus.Recommended, LevelStatus.NotTried, LevelStatus.NotTried],
+            report.Levels.Select(progress => progress.Status));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void Evaluate_MistakesInArpeggios_PassWhileNinetyPercentOfTheNotesAreRight(int mistakes, bool isPassed)
+    {
+        ExerciseLevel level = ExerciseLevelCatalog.ChordLevels[12];
+
+        SightReadingSessionSummary run = Play(level, mistakes);
+
+        Assert.Equal(16, run.PromptCount);
+        Assert.Equal(
+            isPassed,
+            Assert.Single(LevelProgression.Evaluate(History([run]), PracticeExerciseKind.Chords).Levels[12].LastRuns).IsPassed);
     }
 
     [Theory]
@@ -343,13 +382,16 @@ public sealed class ScaleAndChordLevelTests
         Assert.Empty(LevelProgression.Evaluate(History([unmarked]), path).Levels[0].LastRuns);
     }
 
-    /// <summary>A run as this browser stored it before scales and chords had levels.</summary>
+    /// <summary>A run as this browser stored it before scales, chords and later arpeggios had levels.</summary>
     [Theory]
     [InlineData(PracticeExerciseKind.Scales, "CMajorScale", "bass", false, 15, "c3 d3 e3 f3 g3 a3 b3 c4", "2 2 2 2 2 2 2 1", 2)]
     [InlineData(PracticeExerciseKind.Scales, "CMajorScale", "treble", true, 15, "c3 d3 e3 f3 g3 a3 b3 c4 d4 e4 f4 g4 a4 b4 c5", "1 2 2 2 2 2 2 4 2 2 2 2 2 2 1", 3)]
     [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I", "treble", false, 4, "c4", "4", 1)]
     [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I", "bass", false, 4, "c3", "4", 2)]
     [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I", "treble", true, 4, "c3 c4", "4 4", 3)]
+    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "treble", false, 16, "c4 d5 e4 f4 g4 a4 b4 c5", "2 1 4 1 3 2 2 1", 13)]
+    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "bass", false, 16, "c3 d4 e3 f3 g3 a3 b3 c4", "2 1 4 1 3 2 2 1", 14)]
+    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "treble", true, 16, "c3 f3 g3 c4 d5 e4 f4 g4 a4 b4 c5", "2 1 1 2 1 4 1 3 2 2 1", 15)]
     public void Evaluate_RunsStoredBeforeTheLevelsExisted_Count(
         PracticeExerciseKind path,
         string presetId,

@@ -19,4 +19,20 @@ public sealed class AsyncTickerTests
         await Task.WhenAll(first, second);
         Assert.False(ticker.IsRunning);
     }
+
+    /// <summary>Play and Start practice stop the ticker first, so an error that came back each time kept them broken.</summary>
+    [Fact]
+    public async Task StopAsync_TickFailed_ThrowsOnceAndTheNextRunWorks()
+    {
+        var ticker = new AsyncTicker();
+        ticker.Start(_ => throw new InvalidOperationException("tick"), TimeSpan.FromMinutes(1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(ticker.StopAsync);
+        await ticker.StopAsync();
+
+        ticker.Start(_ => Task.FromResult(true), TimeSpan.FromMinutes(1));
+        Assert.True(ticker.IsRunning);
+        await ticker.StopAsync();
+        Assert.False(ticker.IsRunning);
+    }
 }

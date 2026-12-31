@@ -44,11 +44,11 @@ const readShown = async names => {
         Object.assign(choices, await card(name).evaluate((root, name) => Object.fromEntries(
             // Staff view holds the tempo as well, which is Timing's and shows only on a phone.
             // Sustain is a live pedal control, and its momentary state does not belong to saved page options.
-            [...root.querySelectorAll("input:not(.staff-view-tempo input, #piano-sustain), [role=combobox], button[aria-pressed], .octave-range, .staff-size-value")]
+            [...root.querySelectorAll("input:not(.staff-view-tempo input, #piano-sustain), [role=combobox], button[aria-pressed], .staff-size-value")]
                 .filter(element => element.type !== "radio" || element.checked)
                 .map(element => {
                     const text = node => node?.textContent.trim().replace(/\s+/g, " ");
-                    const label = element.getAttribute("aria-label") ?? element.closest(".octave-controls, .staff-size-controls")?.getAttribute("aria-label") ??
+                    const label = element.getAttribute("aria-label") ?? element.closest(".staff-size-controls")?.getAttribute("aria-label") ??
                         text(element.closest("label")?.querySelector("span") ?? element.closest("label"));
                     return element.type === "radio" ? [`${name}: ${element.closest(".labelled-picker")?.getAttribute("aria-label") ?? element.name}`, text(element.closest("label"))]
                         : [`${name}: ${label}`, element.type === "checkbox" ? element.checked
@@ -143,13 +143,13 @@ const saved = async () => {
 };
 
 try {
-    // Without a score: the live staff, the piano, the computer keyboard, the timing and the three kinds of practice.
+    // Without a score: the live staff, the piano, the timing and the three kinds of practice.
     await open();
     assert.equal(await saved(), null, "A first visit stores no options until one is changed.");
     const first = await readAll();
     assert.deepEqual(Object.keys(first).filter(label => label.startsWith("Staff: ") && first[label] === true), ["Staff: Metronome"],
         "Of Staff view's switches only the metronome starts on.");
-    assert.deepEqual([first["Staff: Keyboard octave"], first["Timing: Tempo (BPM)"]], ["C4–C5", "90"]);
+    assert.equal(first["Timing: Tempo (BPM)"], "90");
     await openScore();
     const firstWithScore = await readShown(["Staff", "Loaded score"]);
     await page.getByRole("button", { name: "Unload score" }).click();
@@ -160,14 +160,12 @@ try {
     for (const label of ["Note names", "Simple note names", "Beat lines", "Fingering", "Simple fingering", "Note lengths", "Fixed staff height"]) {
         await tick("Staff", label);
     }
-    await card("Staff").getByRole("button", { name: "Octave up" }).click({ clickCount: 2, delay: 50 });
     await card("Staff").getByRole("button", { name: "Smaller staff" }).click();
     await settled();
     await choose("Piano", "Show note names", /^C notes with octaves/);
     await choose("Piano", "Key width", /^2×$/);
     await tick("Piano", /^\s*Highlight next keys\s*$/);
     await tick("Piano", /^\s*Color keys by note\s*$/);
-    await tick("Free play", "Play notes with the keyboard");
     await type("Timing", "Beats per measure", 7);
     await choose("Timing", "One beat is a", /^Eighth note/);
     await type("Timing", "Tempo (BPM)", 84);
@@ -310,7 +308,7 @@ try {
     const backup = await (await download).path();
 
     // An unreadable value starts the page with the defaults.
-    await page.evaluate(async () => (await import("/js/local-library.js")).writePreference("options", "{\"IsLightMode\":5,\"Octave\":99}"));
+    await page.evaluate(async () => (await import("/js/local-library.js")).writePreference("options", "{\"IsLightMode\":5,\"StaffSize\":99}"));
     await open();
     assert.deepEqual(await readAll(), first);
 

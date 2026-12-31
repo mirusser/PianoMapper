@@ -3,9 +3,9 @@ using Pianoer.Music;
 namespace Pianoer.Web.Input;
 
 /// <summary>
-/// Tracks active notes by a stable, source-specific ID (e.g. <c>"midi:roland:0:60"</c>, <c>"pointer:3"</c>,
-/// <c>"key:KeyA"</c>) so MIDI, pointer/touch, and computer-key input can all drive the same timeline and command
-/// pipeline without any of them pretending to be a MIDI device. Two different sources holding the same pitch are
+/// Tracks active notes by a stable, source-specific ID (e.g. <c>"midi:roland:0:60"</c>, <c>"pointer:3"</c>)
+/// so MIDI and pointer/touch input can both drive the same timeline and command
+/// pipeline without either of them pretending to be a MIDI device. Two different sources holding the same pitch are
 /// tracked independently — each with its own note-on/off lifecycle — so releasing one never affects the other.
 /// The sustain pedal is one for all of them, as on a piano: it holds every note that is let go while it is down.
 /// <see cref="BrowserMidiInputState"/> is a thin adapter that parses MIDI-specific events into calls on this type.
@@ -41,7 +41,7 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
         if (activeNotes.ContainsKey(sourceNoteId))
         {
-            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+            return new BrowserInputCommand(BrowserInputCommandKind.None);
         }
 
         foreach (PerformedNote struckAgain in pedalHeldNotes.FindAll(held => held.Pitch.MidiNumber == pitch.MidiNumber))
@@ -54,7 +54,6 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
         activeNotes.Add(sourceNoteId, note);
         return new BrowserInputCommand(
             BrowserInputCommandKind.NoteOn,
-            IsHandled: true,
             sourceNoteId,
             pitch,
             note,
@@ -70,7 +69,7 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
     {
         if (!activeNotes.Remove(sourceNoteId, out PerformedNote? note))
         {
-            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+            return new BrowserInputCommand(BrowserInputCommandKind.None);
         }
 
         timeline.Complete(note, eventTime, IsPedalDown);
@@ -81,7 +80,6 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
         return new BrowserInputCommand(
             BrowserInputCommandKind.NoteOff,
-            IsHandled: true,
             sourceNoteId,
             note.Pitch,
             note,
@@ -106,11 +104,11 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
         if (!wasDown || IsPedalDown)
         {
-            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+            return new BrowserInputCommand(BrowserInputCommandKind.None);
         }
 
         EndPedalHeldNotes(eventTime);
-        return new BrowserInputCommand(BrowserInputCommandKind.PedalUp, IsHandled: true, EventTime: eventTime);
+        return new BrowserInputCommand(BrowserInputCommandKind.PedalUp, EventTime: eventTime);
     }
 
     /// <summary>
@@ -122,7 +120,7 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
         EndPedalHeldNotes(eventTime);
         timeline.Remove(activeNotes.Values.ToArray());
         activeNotes.Clear();
-        return new BrowserInputCommand(BrowserInputCommandKind.Clear, IsHandled: true, EventTime: eventTime);
+        return new BrowserInputCommand(BrowserInputCommandKind.Clear, EventTime: eventTime);
     }
 
     /// <summary>
@@ -133,7 +131,7 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
     {
         if (activeNotes.Count == 0 && pedalHeldNotes.Count == 0)
         {
-            return new BrowserInputCommand(BrowserInputCommandKind.None, IsHandled: true);
+            return new BrowserInputCommand(BrowserInputCommandKind.None);
         }
 
         EndPedalHeldNotes(eventTime);
@@ -143,7 +141,7 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
         }
 
         activeNotes.Clear();
-        return new BrowserInputCommand(BrowserInputCommandKind.ReleaseHeldNotes, IsHandled: true, EventTime: eventTime);
+        return new BrowserInputCommand(BrowserInputCommandKind.ReleaseHeldNotes, EventTime: eventTime);
     }
 
     private void EndPedalHeldNotes(TimeSpan eventTime)

@@ -144,12 +144,42 @@ public sealed class ProgressCardTests
         Assert.Equal([new NextStepRun(true, "14 of 15", "Yesterday")], scales.Runs);
         NextStepView chords = card.NextSteps[PracticeExerciseKind.Chords];
         Assert.Equal(
-            ("C major · I–IV–V–I · Right hand", "Level 1 of 12", "passes at 4 of 4 chords in all three"),
+            ("C major · I–IV–V–I · Right hand", "Level 1 of 15", "passes at 4 of 4 chords in all three"),
             (chords.Level.Name, chords.Detail, chords.Rule));
         Assert.Equal([new NextStepRun(false, "3 of 4", "Today")], chords.Runs);
 
         static PitchAttemptSummary Attempts(char letter, int octave, int count) =>
             new(new Pitch(Enum.Parse<NoteLetter>($"{letter}"), 0, octave), count, count);
+    }
+
+    /// <summary>
+    /// A learner who had passed the whole path before it had arpeggios is offered them next. Their notes are counted one by one,
+    /// so the rule is the percentage of the other single notes.
+    /// </summary>
+    [Fact]
+    public void NextStep_EveryWholeChordLevelPassed_IsTheFirstArpeggioLevelCountedInNotes()
+    {
+        SightReadingSessionSummary[] wholeChords = [.. ExerciseLevelCatalog.ChordLevels.Take(12).SelectMany(level => Enumerable.Range(0, 3)
+            .Select(repeat => Run(DaysAgo(30 - level.Number).AddMinutes(repeat), level.PromptCount, level.PromptCount) with
+            {
+                PresetId = ChordExerciseComposer.GetTitle(level.Exercise),
+                Staff = level.Exercise.TriadStaff,
+                IsGrandStaff = level.Exercise.IsGrandStaff,
+            }))];
+
+        ProgressViews views = BuildViews(
+        [
+            .. wholeChords,
+            Run(DaysAgo(1), pitchCorrect: 15, promptCount: 16) with { PresetId = "C major · I–IV–V–I · Arpeggios" },
+        ]);
+
+        LevelProgressionReport path = views.Paths[PracticeExerciseKind.Chords];
+        Assert.Equal((12, 15), (path.PassedLevelCount, path.Levels.Count));
+        NextStepView next = views.Card.NextSteps[PracticeExerciseKind.Chords];
+        Assert.Equal(
+            ("C major · I–IV–V–I · Arpeggios · Right hand", "Level 13 of 15", "passes at 90% in all three"),
+            (next.Level.Name, next.Detail, next.Rule));
+        Assert.Equal([new NextStepRun(true, "15 of 16", "Yesterday")], next.Runs);
     }
 
     [Fact]

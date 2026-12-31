@@ -59,12 +59,19 @@ internal sealed class AsyncTicker
         }
 
         await stopping.CancelAsync();
-        await running;
-        if (cancellation == stopping)
+        try
         {
-            stopping.Dispose();
-            cancellation = null;
-            task = null;
+            await running;
+        }
+        finally
+        {
+            // Also when a tick failed, so that its error surfaces once and does not come back with every later stop.
+            if (cancellation == stopping)
+            {
+                stopping.Dispose();
+                cancellation = null;
+                task = null;
+            }
         }
     }
 }

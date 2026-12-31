@@ -192,7 +192,7 @@ async function withSampleServer(body) {
     }
 
     const fakes = {
-        document: { cookie: "", querySelector: () => null, querySelectorAll: () => [] },
+        document: { addEventListener() { }, cookie: "", querySelector: () => null, querySelectorAll: () => [] },
         fetch: async url => {
             const fileName = String(url).split("/").at(-1);
             if (!server.isOnline || server.missing.has(fileName)) {

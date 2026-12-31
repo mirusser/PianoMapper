@@ -52,7 +52,7 @@ If you don't want to upgrade the account yet, use `PRICING_PLAN=pay-as-you-go sc
 
 While the PC is off or has no internet, the site stays online. An image import then says that import is switched off right now. That should take a few seconds, and half a minute at most. A page that was open meanwhile needs a reload to find a remembered OpenRouter key.
 
-The VM's disk keeps the database and the encrypted OpenRouter keys. Learners' scores and progress are in their browsers, not on the server.
+The VM's disk keeps the database with the encrypted OpenRouter keys and the scores of the last 7 days' AI imports. Learners' scores and progress are in their browsers, not on the server.
 
 How long imports take depends on the score. On two cores of the VM, one dense page took 71 seconds and five easier ones 97. On eight cores, 20 pages took three minutes.
 

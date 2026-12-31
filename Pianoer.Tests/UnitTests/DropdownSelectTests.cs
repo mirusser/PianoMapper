@@ -45,8 +45,7 @@ public sealed class DropdownSelectTests
         {
             string control = GetControl(html());
             Assert.Contains("aria-disabled=\"true\"", control, StringComparison.Ordinal);
-            // No tabindex at all: a disabled native select takes no focus, not even from a click, and a focused list
-            // control would keep the computer-keyboard piano keys from playing.
+            // No tabindex at all: a disabled native select takes no focus, not even from a click.
             Assert.DoesNotContain("tabindex", control, StringComparison.Ordinal);
             return Task.CompletedTask;
         });

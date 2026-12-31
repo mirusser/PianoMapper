@@ -1,5 +1,5 @@
 // [Fill, alternate fill, frame] by chromatic pitch class, starting at C: a note has the same color in every octave. The
-// staff's note length bars use them in its dark and light mode, and the keys of the on-screen piano take their tint from them.
+// staff's note length bars use them in its dark and light mode.
 export const darkPitchClassColors = [
     ["#5e3136", "#4a1f25", "#d07d86"], // C
     ["#6a3f30", "#562c1e", "#cf8166"], // C♯ / D♭
@@ -28,4 +28,23 @@ export const lightPitchClassColors = [
     ["#c4e5ff", "#abcaf0", "#3d6ea6"], // A
     ["#cad0ff", "#b1b6e9", "#6064a7"], // A♯ / B♭
     ["#f1d5ff", "#d7bce4", "#825895"], // B
+];
+
+const darkKeyLabel = "#20172d";
+const lightKeyLabel = "#fff";
+
+// [Fill, label] in the same pitch-class hue order, with more saturation and variation in brightness for the piano keys.
+export const pianoPitchClassColors = [
+    ["#de1949", lightKeyLabel], // C
+    ["#b84b00", lightKeyLabel], // C♯ / D♭
+    ["#ffb918", darkKeyLabel], // D
+    ["#776200", lightKeyLabel], // D♯ / E♭
+    ["#b9ed22", darkKeyLabel], // E
+    ["#189b45", darkKeyLabel], // F
+    ["#007e66", lightKeyLabel], // F♯ / G♭
+    ["#4aebf4", darkKeyLabel], // G
+    ["#005dbb", lightKeyLabel], // G♯ / A♭
+    ["#2255ce", lightKeyLabel], // A
+    ["#7a32b9", lightKeyLabel], // A♯ / B♭
+    ["#e48cff", darkKeyLabel], // B
 ];

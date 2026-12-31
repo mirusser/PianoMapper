@@ -33,9 +33,9 @@ jobs:
 
       - name: Test
         run: |
-          dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=Integration&Category!=LiveApi'
+          dotnet test Pianoer.Tests/Pianoer.Tests.csproj --filter 'Category!=LiveApi'
           node --test Pianoer.Tests/JavaScript/*.test.mjs
-          python3 -m unittest scripts/tests/test_deploy_aws.py scripts/tests/test_deploy_home.py
+          python3 -m unittest scripts/tests/test_deploy_aws.py scripts/tests/test_deploy_home.py scripts/tests/test_run_web_startup.py
 
       - name: Build
         run: ./scripts/publish-aot.sh

@@ -16,9 +16,9 @@ Pianoer is a local-first piano practice studio for learning to read sheet music 
 - **Practice feedback.** Choose **Pitch only**, **Rhythm only** (note reading), **Pitch + rhythm**, **Pitch + hold**, or **Pitch + hold + rhythm**. **Wait for me** advances when you answer each prompt. In rhythm-graded modes, **Play along** follows the clock and records missed and extra notes. Use the timing gauge, review your results and retry difficult notes.
 - **Score practice.** Play selected measures with a tempo cursor, following repeats, endings and D.C., D.S., coda and Fine jumps, or check notes at your own pace with **Pitch + hold with cursor**. Practice either staff while the app accompanies you with the other in timed practice.
 - **Fingering.** Edit and lock fingerings, then regenerate suggestions for the remaining notes using your hand's reach profile.
-- **Input and sound.** Play by MIDI, mouse, touch or computer keys (show **Free play** from the ☰ menu to enable them). Use the built-in piano sounds or compatible Roland MIDI piano output, and a metronome with tap tempo.
+- **Input and sound.** Play by MIDI, mouse or touch. Use the built-in piano sounds or compatible Roland MIDI piano output, and a metronome with tap tempo.
 
-The [user guide](docs/user-guide.md) covers practice modes, timing, notation, keyboard controls and fingering. New to notation? Start with [music basics](docs/music-basics.md).
+The [user guide](docs/user-guide.md) covers practice modes, timing, notation and fingering. New to notation? Start with [music basics](docs/music-basics.md).
 
 ## 🎼 Bring your own scores
 

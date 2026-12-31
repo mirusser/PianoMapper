@@ -331,6 +331,27 @@ public sealed class AiScoreImportFlowTests
         Assert.Equal(server.ImportIds[0], server.ImportIds[1]);
     }
 
+    /// <summary>The server keeps the scores of an import for a week, and the record of it for good.</summary>
+    [Fact]
+    public async Task RetryAsync_ServerDeletedTheScoresSince_SaysToImportAgain()
+    {
+        var server = new ServerFake();
+        server.Imports.Enqueue(() => throw new HttpRequestException("The connection was lost."));
+        server.Imports.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new ScoreImageAiResult(
+                ScoreImageAiStatus.PreviouslyDeleted, null, null, null, null, "A previously saved score version was deleted.", [])),
+        });
+        var flow = CreateFlow(server);
+
+        await flow.ImportAsync(Image, "photo.png", SealedKey);
+        var retry = await flow.RetryAsync(SealedKey);
+
+        Assert.Null(retry.Selection);
+        Assert.Equal("The score from this import was deleted. Import the file again.", retry.Status);
+        Assert.False(flow.CanRetry);
+    }
+
     [Fact]
     public async Task ImportAsync_NewImage_UsesANewImportIdAndForgetsTheLastOne()
     {

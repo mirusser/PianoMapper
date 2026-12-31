@@ -467,6 +467,9 @@ try {
     console.log("Synthetic large backup bytes:", exportedBytes,
         "sampled JS heap and backing storage increase bytes:", peak - baseline,
         "sampled process-tree RSS increase bytes:", peakRss - baselineRss);
+    // The browser closes the connection itself here. The page used to keep it, and every later call failed until a reload.
+    await cdp.send("Storage.clearDataForOrigin", { origin: url, storageTypes: "indexeddb" });
+    assert.equal(await page.evaluate(async () => (await (await import("/js/local-library.js")).listScores(1, 10, "")).totalCount), 0);
     await context.close();
     console.log("Local library browser checks passed.");
 } finally {

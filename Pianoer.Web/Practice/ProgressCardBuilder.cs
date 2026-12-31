@@ -95,11 +95,11 @@ internal sealed class ProgressCardBuilder
     {
         LevelProgressionRules rules = LevelProgressionRules.Default;
         string pitch = Percent(rules.MinimumPitchFirstTryPercent);
-        if (level is ChordLevel chords)
+        if (level is ChordLevel { Exercise.IsArpeggio: false } chords)
         {
             // Of so few chords, the percentage leaves room for no miss.
-            int needed = (int)Math.Ceiling(chords.ChordCount * rules.MinimumPitchFirstTryPercent / 100);
-            return $"{Describe(new SessionScore(needed, chords.ChordCount))} chords";
+            int needed = (int)Math.Ceiling(chords.PromptCount * rules.MinimumPitchFirstTryPercent / 100);
+            return $"{Describe(new SessionScore(needed, chords.PromptCount))} chords";
         }
 
         return !level.IsTimed

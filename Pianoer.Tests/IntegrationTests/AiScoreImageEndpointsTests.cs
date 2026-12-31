@@ -764,6 +764,12 @@ public sealed partial class AiScoreImageEndpointsTests(PostgresFixture postgres)
         Assert.Null(retry.OriginalId);
         Assert.Null(retry.Original);
         Assert.Equal(first.ImprovedId, retry.ImprovedId);
+
+        // As after a week, when the server has deleted both.
+        Assert.True(await SavedScoreRows.DeleteAsync(await DataSourceAsync(host), first.ImprovedId!.Value));
+        retry = await ImportAsync(client, importId);
+
+        Assert.Equal((ScoreImageAiStatus.PreviouslyDeleted, null, null), (retry.Status, retry.OriginalId, retry.ImprovedId));
         Assert.Equal(1, converter.Count);
         Assert.Equal(1, model.Count);
     }

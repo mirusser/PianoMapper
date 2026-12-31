@@ -25,14 +25,14 @@ export function attach(button, dotNetReference) {
 
         isOn = shouldFill;
         if (isOn && !panel.contains(document.activeElement)) {
-            // Or the focus would be lost with the panel that has it, which stops a run (keyboard.js).
+            // Or the focus would be lost with the panel that has it, which stops a run (play-surface-focus.js).
             playSurface.focus({ preventScroll: true });
         }
 
         document.documentElement.classList.toggle(fullScreenClass, isOn);
         fitRows();
         if (!isOn) {
-            // The learner did not go to the focused surface with Tab, so app.css puts no ring round it.
+            // Nobody gave the staff its focus with the keyboard, so app.css puts no ring round it.
             playSurface.toggleAttribute(quietFocus, document.activeElement === playSurface);
             // The staff goes back to its place in the window, also when a phone was turned meanwhile.
             scrollBy({ top: getPanelTop() - panelTop, behavior: "instant" });

@@ -65,6 +65,8 @@ function openDatabase() {
                     db.close();
                     opening = undefined;
                 };
+                // The browser closed it, as when the site's data is cleared: the next use opens it again.
+                db.onclose = () => { opening = undefined; };
                 resolve(db);
             };
         }).catch(error => {

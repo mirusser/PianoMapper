@@ -395,9 +395,6 @@
     public IPianoCanvasScene Scene { get; set; } = new GrandStaffScene([], [], []);
 
     [Parameter]
-    public int SelectedOctave { get; set; } = 4;
-
-    [Parameter]
     public bool IsScoreView { get; set; }
 
     [Parameter]
@@ -621,11 +618,11 @@
 
     private string SceneContext => ExerciseKind is { } kind
         ? SightReadingLabels.PracticeKind(kind)
-        : IsScoreView ? "Loaded score" : $"Free play · C{SelectedOctave}–C{SelectedOctave + 1}";
+        : IsScoreView ? "Loaded score" : "Free play";
 
     private string SceneLabel => IsScoreView
         ? $"Grand staff for the {SceneContext.ToLowerInvariant()}"
-        : $"Live grand staff, keyboard octave {SelectedOctave}";
+        : "Live grand staff";
 
     private string PrimarySceneLabel => IsScoreView && PrimaryScoreRangeLabel is not null
         ? $"{SceneLabel}, Measures {PrimaryScoreRangeLabel}, {PrimaryScoreRowStatus}"
@@ -633,7 +630,7 @@
 
     private string SecondarySceneLabel => IsScoreView
         ? $"{SceneLabel}, Measures {SecondaryScoreRangeLabel}, {SecondaryScoreRowStatus}"
-        : $"Live grand staff, second row, keyboard octave {SelectedOctave}";
+        : "Live grand staff, second row";
 
     private double GetGrandStaffVerticalFitScale(IPianoCanvasScene scene) =>
         scene is not GrandStaffScene grandStaffScene

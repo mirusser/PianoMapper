@@ -162,7 +162,7 @@ internal sealed class AiScoreImportFlow(ScoreFileImporter importer, ISavedScoreS
                 }
                 else
                 {
-                    return new(null, "Previously saved versions were deleted from this device.", false, result.ManualFixes);
+                    return new(null, "The score from this import was deleted. Import the file again.", false, result.ManualFixes);
                 }
             }
             catch (Exception exception) when (exception is JSException or InvalidDataException)
