@@ -101,7 +101,8 @@
                                      IsPlaybackActive="@ScorePlaybackSession.IsActive"
                                      IsPlaybackPaused="@ScorePlaybackSession.IsPaused"
                                      TogglePlayback="ToggleGrandStaffPlaybackAsync"
-                                     StopPlayback="StopScorePlaybackAsync"
+                                     CanStopFreePlay="@CanStopFreePlay"
+                                     StopPlayback="StopGrandStaffAsync"
                                      TempoContent="@StaffTempoControl" />
                 @if (showMetronome)
                 {
@@ -912,6 +913,8 @@
     private readonly AsyncTicker visualizationTicker = new();
     private bool isKeyFeedbackPending;
     private bool isPageRefreshDue;
+    // What the live staff's last tick found, see TickVisualizationAsync.
+    private bool couldStopFreePlay;
     private readonly EventCallback<BrowserPointerNoteOnEvent> pointerNoteOn;
     private readonly EventCallback<BrowserPointerNoteOffEvent> pointerNoteOff;
     private readonly LiveGrandStaffRenderMemo liveGrandStaffRenderMemo = new();
@@ -1097,6 +1100,11 @@
 
     private bool CanPlayGrandStaffScore => AudioSession.IsInitialized && !isTempoChanging &&
         (ScorePlaybackSession.IsActive || (loadedSavedScoreId is not null && scorePerformance is not null));
+
+    // The clock runs from the first key on, also once that key's note has left the staff.
+    private bool CanStopFreePlay => NotationScore is null &&
+        (freePlayClock.StartTime is not null || noteInputState.HasSoundingNotes || testNoteIsActive ||
+            scheduledKeyboardNotes.Count > 0);
 
     private string TempoBeatsPerMinuteText =>
         displayTempo.BeatsPerMinute.ToString("F0", CultureInfo.InvariantCulture);
@@ -3162,6 +3170,20 @@
         }
 
         await AbortPracticeAsync(await AudioSession.GetCurrentTimeAsync(), updateStatus: false);
+    }
+
+    // Stop above the staff. In free play it empties the staff and silences everything, as Clear notes does.
+    private async Task StopGrandStaffAsync()
+    {
+        if (!CanStopFreePlay)
+        {
+            await StopScorePlaybackAsync();
+            return;
+        }
+
+        await ClearNotesAsync();
+        // That disabled the button. Firefox gives its focus to nothing, and the computer keys would play no more.
+        await playSurface.FocusAsync(preventScroll: true);
     }
 
     private Task StopScorePlaybackAsync() => StopScorePlaybackAsync(keepsExerciseClick: false);
@@ -5548,6 +5570,12 @@
             if (!isKeyFeedbackPending)
             {
                 await RefreshLiveStaffAsync(pianoCanvas, currentTime);
+                // The staff is drawn without the page, whose Stop button waits for the first key.
+                if (couldStopFreePlay != CanStopFreePlay)
+                {
+                    couldStopFreePlay = CanStopFreePlay;
+                    await InvokeAsync(StateHasChanged);
+                }
             }
 
             return true;

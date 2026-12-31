@@ -261,6 +261,98 @@ public sealed class PianoInputLatencyTests
     }
 
     [Fact]
+    public async Task StopGrandStaffAsync_FreePlayUnderThePedal_EmptiesTheStaffAndSilencesEveryNote()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        Assert.False(CanStopFreePlay(page));
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+        Assert.False(CanStopFreePlay(page));
+        PlayMidiKey(page, 60, downSeconds: 1, upSeconds: 2);
+        MoveMidiKey(page, 64, isDown: true, seconds: 3);
+        Assert.True(CanStopFreePlay(page));
+        // Without its ticker the page draws the staff itself.
+        await ((AsyncTicker)GetField(page, "visualizationTicker")).StopAsync();
+        Assert.NotEmpty(((GrandStaffScene)GetField(page, "canvasScene")).Notes);
+        Assert.Contains(64, (IReadOnlySet<int>)GetField(page, "activeKeyboardMidiNumbers"));
+
+        _ = StopGrandStaffAsync(page);
+
+        Assert.StartsWith("clear ", js.SoundEnds[^1], StringComparison.Ordinal);
+        Assert.Null(((FreePlayClock)GetField(page, "freePlayClock")).StartTime);
+        Assert.Empty(((GrandStaffScene)GetField(page, "canvasScene")).Notes);
+        Assert.Empty((IReadOnlySet<int>)GetField(page, "activeKeyboardMidiNumbers"));
+        Assert.False(CanStopFreePlay(page));
+    }
+
+    /// <summary>The learner's hand and foot are still on the piano when Stop is pressed.</summary>
+    [Fact]
+    public async Task StopGrandStaffAsync_KeyAndPedalStillDown_ComeUpWithoutANoteAndTheNextKeyStartsAfresh()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        var clock = (FreePlayClock)GetField(page, "freePlayClock");
+        var timeline = (NoteTimeline)GetField(page, "noteTimeline");
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = true, EventAudioTimeSeconds = 1 });
+        MoveMidiKey(page, 60, isDown: true, seconds: 1);
+        _ = StopGrandStaffAsync(page);
+        int endsAtStop = js.SoundEnds.Count;
+
+        MoveMidiKey(page, 60, isDown: false, seconds: 4);
+        Assert.Equal(endsAtStop, js.SoundEnds.Count);
+        Assert.Empty(clock.PlaceOnStaff(timeline.Snapshot(TimeSpan.FromSeconds(4))));
+        Assert.False(CanStopFreePlay(page));
+
+        // The foot is still down, so the pedal holds the next note too.
+        PlayMidiKey(page, 62, downSeconds: 5, upSeconds: 6);
+        Assert.Equal("noteOff midi:62 6 True", js.SoundEnds[^1]);
+        Assert.Equal(TimeSpan.FromSeconds(5), clock.StartTime);
+        PerformedNote note = Assert.Single(clock.PlaceOnStaff(timeline.Snapshot(TimeSpan.FromSeconds(6))));
+        Assert.Equal((62, TimeSpan.Zero), (note.Pitch.MidiNumber, note.StartTime));
+        Assert.True(CanStopFreePlay(page));
+
+        _ = page.HandleSustainPedalAsync(new BrowserSustainPedalEvent { IsDown = false, EventAudioTimeSeconds = 7 });
+        Assert.Equal("liftPedal 7", js.SoundEnds[^1]);
+    }
+
+    /// <summary>What the app itself plays in free play does not start the red line, and Stop ends it as well.</summary>
+    [Theory]
+    [InlineData("PlayTestNoteAsync")]
+    [InlineData("PlayRandomMeasureAsync")]
+    public async Task StopGrandStaffAsync_SoundOfTheFreePlayPanel_EndsIt(string play)
+    {
+        var js = new DelayedAudioRuntime();
+        js.AudioReady.SetResult();
+        Piano page = await CreatePageWithAudioAsync(js);
+        await InvokeMethod(page, play);
+        Assert.True(CanStopFreePlay(page));
+
+        _ = StopGrandStaffAsync(page);
+
+        Assert.False(CanStopFreePlay(page));
+    }
+
+    [Fact]
+    public async Task StopGrandStaffAsync_ScorePlays_StopsItAndKeepsTheScoreAndTheLearnersNotes()
+    {
+        var js = new DelayedAudioRuntime();
+        Piano page = await CreatePageWithAudioAsync(js);
+        Score score = CreateOneNoteScore();
+        SetField(page, "selectedScore", score);
+        var playback = (BrowserScorePlayback)GetProperty(page, "ScorePlaybackSession");
+        await playback.StartAsync(score, null);
+        MoveMidiKey(page, 60, isDown: true, seconds: 1);
+        Assert.False(CanStopFreePlay(page));
+
+        await StopGrandStaffAsync(page);
+
+        Assert.False(playback.IsActive);
+        Assert.Same(score, GetField(page, "selectedScore"));
+        Assert.Empty(js.SoundEnds);
+        Assert.Equal(1, ((BrowserNoteInputState)GetField(page, "noteInputState")).ActiveNoteCount);
+    }
+
+    [Fact]
     public async Task HandleSustainPedalAsync_FreePlay_HoldsTheNotesOfEveryInputUntilThePedalComesUp()
     {
         var js = new DelayedAudioRuntime();
@@ -442,21 +534,26 @@ public sealed class PianoInputLatencyTests
 
     private static void PlayMidiKey(Piano page, int midiNumber, double downSeconds, double upSeconds)
     {
-        _ = page.HandleMidiMessageAsync(new BrowserMidiEvent
-        {
-            NoteId = $"midi:{midiNumber}",
-            MidiNumber = midiNumber,
-            Velocity = 80,
-            IsNoteOn = true,
-            EventAudioTimeSeconds = downSeconds,
-        });
-        _ = page.HandleMidiMessageAsync(new BrowserMidiEvent
-        {
-            NoteId = $"midi:{midiNumber}",
-            MidiNumber = midiNumber,
-            EventAudioTimeSeconds = upSeconds,
-        });
+        MoveMidiKey(page, midiNumber, isDown: true, downSeconds);
+        MoveMidiKey(page, midiNumber, isDown: false, upSeconds);
     }
+
+    private static void MoveMidiKey(Piano page, int midiNumber, bool isDown, double seconds) =>
+        _ = page.HandleMidiMessageAsync(new BrowserMidiEvent
+        {
+            NoteId = $"midi:{midiNumber}",
+            MidiNumber = midiNumber,
+            Velocity = isDown ? 80 : 0,
+            IsNoteOn = isDown,
+            EventAudioTimeSeconds = seconds,
+        });
+
+    private static bool CanStopFreePlay(Piano page) => (bool)GetProperty(page, "CanStopFreePlay");
+
+    private static Task StopGrandStaffAsync(Piano page) => InvokeMethod(page, "StopGrandStaffAsync");
+
+    private static Task InvokeMethod(Piano page, string name) =>
+        (Task)typeof(Piano).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, [])!;
 
     private static Task PressKey(Piano page, TimeSpan eventTime) =>
         InvokeCommandHandler(page, "HandleNoteOnCommandAsync", new BrowserInputCommand(

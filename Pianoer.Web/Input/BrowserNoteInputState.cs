@@ -23,6 +23,9 @@ internal sealed class BrowserNoteInputState(NoteTimeline timeline)
 
     internal int ActiveNoteCount => activeNotes.Count;
 
+    /// <summary>Whether a key or the pedal holds a note.</summary>
+    internal bool HasSoundingNotes => activeNotes.Count > 0 || pedalHeldNotes.Count > 0;
+
     internal IReadOnlyCollection<PerformedNote> ActiveNotes => activeNotes.Values;
 
     /// <summary>

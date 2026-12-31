@@ -12,9 +12,9 @@
         </button>
         <button class="button-quiet staff-transport-stop"
                 type="button"
-                disabled="@(!IsPlaybackActive)"
-                aria-label="Stop score"
-                title="Stop score"
+                disabled="@(!IsPlaybackActive && !CanStopFreePlay)"
+                aria-label="@StopLabel"
+                title="@StopLabel"
                 @onclick="StopPlayback">
             <ActionIcon Kind="ActionIconKind.Stop" />
         </button>
@@ -32,6 +32,10 @@
     [Parameter]
     public bool IsPlaybackPaused { get; set; }
 
+    /// <summary>Whether free play has notes on the staff or a sound to stop.</summary>
+    [Parameter]
+    public bool CanStopFreePlay { get; set; }
+
     [Parameter]
     public EventCallback TogglePlayback { get; set; }
 
@@ -45,4 +49,6 @@
     private string PlaybackAction => !IsPlaybackActive ? "Play" : IsPlaybackPaused ? "Resume" : "Pause";
 
     private string PlaybackLabel => $"{PlaybackAction} score";
+
+    private string StopLabel => CanStopFreePlay ? "Stop free play" : "Stop score";
 }

@@ -309,6 +309,22 @@ public sealed class BrowserNoteInputStateTests
         Assert.Equal(BrowserInputCommandKind.None, state.ReleaseAll(TimeSpan.FromSeconds(1)).Kind);
     }
 
+    [Fact]
+    public void HasSoundingNotes_KeyThenPedal_IsTrueUntilNeitherHoldsANote()
+    {
+        var state = new BrowserNoteInputState(new NoteTimeline());
+        state.SetPedal(true, TimeSpan.FromSeconds(1));
+        Assert.False(state.HasSoundingNotes);
+
+        state.StartNote("pointer:1", new Pitch(NoteLetter.C, 0, 4), TimeSpan.FromSeconds(1), 80);
+        Assert.True(state.HasSoundingNotes);
+        state.ReleaseNote("pointer:1", TimeSpan.FromSeconds(2));
+        Assert.True(state.HasSoundingNotes);
+
+        state.SetPedal(false, TimeSpan.FromSeconds(3));
+        Assert.False(state.HasSoundingNotes);
+    }
+
     /// <summary>A run that starts silences what sounds, but the learner's foot is still on the pedal.</summary>
     [Fact]
     public void Clear_PedalDown_EndsWhatItHoldsAndKeepsThePedalDown()
