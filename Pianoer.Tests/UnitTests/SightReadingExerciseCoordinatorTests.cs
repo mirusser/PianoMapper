@@ -27,11 +27,11 @@ public sealed class SightReadingExerciseCoordinatorTests
     }
 
     [Fact]
-    public void PromptCountOption_Initially_IsSixtyFour()
+    public void PromptCountOption_Initially_IsSixteen()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
-        Assert.Equal(64, coordinator.PromptCountOption);
+        Assert.Equal(16, coordinator.PromptCountOption);
     }
 
     [Fact]
@@ -197,22 +197,51 @@ public sealed class SightReadingExerciseCoordinatorTests
     }
 
     [Fact]
-    public void GenerateRecommended_TimedLevel_AppliesEveryOptionAndGeneratesAtTheRecommendedTempo()
+    public void GenerateRecommended_TimedLevel_GeneratesTheLevelAtTheRecommendedTempo()
     {
         NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.First(candidate => candidate.Mode == NoteReadingMode.PitchAndRhythm);
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, 65));
 
-        Assert.Equal(level.Staff, coordinator.Staff);
-        Assert.Equal(level.IsGrandStaff, coordinator.IsGrandStaff);
-        Assert.Equal(level.PresetId, coordinator.PresetId);
-        Assert.Equal(level.Mode, coordinator.Mode);
-        Assert.Equal(level.RhythmPreset, coordinator.RhythmPreset);
-        Assert.Equal(level.PromptCount, coordinator.PromptCountOption);
-        Assert.Equal(65, coordinator.TempoPulsesPerMinute);
-        Assert.Equal(65, coordinator.Score!.Tempo.BeatsPerMinute);
         Assert.Equal(SightReadingExercisePhase.Active, coordinator.Phase);
+        Assert.Equal(level.Mode, coordinator.RunMode);
+        // Whole measures only, so the last one can go past the length.
+        Assert.InRange(coordinator.PromptCount, level.PromptCount, level.PromptCount + 3);
+        Assert.Equal(65, coordinator.Score!.Tempo.BeatsPerMinute);
+        Assert.All(ScoreDerivation.Flatten(coordinator.Score), note => Assert.Equal(level.Staff, note.Staff));
+    }
+
+    /// <summary>The path chooses the exercise, not the learner, so starting one changes none of the choices in Practice.</summary>
+    [Fact]
+    public void GenerateRecommended_LevelOfAnyPath_LeavesTheLearnersSettingsAsTheyWere()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.ApplySettings(PageOptionsSamples.ChangedExerciseSettings);
+
+        foreach (ExerciseLevel level in Enum.GetValues<PracticeExerciseKind>().SelectMany(ExerciseLevelCatalog.GetLevels))
+        {
+            coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, level.IsTimed ? 60 : null));
+
+            Assert.Equal(PageOptionsSamples.ChangedExerciseSettings, coordinator.Settings);
+        }
+    }
+
+    /// <summary>The settings in Practice are not those of the level, so a retry cannot take its mode from them.</summary>
+    [Fact]
+    public void Retry_RecommendedExercise_KeepsTheModeOfTheLevelUntilTheLearnerChoosesOne()
+    {
+        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
+        coordinator.SetMode(NoteReadingMode.PitchAndRhythm);
+        coordinator.SetPacing(ExercisePacing.PlayAlong);
+        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
+
+        coordinator.Retry(Tolerance);
+        Assert.Equal((NoteReadingMode.PitchAndOrder, ExercisePacing.WaitForMe), (coordinator.RunMode, coordinator.RunPacing));
+
+        coordinator.SetMode(NoteReadingMode.PitchAndHold);
+        coordinator.Retry(Tolerance);
+        Assert.Equal(NoteReadingMode.PitchAndHold, coordinator.RunMode);
     }
 
     [Fact]
@@ -223,14 +252,13 @@ public sealed class SightReadingExerciseCoordinatorTests
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, null));
 
-        Assert.True(coordinator.IsGrandStaff);
         Assert.Contains(coordinator.Score!.Measures.SelectMany(measure => measure.Notes), note => note.Staff == Staff.Bass);
         Assert.Contains(coordinator.Score.Measures.SelectMany(measure => measure.Notes), note => note.Staff == Staff.Treble);
     }
 
     /// <summary>
     /// One note a hand at a time or both at once is what tells the two grand-staff levels apart, so the level decides on it
-    /// whatever the learner chose. A level on one staff leaves the choice alone.
+    /// whatever the learner chose.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -240,14 +268,10 @@ public sealed class SightReadingExerciseCoordinatorTests
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetHandsTogether(isChosen);
 
-        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
-        Assert.Equal(isChosen, coordinator.HandsTogether);
-
         foreach (NoteReadingLevel level in ExerciseLevelCatalog.NoteReadingLevels.Where(level => level.IsGrandStaff))
         {
             coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, null));
 
-            Assert.Equal(level.IsHandsTogether, coordinator.EffectiveHandsTogether);
             Assert.All(
                 ScoreDerivation.Flatten(coordinator.Score!).GroupBy(note => note.OnsetBeats),
                 prompt => Assert.Equal(level.IsHandsTogether ? 2 : 1, prompt.Count()));
@@ -262,39 +286,8 @@ public sealed class SightReadingExerciseCoordinatorTests
 
         coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(level, 45));
 
-        Assert.Equal(45, coordinator.TempoPulsesPerMinute);
         Assert.Equal(135, coordinator.Score!.Tempo.BeatsPerMinute);
         Assert.Equal(6, coordinator.Score.TimeSignature.Numerator);
-    }
-
-    [Fact]
-    public void GenerateRecommended_UntimedLevel_LeavesTheLearnersChosenTempoAlone()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetTempoPulsesPerMinute(90);
-
-        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
-
-        Assert.Equal(90, coordinator.TempoPulsesPerMinute);
-    }
-
-    [Fact]
-    public void GenerateRecommended_KeepsTheLearnersOtherSettingsAndTheyCanStillChangeEverything()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetCoachHints(true);
-        coordinator.SetMetronome(ExerciseMetronome.Off);
-        coordinator.SetPacing(ExercisePacing.PlayAlong);
-
-        coordinator.GenerateRecommended(new Random(3), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[1], null));
-        coordinator.SetStaff(Staff.Treble);
-        coordinator.SetPresetId(SightReadingPresetId.Chords);
-        coordinator.SetMode(NoteReadingMode.RhythmOnly);
-
-        Assert.True(coordinator.CoachHints);
-        Assert.Equal(ExerciseMetronome.Off, coordinator.Metronome);
-        Assert.Equal(ExercisePacing.PlayAlong, coordinator.Pacing);
-        Assert.Equal(NoteReadingMode.RhythmOnly, coordinator.Mode);
     }
 
     [Fact]
@@ -329,8 +322,6 @@ public sealed class SightReadingExerciseCoordinatorTests
         coordinator.GenerateRecommended(new Random(3), Tolerance, recommendation, history.ComputeNoteMasteryWeakestFirst());
 
         Assert.Equal(2, recommendation.Level.Number);
-        Assert.Equal(Staff.Bass, coordinator.Staff);
-        Assert.Equal(SightReadingPresetId.FiveNote, coordinator.PresetId);
         Assert.All(coordinator.Score!.Measures.SelectMany(measure => measure.Notes), note => Assert.Equal(Staff.Bass, note.Staff));
     }
 
@@ -1007,7 +998,8 @@ public sealed class SightReadingExerciseCoordinatorTests
     [InlineData(NoteReadingMode.PitchAndRhythm)]
     [InlineData(NoteReadingMode.PitchHoldAndRhythm)]
     [InlineData(NoteReadingMode.RhythmOnly)]
-    public void Generate_OnsetGradedWaitForMe_HasNoClockUntilTheFirstKeyAnchorsBeatOne(NoteReadingMode mode)
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    public void Generate_TimedWaitForMe_HasNoClockUntilTheFirstKeyAnchorsBeatOne(NoteReadingMode mode)
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetMode(mode);
@@ -1024,13 +1016,11 @@ public sealed class SightReadingExerciseCoordinatorTests
         Assert.Equal(TimeSpan.FromSeconds(37), coordinator.RhythmAnchor);
     }
 
-    [Theory]
-    [InlineData(NoteReadingMode.PitchAndOrder)]
-    [InlineData(NoteReadingMode.PitchAndHold)]
-    public void RhythmAnchor_ModesThatDoNotGradeOnset_StaysUnset(NoteReadingMode mode)
+    [Fact]
+    public void RhythmAnchor_PitchOnly_StaysUnset()
     {
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetMode(mode);
+        coordinator.SetMode(NoteReadingMode.PitchAndOrder);
         coordinator.Generate(new Random(1), Tolerance);
 
         coordinator.Session.Check(coordinator.Score!.Measures[0].Notes[0].Pitch, TimeSpan.FromSeconds(37));
@@ -1117,6 +1107,7 @@ public sealed class SightReadingExerciseCoordinatorTests
         var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
         coordinator.SetMode(mode);
         coordinator.Generate(new Random(1), Tolerance);
+        coordinator.Session.Check(coordinator.Score!.Measures[0].Notes[0].Pitch, TimeSpan.FromSeconds(37));
 
         Assert.Null(coordinator.GetRecentOnsetDeviations(count: 6));
     }
@@ -2312,20 +2303,6 @@ public sealed class SightReadingExerciseCoordinatorTests
 
         Assert.NotNull(summary);
         Assert.Equal(expected, summary.Motion);
-    }
-
-    [Fact]
-    public void GenerateRecommended_LeavesTheChosenMotionAsTheLearnerSetIt()
-    {
-        var coordinator = new SightReadingExerciseCoordinator(new NoteReadingSession());
-        coordinator.SetMotion(SightReadingMotion.Melodic);
-
-        coordinator.GenerateRecommended(
-            new Random(3),
-            Tolerance,
-            new LevelRecommendation(ExerciseLevelCatalog.NoteReadingLevels[0], null));
-
-        Assert.Equal(SightReadingMotion.Melodic, coordinator.Motion);
     }
 
     [Fact]

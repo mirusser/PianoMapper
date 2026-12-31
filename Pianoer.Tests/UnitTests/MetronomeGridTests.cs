@@ -25,6 +25,21 @@ public sealed class MetronomeGridTests
         Assert.Equal(expectedDeviationSeconds, deviation.TotalSeconds, 6);
     }
 
+    /// <summary>In 6/8 the pulse is a dotted quarter, so a key near the second or third click belongs to a beat further away.</summary>
+    [Theory]
+    [InlineData(4, 4, 10.7, 10.5)]
+    [InlineData(4, 4, 10.8, 11)]
+    [InlineData(6, 8, 10.7, 10)]
+    [InlineData(6, 8, 10.8, 11.5)]
+    public void GetNearestPulseTime_Time_ReturnsTheFeltPulseClosestToIt(
+        int numerator, int denominator, double timeSeconds, double expectedSeconds)
+    {
+        var grid = new MetronomeGrid(
+            TimeSpan.FromSeconds(10), new Tempo(120), new TimeSignature(numerator, new NoteValue(denominator)));
+
+        Assert.Equal(expectedSeconds, grid.GetNearestPulseTime(TimeSpan.FromSeconds(timeSeconds)).TotalSeconds, 6);
+    }
+
     [Theory]
     [InlineData(6, 8, 3)]
     [InlineData(9, 8, 3)]

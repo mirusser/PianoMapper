@@ -23,6 +23,10 @@ internal sealed record PageOptions
     internal bool ShowBeatLines { get; init; }
 
     internal bool ShowFingerings { get; init; }
+
+    /// <summary>The same switch while a scale or chord exercise is on the staff, where the fingers are part of the exercise.</summary>
+    internal bool ShowGuidedFingerings { get; init; } = true;
+
     internal bool SimpleFingerings { get; init; }
 
     internal bool ShowNoteLengths { get; init; }
@@ -64,6 +68,9 @@ internal sealed record PageOptions
     internal bool PlayOtherStaff { get; init; }
 
     internal double OtherStaffVolume { get; init; } = PracticePanel.DefaultOtherStaffVolume;
+
+    /// <summary>When the metronome of a timed run of a score is heard.</summary>
+    internal ExerciseMetronome PracticeMetronome { get; init; } = ExerciseMetronome.On;
 
     internal bool RepeatPassage { get; init; }
 

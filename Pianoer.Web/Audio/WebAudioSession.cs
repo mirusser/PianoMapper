@@ -242,8 +242,25 @@ internal sealed class WebAudioSession(IJSRuntime jsRuntime) : IBrowserScoreAudio
             volume,
             timbre.ToString().ToLowerInvariant());
 
+    public async ValueTask<TimeSpan> StartMetronomeRunAsync(
+        TimeSpan lead,
+        IReadOnlyList<MetronomeClickSection> sections,
+        double volume,
+        MetronomeTimbre timbre,
+        CancellationToken cancellationToken = default) =>
+        TimeSpan.FromSeconds(await GetInitializedModule().InvokeModuleAsync<double>(
+            "startMetronomeRun",
+            cancellationToken,
+            lead.TotalSeconds,
+            CreateSectionCommands(sections),
+            volume,
+            timbre.ToString().ToLowerInvariant()));
+
     public ValueTask StopMetronomeAsync(CancellationToken cancellationToken = default) =>
         GetInitializedModule().InvokeModuleVoidAsync("stopMetronome", cancellationToken);
+
+    public ValueTask MoveMetronomeDownbeatAsync(int beats, CancellationToken cancellationToken = default) =>
+        GetInitializedModule().InvokeModuleVoidAsync("moveMetronomeDownbeat", cancellationToken, beats);
 
     public ValueTask SetMetronomeSoundAsync(
         double volume,

@@ -2,7 +2,7 @@
 {
     <details class="loaded-score-results">
         <summary>
-            <span>@(State == PracticeSessionState.Finished ? "Practice results" : "Live practice results")</span>
+            <span>@(State == PracticeSessionState.Running ? "Live practice results" : "Practice results")</span>
             <strong>@(summary.AccuracyPercent.ToString("F1", CultureInfo.InvariantCulture))% accuracy</strong>
         </summary>
         <dl class="practice-tally">
@@ -36,6 +36,7 @@ else if (State == PracticeSessionState.Idle && IdleNoteReadingMode != NoteReadin
     [Parameter]
     public PracticeSessionState State { get; set; }
 
+    /// <summary>The counts of the timed run in progress, or of the last one until the next one starts.</summary>
     [Parameter]
     public GradingSummary? Summary { get; set; }
 

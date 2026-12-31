@@ -80,10 +80,14 @@ try {
     await page.locator(".dropdown-select-option", { has: page.locator('span:text-is("Pitch + hold")') }).click();
     await takeClicks();
 
-    // Pitch + hold clicks from the start. The clicks go to the piano, and none comes back as a key.
+    // Pitch + hold clicks from the first right key on. The clicks go to the piano, and none comes back as a key.
     await practice.getByRole("button", { name: "Start chords" }).click();
     await summary.filter({ hasText: "Progress: 0 of 4" }).waitFor();
-    await page.waitForTimeout(2600);
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await takeClicks(), { piano: [], device: 0 }, "Nothing clicks before the first key.");
+    await press(true, c3);
+    await page.waitForTimeout(3950);
+    await press(false, c3);
     const clicks = await takeClicks();
     assert.ok(clicks.piano.length >= 2, "The piano gets the click.");
     assert.deepEqual([...new Set(clicks.piano.map(({ note, channel }) => `${note} on ${channel}`))], ["93 on 4", "88 on 4"]);

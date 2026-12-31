@@ -41,10 +41,28 @@ internal interface IBrowserMetronomeAudio
         MetronomeTimbre timbre,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Starts the metronome of a practice run, whose <paramref name="sections"/> start with its count-in at zero, and returns
+    /// the audio-clock time of that: <paramref name="lead"/> from now or, while the click of the run before still goes on, its
+    /// next pulse. The audio engine picks it, as for <see cref="StartMetronomeAheadAsync"/>.
+    /// </summary>
+    ValueTask<TimeSpan> StartMetronomeRunAsync(
+        TimeSpan lead,
+        IReadOnlyList<MetronomeClickSection> sections,
+        double volume,
+        MetronomeTimbre timbre,
+        CancellationToken cancellationToken = default);
+
     ValueTask SetMetronomeSoundAsync(
         double volume,
         MetronomeTimbre timbre,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Makes the beat <paramref name="beats"/> after the first one of the running metronome a first beat. No click moves: only
+    /// the accents do.
+    /// </summary>
+    ValueTask MoveMetronomeDownbeatAsync(int beats, CancellationToken cancellationToken = default);
 
     ValueTask StopMetronomeAsync(CancellationToken cancellationToken = default);
 }

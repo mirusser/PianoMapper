@@ -58,66 +58,16 @@ public sealed class ScorePracticeSelectionTests
         Assert.Equal(expected, ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherStaff));
     }
 
-    [Theory]
-    [InlineData(1, 0, true)]
-    [InlineData(1, 1, false)]
-    [InlineData(0, 0, false)]
-    public void ShouldRepeatTimed_CompletedRun_RequiresNotesAndNoErrors(int correct, int extra, bool expected)
-    {
-        var counts = new Dictionary<Verdict, int> { [Verdict.Correct] = correct, [Verdict.Extra] = extra };
-        var result = new GradingResult([], new GradingSummary(100, counts));
-
-        Assert.Equal(expected, ScorePracticeSelection.ShouldRepeatTimed(result));
-    }
-
     [Fact]
-    public void ShouldRepeatSelfPaced_SelectedStaffAndRepeatedMeasures_WaitsForCorrectSequence()
+    public void FilterStaff_RepeatedMeasures_KeepsTheStaffInEveryPass()
     {
         Score written = RepeatTestScores.Parse("m |:m m:| m m");
         Score range = ScoreMeasureRange.Create(written, 1, 2);
         ScorePerformance performance = ScorePerformance.Create(written, range, 1, 2);
-        Score selected = ScorePracticeSelection.FilterStaff(performance.Played, Staff.Treble);
         var session = new NoteReadingSession();
-        session.Reset(selected);
+
+        session.Reset(ScorePracticeSelection.FilterStaff(performance.Played, Staff.Treble));
 
         Assert.Equal(16, session.PromptCount);
-        Assert.False(ScorePracticeSelection.ShouldRepeatSelfPaced(session));
-        Pitch first = Assert.Single(session.ExpectedNotes).Pitch;
-        Assert.False(session.Check(new Pitch(NoteLetter.B, 0, 0)).IsCorrect);
-        Assert.False(ScorePracticeSelection.ShouldRepeatSelfPaced(session));
-        while (!session.IsComplete)
-        {
-            Pitch pitch = Assert.Single(session.ExpectedNotes).Pitch;
-            Assert.True(session.Check(pitch).IsCorrect);
-        }
-
-        Assert.True(ScorePracticeSelection.ShouldRepeatSelfPaced(session));
-        session.Reset(selected);
-        Assert.Equal(first, Assert.Single(session.ExpectedNotes).Pitch);
-        Assert.False(ScorePracticeSelection.ShouldRepeatSelfPaced(session));
-    }
-
-    [Fact]
-    public void ShouldRepeatSelfPaced_IncorrectHold_DoesNotRepeat()
-    {
-        var note = new ScoreNote(new Pitch(NoteLetter.C, 0, 4), new NoteValue(4), 0, 0, Staff.Treble);
-        var score = new Score("Test", new TimeSignature(4, new NoteValue(4)), new Tempo(120), 0,
-            [new ScoreMeasure([note], [])]);
-        var session = new NoteReadingSession();
-        session.Reset(score, NoteReadingMode.PitchAndHold, TimeSpan.FromMilliseconds(60));
-        session.Check(note.Pitch, TimeSpan.Zero);
-        session.Release(note.Pitch, TimeSpan.FromMilliseconds(10));
-
-        Assert.True(session.IsComplete);
-        Assert.False(ScorePracticeSelection.ShouldRepeatSelfPaced(session));
-    }
-
-    [Fact]
-    public void ShouldRepeatSelfPaced_EmptyStaff_DoesNotRepeat()
-    {
-        var session = new NoteReadingSession();
-        session.Reset(null);
-
-        Assert.False(ScorePracticeSelection.ShouldRepeatSelfPaced(session));
     }
 }

@@ -21,7 +21,7 @@ public sealed class ProgressCardTests
         Assert.Equal("No runs yet", card.Summary);
         Assert.False(card.HasRuns);
         Assert.Equal(1, card.NextSteps[PracticeExerciseKind.NoteReading].Level.Number);
-        Assert.Equal("Level 1 of 33", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
+        Assert.Equal("Level 1 of 36", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
         Assert.Empty(card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
         Assert.Empty(card.WeakNotes);
         Assert.All(card.ThenAndNow, row => Assert.Null(row.First));
@@ -105,7 +105,7 @@ public sealed class ProgressCardTests
         ]);
 
         Assert.Equal(level, card.NextSteps[PracticeExerciseKind.NoteReading].Level);
-        Assert.StartsWith("Level 7 of 33 · ♩ = ", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
+        Assert.StartsWith("Level 7 of 36 · ♩ = ", card.NextSteps[PracticeExerciseKind.NoteReading].Detail);
         Assert.Equal("passes at 80% on time in all three", card.NextSteps[PracticeExerciseKind.NoteReading].Rule);
         Assert.Equal([new NextStepRun(false, "6 of 8", "on time · Today")], card.NextSteps[PracticeExerciseKind.NoteReading].Runs);
     }
@@ -114,14 +114,14 @@ public sealed class ProgressCardTests
     public void NextStep_LevelThatAlsoGradesTime_ShowsBothCounts()
     {
         NoteReadingLevel rhythm = ExerciseLevelCatalog.NoteReadingLevels[9];
-        NoteReadingLevel hold = ExerciseLevelCatalog.NoteReadingLevels[17];
+        NoteReadingLevel hold = ExerciseLevelCatalog.NoteReadingLevels[18];
 
         ProgressCardView rhythmCard = Build(
         [
             .. PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(9)),
             RunOf(rhythm, DaysAgo(0)) with { TimingMistakeCount = 1, LateCount = 1 },
         ]);
-        ProgressCardView holdCard = Build(PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(17)));
+        ProgressCardView holdCard = Build(PassingRuns(ExerciseLevelCatalog.NoteReadingLevels.Take(18)));
 
         Assert.Equal("passes at 90% pitch and 80% on time in all three", rhythmCard.NextSteps[PracticeExerciseKind.NoteReading].Rule);
         Assert.Equal([new NextStepRun(true, "8 of 8", "7 of 8 on time · Today")], rhythmCard.NextSteps[PracticeExerciseKind.NoteReading].Runs);
@@ -140,11 +140,11 @@ public sealed class ProgressCardTests
         ProgressCardView card = Build(scale, Run(DaysAgo(0), pitchCorrect: 3, promptCount: 4) with { PresetId = "C major · I–IV–V–I" });
 
         NextStepView scales = card.NextSteps[PracticeExerciseKind.Scales];
-        Assert.Equal(("C major · Right hand", "Level 1 of 19 · 1 octave", "passes at 90% in all three"), (scales.Level.Name, scales.Detail, scales.Rule));
+        Assert.Equal(("C major · Right hand", "Level 1 of 23 · 1 octave", "passes at 90% in all three"), (scales.Level.Name, scales.Detail, scales.Rule));
         Assert.Equal([new NextStepRun(true, "14 of 15", "Yesterday")], scales.Runs);
         NextStepView chords = card.NextSteps[PracticeExerciseKind.Chords];
         Assert.Equal(
-            ("C major · I–IV–V–I · Right hand", "Level 1 of 15", "passes at 4 of 4 chords in all three"),
+            ("C major · I–IV–V–I · Right hand", "Level 1 of 20", "passes at 4 of 4 chords in all three"),
             (chords.Level.Name, chords.Detail, chords.Rule));
         Assert.Equal([new NextStepRun(false, "3 of 4", "Today")], chords.Runs);
 
@@ -153,18 +153,19 @@ public sealed class ProgressCardTests
     }
 
     /// <summary>
-    /// A learner who had passed the whole path before it had arpeggios is offered them next. Their notes are counted one by one,
-    /// so the rule is the percentage of the other single notes.
+    /// A learner who had passed every level of whole chords is offered the arpeggios next. Their notes are counted one by one, so
+    /// the rule is the percentage of the other single notes.
     /// </summary>
     [Fact]
     public void NextStep_EveryWholeChordLevelPassed_IsTheFirstArpeggioLevelCountedInNotes()
     {
-        SightReadingSessionSummary[] wholeChords = [.. ExerciseLevelCatalog.ChordLevels.Take(12).SelectMany(level => Enumerable.Range(0, 3)
+        SightReadingSessionSummary[] wholeChords = [.. ExerciseLevelCatalog.ChordLevels.Take(16).SelectMany(level => Enumerable.Range(0, 3)
             .Select(repeat => Run(DaysAgo(30 - level.Number).AddMinutes(repeat), level.PromptCount, level.PromptCount) with
             {
                 PresetId = ChordExerciseComposer.GetTitle(level.Exercise),
                 Staff = level.Exercise.TriadStaff,
                 IsGrandStaff = level.Exercise.IsGrandStaff,
+                Mode = level.Mode,
             }))];
 
         ProgressViews views = BuildViews(
@@ -174,12 +175,40 @@ public sealed class ProgressCardTests
         ]);
 
         LevelProgressionReport path = views.Paths[PracticeExerciseKind.Chords];
-        Assert.Equal((12, 15), (path.PassedLevelCount, path.Levels.Count));
+        Assert.Equal((16, 20), (path.PassedLevelCount, path.Levels.Count));
         NextStepView next = views.Card.NextSteps[PracticeExerciseKind.Chords];
         Assert.Equal(
-            ("C major · I–IV–V–I · Arpeggios · Right hand", "Level 13 of 15", "passes at 90% in all three"),
+            ("C major · I–IV–V–I · Arpeggios · Right hand", "Level 17 of 20", "passes at 90% in all three"),
             (next.Level.Name, next.Detail, next.Rule));
         Assert.Equal([new NextStepRun(true, "15 of 16", "Yesterday")], next.Runs);
+    }
+
+    /// <summary>On a steady beat the scale or the chords have to be right and on time.</summary>
+    [Fact]
+    public void NextStep_ScalesAndChordsOnASteadyBeat_NameTheTempoAndTheTiming()
+    {
+        ScaleLevel scale = ExerciseLevelCatalog.ScaleLevels.First(level => level.IsTimed);
+        ChordLevel chords = ExerciseLevelCatalog.ChordLevels.First(level => level.IsTimed);
+        LevelProgressionReport Report(ExerciseLevel level) =>
+            new([new LevelProgress(level, LevelStatus.Recommended, [], null, null, 65)], new LevelRecommendation(level, 65), false);
+
+        ProgressCardView card = ProgressCardBuilder.Build(
+            SightReadingHistory.Empty,
+            new Dictionary<PracticeExerciseKind, LevelProgressionReport>
+            {
+                [PracticeExerciseKind.Scales] = Report(scale),
+                [PracticeExerciseKind.Chords] = Report(chords),
+            },
+            [],
+            [],
+            TimeProvider.System);
+
+        Assert.Equal(
+            ("Level 4 of 1 · 1 octave · ♩ = 65", "passes at 90% pitch and 80% on time in all three"),
+            (card.NextSteps[PracticeExerciseKind.Scales].Detail, card.NextSteps[PracticeExerciseKind.Scales].Rule));
+        Assert.Equal(
+            ("Level 8 of 1 · ♩ = 65", "passes at 4 of 4 chords and 80% on time in all three"),
+            (card.NextSteps[PracticeExerciseKind.Chords].Detail, card.NextSteps[PracticeExerciseKind.Chords].Rule));
     }
 
     [Fact]

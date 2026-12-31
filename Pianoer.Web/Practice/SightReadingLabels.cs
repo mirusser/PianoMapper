@@ -130,7 +130,7 @@ internal static class SightReadingLabels
     /// <summary>A second line for the Mode list, or null.</summary>
     internal static string? ModeHint(NoteReadingMode mode) => mode switch
     {
-        NoteReadingMode.PitchAndOrder => "self-paced",
+        NoteReadingMode.PitchAndOrder => "any timing",
         NoteReadingMode.PitchAndHold => "written duration",
         NoteReadingMode.PitchAndHoldWithCursor => "written duration, moving cursor",
         NoteReadingMode.PitchHoldAndRhythm => "on the beat, held",
@@ -281,12 +281,12 @@ internal static class SightReadingLabels
     {
         ArgumentNullException.ThrowIfNull(progress);
         string name = progress.Level.Name;
-        string sessions = progress.WindowSessionCount == 1 ? "1 session" : $"{progress.WindowSessionCount} sessions";
+        string sessions = progress.WindowSessionCount == 1 ? "session" : $"{progress.WindowSessionCount} sessions";
         string percent = progress.AveragePitchPercent is { } average
             ? string.Create(CultureInfo.InvariantCulture, $"{average:F0}%")
             : string.Empty;
         string tempo = progress.RecommendedTempoPulsesPerMinute is { } pulses
-            ? $"{Separator}try {Tempo(pulses, ((NoteReadingLevel)progress.Level).RhythmPreset)}"
+            ? $"{Separator}try {Tempo(pulses, progress.Level)}"
             : string.Empty;
         return progress.Status switch
         {
@@ -315,6 +315,11 @@ internal static class SightReadingLabels
         ExercisePacing.PlayAlong => "keeps going, grades missed and extra notes",
         _ => null,
     };
+
+    /// <summary>The offer to practice the measures that went wrong, e.g. "Practice measures 3–4".</summary>
+    internal static string PracticeMeasures(int first, int last) => first == last
+        ? string.Create(CultureInfo.InvariantCulture, $"Practice measure {first}")
+        : string.Create(CultureInfo.InvariantCulture, $"Practice measures {first}–{last}");
 
     internal static string Metronome(ExerciseMetronome metronome) => metronome switch
     {
@@ -402,6 +407,9 @@ internal static class SightReadingLabels
         rhythmPreset == SightReadingRhythmPreset.Compound ? "♩." : "♩";
 
     /// <summary>A tempo in the rhythm preset's pulse unit, e.g. "♩ = 60" or "♩. = 40".</summary>
+    internal static string Tempo(int pulsesPerMinute, ExerciseLevel level) =>
+        Tempo(pulsesPerMinute, (level as NoteReadingLevel)?.RhythmPreset ?? SightReadingRhythmPreset.Fixed);
+
     internal static string Tempo(int pulsesPerMinute, SightReadingRhythmPreset rhythmPreset) =>
         string.Create(CultureInfo.InvariantCulture, $"{TempoUnit(rhythmPreset)} = {pulsesPerMinute}");
 
@@ -529,13 +537,13 @@ internal static class SightReadingLabels
     }
 
     /// <summary>
-    /// Tells a drill or a retry of missed notes, which counts toward no level, from an ordinary run, which has no label. A
-    /// retry of a drill's missed notes is both, and is named after what the learner chose last.
+    /// Tells a drill or a retry of notes, which counts toward no level, from an ordinary run, which has no label. A retry of a
+    /// drill's notes is both, and is named after what the learner chose last.
     /// </summary>
     internal static string? RunLabel(SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return summary.IsMissedNotesRetry == true ? "Retry" : summary.IsWeakNoteDrill == true ? "Drill" : null;
+        return summary.IsMissedNotesRetry == true || summary.IsSameNotesRetry == true ? "Retry" : summary.IsWeakNoteDrill == true ? "Drill" : null;
     }
 
     private static string DescribeNotes(string storedPresetId) =>
@@ -550,13 +558,17 @@ internal static class SightReadingLabels
         int timingMistakeCount)
     {
         GradedAxes axes = mode.GetGradedAxes();
-        string timing = string.Create(CultureInfo.InvariantCulture, $"{timingMistakeCount} timing mistake(s)");
+        string timing = Count(timingMistakeCount, "timing mistake");
         return axes.HasFlag(GradedAxes.Pitch)
             ? string.Create(
                 CultureInfo.InvariantCulture,
                 $"pitch {pitchFirstTryCorrectCount} of {promptCount} first-try{Separator}{timing}")
             : timing;
     }
+
+    /// <summary>A number of things in words, e.g. "1 mistake" or "3 mistakes".</summary>
+    internal static string Count(int count, string noun) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? string.Empty : "s")}");
 
     private static string WithHint(string label, string? hint) =>
         hint is null ? label : $"{label} ({hint})";

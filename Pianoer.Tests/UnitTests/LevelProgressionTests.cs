@@ -34,6 +34,19 @@ public sealed class LevelProgressionTests
     }
 
     [Fact]
+    public void FindNewlyPassed_ThirdPassingRunInARow_IsItsLevelAndOnlyThatOnce()
+    {
+        LevelProgressionReport[] reports = Enumerable.Range(2, 3)
+            .Select(count => LevelProgression.Evaluate(
+                History(Enumerable.Range(1, count).Select(index => Session(index)).ToArray())))
+            .ToArray();
+
+        Assert.Null(reports[0].FindNewlyPassed(reports[0]));
+        Assert.Equal(1, reports[1].FindNewlyPassed(reports[0])?.Number);
+        Assert.Null(reports[2].FindNewlyPassed(reports[1]));
+    }
+
+    [Fact]
     public void Evaluate_TwoPassingSessionsOnly_KeepsTheLevelRecommended()
     {
         LevelProgressionReport report = LevelProgression.Evaluate(History(
@@ -523,10 +536,38 @@ public sealed class LevelProgressionTests
         }
     }
 
+    /// <summary>
+    /// The three runs that pass a level have shown what it is about: every sharp or flat of its key in each of them.
+    /// </summary>
+    [Fact]
+    public void Catalog_LevelsInAKey_HoldItsSharpsOrFlatsInEveryRun()
+    {
+        SightReadingPresetId[] keys =
+        [
+            SightReadingPresetId.GMajor, SightReadingPresetId.FMajor, SightReadingPresetId.DMajor, SightReadingPresetId.BFlatMajor,
+        ];
+        NoteReadingLevel[] levels = [.. ExerciseLevelCatalog.NoteReadingLevels.Where(level => keys.Contains(level.PresetId))];
+        Assert.Equal(8, levels.Length);
+        Assert.All(levels, level =>
+        {
+            NoteLetter[] signature = [.. SightReadingExerciseComposer.GetRangePitches(level.Staff, level.PresetId)
+                .Where(pitch => pitch.Alter != 0).Select(pitch => pitch.Letter).Distinct()];
+            foreach (int seed in Enumerable.Range(0, 200))
+            {
+                foreach (SightReadingMotion motion in new[] { SightReadingMotion.Melodic, SightReadingMotion.Random })
+                {
+                    Score score = SightReadingExerciseComposer.Compose(level.CreateOptions() with { Motion = motion }, new Random(seed));
+                    Assert.Equal(16, ScoreDerivation.Flatten(score).Count);
+                    Assert.Subset(ScoreDerivation.Flatten(score).Select(note => note.Pitch.Letter).ToHashSet(), signature.ToHashSet());
+                }
+            }
+        });
+    }
+
     [Fact]
     public void Catalog_TimedLevelsHaveAStartTempoWithinRangeAndNotAboveTheirMaximum()
     {
-        foreach (NoteReadingLevel level in ExerciseLevelCatalog.NoteReadingLevels)
+        foreach (ExerciseLevel level in Enum.GetValues<PracticeExerciseKind>().SelectMany(ExerciseLevelCatalog.GetLevels))
         {
             bool graded = level.Mode.GetGradedAxes() != GradedAxes.Pitch && level.Mode != NoteReadingMode.Off;
             Assert.Equal(graded, level.StartTempoPulsesPerMinute is not null);
@@ -553,30 +594,33 @@ public sealed class LevelProgressionTests
             7 Rhythm only · Quarter notes
             8 Rhythm only · Basic 4/4
             9 Rhythm only · 2/4 time
-            10 Five notes · Pitch + rhythm · Basic 4/4
-            11 Rhythm only · 3/4 time
-            12 G major · Treble · Pitch only
-            13 G major · Bass · Pitch only
-            14 F major · Treble · Pitch only
-            15 F major · Bass · Pitch only
-            16 A minor · Treble · Pitch only
-            17 A minor · Bass · Pitch only
-            18 Five notes · Pitch + hold + rhythm · Basic 4/4
-            19 Rhythm only · Extended 4/4
-            20 D major · Treble · Pitch only
-            21 D major · Bass · Pitch only
-            22 Five notes · Grand staff · Hands together · Pitch only
-            23 B♭ major · Treble · Pitch only
-            24 B♭ major · Bass · Pitch only
-            25 Ledger lines · Treble · Pitch only
-            26 Ledger lines · Bass · Pitch only
-            27 Rhythm only · 6/8
-            28 Five notes · Pitch + rhythm · 6/8
-            29 Accidentals · Treble · Pitch only
-            30 Accidentals · Bass · Pitch only
-            31 Chords · Treble · Pitch only
-            32 Chords · Bass · Pitch only
-            33 Rhythm only · Syncopated 4/4
+            10 Five notes · Treble · Pitch + rhythm · Basic 4/4
+            11 Five notes · Bass · Pitch + rhythm · Basic 4/4
+            12 Rhythm only · 3/4 time
+            13 G major · Treble · Pitch only
+            14 G major · Bass · Pitch only
+            15 F major · Treble · Pitch only
+            16 F major · Bass · Pitch only
+            17 A minor · Treble · Pitch only
+            18 A minor · Bass · Pitch only
+            19 Five notes · Treble · Pitch + hold + rhythm · Basic 4/4
+            20 Five notes · Bass · Pitch + hold + rhythm · Basic 4/4
+            21 Rhythm only · Extended 4/4
+            22 D major · Treble · Pitch only
+            23 D major · Bass · Pitch only
+            24 Five notes · Grand staff · Hands together · Pitch only
+            25 B♭ major · Treble · Pitch only
+            26 B♭ major · Bass · Pitch only
+            27 Ledger lines · Treble · Pitch only
+            28 Ledger lines · Bass · Pitch only
+            29 Rhythm only · 6/8
+            30 Five notes · Treble · Pitch + rhythm · 6/8
+            31 Five notes · Bass · Pitch + rhythm · 6/8
+            32 Accidentals · Treble · Pitch only
+            33 Accidentals · Bass · Pitch only
+            34 Chords · Treble · Pitch only
+            35 Chords · Bass · Pitch only
+            36 Rhythm only · Syncopated 4/4
             """.ReplaceLineEndings("\n"),
             string.Join('\n', ExerciseLevelCatalog.NoteReadingLevels.Select(level => $"{level.Number} {level.Name}")));
     }
@@ -601,7 +645,7 @@ public sealed class LevelProgressionTests
                 {
                     NoteReadingMode.PitchAndOrder => $"{notes} · {mode}",
                     NoteReadingMode.RhythmOnly => $"{mode} · {rhythm}",
-                    _ => $"{SightReadingLabels.Preset(level.PresetId)} · {mode} · {rhythm}",
+                    _ => $"{notes} · {mode} · {rhythm}",
                 },
                 level.Name);
         });
@@ -619,14 +663,14 @@ public sealed class LevelProgressionTests
     [InlineData("One octave · Bass · Pitch only", "OneOctave", Staff.Bass, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("Rhythm only · Quarter notes", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Fixed")]
     [InlineData("Rhythm only · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Basic")]
-    [InlineData("Five notes · Pitch + rhythm · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndRhythm, "Basic")]
+    [InlineData("Five notes · Treble · Pitch + rhythm · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndRhythm, "Basic")]
     [InlineData("G major · Treble · Pitch only", "GMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("F major · Treble · Pitch only", "FMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("Ledger lines · Treble · Pitch only", "LedgerLines", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("Chords · Treble · Pitch only", "Chords", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("Rhythm only · 6/8", "FiveNote", Staff.Treble, false, NoteReadingMode.RhythmOnly, "Compound")]
-    [InlineData("Five notes · Pitch + rhythm · 6/8", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndRhythm, "Compound")]
-    [InlineData("Five notes · Pitch + hold + rhythm · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchHoldAndRhythm, "Basic")]
+    [InlineData("Five notes · Treble · Pitch + rhythm · 6/8", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchAndRhythm, "Compound")]
+    [InlineData("Five notes · Treble · Pitch + hold + rhythm · Basic 4/4", "FiveNote", Staff.Treble, false, NoteReadingMode.PitchHoldAndRhythm, "Basic")]
     [InlineData("D major · Treble · Pitch only", "DMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("B♭ major · Treble · Pitch only", "BFlatMajor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]
     [InlineData("A minor · Treble · Pitch only", "AMinor", Staff.Treble, false, NoteReadingMode.PitchAndOrder, "Fixed")]

@@ -121,7 +121,7 @@ public sealed class PianoCanvasTests
     {
         string html = await RenderCanvasAsync(isScoreView: true, autoNextSecondsRemaining: 7, autoRestart: autoRestart);
 
-        Assert.Contains($"<span>{expected}</span>", html, StringComparison.Ordinal);
+        Assert.Contains($"<span aria-hidden=\"true\">{expected}</span>", html, StringComparison.Ordinal);
     }
 
     /// <summary>The countdown changes every second, so a screen reader is told once what starts, and not each second.</summary>
@@ -138,10 +138,27 @@ public sealed class PianoCanvasTests
         string idle = await RenderCanvasAsync(isScoreView: true, autoRestart: autoRestart);
 
         Assert.Equal([expected, expected, string.Empty], new[] { first, later, idle }.Select(GetAnnouncement));
-        Assert.Contains("<div class=\"score-auto-next-countdown\" aria-hidden=\"true\">", later, StringComparison.Ordinal);
+        string button = Regex.Match(later, "<button type=\"button\" class=\"score-sheet-pill score-auto-next-countdown\".*?</button>", RegexOptions.Singleline).Value;
+        Assert.Equal("Stay here", Regex.Replace(Regex.Replace(button, "<span aria-hidden=\"true\">.*?</span>|<span class=\"[^\"]*\" aria-hidden=\"true\">.*?</span>", string.Empty), "<[^>]+>", string.Empty).Trim());
 
         static string GetAnnouncement(string html) =>
             Assert.Single(Regex.Matches(html, "class=\"score-auto-next-announcement\" role=\"status\">(?<text>[^<]*)<")).Groups["text"].Value;
+    }
+
+    /// <summary>The offer stands where an exercise counts down, in place of the row's status.</summary>
+    [Theory]
+    [InlineData("Practice measures 3–4", true)]
+    [InlineData(null, false)]
+    public async Task PianoCanvas_MeasuresWentWrong_OffersToPracticeThem(string? label, bool isOffered)
+    {
+        string html = await RenderCanvasAsync(
+            isScoreView: true, rowStatuses: ("Current", "Look ahead"), practiceMeasuresLabel: label);
+
+        Assert.Equal(
+            isOffered ? [label!] : [],
+            Regex.Matches(html, "<button type=\"button\" class=\"score-sheet-pill\"[^>]*>(?<text>[^<]*)</button>")
+                .Select(button => System.Net.WebUtility.HtmlDecode(button.Groups["text"].Value)));
+        Assert.Equal(!isOffered, html.Contains(">Current<", StringComparison.Ordinal));
     }
 
     /// <summary>Both rows stand on one sheet of paper. Those of a score have a label; free play has nothing to put in one.</summary>
@@ -318,6 +335,7 @@ public sealed class PianoCanvasTests
         int autoNextSeconds = 10,
         bool autoRestart = false,
         (string Upper, string Lower)? rowStatuses = null,
+        string? practiceMeasuresLabel = null,
         string? panelContent = null,
         bool isLightMode = true,
         KeyLabelMode keyLabels = KeyLabelMode.None,
@@ -345,6 +363,7 @@ public sealed class PianoCanvasTests
                 [nameof(PianoCanvas.AutoNextSecondsRemaining)] = autoNextSecondsRemaining,
                 [nameof(PianoCanvas.AutoNextSeconds)] = autoNextSeconds,
                 [nameof(PianoCanvas.AutoRestart)] = autoRestart,
+                [nameof(PianoCanvas.PracticeMeasuresLabel)] = practiceMeasuresLabel,
                 [nameof(PianoCanvas.PrimaryScoreRangeLabel)] = rowStatuses is null ? null : "1–5",
                 [nameof(PianoCanvas.SecondaryScoreRangeLabel)] = rowStatuses is null ? null : "6–10",
                 [nameof(PianoCanvas.PrimaryScoreRowStatus)] = rowStatuses?.Upper,

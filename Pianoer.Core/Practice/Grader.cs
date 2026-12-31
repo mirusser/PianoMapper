@@ -44,7 +44,7 @@ public static class Grader
             PerformedNote? performed = keysByNote[index];
             Verdict verdict = performed is null
                 ? Verdict.Missed
-                : Classify(scoreEvent, expected.Tempo, performed, practiceAnchor, evaluationTime, options);
+                : Classify(scoreEvent, expected.Tempo, performed, GetChordOnset(index, performed), practiceAnchor, evaluationTime, options);
             gradedEvents.Add(new GradedEvent(scoreEvent, performed, verdict));
         }
 
@@ -59,6 +59,16 @@ public static class Grader
         int correctCount = counts[Verdict.Correct];
         double accuracy = expected.Events.Count == 0 ? 100.0 : 100.0 * correctCount / expected.Events.Count;
         return new GradingResult(gradedEvents, new GradingSummary(accuracy, counts)) { GraceNotes = graceNotes };
+
+        TimeSpan GetChordOnset(int note, PerformedNote performed) =>
+            GetOnset(performed, expected.GetEntrance(note).Select(other => keysByNote[other]));
+    }
+
+    /// <summary>When a key of a chord was played: with the chord's first one, unless it came too long after that.</summary>
+    internal static TimeSpan GetOnset(PerformedNote key, IEnumerable<PerformedNote?> chordKeys)
+    {
+        TimeSpan first = chordKeys.Min(chordKey => chordKey?.StartTime) ?? key.StartTime;
+        return GradingOptions.IsPlayedWith(first, key.StartTime) ? first : key.StartTime;
     }
 
     /// <summary>
@@ -107,6 +117,7 @@ public static class Grader
         ScoreEvent expected,
         Tempo tempo,
         PerformedNote performed,
+        TimeSpan onset,
         TimeSpan practiceAnchor,
         TimeSpan evaluationTime,
         GradingOptions options)
@@ -119,7 +130,7 @@ public static class Grader
         if (options.GradeOnset)
         {
             TimeSpan expectedOnset = practiceAnchor + MusicalTime.BeatsToDuration(expected.OnsetBeats, tempo);
-            TimeSpan onsetDeviation = performed.StartTime - expectedOnset;
+            TimeSpan onsetDeviation = onset - expectedOnset;
             if (onsetDeviation.Duration() > options.OnTimeTolerance)
             {
                 return onsetDeviation < TimeSpan.Zero ? Verdict.Early : Verdict.Late;

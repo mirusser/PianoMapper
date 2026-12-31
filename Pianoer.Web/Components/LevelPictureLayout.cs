@@ -251,7 +251,7 @@ internal sealed class LevelPictureLayout
         {
             Stem? stem = null;
             List<Glyph> glyphs = [.. chord.SelectMany(note => GetGlyphs(note, staff, hasStems))];
-            if (hasStems)
+            if (hasStems && !IsWhole(chord[0]))
             {
                 double start = GetY(isUp ? beat.Lowest : beat.Highest, staff);
                 double end = hasBeam ? fromY + (toY - fromY) * (beat.Position - from) / (to - from) : fromY;
@@ -283,6 +283,8 @@ internal sealed class LevelPictureLayout
     /// <summary>Only where a beat is played do the note values say something; elsewhere all heads are alike.</summary>
     private static bool IsHollow(ScoreNote note, bool hasStems) => hasStems && note.NoteValue.Denominator <= 2;
 
+    private static bool IsWhole(ScoreNote note) => note.NoteValue.Denominator == 1;
+
     /// <summary>The sign in front of a note, and its head when that is hollow.</summary>
     private IEnumerable<Glyph> GetGlyphs(ScoreNote note, Staff staff, bool hasStems)
     {
@@ -292,7 +294,11 @@ internal sealed class LevelPictureLayout
             yield return new Glyph(sign.Outline, sign.PlaceOn(-(HeadReach + SignGap + sign.Width) * Space, y, Space));
         }
 
-        if (IsHollow(note, hasStems))
+        if (IsHollow(note, hasStems) && IsWhole(note))
+        {
+            yield return new Glyph(StaffGlyph.WholeHead.Outline, StaffGlyph.WholeHead.PlaceOn(-HeadReach * Space, y, Space));
+        }
+        else if (IsHollow(note, hasStems))
         {
             double height = HollowHeadHeight * Space;
             yield return new Glyph(StaffGlyph.HalfHead.Outline, StaffGlyph.HalfHead.Place(-HeadReach * Space, y - height / 2, height));

@@ -8,4 +8,14 @@ public sealed record LevelProgressionReport(
     bool AllLevelsPassed)
 {
     public int PassedLevelCount { get; } = Levels.Count(progress => progress.Status == LevelStatus.Passed);
+
+    /// <summary>The level that is passed here and was not in <paramref name="before"/>, or null.</summary>
+    public ExerciseLevel? FindNewlyPassed(LevelProgressionReport before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        return Levels
+            .Where((progress, index) =>
+                progress.Status == LevelStatus.Passed && before.Levels[index].Status != LevelStatus.Passed)
+            .FirstOrDefault()?.Level;
+    }
 }

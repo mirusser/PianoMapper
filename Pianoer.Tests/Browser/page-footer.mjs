@@ -128,7 +128,7 @@ const checkRunGoesOn = async size => {
     await page.keyboard.press("Escape");
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
-    await page.getByRole("button", { name: "Start practice" }).click();
+    await page.getByRole("button", { name: "Play along", exact: true }).click();
     await page.locator(".run-bar-progress", { hasText: "Count-in" }).waitFor();
     await page.evaluate(() => {
         window.focusedBefore = document.activeElement;

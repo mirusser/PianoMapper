@@ -7,12 +7,13 @@ using Microsoft.JSInterop;
 using Pianoer.Music;
 using Pianoer.Practice;
 using Pianoer.Web.Components;
+using Pianoer.Web.Practice;
 
 namespace Pianoer.Tests.UnitTests;
 
 public sealed class PracticePanelTests
 {
-    private const string PlayOtherStaffLabel = "Play other staff in timed practice";
+    private const string PlayOtherStaffLabel = "Hear other staff in Play along";
     private const string OtherStaffVolumeLabel = "Other staff volume";
 
     /// <summary>Score note checking names its modes as the exercises do (SightReadingLabels), so one mode has one name.</summary>
@@ -21,6 +22,7 @@ public sealed class PracticePanelTests
     [InlineData(NoteReadingMode.PitchAndOrder, "Pitch only")]
     [InlineData(NoteReadingMode.PitchAndHold, "Pitch + hold")]
     [InlineData(NoteReadingMode.PitchAndHoldWithCursor, "Pitch + hold with cursor")]
+    [InlineData(NoteReadingMode.PitchAndRhythm, "Pitch + rhythm")]
     [InlineData(NoteReadingMode.PitchHoldAndRhythm, "Pitch + hold + rhythm")]
     public async Task PracticePanel_NoteCheckingSelected_ShowsTheExercisesNameForItsMode(NoteReadingMode mode, string label)
     {
@@ -40,7 +42,27 @@ public sealed class PracticePanelTests
         Assert.DoesNotContain("Start / retry timed practice", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Abort practice", html, StringComparison.Ordinal);
         Assert.Contains("Practice staff", html, StringComparison.Ordinal);
-        Assert.Contains("Repeat passage when correct", html, StringComparison.Ordinal);
+        Assert.Contains("Repeat passage", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>The same three choices as the exercises', for the timed run.</summary>
+    [Theory]
+    [InlineData(ExerciseMetronome.On, false, false, false)]
+    [InlineData(ExerciseMetronome.CountInOnly, false, false, false)]
+    [InlineData(ExerciseMetronome.Off, true, false, true)]
+    [InlineData(ExerciseMetronome.On, false, true, true)]
+    public async Task PracticePanel_Metronome_ShowsTheChoiceAndLocksItInARunOrWhenTurnedOff(
+        ExerciseMetronome choice, bool isActive, bool isTurnedOff, bool isLocked)
+    {
+        string html = await RenderAsync(new Dictionary<string, object?>
+        {
+            [nameof(PracticePanel.Metronome)] = choice,
+            [nameof(PracticePanel.IsActive)] = isActive,
+            [nameof(PracticePanel.IsMetronomeTurnedOff)] = isTurnedOff,
+        });
+
+        Assert.Equal((SightReadingLabels.Metronome(choice), isLocked), GetSelectedSegment(html, "Metronome"));
+        Assert.Equal(isTurnedOff, html.Contains("Metronome is off in Staff view.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -184,10 +206,14 @@ public sealed class PracticePanelTests
     [Theory]
     [InlineData(PracticeSessionState.Running, "Live practice results")]
     [InlineData(PracticeSessionState.Finished, "Practice results")]
+    // Ended early, and while a repeated passage is counted in again.
+    [InlineData(PracticeSessionState.Idle, "Practice results")]
+    [InlineData(PracticeSessionState.CountingIn, "Practice results")]
     public async Task PracticeFeedback_RunSummary_ShowsAccuracyAndEveryCountInDisclosure(PracticeSessionState state, string heading)
     {
         string html = await RenderAsync<PracticeFeedback>(new Dictionary<string, object?>
         {
+            [nameof(PracticeFeedback.IdleNoteReadingMode)] = NoteReadingMode.PitchHoldAndRhythm,
             [nameof(PracticeFeedback.State)] = state,
             [nameof(PracticeFeedback.Summary)] = CreateSummary(62.5, (Verdict.Correct, 5), (Verdict.Late, 2), (Verdict.Missed, 1)),
         });
@@ -204,7 +230,8 @@ public sealed class PracticePanelTests
     [InlineData(NoteReadingMode.PitchAndOrder, new[] { "100.0%", "8", "0", "–", "–", "–", "–", "0", "0" })]
     [InlineData(NoteReadingMode.PitchAndHold, new[] { "100.0%", "8", "0", "–", "–", "0", "0", "0", "0" })]
     [InlineData(NoteReadingMode.PitchAndHoldWithCursor, new[] { "100.0%", "8", "0", "–", "–", "0", "0", "0", "0" })]
-    [InlineData(NoteReadingMode.Off, new[] { "100.0%", "8", "0", "0", "0", "0", "0", "0", "0" })]
+    [InlineData(NoteReadingMode.Off, new[] { "100.0%", "8", "0", "–", "–", "–", "–", "0", "0" })]
+    [InlineData(NoteReadingMode.PitchAndRhythm, new[] { "100.0%", "8", "0", "0", "0", "–", "–", "0", "0" })]
     [InlineData(NoteReadingMode.PitchHoldAndRhythm, new[] { "100.0%", "8", "0", "0", "0", "0", "0", "0", "0" })]
     public async Task PracticeFeedback_RunSummary_ShowsADashForWhatTheModeDoesNotGrade(NoteReadingMode mode, string[] expected)
     {

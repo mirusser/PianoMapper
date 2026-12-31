@@ -38,17 +38,23 @@ public sealed class GrandStaffRunBarStateTests
         Assert.Null(state.ShortCommandLabel);
     }
 
-    [Fact]
-    public void Create_ExerciseFinished_KeepsItsLastGradeAndEnd()
+    /// <summary>The grade of the last note says nothing about the run, so its result takes the grade's place.</summary>
+    [Theory]
+    [InlineData(null, "7\u00a0of\u00a08\u00a0right")]
+    [InlineData(4, "7\u00a0of\u00a08\u00a0right · Level\u00a04\u00a0passed")]
+    public void Create_ExerciseFinished_ShowsItsResultAndALevelItPassedInPlaceOfTheLastGrade(int? passedLevel, string expected)
     {
         GrandStaffRunBarState state = GrandStaffRunBarState.Create(Idle() with
         {
             ExercisePhase = SightReadingExercisePhase.Review,
+            ExerciseRightCount = 7,
+            ExercisePromptCount = 8,
+            PassedLevelNumber = passedLevel,
             LastGrade = Verdict.Correct,
         });
 
-        Assert.Null(state.Progress);
-        Assert.Equal(Verdict.Correct, state.LastGrade);
+        Assert.Equal(expected, state.Progress);
+        Assert.Null(state.LastGrade);
         Assert.Equal(GrandStaffRunBarCommand.EndExercise, state.Command);
     }
 
@@ -72,7 +78,7 @@ public sealed class GrandStaffRunBarStateTests
         GrandStaffRunBarState withAudio = GrandStaffRunBarState.Create(Idle() with { HasScore = true });
 
         Assert.Equal(GrandStaffRunBarCommand.StartPractice, withAudio.Command);
-        Assert.Equal("Start practice", withAudio.CommandLabel);
+        Assert.Equal("Play along", withAudio.CommandLabel);
         Assert.True(withAudio.CanRunCommand);
         Assert.False(withoutAudio.CanRunCommand);
     }
@@ -124,6 +130,21 @@ public sealed class GrandStaffRunBarStateTests
         Assert.Equal("Practice again", state.CommandLabel);
     }
 
+    /// <summary>A run that ended early keeps its result until the next one.</summary>
+    [Fact]
+    public void Create_ScorePracticeEndedEarly_ShowsItsAccuracyAndOffersToPlayAlong()
+    {
+        GrandStaffRunBarState state = GrandStaffRunBarState.Create(Idle() with
+        {
+            HasScore = true,
+            IsNoteCheckingActive = true,
+            PracticeAccuracyPercent = 50,
+        });
+
+        Assert.Equal("Accuracy 50%", state.Progress);
+        Assert.Equal("Play along", state.CommandLabel);
+    }
+
     [Fact]
     public void Create_ScoreNoteChecking_ShowsTheLastGradeWithoutACount()
     {
@@ -168,6 +189,9 @@ public sealed class GrandStaffRunBarStateTests
         PracticeAccuracyPercent = null,
         IsNoteCheckingActive = false,
         HasScore = false,
+        ExerciseRightCount = 0,
+        ExercisePromptCount = 0,
+        PassedLevelNumber = null,
         IsAudioReady = true,
         RecommendedLevelName = Level,
         LastGrade = null,

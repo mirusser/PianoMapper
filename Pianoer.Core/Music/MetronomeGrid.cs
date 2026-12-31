@@ -28,6 +28,10 @@ public sealed record MetronomeGrid(TimeSpan Anchor, Tempo Tempo, TimeSignature T
     public TimeSpan GetBeatTime(long beatIndex) =>
         Anchor + MusicalTime.BeatsToDuration(beatIndex, Tempo);
 
+    /// <summary>The felt pulse closest to a time: a beat, or in a compound meter the first of its three.</summary>
+    public TimeSpan GetNearestPulseTime(TimeSpan time) =>
+        GetBeatTime(BeatsPerGroup * checked((long)Math.Round(GetBeatsElapsed(time) / BeatsPerGroup, MidpointRounding.AwayFromZero)));
+
     public TimeSpan GetDeviation(TimeSpan time) =>
         time - GetBeatTime(GetNearestBeatIndex(time));
 }

@@ -3,8 +3,9 @@ using System.Globalization;
 namespace Pianoer.Web.Components;
 
 /// <summary>
-/// An outline of a staff picture, so that it looks the same on a device without a music font; y points down. The two here are
-/// from the Noto Music font (SIL Open Font License), in font units. The others are the canvas's own (<see cref="CanvasOutline"/>).
+/// An outline of a staff picture, so that it looks the same on a device without a music font; y points down. The rest and the
+/// half note here are from the Noto Music font (SIL Open Font License), in font units. The others are the canvas's own
+/// (<see cref="CanvasOutline"/>).
 /// </summary>
 internal sealed record StaffGlyph(string Outline, double Left, double Top, double Width, double Height)
 {
@@ -23,6 +24,15 @@ internal sealed record StaffGlyph(string Outline, double Left, double Top, doubl
         Top: -269,
         Width: 297,
         Height: 270);
+
+    /// <summary>The head of a whole note, in staff spaces: the two ellipses of the canvas's <c>wholeNoteHead</c>.</summary>
+    internal static StaffGlyph WholeHead { get; } = new(
+        "M0.844 0.029C0.834 0.324 0.448 0.549 -0.019 0.533C-0.485 0.516 -0.855 0.265 -0.844 -0.029C-0.834 -0.324 -0.448 -0.549 0.019 -0.533C0.485 -0.516 0.855 -0.265 0.844 0.029Z" +
+        "M0.138 0.426C0.311 0.370 0.388 0.134 0.312 -0.101C0.235 -0.337 0.034 -0.482 -0.138 -0.426C-0.311 -0.370 -0.388 -0.134 -0.312 0.101C-0.235 0.337 -0.034 0.482 0.138 0.426Z",
+        Left: -0.845,
+        Top: -0.533,
+        Width: 1.69,
+        Height: 1.066);
 
     internal double WidthAt(double height) => Width * height / Height;
 

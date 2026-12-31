@@ -445,6 +445,27 @@ public sealed class PianoInputLatencyTests
         Assert.Equal(expectedVerdict, GetField(page, "lastNoteCheckGrade"));
     }
 
+    /// <summary>The first key is C4, at 5 s. The learner has all the time to find it, in the first run and in a retry.</summary>
+    [Fact]
+    public async Task HandleNoteOn_PitchAndHoldExercise_StartsTheClickOnTheFirstCorrectKeyOfEveryRun()
+    {
+        Piano page = await CreatePageWithAudioAsync();
+        var metronome = (BrowserMetronome)GetProperty(page, "Metronome");
+        ((SightReadingExerciseCoordinator)GetField(page, "sightReadingExerciseCoordinator"))
+            .SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Scales);
+        foreach (string start in new[] { "StartScaleExerciseAsync", "RetrySightReadingExerciseAsync" })
+        {
+            await InvokeMethod(page, start);
+            Assert.False(metronome.IsRunning);
+            MoveMidiKey(page, 61, isDown: true, seconds: 4);
+            Assert.False(metronome.IsRunning);
+
+            MoveMidiKey(page, 60, isDown: true, seconds: 5);
+
+            Assert.Equal(TimeSpan.FromSeconds(5), metronome.Grid?.Anchor);
+        }
+    }
+
     [Fact]
     public async Task SelectSoundSource_ExerciseClickIsRunning_KeepsClicking()
     {

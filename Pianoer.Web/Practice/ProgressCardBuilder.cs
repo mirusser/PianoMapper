@@ -75,13 +75,9 @@ internal sealed class ProgressCardBuilder
     {
         (ExerciseLevel level, int? tempo) = path.Recommended;
         string place = Invariant($"Level {level.Number} of {path.Levels.Count}");
-        string detail = level switch
-        {
-            NoteReadingLevel reading when tempo is { } pulses => $"{place}{Separator}{SightReadingLabels.Tempo(pulses, reading.RhythmPreset)}",
-            ScaleLevel => $"{place}{Separator}{SightReadingLabels.ScaleOctavesOption(1)}",
-            _ => place,
-        };
-        GradedAxes axes = (level as NoteReadingLevel)?.Mode.GetGradedAxes() ?? GradedAxes.Pitch;
+        string octaves = level is ScaleLevel ? $"{Separator}{SightReadingLabels.ScaleOctavesOption(1)}" : string.Empty;
+        string detail = $"{place}{octaves}{(tempo is { } pulses ? $"{Separator}{SightReadingLabels.Tempo(pulses, level)}" : string.Empty)}";
+        GradedAxes axes = level.Mode.GetGradedAxes();
         string timing = axes.HasFlag(GradedAxes.Duration) ? "on time and held" : "on time";
         LevelProgress progress = path.Levels.First(candidate => candidate.Level == level);
         return new NextStepView(
@@ -95,18 +91,20 @@ internal sealed class ProgressCardBuilder
     {
         LevelProgressionRules rules = LevelProgressionRules.Default;
         string pitch = Percent(rules.MinimumPitchFirstTryPercent);
+        string onTime = $"{Percent(rules.MinimumTimingCleanPercent)} {timing}";
         if (level is ChordLevel { Exercise.IsArpeggio: false } chords)
         {
             // Of so few chords, the percentage leaves room for no miss.
             int needed = (int)Math.Ceiling(chords.PromptCount * rules.MinimumPitchFirstTryPercent / 100);
-            return $"{Describe(new SessionScore(needed, chords.PromptCount))} chords";
+            string allChords = $"{Describe(new SessionScore(needed, chords.PromptCount))} chords";
+            return level.IsTimed ? $"{allChords} and {onTime}" : allChords;
         }
 
         return !level.IsTimed
             ? pitch
             : axes.HasFlag(GradedAxes.Pitch)
-                ? $"{pitch} pitch and {Percent(rules.MinimumTimingCleanPercent)} {timing}"
-                : $"{Percent(rules.MinimumTimingCleanPercent)} {timing}";
+                ? $"{pitch} pitch and {onTime}"
+                : onTime;
     }
 
     private NextStepRun BuildNextStepRun(LevelRun run, string timing)

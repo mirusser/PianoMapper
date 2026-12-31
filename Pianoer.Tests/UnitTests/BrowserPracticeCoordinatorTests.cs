@@ -322,10 +322,12 @@ public sealed class BrowserPracticeCoordinatorTests
     /// pitch, onset and hold. The same loose playing is right wherever the mode doesn't grade what is off.
     /// </summary>
     [Theory]
-    [InlineData(NoteReadingMode.Off, Verdict.Late, Verdict.TooShort)]
+    // Without note checking there is no mode, and a run judged on everything would be the strictest of all.
+    [InlineData(NoteReadingMode.Off, Verdict.Correct, Verdict.Correct)]
     [InlineData(NoteReadingMode.PitchAndOrder, Verdict.Correct, Verdict.Correct)]
     [InlineData(NoteReadingMode.PitchAndHold, Verdict.Correct, Verdict.TooShort)]
     [InlineData(NoteReadingMode.PitchAndHoldWithCursor, Verdict.Correct, Verdict.TooShort)]
+    [InlineData(NoteReadingMode.PitchAndRhythm, Verdict.Late, Verdict.Correct)]
     [InlineData(NoteReadingMode.PitchHoldAndRhythm, Verdict.Late, Verdict.TooShort)]
     public async Task UpdateAsync_RunInAMode_GradesWhatTheModeGrades(
         NoteReadingMode mode,

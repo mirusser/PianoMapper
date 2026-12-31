@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readSwing, startPendulum, stopPendulum } from "../../Pianoer.Web/wwwroot/js/metronome-pendulum.js";
+import { movePendulumDownbeat, readSwing, startPendulum, stopPendulum } from "../../Pianoer.Web/wwwroot/js/metronome-pendulum.js";
 import { withAudioClock } from "./fake-audio-clock.mjs";
 
 // Beat 1 at 10 s of the audio clock.
@@ -157,6 +157,25 @@ test("the arm does not jump where a pickup of half a beat shifts the run's beats
         assert.ok(Math.abs(after - before) < 1, `The arm goes from ${before} to ${after} degrees in a frame.`);
         assert.equal(downbeat, -26);
         assert.equal(element.dataset.beat, "downbeat");
+        stopPendulum();
+        frame(12000);
+        frame(12500);
+    });
+});
+
+test("a pendulum counted from another beat swings on without a jump, and lights up the new beat 1", async () => {
+    await withPendulum(async ({ element, frame }) => {
+        const read = time => {
+            frame(time);
+            return [element.dataset.beat, Math.round(Number.parseFloat(element.style.get("--metronome-angle")))];
+        };
+        startPendulum([metronome(4, 60, [0], { anchorSeconds: 1000, startSeconds: 1000 })]);
+        assert.deepEqual([read(5050), read(6050), read(6950)], [["downbeat", 26], ["beat", -26], ["beat", 25]]);
+
+        // The third click, 0.1 s from now, becomes beat 1.
+        movePendulumDownbeat(-2);
+
+        assert.deepEqual([read(6960), read(7050), read(8050), read(11050)], [["beat", 25], ["downbeat", 26], ["beat", -26], ["downbeat", 26]]);
         stopPendulum();
         frame(12000);
         frame(12500);

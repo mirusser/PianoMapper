@@ -26,7 +26,8 @@ public sealed class PracticeSession
         expectedEvents = ScoreDerivation.Flatten(score);
         expectedNotes = new ExpectedNotes(
             expectedEvents, score.Tempo, this.gradingOptions, ScoreDerivation.GetGraceNotes(score));
-        countInDuration = MusicalTime.BeatsToDuration(score.TimeSignature.Numerator, score.Tempo);
+        countInDuration = MusicalTime.BeatsToDuration(ScoreMeters.GetCountInBeats(score), score.Tempo);
+        CountInTickCount = ScoreMeters.GetCountInClickCount(score);
         double totalBeats = expectedEvents.Count == 0
             ? 0
             : expectedEvents.Max(scoreEvent => scoreEvent.OnsetBeats + scoreEvent.DurationBeats);
@@ -45,6 +46,8 @@ public sealed class PracticeSession
     /// <summary>The audio-clock instant at which the score's last expected note finishes.</summary>
     public TimeSpan PerformanceCompletionTime => PracticeAnchor + performanceDuration;
 
+    public int CountInTickCount { get; }
+
     public int CountInTicksDue
     {
         get
@@ -55,7 +58,7 @@ public sealed class PracticeSession
             }
 
             double elapsedBeats = MusicalTime.DurationToBeats(GetElapsedTime(), score.Tempo);
-            return Math.Clamp((int)Math.Floor(elapsedBeats) + 1, 0, score.TimeSignature.Numerator);
+            return Math.Clamp((int)Math.Floor(elapsedBeats) + 1, 0, CountInTickCount);
         }
     }
 
@@ -101,14 +104,10 @@ public sealed class PracticeSession
 
     /// <summary>
     /// The beats a metronome clicks for this run: those of the count-in, then the score's own (see
-    /// <see cref="ScoreMeters.GetMetronomeSections"/>).
+    /// <see cref="ScoreMeters.GetRunMetronomeSections"/>).
     /// </summary>
-    public IReadOnlyList<MetronomeSection> GetMetronomeSections()
-    {
-        TimeSpan countInStart = PracticeAnchor - countInDuration;
-        var countIn = new MetronomeSection(countInStart, new MetronomeGrid(countInStart, score.Tempo, score.TimeSignature));
-        return ScoreMeters.GetMetronomeSections(score, PracticeAnchor, countIn);
-    }
+    public IReadOnlyList<MetronomeSection> GetMetronomeSections() =>
+        ScoreMeters.GetRunMetronomeSections(score, PracticeAnchor - countInDuration);
 
     public GradingResult Grade(IReadOnlyList<PerformedNote> performedNotes)
     {

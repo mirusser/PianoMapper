@@ -134,28 +134,76 @@ public sealed class SightReadingExerciseScaleTests
         Assert.Equal("A harmonic minor", coordinator.NextScale?.Name);
     }
 
-    /// <summary>A level takes three runs of the same scale, so what follows one is another, as with note reading levels.</summary>
-    [Fact]
-    public void NextScale_ScaleStartedAsRecommended_IsTheSameScaleUntilTheLearnerChoosesOneInPractice()
+    /// <summary>The next key waits for a run as good as one that counts toward a level: 90% right with the first key.</summary>
+    [Theory]
+    [InlineData(1, "G major")]
+    [InlineData(2, "C major")]
+    public void NextScale_RunWithMistakes_IsTheSameScaleUntilTheRunIsGoodEnough(int mistakes, string expected)
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
-        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ScaleLevels[2], null));
-        for (int run = 0; run < 3; run++)
+        coordinator.StartScale(Tolerance);
+        for (int index = 0; index < mistakes; index++)
         {
-            Finish(coordinator);
-            Assert.NotNull(coordinator.ConsumeCompletionSummary());
-            Assert.NotNull(coordinator.AutoNextRemaining);
-            Assert.Equal("C major", coordinator.NextScale?.Name);
-            coordinator.StartScale(Tolerance);
-            Assert.Equal((ScaleHands.Divergent, 1), (coordinator.ScaleHands, coordinator.ScaleOctaves));
+            coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 7));
+            coordinator.Session.Check(GetNotes(coordinator)[index].Pitch);
         }
 
-        coordinator.SetScaleHands(ScaleHands.Right);
-        Finish(coordinator);
+        foreach (ScoreNote note in GetNotes(coordinator).Skip(mistakes))
+        {
+            coordinator.Session.Check(note.Pitch);
+        }
+
+        Assert.Equal(expected, coordinator.NextScale?.Name);
+    }
+
+    [Fact]
+    public void NextScale_EveryKeyLetGoTooSoon_IsTheSameScale()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Scales);
         coordinator.StartScale(Tolerance);
+        for (int index = 0; index < 15; index++)
+        {
+            Pitch pitch = GetNotes(coordinator)[index].Pitch;
+            coordinator.Session.Check(pitch, TimeSpan.FromSeconds(index));
+            coordinator.Session.Release(pitch, TimeSpan.FromSeconds(index + 0.1));
+        }
+
+        Assert.Equal(SightReadingExercisePhase.Review, coordinator.Phase);
+        Assert.Equal("C major", coordinator.NextScale?.Name);
+    }
+
+    [Fact]
+    public void NextScale_CleanRetryOfTheMissedNotes_IsTheWholeScaleAgain()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.StartScale(Tolerance);
+        coordinator.Session.Check(new Pitch(NoteLetter.C, 0, 7));
+        Finish(coordinator);
+        coordinator.RetryMissed(Tolerance);
         Finish(coordinator);
 
-        Assert.Equal("G major", coordinator.NextScale?.Name);
+        Assert.Equal("C major", coordinator.NextScale?.Name);
+    }
+
+    /// <summary>The path goes on by itself, and Practice still offers the scale the learner chose there.</summary>
+    [Fact]
+    public void NextScale_ScaleStartedAsRecommended_IsLeftToThePathThatChoseIt()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetScale(GetScale("D major"));
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ScaleLevels[2], null));
+        Assert.Equal("C major scale", coordinator.Score!.Title);
+        Finish(coordinator);
+
+        Assert.Equal(PracticeExerciseKind.Scales, coordinator.RecommendedPath);
+        Assert.Null(coordinator.NextScale);
+        coordinator.Retry(Tolerance);
+        Assert.Equal(PracticeExerciseKind.Scales, coordinator.RecommendedPath);
+
+        coordinator.StartScale(Tolerance);
+        Assert.Equal("D major scale", coordinator.Score!.Title);
+        Assert.Null(coordinator.RecommendedPath);
     }
 
     [Fact]
@@ -171,23 +219,36 @@ public sealed class SightReadingExerciseScaleTests
     }
 
     [Fact]
-    public void GenerateRecommended_ScaleLevel_SetsTheScaleSettingsAndLeavesTheOtherExercisesAlone()
+    public void GenerateRecommended_ScaleLevel_PlaysOneOctaveAtTheLearnersTempoWhateverPracticeSays()
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
         coordinator.SetScaleOctaves(2);
         coordinator.SetScaleOctavesApart(2);
         coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Scales);
         coordinator.SetTempoPulsesPerMinute(84, PracticeExerciseKind.Scales);
-        coordinator.SetMode(NoteReadingMode.PitchAndRhythm);
-        coordinator.SetPresetId(SightReadingPresetId.GMajor);
 
-        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ScaleLevels[7], null));
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ScaleLevels[9], null));
 
         Assert.Equal(PracticeExerciseKind.Scales, coordinator.RunKind);
         Assert.Equal(NoteReadingMode.PitchAndOrder, coordinator.RunMode);
-        Assert.Equal((ScaleHands.Together, 1, 1), (coordinator.ScaleHands, coordinator.ScaleOctaves, coordinator.ScaleOctavesApart));
+        Assert.Equal(15, coordinator.PromptCount);
+        Assert.Equal(["C3", "C4"], coordinator.Session.ExpectedNotes.Select(note => note.Pitch.ToString()).Order());
         Assert.Equal(84, coordinator.Score!.Tempo.BeatsPerMinute);
-        Assert.Equal((NoteReadingMode.PitchAndRhythm, SightReadingPresetId.GMajor), (coordinator.Mode, coordinator.PresetId));
+    }
+
+    [Fact]
+    public void GenerateRecommended_ScaleOnASteadyBeat_PlaysTheRecommendedTempoAndKeepsTheLearnersOwn()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.SetTempoPulsesPerMinute(84, PracticeExerciseKind.Scales);
+        ScaleLevel level = ExerciseLevelCatalog.ScaleLevels.First(level => level.IsTimed);
+
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(level, null));
+        Assert.Equal((NoteReadingMode.PitchAndRhythm, 60d), (coordinator.RunMode, coordinator.Score!.Tempo.BeatsPerMinute));
+
+        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(level, 75));
+        Assert.Equal(75, coordinator.Score!.Tempo.BeatsPerMinute);
+        Assert.Equal(84, coordinator.GetTempo(PracticeExerciseKind.Scales));
     }
 
     [Fact]

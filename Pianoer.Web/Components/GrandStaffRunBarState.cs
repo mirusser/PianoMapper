@@ -19,6 +19,13 @@ internal sealed record GrandStaffRunBarInput
 {
     public required SightReadingExercisePhase ExercisePhase { get; init; }
 
+    public required int ExerciseRightCount { get; init; }
+
+    public required int ExercisePromptCount { get; init; }
+
+    /// <summary>The level of a guided path that the finished exercise completed, or null.</summary>
+    public required int? PassedLevelNumber { get; init; }
+
     /// <summary>Timed practice of the loaded score.</summary>
     public required PracticeSessionState PracticeState { get; init; }
 
@@ -26,7 +33,7 @@ internal sealed record GrandStaffRunBarInput
 
     public required int CountInTickCount { get; init; }
 
-    /// <summary>The finished timed run's accuracy; null before one finishes.</summary>
+    /// <summary>The accuracy of the timed run in progress, or of the last one while it is shown; null for none.</summary>
     public required double? PracticeAccuracyPercent { get; init; }
 
     /// <summary>Note checking is grading keys against the loaded score (no exercise, no timed run).</summary>
@@ -47,7 +54,7 @@ internal sealed record GrandStaffRunBarInput
 /// so a learner whose eyes are on the staff never has to look for the page's status or the cards.
 /// </summary>
 /// <param name="Progress">
-/// The beat of a timed run's count-in, or its accuracy once it finished; null at any other time. The notes played so far
+/// The beat of a timed run's count-in, or the result of a run that is over; null at any other time. The notes played so far
 /// are not counted here.
 /// </param>
 public sealed record GrandStaffRunBarState(
@@ -63,9 +70,10 @@ public sealed record GrandStaffRunBarState(
         ArgumentNullException.ThrowIfNull(input);
         if (input.ExercisePhase != SightReadingExercisePhase.Inactive)
         {
+            bool isFinished = input.ExercisePhase == SightReadingExercisePhase.Review;
             return new GrandStaffRunBarState(
-                Progress: null,
-                input.LastGrade,
+                isFinished ? DescribeResult(input) : null,
+                isFinished ? null : input.LastGrade,
                 GrandStaffRunBarCommand.EndExercise,
                 "End exercise",
                 CanRunCommand: true);
@@ -98,20 +106,32 @@ public sealed record GrandStaffRunBarState(
                 "End practice",
                 CanRunCommand: true),
             PracticeSessionState.Finished => new GrandStaffRunBarState(
-                input.PracticeAccuracyPercent is double accuracy
-                    ? string.Create(CultureInfo.InvariantCulture, $"Accuracy {accuracy:0.#}%")
-                    : null,
+                DescribeAccuracy(input),
                 input.LastGrade,
                 GrandStaffRunBarCommand.StartPractice,
                 "Practice again",
                 input.IsAudioReady),
             _ => new GrandStaffRunBarState(
-                Progress: null,
+                DescribeAccuracy(input),
                 input.IsNoteCheckingActive ? input.LastGrade : null,
                 GrandStaffRunBarCommand.StartPractice,
-                "Start practice",
+                SightReadingLabels.Pacing(ExercisePacing.PlayAlong),
                 input.IsAudioReady),
         };
+    }
+
+    private static string? DescribeAccuracy(GrandStaffRunBarInput input) => input.PracticeAccuracyPercent is { } accuracy
+        ? string.Create(CultureInfo.InvariantCulture, $"Accuracy {accuracy:0.#}%")
+        : null;
+
+    // Each part stays on one line where a phone in full screen has two short ones for the text.
+    private static string DescribeResult(GrandStaffRunBarInput input)
+    {
+        string result = string.Create(
+            CultureInfo.InvariantCulture, $"{input.ExerciseRightCount}\u00a0of\u00a0{input.ExercisePromptCount}\u00a0right");
+        return input.PassedLevelNumber is { } level
+            ? string.Create(CultureInfo.InvariantCulture, $"{result} · Level\u00a0{level}\u00a0passed")
+            : result;
     }
 
     /// <summary>

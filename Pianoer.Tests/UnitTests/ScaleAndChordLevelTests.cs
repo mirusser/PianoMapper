@@ -23,22 +23,26 @@ public sealed class ScaleAndChordLevelTests
                 (1, "C major · Right hand", "CMajorScale", ScaleHands.Right),
                 (2, "C major · Left hand", "CMajorScale", ScaleHands.Left),
                 (3, "C major · Both hands, divergent", "CMajorScale", ScaleHands.Divergent),
-                (4, "G major · Right hand", "GMajorScale", ScaleHands.Right),
-                (5, "G major · Left hand", "GMajorScale", ScaleHands.Left),
-                (6, "A natural minor · Right hand", "ANaturalMinorScale", ScaleHands.Right),
-                (7, "A natural minor · Left hand", "ANaturalMinorScale", ScaleHands.Left),
-                (8, "C major · Both hands", "CMajorScale", ScaleHands.Together),
-                (9, "F major · Right hand", "FMajorScale", ScaleHands.Right),
-                (10, "F major · Left hand", "FMajorScale", ScaleHands.Left),
-                (11, "A harmonic minor · Right hand", "AHarmonicMinorScale", ScaleHands.Right),
-                (12, "A harmonic minor · Left hand", "AHarmonicMinorScale", ScaleHands.Left),
-                (13, "D harmonic minor · Right hand", "DHarmonicMinorScale", ScaleHands.Right),
-                (14, "D harmonic minor · Left hand", "DHarmonicMinorScale", ScaleHands.Left),
-                (15, "D major · Right hand", "DMajorScale", ScaleHands.Right),
-                (16, "D major · Left hand", "DMajorScale", ScaleHands.Left),
-                (17, "A melodic minor · Right hand", "AMelodicMinorScale", ScaleHands.Right),
-                (18, "A melodic minor · Left hand", "AMelodicMinorScale", ScaleHands.Left),
-                (19, "G major · Both hands", "GMajorScale", ScaleHands.Together),
+                (4, "C major · Right hand · Pitch + rhythm", "CMajorScale", ScaleHands.Right),
+                (5, "C major · Left hand · Pitch + rhythm", "CMajorScale", ScaleHands.Left),
+                (6, "G major · Right hand", "GMajorScale", ScaleHands.Right),
+                (7, "G major · Left hand", "GMajorScale", ScaleHands.Left),
+                (8, "A natural minor · Right hand", "ANaturalMinorScale", ScaleHands.Right),
+                (9, "A natural minor · Left hand", "ANaturalMinorScale", ScaleHands.Left),
+                (10, "C major · Both hands", "CMajorScale", ScaleHands.Together),
+                (11, "C major · Both hands · Pitch + rhythm", "CMajorScale", ScaleHands.Together),
+                (12, "F major · Right hand", "FMajorScale", ScaleHands.Right),
+                (13, "F major · Left hand", "FMajorScale", ScaleHands.Left),
+                (14, "A harmonic minor · Right hand", "AHarmonicMinorScale", ScaleHands.Right),
+                (15, "A harmonic minor · Left hand", "AHarmonicMinorScale", ScaleHands.Left),
+                (16, "D harmonic minor · Right hand", "DHarmonicMinorScale", ScaleHands.Right),
+                (17, "D harmonic minor · Left hand", "DHarmonicMinorScale", ScaleHands.Left),
+                (18, "D major · Right hand", "DMajorScale", ScaleHands.Right),
+                (19, "D major · Left hand", "DMajorScale", ScaleHands.Left),
+                (20, "A melodic minor · Right hand", "AMelodicMinorScale", ScaleHands.Right),
+                (21, "A melodic minor · Left hand", "AMelodicMinorScale", ScaleHands.Left),
+                (22, "G major · Both hands", "GMajorScale", ScaleHands.Together),
+                (23, "G major · Both hands · Pitch + rhythm", "GMajorScale", ScaleHands.Together),
             ],
             ExerciseLevelCatalog.ScaleLevels.Select(level => (level.Number, level.Name, level.Scale.Id, level.Hands)));
     }
@@ -53,25 +57,30 @@ public sealed class ScaleAndChordLevelTests
                 (3, "C major · I–IV–V–I · Both hands", "C major · I–IV–V–I", ChordExerciseHands.Both),
                 (4, "C major · Inversions · Right hand", "C major · Inversions", ChordExerciseHands.Right),
                 (5, "C major · Inversions · Left hand", "C major · Inversions", ChordExerciseHands.Left),
-                (6, "G major · I–IV–V–I · Both hands", "G major · I–IV–V–I", ChordExerciseHands.Both),
-                (7, "A minor · i–iv–V–i · Both hands", "A minor · i–iv–V–i", ChordExerciseHands.Both),
-                (8, "A minor · Inversions · Right hand", "A minor · Inversions", ChordExerciseHands.Right),
-                (9, "A minor · Inversions · Left hand", "A minor · Inversions", ChordExerciseHands.Left),
-                (10, "F major · I–IV–V–I · Both hands", "F major · I–IV–V–I", ChordExerciseHands.Both),
-                (11, "C major · I–V–vi–IV · Both hands", "C major · I–V–vi–IV", ChordExerciseHands.Both),
-                (12, "G major · I–V–vi–IV · Both hands", "G major · I–V–vi–IV", ChordExerciseHands.Both),
-                (13, "C major · I–IV–V–I · Arpeggios · Right hand", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Right),
-                (14, "C major · I–IV–V–I · Arpeggios · Left hand", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Left),
-                (15, "C major · I–IV–V–I · Arpeggios · Both hands", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Both),
+                (6, "C major · I–IV–V–I · Nearest keys · Right hand", "C major · I–IV–V–I · Nearest keys", ChordExerciseHands.Right),
+                (7, "C major · I–IV–V–I · Nearest keys · Both hands", "C major · I–IV–V–I · Nearest keys", ChordExerciseHands.Both),
+                (8, "C major · I–IV–V–I · Nearest keys · Both hands · Pitch + rhythm", "C major · I–IV–V–I · Nearest keys", ChordExerciseHands.Both),
+                (9, "G major · I–IV–V–I · Both hands", "G major · I–IV–V–I", ChordExerciseHands.Both),
+                (10, "A minor · i–iv–V–i · Both hands", "A minor · i–iv–V–i", ChordExerciseHands.Both),
+                (11, "A minor · Inversions · Right hand", "A minor · Inversions", ChordExerciseHands.Right),
+                (12, "A minor · Inversions · Left hand", "A minor · Inversions", ChordExerciseHands.Left),
+                (13, "F major · I–IV–V–I · Both hands", "F major · I–IV–V–I", ChordExerciseHands.Both),
+                (14, "C major · I–V–vi–IV · Both hands", "C major · I–V–vi–IV", ChordExerciseHands.Both),
+                (15, "C major · I–V–vi–IV · Both hands · Pitch + rhythm", "C major · I–V–vi–IV", ChordExerciseHands.Both),
+                (16, "G major · I–V–vi–IV · Both hands", "G major · I–V–vi–IV", ChordExerciseHands.Both),
+                (17, "C major · I–IV–V–I · Arpeggios · Right hand", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Right),
+                (18, "C major · I–IV–V–I · Arpeggios · Left hand", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Left),
+                (19, "C major · I–IV–V–I · Arpeggios · Both hands", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Both),
+                (20, "C major · I–IV–V–I · Arpeggios · Both hands · Pitch + rhythm", "C major · I–IV–V–I · Arpeggios", ChordExerciseHands.Both),
             ],
             ExerciseLevelCatalog.ChordLevels.Select(level =>
                 (level.Number, level.Name, ChordExerciseComposer.GetTitle(level.Exercise), level.Exercise.Hands)));
     }
 
     [Theory]
-    [InlineData(PracticeExerciseKind.NoteReading, 33)]
-    [InlineData(PracticeExerciseKind.Scales, 19)]
-    [InlineData(PracticeExerciseKind.Chords, 15)]
+    [InlineData(PracticeExerciseKind.NoteReading, 36)]
+    [InlineData(PracticeExerciseKind.Scales, 23)]
+    [InlineData(PracticeExerciseKind.Chords, 20)]
     public void Evaluate_EveryLevelPlayedRightThreeTimes_PassesThatLevelAndNoOther(PracticeExerciseKind path, int levelCount)
     {
         IReadOnlyList<ExerciseLevel> levels = ExerciseLevelCatalog.GetLevels(path);
@@ -167,7 +176,7 @@ public sealed class ScaleAndChordLevelTests
             PlayScale(scale, ScaleHands.Together, octavesApart: 2),
             PlayScale(scale, ScaleHands.Convergent),
             PlayScale(ScaleCatalog.Scales.Single(candidate => candidate.Id == "EHarmonicMinorScale"), ScaleHands.Right),
-            // The levels are pitch only, like the note reading levels without a tempo.
+            // A level asks for pitch only or for a steady beat, and for no other grading.
             PlayScale(scale, ScaleHands.Right) with { Mode = NoteReadingMode.PitchAndHold },
         ]);
 
@@ -178,7 +187,7 @@ public sealed class ScaleAndChordLevelTests
 
     /// <summary>
     /// A level asks for whole chords or for arpeggios. The same chords played the other way count for the level that asks for
-    /// that, if there is one: levels 1 to 3 and 13 to 15 have the same chords.
+    /// that, if there is one: levels 1 to 3 and 17 to 19 have the same chords.
     /// </summary>
     [Fact]
     public void Evaluate_ChordsOfALevelPlayedTheOtherWay_CountOnlyForTheLevelThatAsksForThat()
@@ -192,25 +201,48 @@ public sealed class ScaleAndChordLevelTests
                 .SingleOrDefault(progress => progress.WindowSessionCount > 0)?.Level.Number;
         })];
 
-        Assert.Equal([13, 14, 15, null, null, null, null, null, null, null, null, null, 1, 2, 3], countedFor);
+        Assert.Equal([17, 18, 19, .. Enumerable.Repeat<int?>(null, 13), 1, 2, 3, 3], countedFor);
     }
 
-    /// <summary>The path had only its twelve levels of whole chords until 2026-12-31.</summary>
+    /// <summary>What a learner had passed before levels were added between them stays passed, and the first new one comes next.</summary>
     [Fact]
-    public void Evaluate_EveryWholeChordLevelPassed_KeepsThemPassedAndGoesOnWithTheArpeggios()
+    public void Evaluate_EveryPitchOnlyChordLevelButTheNewOnesPassed_GoesOnWithTheFirstNewOne()
     {
-        ChordLevel[] wholeChords = [.. ExerciseLevelCatalog.ChordLevels.Take(12)];
+        int[] added = [6, 7, 8, 15, 20];
 
         LevelProgressionReport report = LevelProgression.Evaluate(
-            History(wholeChords.SelectMany(level => Repeat(3, () => Play(level)))),
+            History(ExerciseLevelCatalog.ChordLevels
+                .Where(level => !added.Contains(level.Number))
+                .SelectMany(level => Repeat(3, () => Play(level)))),
             PracticeExerciseKind.Chords);
 
-        Assert.False(report.AllLevelsPassed);
-        Assert.Equal(12, report.PassedLevelCount);
-        Assert.Equal(13, report.Recommended.Level.Number);
-        Assert.Equal(
-            [.. Enumerable.Repeat(LevelStatus.Passed, 12), LevelStatus.Recommended, LevelStatus.NotTried, LevelStatus.NotTried],
-            report.Levels.Select(progress => progress.Status));
+        Assert.Equal(15, report.PassedLevelCount);
+        Assert.Equal(6, report.Recommended.Level.Number);
+        Assert.Equal(added, report.Levels.Where(level => level.Status != LevelStatus.Passed).Select(level => level.Level.Number));
+    }
+
+    /// <summary>The same notes at the learner's own pace are another exercise than on a steady beat.</summary>
+    [Fact]
+    public void Evaluate_ScalesAndChordsOnASteadyBeat_CountOnlyForTheLevelsThatAskForIt()
+    {
+        foreach (ExerciseLevel level in ExerciseLevelCatalog.ScaleLevels.Concat<ExerciseLevel>(ExerciseLevelCatalog.ChordLevels)
+            .Where(level => level.IsTimed))
+        {
+            SightReadingSessionSummary played = Play(level);
+            SightReadingSessionSummary run = played with
+            {
+                TimingMistakeCount = 0,
+                FirstTryCorrectCount = played.PromptCount,
+                TempoBeatsPerMinute = 60,
+            };
+            LevelProgressionReport steady = LevelProgression.Evaluate(History(Repeat(3, () => run with { SessionId = Guid.NewGuid() })), run.GetKind());
+            LevelProgressionReport untimed = LevelProgression.Evaluate(History([run with { Mode = NoteReadingMode.PitchAndOrder }]), run.GetKind());
+
+            LevelProgress passed = Assert.Single(steady.Levels, progress => progress.Status == LevelStatus.Passed);
+            Assert.Equal((level, 65), (passed.Level, passed.RecommendedTempoPulsesPerMinute));
+            LevelProgress other = Assert.Single(untimed.Levels, progress => progress.WindowSessionCount > 0);
+            Assert.Equal((false, $"{other.Level.Name} · Pitch + rhythm"), (other.Level.IsTimed, level.Name));
+        }
     }
 
     [Theory]
@@ -218,14 +250,14 @@ public sealed class ScaleAndChordLevelTests
     [InlineData(2, false)]
     public void Evaluate_MistakesInArpeggios_PassWhileNinetyPercentOfTheNotesAreRight(int mistakes, bool isPassed)
     {
-        ExerciseLevel level = ExerciseLevelCatalog.ChordLevels[12];
+        ExerciseLevel level = ExerciseLevelCatalog.ChordLevels[16];
 
         SightReadingSessionSummary run = Play(level, mistakes);
 
         Assert.Equal(16, run.PromptCount);
         Assert.Equal(
             isPassed,
-            Assert.Single(LevelProgression.Evaluate(History([run]), PracticeExerciseKind.Chords).Levels[12].LastRuns).IsPassed);
+            Assert.Single(LevelProgression.Evaluate(History([run]), PracticeExerciseKind.Chords).Levels[16].LastRuns).IsPassed);
     }
 
     [Theory]
@@ -253,11 +285,35 @@ public sealed class ScaleAndChordLevelTests
         Assert.False(Assert.Single(report.Levels[0].LastRuns).IsPassed);
     }
 
+    /// <summary>
+    /// Notes just read can be played from memory, so a second run at them shows no reading. A scale or a progression has the
+    /// same notes every time. A run stored before this was tracked counts.
+    /// </summary>
     [Theory]
-    [InlineData(PracticeExerciseKind.NoteReading)]
+    [InlineData(PracticeExerciseKind.NoteReading, true, 1)]
+    [InlineData(PracticeExerciseKind.Scales, null, 3)]
+    [InlineData(PracticeExerciseKind.Chords, null, 3)]
+    public void Evaluate_RetriesOfTheSameNotes_CountOnlyForScalesAndChords(PracticeExerciseKind path, bool? expectedMark, int expectedRuns)
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        ExerciseLevel level = ExerciseLevelCatalog.GetLevels(path)[0];
+        SightReadingSessionSummary first = Play(coordinator, () => StartLevel(coordinator, level));
+        SightReadingSessionSummary[] again = [.. Repeat(2, () => Play(coordinator, () => coordinator.Retry(Tolerance)))];
+        SightReadingSessionSummary next = Play(coordinator, () => StartLevel(coordinator, level));
+
+        int CountRuns(IEnumerable<SightReadingSessionSummary> runs) =>
+            LevelProgression.Evaluate(History(runs), path).Levels[0].WindowSessionCount;
+
+        Assert.All(again, run => Assert.Equal(expectedMark, run.IsSameNotesRetry));
+        Assert.Equal(expectedRuns, CountRuns([first, .. again]));
+        Assert.Equal(3, CountRuns([first, .. again.Select(run => run with { IsSameNotesRetry = null })]));
+        Assert.NotEqual(true, next.IsSameNotesRetry);
+    }
+
+    [Theory]
     [InlineData(PracticeExerciseKind.Scales)]
     [InlineData(PracticeExerciseKind.Chords)]
-    public void Evaluate_RetryOfTheSameNotes_IsAnotherRunOfTheLevel(PracticeExerciseKind path)
+    public void Evaluate_RetryOfTheSameScaleOrChords_IsAnotherRunOfTheLevel(PracticeExerciseKind path)
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
         StartLevel(coordinator, ExerciseLevelCatalog.GetLevels(path)[0]);
@@ -389,9 +445,9 @@ public sealed class ScaleAndChordLevelTests
     [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I", "treble", false, 4, "c4", "4", 1)]
     [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I", "bass", false, 4, "c3", "4", 2)]
     [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I", "treble", true, 4, "c3 c4", "4 4", 3)]
-    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "treble", false, 16, "c4 d5 e4 f4 g4 a4 b4 c5", "2 1 4 1 3 2 2 1", 13)]
-    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "bass", false, 16, "c3 d4 e3 f3 g3 a3 b3 c4", "2 1 4 1 3 2 2 1", 14)]
-    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "treble", true, 16, "c3 f3 g3 c4 d5 e4 f4 g4 a4 b4 c5", "2 1 1 2 1 4 1 3 2 2 1", 15)]
+    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "treble", false, 16, "c4 d5 e4 f4 g4 a4 b4 c5", "2 1 4 1 3 2 2 1", 17)]
+    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "bass", false, 16, "c3 d4 e3 f3 g3 a3 b3 c4", "2 1 4 1 3 2 2 1", 18)]
+    [InlineData(PracticeExerciseKind.Chords, "C major · I–IV–V–I · Arpeggios", "treble", true, 16, "c3 f3 g3 c4 d5 e4 f4 g4 a4 b4 c5", "2 1 1 2 1 4 1 3 2 2 1", 19)]
     public void Evaluate_RunsStoredBeforeTheLevelsExisted_Count(
         PracticeExerciseKind path,
         string presetId,

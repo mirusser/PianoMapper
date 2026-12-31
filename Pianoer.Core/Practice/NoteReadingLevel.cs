@@ -2,12 +2,7 @@ using Pianoer.Music;
 
 namespace Pianoer.Practice;
 
-/// <summary>
-/// One step of the beginner ladder: a complete set of exercise options plus, for timed levels, the tempo the learner
-/// starts at and the fastest tempo the ladder will recommend.
-/// </summary>
-/// <param name="StartTempoPulsesPerMinute">Null for levels that are not graded on timing.</param>
-/// <param name="MaximumTempoPulsesPerMinute">Null for levels that are not graded on timing.</param>
+/// <summary>One step of the beginner ladder: a complete set of exercise options.</summary>
 /// <param name="IsHandsTogether">Whether both staves of a grand staff sound at once instead of taking turns.</param>
 public sealed record NoteReadingLevel(
     int Number,
@@ -20,14 +15,9 @@ public sealed record NoteReadingLevel(
     int PromptCount,
     int? StartTempoPulsesPerMinute,
     int? MaximumTempoPulsesPerMinute,
-    bool IsHandsTogether = false) : ExerciseLevel(Number, Name)
+    bool IsHandsTogether = false)
+    : ExerciseLevel(Number, Name, Mode, StartTempoPulsesPerMinute, MaximumTempoPulsesPerMinute)
 {
-    /// <summary>
-    /// Whether the level carries a tempo, which the code that reads <see cref="StartTempoPulsesPerMinute"/> relies on. The
-    /// catalog tests pin it to the same answer as <see cref="NoteReadingModeExtensions.IsTimingGraded"/> for the mode.
-    /// </summary>
-    public override bool IsTimed => StartTempoPulsesPerMinute is not null;
-
     /// <summary>
     /// A session counts toward a level when it was recorded with the details needed to tell levels apart (see
     /// <see cref="SightReadingSessionSummaryExtensions.CanBeMatchedToLevel"/>) and its range, staff or grand staff, mode

@@ -52,14 +52,15 @@ public static class SightReadingSessionSummaryExtensions
     /// Whether the entry was recorded with the details needed to tell ladder levels apart: schema version 2 or later
     /// (layout and rhythm known, pitch outcome separated) and at least one prompt. Older entries cannot be matched
     /// safely (a grand-staff session stored an arbitrary staff), so they are ignored rather than guessed at. A retry of
-    /// only the missed notes and a drill of the weak ones are no attempt at a level; an entry that cannot say whether it is
-    /// one counts.
+    /// only the missed notes, a second run at the notes just read and a drill of the weak ones are no attempt at a level; an
+    /// entry that cannot say whether it is one counts.
     /// </summary>
     public static bool CanBeMatchedToLevel(this SightReadingSessionSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
         return summary is { PromptCount: > 0, IsGrandStaff: not null, RhythmPreset: not null, PitchFirstTryCorrectCount: not null } &&
             summary.IsMissedNotesRetry != true &&
+            summary.IsSameNotesRetry != true &&
             summary.IsWeakNoteDrill != true &&
             !summary.IsLegacy();
     }

@@ -362,6 +362,7 @@ public sealed class WebAudioSessionTests
             MetronomeTimbre.Sine,
             beatCount: 4);
         await session.SetMetronomeSoundAsync(0.3, MetronomeTimbre.Triangle);
+        await session.MoveMetronomeDownbeatAsync(-2);
         await session.StopMetronomeAsync();
 
         Assert.Contains("module:startMetronome", calls);
@@ -369,6 +370,7 @@ public sealed class WebAudioSessionTests
         Assert.Contains("module:stopMetronome", calls);
         Assert.Equal([12.05, 0.5, 6, new[] { 0, 3 }, 1d, "sine", 4], module.Arguments["startMetronome"]);
         Assert.Equal([0.3d, "triangle"], module.Arguments["setMetronomeSound"]);
+        Assert.Equal([-2], module.Arguments["moveMetronomeDownbeat"]);
     }
 
     [Fact]
@@ -411,6 +413,29 @@ public sealed class WebAudioSessionTests
         Assert.Equal([0.05, 0.6, "triangle"], new[] { arguments[0], arguments[2], arguments[3] });
         Assert.Equal(
             "[{\"startSeconds\":12,\"anchorSeconds\":10,\"secondsPerBeat\":0.5,\"beatsPerMeasure\":6,\"groupStartBeatIndices\":[0,3]}]",
+            JsonSerializer.Serialize(arguments[1], JsonSerializerOptions.Web));
+    }
+
+    [Fact]
+    public async Task StartMetronomeRunAsync_SectionsFromZero_ReturnsWhereTheAudioEnginePutThem()
+    {
+        var calls = new List<string>();
+        var module = new RecordingJsModule(calls, new AudioClockAnchor(2));
+        await using var session = new WebAudioSession(new RecordingJsRuntime(calls, module));
+        await session.InitializeAsync();
+        var grid = new MetronomeGrid(TimeSpan.Zero, new Tempo(120), new TimeSignature(3, new NoteValue(4)));
+
+        TimeSpan start = await session.StartMetronomeRunAsync(
+            TimeSpan.FromMilliseconds(50),
+            [new MetronomeClickSection(new MetronomeSection(TimeSpan.Zero, grid), [0])],
+            1,
+            MetronomeTimbre.Sine);
+
+        Assert.Equal(TimeSpan.FromSeconds(6.5), start);
+        object?[] arguments = module.Arguments["startMetronomeRun"]!;
+        Assert.Equal([0.05, 1d, "sine"], new[] { arguments[0], arguments[2], arguments[3] });
+        Assert.Equal(
+            "[{\"startSeconds\":0,\"anchorSeconds\":0,\"secondsPerBeat\":0.5,\"beatsPerMeasure\":3,\"groupStartBeatIndices\":[0]}]",
             JsonSerializer.Serialize(arguments[1], JsonSerializerOptions.Web));
     }
 
@@ -459,6 +484,7 @@ public sealed class WebAudioSessionTests
                 "getCurrentTime" => 3.0,
                 "scheduleScoreAhead" => 4.25,
                 "startMetronomeAhead" => 5.5,
+                "startMetronomeRun" => 6.5,
                 "getSoundSource" => soundSource,
                 "startWithoutUserGesture" => startsWithoutUserGesture,
                 _ => default(TValue),

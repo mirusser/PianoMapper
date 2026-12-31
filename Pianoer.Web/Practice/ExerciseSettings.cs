@@ -17,7 +17,7 @@ internal sealed record ExerciseSettings
 
     internal SightReadingPresetId PresetId { get; init; } = SightReadingPresetId.FiveNote;
 
-    internal int PromptCount { get; init; } = 64;
+    internal int PromptCount { get; init; } = 16;
 
     internal bool IsGrandStaff { get; init; }
 

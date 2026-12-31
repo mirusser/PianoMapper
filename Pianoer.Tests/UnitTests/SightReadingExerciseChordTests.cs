@@ -96,28 +96,32 @@ public sealed class SightReadingExerciseChordTests
     }
 
     [Fact]
-    public void NextChordExercise_ChordsStartedAsRecommended_AreTheSameChordsUntilTheLearnerChoosesOthersInPractice()
+    public void NextChordExercise_OneOfFourChordsMissed_IsTheSameKeyAgain()
+    {
+        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
+        coordinator.StartChords(Tolerance);
+        coordinator.Session.Check(new Pitch(NoteLetter.D, 0, 4));
+        Finish(coordinator);
+
+        Assert.Equal("C", coordinator.NextChordExercise?.Key.TonicName);
+    }
+
+    [Fact]
+    public void NextChordExercise_ChordsStartedAsRecommended_IsLeftToThePathThatChoseThem()
     {
         SightReadingExerciseCoordinator coordinator = CreateCoordinator();
         coordinator.SetMode(NoteReadingMode.PitchAndHold, PracticeExerciseKind.Chords);
         coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ChordLevels[1], null));
         Assert.Equal(NoteReadingMode.PitchAndOrder, coordinator.RunMode);
-        for (int run = 0; run < 3; run++)
-        {
-            Finish(coordinator);
-            Assert.NotNull(coordinator.ConsumeCompletionSummary());
-            Assert.NotNull(coordinator.AutoNextRemaining);
-            coordinator.StartChords(Tolerance);
-            Assert.Equal("C major · I–IV–V–I", coordinator.Score!.Title);
-            Assert.Equal(ChordExerciseHands.Left, coordinator.SelectedChordExercise.Hands);
-        }
-
-        coordinator.SetChordExercise(coordinator.SelectedChordExercise with { Hands = ChordExerciseHands.Right });
         Finish(coordinator);
+
+        Assert.Equal(PracticeExerciseKind.Chords, coordinator.RecommendedPath);
+        Assert.Null(coordinator.NextChordExercise);
         coordinator.StartChords(Tolerance);
-        Finish(coordinator);
 
-        Assert.Equal("G", coordinator.NextChordExercise?.Key.TonicName);
+        Assert.Null(coordinator.RecommendedPath);
+        Assert.Equal(NoteReadingMode.PitchAndHold, coordinator.RunMode);
+        Assert.Equal(ChordExerciseHands.Right, coordinator.SelectedChordExercise.Hands);
     }
 
     [Fact]
@@ -145,8 +149,8 @@ public sealed class SightReadingExerciseChordTests
     [Theory]
     [InlineData(1, true, 4, "C major · I–IV–V–I")]
     [InlineData(4, true, 5, "C major · Inversions")]
-    [InlineData(13, false, 16, "C major · I–IV–V–I · Arpeggios")]
-    [InlineData(15, false, 16, "C major · I–IV–V–I · Arpeggios")]
+    [InlineData(17, false, 16, "C major · I–IV–V–I · Arpeggios")]
+    [InlineData(19, false, 16, "C major · I–IV–V–I · Arpeggios")]
     public void GenerateRecommended_ChordLevel_ChoosesChordsOrArpeggiosItself(
         int number, bool wasArpeggio, int expectedPromptCount, string expectedTitle)
     {
@@ -156,23 +160,8 @@ public sealed class SightReadingExerciseChordTests
 
         coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(level, null));
 
-        Assert.Equal(level.Exercise, coordinator.SelectedChordExercise);
-        Assert.NotEqual(wasArpeggio, coordinator.SelectedChordExercise.IsArpeggio);
         Assert.Equal(wasArpeggio, coordinator.IsCountedInChords);
         Assert.Equal((expectedPromptCount, expectedTitle), (coordinator.PromptCount, coordinator.Score!.Title));
-    }
-
-    [Fact]
-    public void NextChordExercise_ArpeggiosStartedAsRecommended_AreTheSameArpeggios()
-    {
-        SightReadingExerciseCoordinator coordinator = CreateCoordinator();
-        coordinator.GenerateRecommended(new Random(1), Tolerance, new LevelRecommendation(ExerciseLevelCatalog.ChordLevels[12], null));
-        PlayAsWritten(coordinator);
-
-        Assert.Equal(ExerciseLevelCatalog.ChordLevels[12].Exercise, coordinator.NextChordExercise);
-        coordinator.StartChords(Tolerance);
-
-        Assert.Equal("C major · I–IV–V–I · Arpeggios", coordinator.Score!.Title);
     }
 
     /// <summary>Played as written, with the bass note held under the four notes of its measure, nothing is a mistake.</summary>

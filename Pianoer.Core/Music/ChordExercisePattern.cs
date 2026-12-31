@@ -16,4 +16,10 @@ public enum ChordExercisePattern
 
     /// <summary>One minor triad in root position, first and second inversion, and back.</summary>
     MinorInversions,
+
+    /// <summary>
+    /// I–IV–V–I in which each chord is played in the inversion nearest to the one before, as Hutchinson leads the upper voices
+    /// (p. 379-380): C-E-G, C-F-A, B-D-G, C-E-G.
+    /// </summary>
+    MajorCadenceNearestKeys,
 }

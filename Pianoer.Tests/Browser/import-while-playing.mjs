@@ -76,7 +76,7 @@ const runs = [
     {
         name: "a practice run",
         needsScore: true,
-        start: page => page.getByRole("button", { name: /^Start practice/ }).first().click(),
+        start: page => page.getByRole("button", { name: /^Play along/ }).first().click(),
         isRunning: page => page.getByRole("button", { name: "End practice" }).first().isVisible(),
     },
     {

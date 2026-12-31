@@ -1,9 +1,9 @@
-<div class="grand-staff-transport" role="group" aria-label="Score transport and timing">
+<div class="grand-staff-transport @(HasExercise ? "exercise-transport" : null)" role="group" aria-label="Score transport and timing">
     <div class="staff-transport-playback">
         <button class="button-quiet staff-transport-play"
                 type="button"
                 disabled="@(!CanPlayScore)"
-                title="@(!CanPlayScore && !IsPlaybackActive ? "Load a saved score and enable audio" : PlaybackLabel)"
+                title="@(!CanPlayScore && !IsPlaybackActive ? "Load a score and enable audio" : PlaybackLabel)"
                 @onclick="TogglePlayback">
             <ActionIcon Kind="@(IsPlaybackActive && !IsPlaybackPaused ? ActionIconKind.Pause : ActionIconKind.Play)" />
             @* In full screen on a phone on its side there is room for the first word only (app.css). *@
@@ -40,6 +40,12 @@
 
     [Parameter]
     public EventCallback StopPlayback { get; set; }
+
+    /// <summary>
+    /// Whether an exercise is on the staff. In full screen on a phone its tempo takes the place of the playback buttons (app.css).
+    /// </summary>
+    [Parameter]
+    public bool HasExercise { get; set; }
 
     /// <summary>The tempo beside the playback buttons. app.css hides it on a phone, which has it in Staff view.</summary>
     [Parameter]

@@ -871,7 +871,7 @@ public sealed class NoteReadingSessionTests
     }
 
     [Fact]
-    public void Check_PitchHoldAndRhythmFirstChordMember_AnchorsLaterChordMember()
+    public void Check_PitchHoldAndRhythmFirstChordMember_AnchorsAMemberTooFarBehind()
     {
         var firstChordNote = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
         var secondChordNote = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
@@ -884,7 +884,7 @@ public sealed class NoteReadingSessionTests
         session.Check(firstChordNote.Pitch, TimeSpan.FromSeconds(10));
         NoteReadingSession.CheckResult result = session.Check(
             secondChordNote.Pitch,
-            TimeSpan.FromSeconds(10.1));
+            TimeSpan.FromSeconds(10.2));
 
         Assert.True(result.DidAdvance);
         Assert.Equal(Verdict.Late, result.Verdict);
@@ -1409,6 +1409,58 @@ public sealed class NoteReadingSessionTests
         Assert.Equal(TimeSpan.FromSeconds(9.5), session.RhythmAnchor);
     }
 
+    /// <summary>The learner started the metronome first: the first key is graded against its beat closest to the key.</summary>
+    [Theory]
+    [InlineData(12.05, 12, Verdict.Correct)]
+    [InlineData(11.8, 12, Verdict.Early)]
+    [InlineData(12.2, 12, Verdict.Late)]
+    public void Check_FirstKeyWithARunningClick_CountsFromTheClickNearestToIt(double key, double beatOfTheKey, Verdict expected)
+    {
+        ScoreNote wrong = CreateNote(NoteLetter.G, measureIndex: 0, beatOffset: 0);
+        ScoreNote firstNote = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 1);
+        ScoreNote secondNote = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 2);
+        Score score = CreateScore([firstNote, secondNote]);
+        var click = new MetronomeGrid(TimeSpan.FromSeconds(10), score.Tempo, score.TimeSignature);
+        var session = new NoteReadingSession();
+        session.Reset(score, NoteReadingMode.PitchAndRhythm, TimeSpan.FromMilliseconds(60));
+        session.Check(wrong.Pitch, TimeSpan.FromSeconds(11.3), click);
+        Assert.Null(session.RhythmAnchor);
+
+        NoteReadingSession.CheckResult first = session.Check(firstNote.Pitch, TimeSpan.FromSeconds(key), click);
+        NoteReadingSession.CheckResult second = session.Check(secondNote.Pitch, TimeSpan.FromSeconds(beatOfTheKey + 0.5), click);
+
+        // The note is on beat 2, half a second after the beat the run counts from.
+        Assert.Equal(TimeSpan.FromSeconds(beatOfTheKey - 0.5), session.RhythmAnchor);
+        Assert.Equal((expected, Verdict.Correct), (first.Verdict, second.Verdict));
+    }
+
+    /// <summary>They count from the first key too, for their click, but where a key lands is no mistake: only its hold is timed.</summary>
+    [Theory]
+    [InlineData(NoteReadingMode.PitchAndHold)]
+    [InlineData(NoteReadingMode.PitchAndHoldWithCursor)]
+    public void Check_HoldModeWithARunningClick_CountsFromTheClickNearestToTheFirstKeyAndGradesNoOnset(NoteReadingMode mode)
+    {
+        ScoreNote wrong = CreateNote(NoteLetter.G, measureIndex: 0, beatOffset: 0);
+        ScoreNote firstNote = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 1);
+        ScoreNote secondNote = CreateNote(NoteLetter.D, measureIndex: 0, beatOffset: 2);
+        Score score = CreateScore([firstNote, secondNote]);
+        var click = new MetronomeGrid(TimeSpan.FromSeconds(10), score.Tempo, score.TimeSignature);
+        var session = new NoteReadingSession();
+        session.Reset(score, mode, TimeSpan.FromMilliseconds(60));
+        session.Check(wrong.Pitch, TimeSpan.FromSeconds(11.3), click);
+        Assert.Null(session.RhythmAnchor);
+
+        foreach ((ScoreNote note, double key) in new[] { (firstNote, 11.8), (secondNote, 13.7) })
+        {
+            Assert.Equal(Verdict.Correct, session.Check(note.Pitch, TimeSpan.FromSeconds(key), click).Verdict);
+            Assert.Equal(Verdict.Correct, session.Release(note.Pitch, TimeSpan.FromSeconds(key + 0.5)).Verdict);
+        }
+
+        Assert.Equal(TimeSpan.FromSeconds(11.5), session.RhythmAnchor);
+        Assert.Equal(0, session.TimingMistakeCount);
+        Assert.All(session.PromptResults, result => Assert.Null(result.OnsetDeviation));
+    }
+
     [Fact]
     public void RhythmAnchor_WithExplicitAnchor_IsThatAnchor()
     {
@@ -1594,14 +1646,74 @@ public sealed class NoteReadingSessionTests
             explicitRhythmAnchor: TimeSpan.FromSeconds(10));
 
         session.Check(lowerNote.Pitch, TimeSpan.FromMilliseconds(10_010));
-        session.Check(upperNote.Pitch, TimeSpan.FromMilliseconds(10_120));
+        session.Check(upperNote.Pitch, TimeSpan.FromMilliseconds(10_170));
         session.Release(lowerNote.Pitch, TimeSpan.FromSeconds(10.5));
         session.Release(upperNote.Pitch, TimeSpan.FromSeconds(10.5));
 
         NoteReadingPromptResult result = Assert.Single(session.PromptResults);
         Assert.Equal(Verdict.Late, result.OnsetVerdict);
-        Assert.Equal(TimeSpan.FromMilliseconds(120), result.OnsetDeviation);
+        Assert.Equal(TimeSpan.FromMilliseconds(170), result.OnsetDeviation);
         Assert.True(result.IsPitchFirstTryCorrect);
+        Assert.Equal(1, session.TimingMistakeCount);
+    }
+
+    /// <summary>The fingers never land together: a chord is on time, or late, as a whole, with its first key.</summary>
+    [Theory]
+    [InlineData(null, 0, Verdict.Correct, 0)]
+    [InlineData(10_000, 0, Verdict.Correct, 0)]
+    [InlineData(10_000, 50, Verdict.Correct, 0)]
+    [InlineData(10_000, 80, Verdict.Late, 1)]
+    [InlineData(10_000, -80, Verdict.Early, 1)]
+    public void Check_ChordKeysShortlyAfterEachOther_AreGradedAsOneWithTheFirst(
+        int? anchorMilliseconds,
+        int firstKeyMilliseconds,
+        Verdict expectedVerdict,
+        int expectedMistakes)
+    {
+        ScoreNote[] chord =
+        [
+            CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0),
+            CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0),
+            CreateNote(NoteLetter.G, measureIndex: 0, beatOffset: 0),
+            CreateNote(NoteLetter.B, measureIndex: 0, beatOffset: 0),
+        ];
+        var session = new NoteReadingSession();
+        session.Reset(
+            CreateScore(chord),
+            NoteReadingMode.PitchAndRhythm,
+            TimeSpan.FromMilliseconds(60),
+            anchorMilliseconds is { } anchor ? TimeSpan.FromMilliseconds(anchor) : null);
+
+        Assert.All(chord.Index(), item => Assert.Equal(
+            expectedVerdict,
+            session.Check(item.Item.Pitch, TimeSpan.FromMilliseconds(10_000 + firstKeyMilliseconds + (item.Index * 45))).Verdict));
+
+        NoteReadingPromptResult result = Assert.Single(session.PromptResults);
+        Assert.Equal(expectedVerdict, result.OnsetVerdict);
+        Assert.Equal(TimeSpan.FromMilliseconds(firstKeyMilliseconds), result.OnsetDeviation);
+        Assert.Equal(expectedMistakes, session.TimingMistakeCount);
+        Assert.Equal(expectedMistakes, result.WrongAttemptCount);
+        Assert.Equal(TimeSpan.FromSeconds(10), session.RhythmAnchor);
+    }
+
+    [Fact]
+    public void Check_ChordLetGoAndPlayedAgain_IsGradedWhereItIsPlayedAgain()
+    {
+        var lower = CreateNote(NoteLetter.C, measureIndex: 0, beatOffset: 0);
+        var upper = CreateNote(NoteLetter.E, measureIndex: 0, beatOffset: 0);
+        var session = new NoteReadingSession();
+        session.Reset(
+            CreateScore([lower, upper]),
+            NoteReadingMode.PitchAndRhythm,
+            TimeSpan.FromMilliseconds(60),
+            explicitRhythmAnchor: TimeSpan.FromSeconds(10));
+        session.Check(lower.Pitch, TimeSpan.FromSeconds(10));
+        session.Release(lower.Pitch, TimeSpan.FromMilliseconds(10_050));
+
+        Assert.Equal(Verdict.Late, session.Check(upper.Pitch, TimeSpan.FromMilliseconds(10_100)).Verdict);
+        Assert.Equal(Verdict.Late, session.Check(lower.Pitch, TimeSpan.FromMilliseconds(10_140)).Verdict);
+
+        Assert.Equal(1, session.TimingMistakeCount);
     }
 
     [Fact]
@@ -2167,6 +2279,8 @@ public sealed class NoteReadingSessionTests
         NoteReadingSession.CheckResult secondKey = session.Check(upper.Pitch, TimeSpan.FromMilliseconds(11_000));
 
         Assert.Equal(0, secondKey.BeatShift);
+        Assert.Equal(Verdict.Late, secondKey.Verdict);
+        Assert.Equal(1, session.TimingMistakeCount);
         Assert.Equal(1, session.PromptResults[1].BeatShift);
         Assert.Equal(Verdict.Late, session.PromptResults[1].OnsetVerdict);
     }

@@ -12,6 +12,12 @@ public sealed record GradingOptions
     internal const double HoldToleranceRatio = 0.5;
 
     /// <summary>
+    /// Ten fingers never land together, so a chord is one event: it is played when its first key goes down, in a timed run and
+    /// while the score waits. A key that comes later than this after that key is not played with it and is judged by itself.
+    /// </summary>
+    private static readonly TimeSpan MaximumChordSpread = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>
     /// How near a note's onset a key counts for it at any tempo. Slower music gives a right key longer; see
     /// <see cref="ExpectedNotes"/>.
     /// </summary>
@@ -43,6 +49,8 @@ public sealed record GradingOptions
 
     /// <summary>The beats of the meter that make one felt pulse: 3 in 6/8, else 1.</summary>
     public int BeatsPerPulse { get; init; } = 1;
+
+    internal static bool IsPlayedWith(TimeSpan firstChordKey, TimeSpan key) => key - firstChordKey <= MaximumChordSpread;
 
     /// <summary>What a timed run judges in <paramref name="mode"/>; see <see cref="NoteReadingModeExtensions.GetTimedRunAxes"/>.</summary>
     public static GradingOptions ForMode(NoteReadingMode mode, TimeSpan onTimeTolerance)

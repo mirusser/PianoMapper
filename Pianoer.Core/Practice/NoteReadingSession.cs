@@ -48,11 +48,12 @@ public sealed class NoteReadingSession
     public IReadOnlyList<NoteReadingPromptResult> PromptResults => promptResults;
 
     /// <summary>
-    /// The audio-clock time beat zero of the score is graded against: the explicit anchor given to <c>Reset</c>, or,
-    /// without one, the moment the first correct attack of an onset-graded mode fixed it (that note's own time minus
-    /// its onset). Null until then, and for modes that do not grade onset unless an explicit anchor was given. It never
-    /// moves afterwards: a key is graded against the pulse of this grid nearest to where its note belongs, so a click
-    /// started on the anchor and the grading stay one grid however far off the beat the learner plays.
+    /// The audio-clock time of beat zero of the score, for the click and for the onset grades: the explicit anchor given to
+    /// <c>Reset</c>, or, without one, the moment the first correct attack of a mode that grades timing fixed it (that note's
+    /// own time minus its onset, or the closest pulse of a click the learner heard already). Null until then, and for modes
+    /// that do not grade timing unless an explicit anchor was given. It never moves afterwards: an onset is graded against the
+    /// pulse of this grid nearest to where its note belongs, so a click started on the anchor and the grading stay one
+    /// grid however far off the beat the learner plays.
     /// </summary>
     public TimeSpan? RhythmAnchor => rhythmAnchor;
 
@@ -191,7 +192,11 @@ public sealed class NoteReadingSession
     public CheckResult Check(Pitch pitch) =>
         Check(pitch, GetSessionElapsedTime());
 
-    public CheckResult Check(Pitch pitch, TimeSpan eventTime)
+    /// <param name="runningClick">
+    /// The beats of a click at the score's tempo that the learner hears already, or null. The first correct key then counts
+    /// from the pulse closest to it, and is graded against that one, instead of being beat one itself.
+    /// </param>
+    public CheckResult Check(Pitch pitch, TimeSpan eventTime, MetronomeGrid? runningClick = null)
     {
         firstAttemptTimestamp ??= timeProvider.GetTimestamp();
         heldOnsetBeats = null;
@@ -245,6 +250,11 @@ public sealed class NoteReadingSession
         }
 
         step.IsAttempted = true;
+        if (matchedMidiNumbers.Count == 0)
+        {
+            step.ChordOnset = null;
+        }
+
         RecordPress(pitch, matchingEvents, eventTime);
         RecordFirstCorrectAttack(step, eventTime);
         int matchedEventMidi = matchingEvents[0].Pitch.MidiNumber;
@@ -258,15 +268,26 @@ public sealed class NoteReadingSession
             mutableVerdicts.Remove(matchedNote);
         }
 
-        (Verdict onsetVerdict, TimeSpan onsetDeviation, int beatShift) = ClassifyOnset(step, eventTime);
-        if (GradesOnset)
+        int beatShift = 0;
+        if (step.ChordOnset is not { } chordOnset || !GradingOptions.IsPlayedWith(chordOnset.Time, eventTime))
         {
-            step.RecordOnset(onsetVerdict, onsetDeviation, beatShift);
+            (Verdict verdict, TimeSpan onsetDeviation, beatShift) = ClassifyOnset(step, eventTime, runningClick);
+            chordOnset = (eventTime, verdict);
+            step.ChordOnset ??= chordOnset;
+            if (GradesOnset)
+            {
+                step.RecordOnset(verdict, onsetDeviation, beatShift);
+            }
+
+            if (verdict != Verdict.Correct)
+            {
+                RecordTimingMistake(step);
+            }
         }
 
+        Verdict onsetVerdict = chordOnset.Verdict;
         if (onsetVerdict != Verdict.Correct)
         {
-            RecordTimingMistake(step);
             SetVerdict(matchingEvents, onsetVerdict);
         }
 
@@ -508,15 +529,24 @@ public sealed class NoteReadingSession
     private TimeSpan GetFairElapsedTime() =>
         firstAttemptTimestamp is null ? TimeSpan.Zero : timeProvider.GetElapsedTime(firstAttemptTimestamp.Value);
 
-    private (Verdict Verdict, TimeSpan Deviation, int BeatShift) ClassifyOnset(Step step, TimeSpan eventTime)
+    private (Verdict Verdict, TimeSpan Deviation, int BeatShift) ClassifyOnset(
+        Step step,
+        TimeSpan eventTime,
+        MetronomeGrid? runningClick)
     {
-        if (!GradesOnset || tempo is not { } scoreTempo)
+        if (!mode.IsTimingGraded() || tempo is not { } scoreTempo)
         {
             return (Verdict.Correct, TimeSpan.Zero, 0);
         }
 
         TimeSpan onsetOffset = MusicalTime.BeatsToDuration(step.OnsetBeats, scoreTempo);
-        rhythmAnchor ??= eventTime - onsetOffset;
+        rhythmAnchor ??= runningClick?.GetNearestPulseTime(eventTime - onsetOffset) ?? eventTime - onsetOffset;
+        if (!GradesOnset)
+        {
+            // Each hold is timed from its own key, so only the click needs the anchor.
+            return (Verdict.Correct, TimeSpan.Zero, 0);
+        }
+
         // The key is read against the pulse nearest to where its note belongs, not against its place in the whole
         // score: a learner a beat or three behind is "200 ms after a click", not "3.2 s late", and the grid the click
         // was started on never has to move. In compound meter, equivalent positions repeat every dotted-quarter
@@ -887,6 +917,9 @@ public sealed class NoteReadingSession
         public Verdict? DurationVerdict { get; private set; }
 
         public TimeSpan? FirstCorrectAttackAt { get; set; }
+
+        /// <summary>When the first of the keys now held for it went down, and how that was graded; the others share the grade.</summary>
+        public (TimeSpan Time, Verdict Verdict)? ChordOnset { get; set; }
 
         public TimeSpan? ResponseTime { get; set; }
 

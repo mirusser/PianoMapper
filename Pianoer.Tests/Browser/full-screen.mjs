@@ -147,17 +147,34 @@ const checkSharpness = (state, where) => {
     }
 };
 
-// The buttons of an upright phone take two lines in every state and stay where they are, with the figures between them.
+// From the left edge of the first to the right edge of the last of the controls that a name fits.
+const getSpan = ({ controls }, name, count, where) => {
+    const boxes = controls.filter(control => name.test(control.name));
+    assert.equal(boxes.length, count, `${where}: ${name} is on the screen.`);
+    return [Math.min(...boxes.map(({ left }) => left)), Math.max(...boxes.map(({ right }) => right))].map(Math.round);
+};
+const playbackButtons = /^(Play|Pause|Resume|Stop) score$/;
+
+// The buttons of an upright phone take two lines in every state and stay where they are, with the figures between them. In an
+// exercise its tempo has the place of Play score and Stop.
 const checkButtonLines = async size => {
     const page = await open(size);
     const [width, height] = size;
     const places = [];
+    let playback;
     const check = async (state, readout) => {
         const where = `${width}x${height}, ${state}`;
         const measured = await measure(page);
         checkFullScreen(measured, where);
-        for (const { name, isCut, ...box } of measured.controls) {
+        const [names, count] = state === "exercise" ? [/tempo/i, 3] : [playbackButtons, 2];
+        playback ??= getSpan(measured, names, count, where);
+        assert.deepEqual(getSpan(measured, names, count, where), playback, `${where}: ${names} has the same place as before.`);
+        for (const { name, isButton, isCut, ...box } of measured.controls) {
             assert.ok(!isCut, `${where}: ${name} fits its button.`);
+            if (state === "exercise" && names.test(name)) {
+                assert.ok(!isButton || (box.height >= 44 && box.width >= 44), `${where}: ${name} has room for a finger.`);
+                continue;
+            }
             assert.ok(box.height >= 44 && box.width >= (name === "Stop score" ? 40 : 44), `${where}: ${name} has room for a finger.`);
             const known = places.find(place => overlaps(place, box));
             assert.deepEqual([box.left, box.right].map(Math.round), [(known ?? box).left, (known ?? box).right].map(Math.round),
@@ -200,12 +217,62 @@ const checkButtonLines = async size => {
     await page.getByRole("button", { name: "Resume score" }).waitFor();
     await check("paused playback");
     await page.getByRole("button", { name: "Stop score" }).click();
-    await page.getByRole("button", { name: "Start practice" }).first().click();
+    await page.getByRole("button", { name: "Play along", exact: true }).first().click();
     await page.getByText(/^Count-in 2/).first().waitFor({ state: "attached" });
     await check("count-in", /^Count-in\n?\s?2\s?of\s?4$/);
     await page.waitForFunction(() => !/Count-in/.test(document.querySelector(".run-bar-readout").textContent));
     await play([61]);
     await check("practice", /Wrong pitch/);
+    await close(page);
+};
+
+// The tempo and the metronome of an exercise can be changed without leaving full screen or opening Staff view.
+const checkExercise = async size => {
+    const page = await open(size);
+    const where = `${size[0]}x${size[1]} exercise`;
+    const press = locator => size[2] ? locator.tap() : locator.click();
+    const header = page.locator(".grand-staff-header");
+    const tempo = header.getByRole("spinbutton", { name: "Tempo (BPM)" });
+    const isPhone = !(await tempo.isVisible());
+    await enter(page);
+    const before = await measure(page);
+    await press(header.locator(".run-bar-command"));
+    await header.getByRole("button", { name: "End exercise" }).waitFor();
+    await page.waitForTimeout(300);
+    const state = await measure(page);
+    checkFullScreen(state, where);
+    if (isPhone) {
+        for (const [name, count, other] of [[/tempo/i, 3, playbackButtons], [/metronome/, 1], [/Staff view/, 1], [/full screen/, 1]]) {
+            assert.deepEqual(getSpan(state, name, count, where), getSpan(before, other ?? name, other ? 2 : 1, where),
+                `${where}: ${name} is where ${other ?? "it"} was before the exercise.`);
+        }
+    } else {
+        getSpan(state, /tempo/i, 3, where);
+    }
+
+    const bpm = Number(await tempo.inputValue());
+    await press(header.getByRole("button", { name: "Increase tempo" }));
+    await press(header.getByRole("button", { name: "Increase tempo" }));
+    assert.equal(Number(await tempo.inputValue()), bpm + 2, `${where}: the tempo can be changed.`);
+    await press(page.locator("#staff-metronome"));
+    await page.locator("#staff-metronome[data-beat]").waitFor();
+    await press(page.locator("#staff-metronome"));
+    await page.locator("#staff-metronome:not([data-beat])").waitFor();
+    const places = ({ controls }) => controls.map(({ left, top, width }) => [left, top, width].map(Math.round));
+    assert.deepEqual(places(await measure(page)), places(state), `${where}: nothing moves.`);
+    assert.equal(await page.locator(".staff-view-tempo").count(), 0, `${where}: Staff view stays closed.`);
+    if (isPhone) {
+        // It would be there twice.
+        await press(page.getByRole("button", { name: "Staff view", exact: true }));
+        assert.equal(await page.locator(".staff-view-tempo").isVisible(), false, `${where}: one tempo is enough.`);
+        await press(page.getByRole("button", { name: "Staff view", exact: true }));
+        await leave(page);
+        assert.equal(await tempo.isVisible(), false, `${where}: outside full screen it is in Staff view.`);
+        await press(page.getByRole("button", { name: "Staff view", exact: true }));
+        assert.equal(await page.locator(".staff-view-tempo input").inputValue(), String(bpm + 2));
+        await press(page.locator(".staff-view-tempo").getByRole("button", { name: "Decrease tempo" }));
+        assert.equal(await page.locator(".staff-view-tempo input").inputValue(), String(bpm + 1), `${where}: it works there too.`);
+    }
     await close(page);
 };
 
@@ -524,7 +591,7 @@ const checkRunAndFocus = async size => {
     const where = `${size[0]}x${size[1]} run`;
     await openScore(page, 0);
     await page.waitForFunction(() => document.activeElement.matches(".play-surface"));
-    await page.getByRole("button", { name: "Start practice" }).first().click();
+    await page.getByRole("button", { name: "Play along", exact: true }).first().click();
     await page.getByRole("button", { name: "End practice" }).first().waitFor();
     const isInCard = () => page.evaluate(() => document.activeElement.matches(".saved-score-row"));
     await page.locator(".saved-score-row").first().focus();
@@ -537,7 +604,7 @@ const checkRunAndFocus = async size => {
     checkFullScreen(during, where);
     assert.ok(await page.evaluate(() => document.activeElement.closest(".play-surface") !== null));
     await page.getByRole("button", { name: "End practice" }).first().click();
-    await page.getByRole("button", { name: "Start practice" }).first().waitFor();
+    await page.getByRole("button", { name: "Play along", exact: true }).first().waitFor();
     const places = ({ controls }) => controls.map(({ left, top, width }) => [left, top, width].map(Math.round));
     assert.deepEqual(places(await measure(page)), places(during), `${where}: the buttons stand still when the run and its grades end.`);
     // A question before something is lost stands over the staff.
@@ -575,6 +642,9 @@ const checkKeyboardWithoutFullScreen = async size => {
 
 for (const size of [[320, 640, touch], [360, 500, touch], windows[0], [412, 915, touch]]) {
     await checkButtonLines(size);
+}
+for (const size of [windows[0], windows[2], windows[3], windows[5], windows[8]]) {
+    await checkExercise(size);
 }
 await checkPlaybackButton([640, 667, 740, 750, 764, 780, 800, 844, 915, 960]);
 for (const size of [windows[0], windows[1], windows[3], [844, 390, touch]]) {

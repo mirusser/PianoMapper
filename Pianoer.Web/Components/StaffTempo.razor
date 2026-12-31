@@ -3,7 +3,7 @@
         <input type="number"
                inputmode="numeric"
                data-positive-integer
-               aria-label="Tempo (BPM)"
+               aria-label="Tempo (@Unit)"
                min="@MinimumTempo"
                max="@MaximumTempo"
                step="1"
@@ -11,7 +11,7 @@
                @bind:set="value => OnTempoChanged.InvokeAsync(value)"
                disabled="@(!CanChangeTempo)"
                @oninput="OnTempoInput" />
-        <span>BPM</span>
+        <span>@Unit</span>
     </label>
     <div class="staff-transport-stepper" role="group" aria-label="Adjust tempo">
         <button type="button"
@@ -40,6 +40,10 @@
 
     [Parameter, EditorRequired]
     public int MaximumTempo { get; set; }
+
+    /// <summary>What the number counts, e.g. "BPM".</summary>
+    [Parameter]
+    public string Unit { get; set; } = "BPM";
 
     [Parameter]
     public bool CanChangeTempo { get; set; }

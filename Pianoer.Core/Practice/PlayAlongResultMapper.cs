@@ -62,6 +62,8 @@ public static class PlayAlongResultMapper
         bool hasOnsetMiss = false;
         bool hasDurationMiss = false;
         bool wasMissed = false;
+        // A late chord is one mistake, not one per key.
+        var missedOnsets = new HashSet<TimeSpan>();
         Verdict? durationVerdict = null;
         var wrongPlayedPitches = new List<Pitch>();
         foreach (GradedEvent graded in events)
@@ -71,6 +73,7 @@ public static class PlayAlongResultMapper
             wasMissed |= isMissed;
             bool pitchMiss = gradesPitch && (isMissed || graded.Verdict == Verdict.WrongPitch);
             bool onsetMiss = gradesOnset && isMissed;
+            bool isNewOnsetMiss = onsetMiss;
             if (graded.Verdict == Verdict.WrongPitch && graded.Performed is { } wrongNote)
             {
                 wrongPlayedPitches.Add(wrongNote.Pitch);
@@ -79,9 +82,11 @@ public static class PlayAlongResultMapper
             if (graded.Performed is { } performed)
             {
                 TimeSpan expectedOnset = practiceAnchor + MusicalTime.BeatsToDuration(expected.OnsetBeats, tempo);
-                TimeSpan deviation = performed.StartTime - expectedOnset;
+                TimeSpan onset = Grader.GetOnset(performed, events.Select(other => other.Performed));
+                TimeSpan deviation = onset - expectedOnset;
                 deviations.Add(deviation);
-                onsetMiss |= gradesOnset && deviation.Duration() > options.OnTimeTolerance;
+                onsetMiss = gradesOnset && deviation.Duration() > options.OnTimeTolerance;
+                isNewOnsetMiss = onsetMiss && missedOnsets.Add(onset);
             }
 
             bool durationMiss = gradesDuration && graded.Verdict is Verdict.TooShort or Verdict.TooLong;
@@ -104,7 +109,7 @@ public static class PlayAlongResultMapper
             hasPitchMiss |= pitchMiss;
             hasOnsetMiss |= onsetMiss;
             hasDurationMiss |= durationMiss;
-            if (pitchMiss || onsetMiss || durationMiss)
+            if (pitchMiss || isNewOnsetMiss || durationMiss)
             {
                 mistakeCount++;
             }

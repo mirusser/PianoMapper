@@ -9,7 +9,7 @@ const portrait = [[320, 640], [360, 700], [390, 760], [412, 840]];
 const landscape = [[640, 360], [667, 340], [740, 340], [764, 340], [844, 390], [915, 412]];
 const desktop = [[560, 900], [700, 900], [900, 900], [1000, 900], [1090, 900], [1232, 900], [1240, 900], [1280, 900], [1920, 1000]];
 // Every text of the run button on a phone, and of the playback button beside it, where "score" follows in its own element.
-const commands = ["Start exercise", "End exercise", "Start practice", "End practice", "Practice again"];
+const commands = ["Start exercise", "End exercise", "Play along", "End practice", "Practice again"];
 const playbacks = ["Play ", "Pause ", "Resume "];
 // The grade a run shows, and the text beside it: only a count-in and a finished run have one.
 const texts = [[null, "Count-in 1 of 4"], ["Missed", null], ["Too short", null], ["Wrong pitch", null], ["Wrong pitch", "Accuracy 88.8%"]];
@@ -98,7 +98,7 @@ const run = async (sizes, options, check) => {
         await check(page, size);
     }
 
-    await page.getByRole("button", { name: "Start practice" }).click();
+    await page.getByRole("button", { name: "Play along", exact: true }).click();
     await page.locator(".run-bar-progress", { hasText: "Count-in" }).waitFor();
     assert.deepEqual((await measure(page)).still, idle.get(sizes.at(-1)).still, "Count-in moves nothing.");
     // Nothing is played, so the first note is missed.
@@ -124,7 +124,7 @@ const run = async (sizes, options, check) => {
     }
 
     await page.getByRole("button", { name: "End practice" }).click();
-    await page.getByRole("button", { name: "Start practice" }).waitFor();
+    await page.getByRole("button", { name: "Play along", exact: true }).waitFor();
     assert.deepEqual((await measure(page)).still, idle.get(sizes.at(-1)).still, "Ending the run moves nothing.");
     await context.close();
 };
@@ -305,11 +305,11 @@ const checkLoadedScoreOnPhone = async (page, width) => {
     assert.ok(overflow <= 0, `Loaded score does not widen the page ${at}.`);
 };
 
-// Selecting one staff reveals the accompaniment controls while the repeat and accompaniment tiles keep whole rows.
+// Selecting one staff reveals the accompaniment controls while the metronome, repeat and accompaniment settings keep whole rows.
 const checkLoadedScorePracticeFields = async (page, width) => {
     const card = page.locator(".loaded-score-card");
     const staff = card.getByRole("radiogroup", { name: "Practice staff" });
-    const accompaniment = card.getByRole("checkbox", { name: "Play other staff in timed practice" });
+    const accompaniment = card.getByRole("checkbox", { name: "Hear other staff in Play along" });
     const volume = card.getByRole("radiogroup", { name: "Other staff volume" });
     assert.equal(await accompaniment.count(), 0, `Both staves do not need accompaniment at ${width} px.`);
     assert.equal(await volume.count(), 0);
@@ -318,7 +318,7 @@ const checkLoadedScorePracticeFields = async (page, width) => {
     assert.equal(await volume.count(), 0, "The volume appears when accompaniment is enabled.");
     const checkRows = async () => {
         const { fields } = await loadedScore(page);
-        for (const text of ["Repeat passage when correct", "Play other staff in timed practice"]) {
+        for (const text of ["Metronome", "Repeat passage", "Hear other staff in Play along"]) {
             const row = fields.find(row => row.texts.includes(text));
             assert.deepEqual(row?.texts, [text], `${text} takes its own row at ${width} px.`);
             assert.ok(row.gaps.every(gap => Math.abs(gap) < 1), `${text} fills its row at ${width} px.`);
@@ -913,7 +913,7 @@ const checkRunButtons = async page => {
     await checkButtons("a run in progress", null, false);
     await playToTheEnd(page);
     await checkButtons("the next exercise counting down", null, true);
-    await page.getByRole("button", { name: "Stay here" }).click();
+    await page.locator(".practice-card").getByRole("button", { name: "Stay here" }).click();
     await checkKeyHint(true);
     await nextKeys.first().waitFor({ state: "detached" });
     await keyHint.uncheck();
@@ -935,7 +935,7 @@ const checkRunButtons = async page => {
     await page.locator(".practice-picker label", { hasText: "scales" }).click();
     await playToTheEnd(page);
     await checkButtons("another exercise chosen, counting down", "Next exercise", true);
-    await page.getByRole("button", { name: "Stay here" }).click();
+    await page.locator(".practice-card").getByRole("button", { name: "Stay here" }).click();
     await checkButtons("another exercise chosen", "Next exercise", false);
     // Blazor keeps its nodes, so the longest label is written in place and put back.
     const setNext = text => page.locator(".exercise-progress .button-primary > span").evaluate((label, text) => { label.firstChild.data = text; }, text);
@@ -1335,7 +1335,7 @@ const checkGrandStaffTransport = async () => {
     await page.goto(url);
     await page.locator(".saved-score-row").first().waitFor({ timeout: 60000 });
     const transport = page.locator(".grand-staff-transport");
-    assert.equal(await transport.count(), 1, "The grand staff offers a transport beside Start practice.");
+    assert.equal(await transport.count(), 1, "The grand staff offers a transport beside Play along.");
     const play = transport.locator(".staff-transport-play");
     const stop = transport.getByRole("button", { name: "Stop score" });
     assert.equal(await transport.getByRole("button", { name: "Click", exact: true }).count(), 0, "The metronome has its own panel.");
@@ -1346,7 +1346,7 @@ const checkGrandStaffTransport = async () => {
     await page.getByRole("button", { name: "Audio", exact: true }).click();
     await page.locator("#audio-controls-popover button.button-primary:disabled").waitFor({ timeout: 60000 });
     await page.keyboard.press("Escape");
-    assert.equal(await play.isDisabled(), true, "Free play has no loaded saved score.");
+    assert.equal(await play.isDisabled(), true, "Free play has no loaded score.");
     await checkStaffHeaderTools(page, false);
     await transport.getByRole("button", { name: "Increase tempo" }).click();
     await page.waitForFunction(() => document.querySelector(".grand-staff-transport input").value === "91");
@@ -1418,11 +1418,8 @@ const checkGrandStaffTransport = async () => {
     await page.locator('[aria-controls="score-options"]').click();
     await page.locator("#score-file").setInputFiles(new URL("../Fixtures/grand-staff-demo.musicxml", import.meta.url).pathname);
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
-    const save = page.getByRole("button", { name: "Save score", exact: true });
-    await save.waitFor();
-    assert.equal(await play.isDisabled(), true, "An unsaved import does not enable the quick playback button.");
-    await save.click();
-    await page.waitForFunction(() => !document.querySelector(".staff-transport-play").disabled);
+    await page.getByRole("button", { name: "Save score", exact: true }).waitFor();
+    assert.equal(await play.isEnabled(), true, "An import can be played before it is saved.");
     await context.close();
 };
 

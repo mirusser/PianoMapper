@@ -393,29 +393,70 @@ public sealed class PracticeSessionTests
 
     /// <summary>
     /// The beats a metronome clicks for a run at 60 quarters a minute whose first measure starts at 10 s, as
-    /// "start, beat 1, seconds per beat, meter". The run counts one measure of its opening meter in.
+    /// "start, beat 1, seconds per beat, meter". The run counts one measure of its opening meter in, and before a pickup also
+    /// the beats that come before it, so the count goes on into the piece.
     /// </summary>
     [Theory]
     [InlineData("4/4 4/4 4/4", "6 6 1 4/4")]
     [InlineData("6/8 6/8 6/8", "7 7 0.5 6/8")]
     // A pickup is the end of a measure: beat 1 comes on the first barline.
-    [InlineData("4/4=1 4/4 4/4", "6 6 1 4/4", "10 7 1 4/4")]
-    [InlineData("4/4=0.5 4/4", "6 6 1 4/4", "10 6.5 1 4/4")]
+    [InlineData("4/4=1 4/4 4/4", "3 3 1 4/4")]
+    [InlineData("4/4=0.5 4/4", "2.5 2.5 1 4/4")]
+    [InlineData("3/4=1 3/4 3/4", "5 5 1 3/4")]
     [InlineData("4/4 3/4 3/4 6/8 4/4", "6 6 1 4/4", "14 14 1 3/4", "20 20 0.5 6/8", "23 23 1 4/4")]
     // The first ending is short by the pickup that the repeat plays again: the two are one measure.
-    [InlineData("4/4=1 4/4 4/4=3 4/4=1 4/4", "6 6 1 4/4", "10 7 1 4/4")]
+    [InlineData("4/4=1 4/4 4/4=3 4/4=1 4/4", "3 3 1 4/4")]
     // A short measure that nothing completes: the next one still starts with its beat 1.
     [InlineData("4/4 4/4=3 4/4", "6 6 1 4/4", "17 17 1 4/4")]
     public void GetMetronomeSections_Measures_PutBeatOneOnEveryBarline(string measures, params string[] expected)
     {
         var session = new PracticeSession(ScoresInMeters.Create(measures), new FakeTimeProvider());
-        TimeSpan countIn = TimeSpan.FromSeconds(measures.StartsWith("6/8", StringComparison.Ordinal) ? 3 : 4);
-        session.Start(TimeSpan.FromSeconds(10) - countIn);
+        session.Start(TimeSpan.Zero);
+        session.Start(TimeSpan.FromSeconds(10) - session.PracticeAnchor);
 
         IEnumerable<string> sections = session.GetMetronomeSections().Select(section => FormattableString.Invariant(
             $"{section.Start.TotalSeconds} {section.Grid.Anchor.TotalSeconds} {section.Grid.BeatDuration.TotalSeconds} {section.Grid.TimeSignature.Numerator}/{section.Grid.TimeSignature.BeatNoteValue.Denominator}"));
 
         Assert.Equal(expected, sections);
+    }
+
+    /// <summary>In 3/4 with a pickup of one beat the count is 1-2-3-1-2, and the pickup comes on 3.</summary>
+    [Theory]
+    [InlineData("3/4 3/4", 3, 3)]
+    [InlineData("3/4=1 3/4", 5, 5)]
+    [InlineData("4/4=0.5 4/4", 7.5, 8)]
+    [InlineData("6/8=0.5 6/8", 5.5, 11)]
+    // The meter the range opens in is not the one the score counts in.
+    [InlineData("4/4 3/4", 4, 4)]
+    public void Start_ScoreWithOrWithoutAPickup_CountsInToItsFirstFullMeasure(
+        string measures, double expectedSeconds, int expectedClicks)
+    {
+        var time = new FakeTimeProvider();
+        var session = new PracticeSession(ScoresInMeters.Create(measures), time);
+
+        session.Start(TimeSpan.Zero);
+        time.Advance(TimeSpan.FromSeconds(expectedSeconds - 0.01));
+        session.Update();
+
+        Assert.Equal(expectedSeconds, session.PracticeAnchor.TotalSeconds, 6);
+        Assert.Equal(PracticeSessionState.CountingIn, session.State);
+        Assert.Equal((expectedClicks, expectedClicks), (session.CountInTicksDue, session.CountInTickCount));
+    }
+
+    /// <summary>The bar before a repeat sign is short by the pickup that the repeat goes back to: it starts on beat 1.</summary>
+    [Fact]
+    public void Start_ShortMeasureBeforeARepeat_IsNoPickup()
+    {
+        Score score = ScoresInMeters.Create("4/4=3 4/4");
+        score = score with
+        {
+            Measures = [score.Measures[0] with { RightBarline = new ScoreBarline(Repeat: ScoreRepeatDirection.Backward) }, score.Measures[1]],
+        };
+        var session = new PracticeSession(score, new FakeTimeProvider());
+
+        session.Start(TimeSpan.Zero);
+
+        Assert.Equal(TimeSpan.FromSeconds(4), session.PracticeAnchor);
     }
 
     private static Score CreateMelodyScore() =>

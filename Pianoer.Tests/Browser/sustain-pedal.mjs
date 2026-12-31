@@ -304,7 +304,7 @@ try {
     await chooseOption(card, "Note checking", "Pitch + hold");
     const taps = [c4, d4, e4, f4, g4, g4, g4, g4].map((note, index) => [note, index * beat + 30, 80]);
     const run = async (keys, pedals) => {
-        await page.getByRole("button", { name: /^(Start practice|Practice again)/ }).first().click();
+        await page.getByRole("button", { name: /^(Play along|Practice again)/ }).first().click();
         return await page.evaluate(played => window.playRun(played), [keys, pedals]);
     };
     const dry = await run(taps, []);
@@ -347,7 +347,7 @@ try {
 
     // The other staff of a timed run sounds the same, and the run is graded without it.
     await pickStaff("Practice staff", "Bass");
-    await card.getByRole("checkbox", { name: "Play other staff in timed practice" }).check();
+    await card.getByRole("checkbox", { name: "Hear other staff in Play along" }).check();
     for (const [isThroughout, expectedBeats] of [[true, pedalledThroughoutBeats], [false, lonePedalBeats]]) {
         await pedalThroughout.setChecked(isThroughout);
         await takeSoundLengths();

@@ -50,18 +50,87 @@ public sealed class ExerciseClickTests
         Assert.Equal(anchor, metronome.Grid?.Anchor);
     }
 
+    /// <summary>Its first click is at 10.05 s. A click on its way to a MIDI piano cannot be taken back, so it is not started again.</summary>
     [Fact]
-    public async Task StartAsync_BeatCount_ClicksOnlyThatManyBeats()
+    public async Task StartAsync_AnchorOnABeatOfTheLearnersMetronome_CountsItFromThereWithoutRestartingIt()
     {
         var audio = new FakeMetronomeAudio();
-        var click = new ExerciseClick(new BrowserMetronome(audio));
+        var metronome = new BrowserMetronome(audio);
+        var click = new ExerciseClick(metronome);
+        Score score = CreateScore(new TimeSignature(4, new NoteValue(4)), new Tempo(60));
+        await metronome.StartAsync(score.TimeSignature, score.Tempo, options: new MetronomeOptions { Volume = 0.3 });
+        TimeSpan firstBeat = TimeSpan.FromSeconds(16.05);
 
-        await click.StartAsync(
-            CreateScore(new TimeSignature(3, new NoteValue(4)), new Tempo(90)),
-            beatCount: 3);
+        await click.StartAsync(score, firstBeat);
 
         Assert.True(click.IsRunning);
-        Assert.Equal(3, audio.BeatCount);
+        Assert.Equal((1, 0), (audio.StartCount, audio.StopCount));
+        // The seventh click is beat 1 now. The measure it is counted from starts before it, as the click can still be ahead.
+        Assert.Equal(-2, audio.MovedDownbeat);
+        Assert.Equal(TimeSpan.FromSeconds(8.05), metronome.Grid?.Anchor);
+        Assert.Equal(0, metronome.Grid?.GetNearestBeatIndex(firstBeat) % 4);
+        await click.StopAsync();
+        Assert.Equal(1, audio.StopCount);
+    }
+
+    [Theory]
+    [InlineData(90, 1)]
+    [InlineData(60, 0)]
+    public async Task StartAsync_MetronomeAtAnotherTempoOrSilent_StartsTheClickOnTheKey(int metronomeTempo, double volume)
+    {
+        var audio = new FakeMetronomeAudio();
+        var metronome = new BrowserMetronome(audio);
+        var click = new ExerciseClick(metronome);
+        Score score = CreateScore(new TimeSignature(4, new NoteValue(4)), new Tempo(60));
+        await metronome.StartAsync(
+            score.TimeSignature, new Tempo(metronomeTempo), options: new MetronomeOptions { Volume = volume });
+
+        Assert.Null(click.GetHeardBeats(score));
+        await click.StartAsync(score, TimeSpan.FromSeconds(16.05));
+
+        Assert.Equal((2, (int?)null), (audio.StartCount, audio.MovedDownbeat));
+        Assert.Equal(TimeSpan.FromSeconds(16.05), metronome.Grid?.Anchor);
+    }
+
+    /// <summary>Alone, the count-in is as long as the run waits: in 3/4 with a pickup of one beat 1-2-3-1-2.</summary>
+    [Theory]
+    [InlineData("3/4 3/4", ExerciseMetronome.CountInOnly, 3, 1)]
+    [InlineData("3/4=1 3/4", ExerciseMetronome.CountInOnly, 5, 1)]
+    [InlineData("3/4=1 3/4", ExerciseMetronome.Off, 5, 0)]
+    public async Task StartScoreRunAsync_NoClickInTheRun_ClicksOrCountsOnlyTheCountIn(
+        string measures, ExerciseMetronome choice, int expectedClicks, double expectedVolume)
+    {
+        var audio = new FakeMetronomeAudio();
+        var metronome = new BrowserMetronome(audio);
+        var click = new ExerciseClick(metronome);
+
+        TimeSpan countInStart = await click.StartScoreRunAsync(ScoresInMeters.Create(measures), choice);
+
+        Assert.Equal(TimeSpan.FromSeconds(10.05), countInStart);
+        Assert.True(click.IsRunning);
+        Assert.Equal(expectedClicks, audio.BeatCount);
+        Assert.Equal(expectedVolume, audio.Volume);
+        Assert.Equal(expectedVolume > 0, metronome.IsSounding);
+        Assert.Null(audio.RunSections);
+    }
+
+    [Fact]
+    public async Task StartScoreRunAsync_On_ClicksTheCountInAndEveryMeasureInItsMeter()
+    {
+        var audio = new FakeMetronomeAudio();
+        var metronome = new BrowserMetronome(audio);
+        var click = new ExerciseClick(metronome);
+
+        TimeSpan countInStart = await click.StartScoreRunAsync(ScoresInMeters.Create("3/4=1 3/4 4/4"), ExerciseMetronome.On);
+
+        Assert.True(click.IsRunning);
+        Assert.Equal([0, 9], audio.RunSections!.Select(clicks => clicks.Section.Start.TotalSeconds));
+        // Two beats are left of the count-in's second measure when the pickup comes, and the piece goes on from there.
+        Assert.Equal(new TimeSignature(3, new NoteValue(4)), metronome.GetGridAt(countInStart + TimeSpan.FromSeconds(8))?.TimeSignature);
+        Assert.Equal(countInStart, metronome.GetGridAt(countInStart + TimeSpan.FromSeconds(8))?.Anchor);
+        Assert.Equal(countInStart + TimeSpan.FromSeconds(9), metronome.GetGridAt(countInStart + TimeSpan.FromSeconds(9))?.Anchor);
+        await click.StopAsync();
+        Assert.False(metronome.IsRunning);
     }
 
     [Fact]
@@ -207,9 +276,23 @@ public sealed class ExerciseClickTests
 
         internal int? BeatCount { get; private set; }
 
+        internal double? Volume { get; private set; }
+
+        internal IReadOnlyList<MetronomeClickSection>? RunSections { get; private set; }
+
+        internal int StartCount { get; private set; }
+
         internal int StopCount { get; private set; }
 
         internal double? SetVolume { get; private set; }
+
+        internal int? MovedDownbeat { get; private set; }
+
+        public ValueTask MoveMetronomeDownbeatAsync(int beats, CancellationToken cancellationToken = default)
+        {
+            MovedDownbeat = beats;
+            return ValueTask.CompletedTask;
+        }
 
         public ValueTask StartMetronomeAlongAsync(
             TimeSpan lead,
@@ -217,6 +300,18 @@ public sealed class ExerciseClickTests
             double volume,
             MetronomeTimbre timbre,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask<TimeSpan> StartMetronomeRunAsync(
+            TimeSpan lead,
+            IReadOnlyList<MetronomeClickSection> sections,
+            double volume,
+            MetronomeTimbre timbre,
+            CancellationToken cancellationToken = default)
+        {
+            RunSections = sections;
+            Volume = volume;
+            return ValueTask.FromResult(TimeSpan.FromSeconds(10) + lead);
+        }
 
         public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
             TimeSpan lead,
@@ -244,9 +339,11 @@ public sealed class ExerciseClickTests
             int? beatCount = null,
             CancellationToken cancellationToken = default)
         {
+            StartCount++;
             BeatDuration = beatDuration;
             BeatsPerMeasure = beatsPerMeasure;
             BeatCount = beatCount;
+            Volume = volume;
             return ValueTask.CompletedTask;
         }
 

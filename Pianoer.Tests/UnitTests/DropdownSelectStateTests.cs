@@ -8,7 +8,7 @@ public sealed class DropdownSelectStateTests
 {
     private static readonly DropdownOption[] Modes =
     [
-        new("PitchAndOrder", "Pitch only", "self-paced"),
+        new("PitchAndOrder", "Pitch only", "any timing"),
         new("RhythmOnly", "Rhythm only", "tap on any key"),
         new("PitchAndRhythm", "Pitch + rhythm", "on the beat"),
         new("PitchAndHold", "Pitch + hold", "written duration"),

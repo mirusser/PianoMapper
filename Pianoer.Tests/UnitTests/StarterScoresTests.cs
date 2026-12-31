@@ -253,7 +253,7 @@ public sealed class StarterScoresTests
                 GradingOptions.ForMode(mode, TimeSpan.FromMilliseconds(60)));
 
             Assert.All(Grade(NoteReadingMode.PitchAndHold).Events, graded => Assert.Equal(Verdict.Correct, graded.Verdict));
-            Assert.All(Grade(NoteReadingMode.Off).Events, graded => Assert.Equal(expectedVerdict, graded.Verdict));
+            Assert.All(Grade(NoteReadingMode.PitchHoldAndRhythm).Events, graded => Assert.Equal(expectedVerdict, graded.Verdict));
         }
     }
 

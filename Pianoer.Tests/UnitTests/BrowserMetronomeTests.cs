@@ -301,6 +301,9 @@ public sealed class BrowserMetronomeTests
         /// <summary>What happens on the page while the audio engine starts the click.</summary>
         internal Action? Starting { get; init; }
 
+        public ValueTask MoveMetronomeDownbeatAsync(int beats, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+
         public ValueTask StartMetronomeAlongAsync(
             TimeSpan lead,
             IReadOnlyList<MetronomeClickSection> sections,
@@ -313,6 +316,20 @@ public sealed class BrowserMetronomeTests
             Volume = volume;
             Timbre = timbre;
             return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<TimeSpan> StartMetronomeRunAsync(
+            TimeSpan lead,
+            IReadOnlyList<MetronomeClickSection> sections,
+            double volume,
+            MetronomeTimbre timbre,
+            CancellationToken cancellationToken = default)
+        {
+            Lead = lead;
+            Sections = sections;
+            Volume = volume;
+            Timbre = timbre;
+            return ValueTask.FromResult(CurrentTime + lead);
         }
 
         public async ValueTask<TimeSpan> StartMetronomeAheadAsync(

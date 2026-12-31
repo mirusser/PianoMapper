@@ -54,12 +54,14 @@ internal sealed class BrowserPracticeCoordinator(IBrowserScoreAudio audio, NoteT
 
     internal int CountInTicksDue => session?.CountInTicksDue ?? 0;
 
+    internal int CountInTickCount => session?.CountInTickCount ?? 0;
+
     internal TimeSpan CurrentTime { get; private set; }
 
     /// <summary>
-    /// Starts a run of <paramref name="score"/> one measure after the audio-clock time <paramref name="startCountIn"/>
-    /// returns: the first count-in click, which it starts. It is asked for last, as preparing a long score takes longer
-    /// than the click is scheduled ahead.
+    /// Starts a run of <paramref name="score"/>. Its count-in starts at the audio-clock time that
+    /// <paramref name="startCountIn"/> returns: that of the first click, which it starts. It is asked for last, as preparing a
+    /// long score takes longer than the click is scheduled ahead.
     /// </summary>
     internal async ValueTask StartAsync(
         Score score,

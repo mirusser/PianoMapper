@@ -29,6 +29,17 @@ export function startPendulum(sections) {
     settle();
 }
 
+// Counts the measures from another beat, `beats` after the first one. The arm swings on as it did.
+export function movePendulumDownbeat(beats) {
+    if (metronome) {
+        const [section] = metronome;
+        section.anchorSeconds += beats * section.secondsPerBeat;
+        section.startSeconds = section.anchorSeconds;
+        section.firstBeatIndex -= beats;
+        section.swingsBefore += beats / getClicksPerSwing(section);
+    }
+}
+
 export function stopPendulum() {
     if (metronome) {
         metronome = null;

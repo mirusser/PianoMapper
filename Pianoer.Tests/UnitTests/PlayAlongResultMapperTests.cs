@@ -106,15 +106,37 @@ public sealed class PlayAlongResultMapperTests
     public void Map_ChordPrompt_GroupsMembersAndReportsTheWorstOnset()
     {
         ScoreEvent[] events = [Event(C4, 0), Event(E4, 0)];
-        PerformedNote[] performed = [Played(C4, 0), Played(E4, 130)];
+        PerformedNote[] performed = [Played(C4, 0), Played(E4, 170)];
 
         PlayAlongOutcome outcome = Map(events, performed, NoteReadingMode.PitchAndRhythm);
 
         NoteReadingPromptResult result = Assert.Single(outcome.PromptResults);
         Assert.Equal([C4, E4], result.ExpectedPitches.ToArray());
         Assert.Equal(Verdict.Late, result.OnsetVerdict);
-        Assert.Equal(TimeSpan.FromMilliseconds(130), result.OnsetDeviation);
+        Assert.Equal(TimeSpan.FromMilliseconds(170), result.OnsetDeviation);
         Assert.True(result.IsPitchFirstTryCorrect);
+    }
+
+    /// <summary>As in <see cref="NoteReadingSession"/>: a chord is on time, or late, as a whole, with its first key.</summary>
+    [Theory]
+    [InlineData(0, Verdict.Correct, 0)]
+    [InlineData(80, Verdict.Late, 1)]
+    [InlineData(-80, Verdict.Early, 1)]
+    public void Map_ChordKeysShortlyAfterEachOther_AreGradedAsOneWithTheFirst(
+        int firstKey,
+        Verdict expectedVerdict,
+        int expectedMistakes)
+    {
+        ScoreEvent[] events = [Event(C4, 0), Event(D4, 0), Event(E4, 0)];
+        PerformedNote[] performed = [Played(E4, firstKey), Played(D4, firstKey + 70), Played(C4, firstKey + 140)];
+
+        PlayAlongOutcome outcome = Map(events, performed, NoteReadingMode.PitchAndRhythm);
+
+        NoteReadingPromptResult result = Assert.Single(outcome.PromptResults);
+        Assert.Equal(3, outcome.VerdictCounts[expectedVerdict]);
+        Assert.Equal(expectedVerdict, result.OnsetVerdict);
+        Assert.Equal(TimeSpan.FromMilliseconds(firstKey), result.OnsetDeviation);
+        Assert.Equal(expectedMistakes, result.WrongAttemptCount);
     }
 
     [Fact]

@@ -182,7 +182,7 @@ try {
     await choose("Practice", "Range", /^One octave/);
     await choose("Practice", "Pattern", /interval/i);
     await choose("Practice", "Interval", /./);
-    await choose("Practice", "Length", /^16 notes/);
+    await choose("Practice", "Length", /^32 notes/);
     await choose("Practice", "Mode", /^Pitch \+ rhythm/);
     await choose("Practice", "Pacing", /^Play along/);
     await choose("Practice", "Rhythm", /3\/4/);
@@ -253,13 +253,14 @@ try {
     await choose("Loaded score", "Playback staff", /^Treble/);
     await tick("Staff", "Metronome");
     await tick("Loaded score", "Play with click");
+    await choose("Loaded score", "Metronome", /^Count-in only/);
     await tick("Staff", "Metronome");
     await tick("Loaded score", "Follow repeats and jumps");
     await choose("Loaded score", "Note checking", /^Pitch \+ hold with cursor/);
     await choose("Loaded score", "Practice staff", /^Bass/);
-    await tick("Loaded score", "Play other staff");
+    await tick("Loaded score", "Hear other staff");
     await choose("Loaded score", "Other staff volume", /^Quiet/);
-    await tick("Loaded score", "Repeat passage when correct");
+    await tick("Loaded score", "Repeat passage");
     await type("Timing", "Tempo (BPM)", 61);
     const changedWithScore = await readShown(["Staff", "Loaded score"]);
     assertEveryChoiceChanged(firstWithScore, changedWithScore);

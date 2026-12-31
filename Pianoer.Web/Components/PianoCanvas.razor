@@ -103,12 +103,12 @@
                 @if (IsScoreView && PrimaryScoreRangeLabel is not null)
                 {
                     <div class="score-row-label @(GetCurrentRowClass(PrimaryScoreRowStatus))">
-                        <span><span class="score-row-label-spoken">Measures </span>@PrimaryScoreRangeLabel</span>
+                        <span><span class="score-row-label-spoken">Measures </span>@PrimaryScoreRangeLabel@if (RunBar?.Progress is { } result) {<span class="score-row-result" aria-hidden="true">@result</span>}</span>
                         @if (TimingGauge is not null)
                         {
                             <TimingGauge State="@TimingGauge" />
                         }
-                        @if (PrimaryScoreRowStatus is not null && !ShowsAutoNextCountdown)
+                        @if (PrimaryScoreRowStatus is not null && !ShowsAutoNextCountdown && PracticeMeasuresLabel is null)
                         {
                             <span class="score-row-status">@PrimaryScoreRowStatus</span>
                         }
@@ -124,15 +124,21 @@
                     </canvas>
                     <div @ref="scoreCursorElement" class="score-playback-cursor @(IsLightMode ? "score-playback-cursor-light" : null)" aria-hidden="true"></div>
                 </div>
-                @* The countdown changes every second, so a screen reader is told once what starts by itself. *@
+                @* The countdown changes every second, so a screen reader is told once what starts by itself, and the button's name
+                   leaves it out. *@
                 <span class="score-auto-next-announcement" role="status">@(ShowsAutoNextCountdown
                     ? $"{AutoNextLabel} in {AutoNextSeconds} {(AutoNextSeconds == 1 ? "second" : "seconds")}" : null)</span>
                 @if (ShowsAutoNextCountdown)
                 {
-                    <div class="score-auto-next-countdown" aria-hidden="true">
-                        <span class="score-auto-next-timer">@AutoNextSecondsRemaining</span>
-                        <span>@AutoNextLabel in @AutoNextSecondsRemaining s</span>
-                    </div>
+                    <button type="button" class="score-sheet-pill score-auto-next-countdown" @onclick="OnStayHere">
+                        <span class="score-auto-next-timer" aria-hidden="true">@AutoNextSecondsRemaining</span>
+                        <span aria-hidden="true">@AutoNextLabel in @AutoNextSecondsRemaining s</span>
+                        <strong>Stay here</strong>
+                    </button>
+                }
+                else if (PracticeMeasuresLabel is not null)
+                {
+                    <button type="button" class="score-sheet-pill" @onclick="OnPracticeMeasures">@PracticeMeasuresLabel</button>
                 }
                 <div class="score-row" hidden="@(!HasSecondaryRow)">
                     @if (SecondaryScoreRangeLabel is not null)
@@ -493,6 +499,17 @@
     /// <summary>Whether the countdown restarts the exercise on the staff instead of starting the next one.</summary>
     [Parameter]
     public bool AutoRestart { get; set; }
+
+    /// <summary>The learner stops the countdown.</summary>
+    [Parameter]
+    public EventCallback OnStayHere { get; set; }
+
+    /// <summary>The offer to practice the measures of a score that went wrong, e.g. "Practice measures 3–4"; null for none.</summary>
+    [Parameter]
+    public string? PracticeMeasuresLabel { get; set; }
+
+    [Parameter]
+    public EventCallback OnPracticeMeasures { get; set; }
 
     /// <summary>The learner's latest note timings for a beat-graded wait-for-me exercise; null shows no gauge.</summary>
     [Parameter]

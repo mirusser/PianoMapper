@@ -914,7 +914,7 @@ public static partial class SightReadingExerciseComposer
                 GetKeySignatureAlter(pitch.Letter, keyFifths),
                 pitch.Octave))
             .ToArray();
-        return new PresetPalette(scale, MaxDiatonicLeapWithOccasionalSkips, RequiredGroups: [], keyFifths);
+        return new PresetPalette(scale, MaxDiatonicLeapWithOccasionalSkips, RequiredGroups: [], keyFifths, KeyNote: tonicLetter);
     }
 
     /// <summary>
@@ -1011,25 +1011,64 @@ public static partial class SightReadingExerciseComposer
         switch (options.Motion)
         {
             case SightReadingMotion.Melodic:
-                return ComposePhrases(
+                return ComposeLine(
                     presetPalette,
-                    pitchCount,
-                    random,
-                    (length, starts) => ComposeMelodicPitches(presetPalette, length, random, starts));
-            case SightReadingMotion.Intervallic:
-                return ComposePhrases(
-                    presetPalette,
-                    pitchCount,
-                    random,
-                    (length, starts) => ComposeIntervallicPitches(
+                    endsOnKeyNote: true,
+                    () => ComposePhrases(
                         presetPalette,
-                        length,
+                        pitchCount,
                         random,
-                        options.IntervalSteps,
-                        starts));
+                        (length, starts) => ComposeMelodicPitches(presetPalette, length, random, starts)));
+            case SightReadingMotion.Intervallic:
+                return ComposeLine(
+                    presetPalette,
+                    endsOnKeyNote: false,
+                    () => ComposePhrases(
+                        presetPalette,
+                        pitchCount,
+                        random,
+                        (length, starts) => ComposeIntervallicPitches(
+                            presetPalette,
+                            length,
+                            random,
+                            options.IntervalSteps,
+                            starts)));
         }
 
-        return ComposeRandomPitches(presetPalette, pitchCount, random, noteWeights, staff, otherHand, options.Strategy);
+        Pitch[] ComposeRandom() =>
+            ComposeRandomPitches(presetPalette, pitchCount, random, noteWeights, staff, otherHand, options.Strategy);
+
+        // A drill of weak notes asks for those alone.
+        return options.Strategy == SightReadingGenerationStrategy.WeaknessFirst
+            ? ComposeRandom()
+            : ComposeLine(presetPalette, endsOnKeyNote: false, ComposeRandom);
+    }
+
+    /// <summary>
+    /// How often a line is drawn before one is taken that lacks something. About one melodic line in thirty has it all in the
+    /// hardest case, eight notes of D major, so a melody never gets there. Lines of a fixed interval can: fourths from F♯ do not
+    /// reach C♯.
+    /// </summary>
+    private const int MaximumLineAttempts = 1000;
+
+    /// <summary>
+    /// Draws lines until one has every sharp or flat of its key signature, which are what the key is practised for, and, for a
+    /// melody, comes home to the key note. Drawing whole lines again keeps the steps, skips and turns of each as they are.
+    /// </summary>
+    private static Pitch[] ComposeLine(PresetPalette presetPalette, bool endsOnKeyNote, Func<Pitch[]> composeLine)
+    {
+        Pitch[] signature = presetPalette.Pitches.Where(pitch => pitch.Alter != 0).DistinctBy(pitch => pitch.Letter).ToArray();
+        Pitch[] line = composeLine();
+        for (int attempt = 1; attempt < MaximumLineAttempts && !IsFinished(line); attempt++)
+        {
+            line = composeLine();
+        }
+
+        return line;
+
+        bool IsFinished(Pitch[] drawn) =>
+            (!endsOnKeyNote || drawn[^1].Letter == presetPalette.KeyNote) &&
+            signature.All(altered => drawn.Any(pitch => pitch.Letter == altered.Letter));
     }
 
     /// <summary>
@@ -1559,15 +1598,16 @@ public static partial class SightReadingExerciseComposer
     /// <summary>
     /// A preset's pitch palette, its maximum allowed diatonic leap between consecutive prompts, any groups of
     /// pitches that must each contribute at least one appearance (e.g. ledger lines requires one prompt below the
-    /// staff and one above), the key signature its pitches are spelled against, and, for the accidentals preset only,
-    /// which of its pitches are altered (that preset picks its notes by <see cref="ComposeAccidentalPitches"/>).
+    /// staff and one above), the key signature its pitches are spelled against, for the accidentals preset only which of its
+    /// pitches are altered (that preset picks its notes by <see cref="ComposeAccidentalPitches"/>), and the key note.
     /// </summary>
     private sealed record PresetPalette(
         IReadOnlyList<Pitch> Pitches,
         int MaxDiatonicLeap,
         IReadOnlyList<IReadOnlyList<Pitch>> RequiredGroups,
         int KeyFifths,
-        IReadOnlyList<Pitch>? AlteredPitches = null);
+        IReadOnlyList<Pitch>? AlteredPitches = null,
+        NoteLetter KeyNote = NoteLetter.C);
 
     /// <summary>
     /// One event (a note to be pitched, or a rest) within a rhythm pattern's fixed measure template.

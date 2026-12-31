@@ -541,7 +541,7 @@ public sealed class SightReadingExercisePanelTests
         Assert.DoesNotContain("<select", html, StringComparison.Ordinal);
     }
 
-    /// <summary>The closed lists show the short name only; a hint such as "self-paced" is for the open list.</summary>
+    /// <summary>The closed lists show the short name only; a hint such as "any timing" is for the open list.</summary>
     [Theory]
     [InlineData("Range", "Five notes")]
     [InlineData("Interval", "Thirds")]

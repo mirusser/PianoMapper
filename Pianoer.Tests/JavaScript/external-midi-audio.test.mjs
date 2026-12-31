@@ -12,6 +12,7 @@ import {
     initialize,
     isMidiSoundWaiting,
     liftPedal,
+    moveMetronomeDownbeat,
     noteOff,
     noteOn,
     scheduleScore,
@@ -21,6 +22,7 @@ import {
     startMetronome,
     startMetronomeAhead,
     startMetronomeAlong,
+    startMetronomeRun,
     stopMetronome,
     stopScore,
 } from "../../Pianoer.Web/wwwroot/js/audio.js";
@@ -616,6 +618,42 @@ test("a metronome started along a run clicks the run's next beats, none of them 
     });
 });
 
+test("a repeated passage is counted in on the next pulse of the click that is still going", async () => {
+    await withExternalMidiMetronome(async ({ holdTasks, elapse }) => {
+        await setSoundSource("synth");
+        const tasks = holdTasks();
+        const start = async (beatsPerMeasure, groupStartBeatIndices) => {
+            createdClicks.length = 0;
+            const starting = startMetronomeRun(0.05, [
+                { startSeconds: 0, anchorSeconds: 0, secondsPerBeat: 0.1, beatsPerMeasure, groupStartBeatIndices },
+            ], 1, "sine");
+            for (let task = 0; task < 3; task++) {
+                await settleMicrotasks();
+                tasks.shift()();
+            }
+
+            return Number((await starting).toFixed(6));
+        };
+        const clicks = () => createdClicks.map(click => [Number(click.startTime.toFixed(6)), click.frequency]);
+
+        // It is 2 s, and nothing clicks yet.
+        assert.equal(await start(4, [0]), 2.05);
+        assert.deepEqual(clicks(), [[2.05, 1760], [2.15, 1320]]);
+
+        // A click as close as the FP-10's lead may be on the port already, so the next pass starts one later.
+        assert.equal(await start(6, [0, 3]), 2.15);
+        assert.deepEqual(clicks(), [[2.15, 1760]]);
+
+        // In 6/8 it starts on a dotted quarter.
+        elapse(20);
+        lastCreatedAudioContext.currentTime = 2.02;
+        assert.equal(await start(6, [0, 3]), 2.45);
+        stopMetronome();
+        assert.equal(await start(4, [0]), 2.07);
+        stopMetronome();
+    });
+});
+
 test("a score's click starts with its first notes, on their anchor, once the audio clock is fresh", async () => {
     await withExternalMidiMetronome(async ({ holdTasks, elapse }) => {
         await setSoundSource("synth");
@@ -886,6 +924,32 @@ test("a silenced metronome drops the clicks it has scheduled, and sounds again o
     });
 });
 
+test("a practice run counts the running metronome from another beat without moving, repeating or dropping a click", async () => {
+    await withExternalMidiMetronome(async ({ output, elapse, runIntervals }) => {
+        output.state = "disconnected";
+        const metronome = showMetronome();
+        const goTo = seconds => {
+            elapse((seconds - lastCreatedAudioContext.currentTime) * 1000);
+            lastCreatedAudioContext.currentTime = seconds;
+            runIntervals();
+        };
+        createdClicks.length = 0;
+        startMetronome(2.05, 0.5, 4);
+        goTo(2.4);
+        goTo(2.9);
+
+        // The third click, at 3.05 s, is on its way as the learner plays the first note.
+        moveMetronomeDownbeat(-2);
+        [3.4, 3.9, 4.4, 4.9].forEach(goTo);
+
+        assert.deepEqual(
+            createdClicks.map(click => [click.startTime.toFixed(2), click.frequency]),
+            [["2.05", 1760], ["2.55", 1320], ["3.05", 1320], ["3.55", 1320], ["4.05", 1320], ["4.55", 1320], ["5.05", 1760]]);
+        drawFrame(8051);
+        assert.equal(metronome.dataset.beat, "downbeat");
+    });
+});
+
 test("a metronome started silent makes no sound until it is given a volume, and only for the beats it has left", async () => {
     await withExternalMidiMetronome(async ({ output }) => {
         output.state = "disconnected";
@@ -1015,6 +1079,7 @@ async function withExternalMidiMetronome(run) {
         onstatechange: null,
     };
     const timers = createFakeTimers();
+    let interval;
     let pageTime = 5000;
     const originalSetTimeout = globalThis.setTimeout;
     const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
@@ -1044,7 +1109,8 @@ async function withExternalMidiMetronome(run) {
             AudioContext: FakeAudioContext,
             clearInterval() {},
             clearTimeout: timers.clear,
-            setInterval() {
+            setInterval(callback) {
+                interval = callback;
                 return 1;
             },
             setTimeout: timers.set,
@@ -1061,6 +1127,7 @@ async function withExternalMidiMetronome(run) {
             elapse(milliseconds) {
                 pageTime += milliseconds;
             },
+            runIntervals: () => interval(),
             // Holds back the page's next tasks, for the test to run one at a time.
             holdTasks() {
                 const tasks = [];

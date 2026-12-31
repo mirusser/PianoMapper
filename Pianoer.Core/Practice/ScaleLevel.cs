@@ -2,8 +2,16 @@ using Pianoer.Music;
 
 namespace Pianoer.Practice;
 
-/// <summary>One octave of a guided scale, up and down at the learner's own pace.</summary>
-public sealed record ScaleLevel(int Number, string Name, Scale Scale, ScaleHands Hands) : ExerciseLevel(Number, Name)
+/// <summary>One octave of a guided scale, up and down at the learner's own pace or on a steady beat.</summary>
+public sealed record ScaleLevel(
+    int Number,
+    string Name,
+    Scale Scale,
+    ScaleHands Hands,
+    NoteReadingMode Mode = NoteReadingMode.PitchAndOrder,
+    int? StartTempoPulsesPerMinute = null,
+    int? MaximumTempoPulsesPerMinute = null)
+    : ExerciseLevel(Number, Name, Mode, StartTempoPulsesPerMinute, MaximumTempoPulsesPerMinute)
 {
     private const int AnyTempo = SightReadingExerciseOptions.MinimumTempoPulsesPerMinute;
 
@@ -20,7 +28,7 @@ public sealed record ScaleLevel(int Number, string Name, Scale Scale, ScaleHands
     public override bool Matches(SightReadingSessionSummary run) =>
         run.CanBeMatchedToLevel() &&
         run.PresetId == Scale.Id &&
-        run.Mode == NoteReadingMode.PitchAndOrder &&
+        run.Mode == Mode &&
         run.PromptCount == expected.Value.PromptCount &&
         run.PitchAttempts.Count == expected.Value.Attempts.Count &&
         run.PitchAttempts.All(attempt => expected.Value.Attempts.GetValueOrDefault(attempt.Pitch) == attempt.AttemptCount);

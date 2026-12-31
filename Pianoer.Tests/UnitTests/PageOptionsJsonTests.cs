@@ -8,9 +8,9 @@ namespace Pianoer.Tests.UnitTests;
 
 public sealed class PageOptionsJsonTests
 {
-    /// <summary>Plain notation: the learner turns on the hints they want.</summary>
+    /// <summary>Plain notation: the learner turns on the hints they want. The fingers of a scale or chord are part of it.</summary>
     [Fact]
-    public void NewPage_StaffView_HasOnlyTheMetronomeOnAtNinetyBeatsPerMinute()
+    public void NewPage_StaffView_HasOnlyTheMetronomeAndGuidedFingeringOnAtNinetyBeatsPerMinute()
     {
         var options = new PageOptions();
 
@@ -19,6 +19,7 @@ public sealed class PageOptionsJsonTests
         Assert.False(options.SimpleNoteNames);
         Assert.False(options.ShowBeatLines);
         Assert.False(options.ShowFingerings);
+        Assert.True(options.ShowGuidedFingerings);
         Assert.False(options.SimpleFingerings);
         Assert.False(options.ShowNoteLengths);
         Assert.False(options.FixedStaffHeight);
@@ -41,6 +42,17 @@ public sealed class PageOptionsJsonTests
         Assert.True(options.ShowFingerings);
         Assert.False(options.FixedStaffHeight);
         Assert.Equal(new Music.Tempo(120), options.Tempo);
+    }
+
+    /// <summary>Every option was stored with the others, so a stored length or an unticked Fingering says nothing about scales.</summary>
+    [Fact]
+    public void Parse_OptionsStoredBeforeGuidedFingering_KeepTheLengthAndShowTheFingersOfScalesAndChords()
+    {
+        PageOptions options = PageOptionsJson.Parse("""{"ShowFingerings":false,"Exercise":{"PromptCount":64}}""");
+
+        Assert.False(options.ShowFingerings);
+        Assert.True(options.ShowGuidedFingerings);
+        Assert.Equal(64, options.Exercise.PromptCount);
     }
 
     [Fact]

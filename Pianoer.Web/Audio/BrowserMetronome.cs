@@ -24,7 +24,7 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
     /// </summary>
     internal Func<bool> IsSilenced { get; set; } = static () => false;
 
-    internal bool IsSounding => IsRunning && !IsSilenced();
+    internal bool IsSounding => IsRunning && GetAudibleVolume() > 0;
 
     /// <summary>Starts the click a moment from now, on the anchor the audio engine picks for its first beat.</summary>
     internal async ValueTask StartAsync(
@@ -98,6 +98,24 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
         await RefreshSoundAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Starts the click of a practice run of <paramref name="score"/>, from its count-in to its end, and returns the audio-clock
+    /// time of its first beat.
+    /// </summary>
+    internal async ValueTask<TimeSpan> StartRunAsync(Score score, CancellationToken cancellationToken = default)
+    {
+        var options = new MetronomeOptions();
+        TimeSpan countInStart = await audio.StartMetronomeRunAsync(
+            SchedulingLead,
+            CreateClickSections(ScoreMeters.GetRunMetronomeSections(score, TimeSpan.Zero), options),
+            TakeSound(options.Volume, options.Timbre),
+            options.Timbre,
+            cancellationToken);
+        sections = ScoreMeters.GetRunMetronomeSections(score, countInStart);
+        await RefreshSoundAsync(cancellationToken);
+        return countInStart;
+    }
+
     /// <summary>The beats that click at <paramref name="time"/>, or null while the metronome is stopped.</summary>
     internal MetronomeGrid? GetGridAt(TimeSpan time) =>
         sections.LastOrDefault(section => section.Start <= time)?.Grid ?? Grid;
@@ -117,6 +135,20 @@ internal sealed class BrowserMetronome(IBrowserMetronomeAudio audio)
 
     internal void FollowScoreClick(Score score, TimeSpan anchor) =>
         sections = ScoreMeters.GetMetronomeSections(score, anchor);
+
+    /// <summary>
+    /// Counts the measures of the running metronome from the beat at <paramref name="time"/>. The clicks go on where they are:
+    /// started again, one that is on its way to a MIDI piano would sound twice.
+    /// </summary>
+    internal async ValueTask MoveDownbeatAsync(TimeSpan time, CancellationToken cancellationToken = default)
+    {
+        MetronomeGrid grid = Grid ?? throw new InvalidOperationException("The metronome is not running.");
+        int beatsPerMeasure = grid.TimeSignature.Numerator;
+        // Up to a measure back, as the beat itself can still be ahead, where nothing clicks yet.
+        int beats = (int)(grid.GetNearestBeatIndex(time) % beatsPerMeasure) - beatsPerMeasure;
+        await audio.MoveMetronomeDownbeatAsync(beats, cancellationToken);
+        SetGrid(grid with { Anchor = grid.GetBeatTime(beats) });
+    }
 
     internal async ValueTask StopAsync(CancellationToken cancellationToken = default)
     {

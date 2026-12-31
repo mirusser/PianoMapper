@@ -26,7 +26,7 @@
                 <text>
                     Complete: @Presentation.FirstTryCorrectCount of @Presentation.CompletedPromptCount first-try correct
                     (@Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)%),
-                    @Presentation.WrongAttemptCount mistake(s), @Presentation.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed.
+                    @SightReadingLabels.Count(Presentation.WrongAttemptCount, "mistake"), @Presentation.ElapsedTime.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed.
                     @if (ShowsTimingBreakdown)
                     {
                         <text> (@TimingBreakdown)</text>
@@ -47,7 +47,7 @@
                 <span>
                     Progress: @Presentation.CompletedPromptCount of @Presentation.PromptCount @PromptUnit ·
                     @Presentation.FirstTryAccuracyPercent.ToString("F1", CultureInfo.InvariantCulture)% first-try accuracy ·
-                    @Presentation.WrongAttemptCount mistake(s)
+                    @SightReadingLabels.Count(Presentation.WrongAttemptCount, "mistake")
                     @if (ShowsTimingBreakdown)
                     {
                         <text> · @TimingBreakdown</text>

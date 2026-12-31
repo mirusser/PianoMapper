@@ -58,7 +58,7 @@ public sealed class SightReadingLabelsTests
     [Fact]
     public void Hints_ForTheListsSecondLine_KeepTheirWording()
     {
-        Assert.Equal("self-paced", SightReadingLabels.ModeHint(NoteReadingMode.PitchAndOrder));
+        Assert.Equal("any timing", SightReadingLabels.ModeHint(NoteReadingMode.PitchAndOrder));
         Assert.Equal("waits for you to play", SightReadingLabels.PacingHint(ExercisePacing.WaitForMe));
         Assert.Equal("keeps going, grades missed and extra notes", SightReadingLabels.PacingHint(ExercisePacing.PlayAlong));
         Assert.Equal("dotted half, quarter rest", SightReadingLabels.RhythmPresetHint(SightReadingRhythmPreset.ThreeFour));
@@ -285,6 +285,14 @@ public sealed class SightReadingLabelsTests
     }
 
     [Fact]
+    public void DescribeLevelProgress_OneSession_IsNotCounted()
+    {
+        var progress = new LevelProgress(ExerciseLevelCatalog.NoteReadingLevels[0], LevelStatus.Recommended, Runs(1), 88, null, null);
+
+        Assert.EndsWith("88% over your last session", SightReadingLabels.DescribeLevelProgress(progress), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DescribeLevelProgress_RecommendedTimedLevel_MentionsTheRecommendedTempoInItsUnit()
     {
         NoteReadingLevel simple = ExerciseLevelCatalog.NoteReadingLevels.First(level => level.RhythmPreset == SightReadingRhythmPreset.Basic);
@@ -335,8 +343,8 @@ public sealed class SightReadingLabelsTests
     [InlineData(1, "Five notes", "Treble")]
     [InlineData(3, "Five notes", "Grand staff")]
     [InlineData(7, "Rhythm only", "Quarter notes")]
-    [InlineData(18, "Five notes", "Pitch + hold + rhythm · Basic 4/4")]
-    [InlineData(22, "Five notes", "Grand staff · Hands together")]
+    [InlineData(19, "Five notes", "Treble · Pitch + hold + rhythm · Basic 4/4")]
+    [InlineData(24, "Five notes", "Grand staff · Hands together")]
     public void DescribeLevel_SplitsTheNameAndLeavesOutPitchOnly(int number, string expectedName, string expectedDetails)
     {
         NoteReadingLevel level = ExerciseLevelCatalog.NoteReadingLevels.Single(level => level.Number == number);
@@ -352,21 +360,21 @@ public sealed class SightReadingLabelsTests
             SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ScaleLevels[2]));
         Assert.Equal(
             new SessionDescription("A minor", "i–iv–V–i · Both\u00a0hands"),
-            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[6]));
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[9]));
         Assert.Equal(
             new SessionDescription("C major", "Inversions · Right\u00a0hand"),
             SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[3]));
         Assert.Equal(
             new SessionDescription("C major", "I–IV–V–I · Arpeggios · Both\u00a0hands"),
-            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[14]));
+            SightReadingLabels.DescribeLevel(ExerciseLevelCatalog.ChordLevels[18]));
     }
 
     [Fact]
     public void LevelExercise_AwayFromItsPath_SaysWhichLevelsAreScales()
     {
         Assert.Equal("C major scale · Both hands, divergent", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ScaleLevels[2]));
-        Assert.Equal("G major · I–V–vi–IV · Both hands", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ChordLevels[11]));
-        Assert.Equal("G major · Treble · Pitch only", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.NoteReadingLevels[11]));
+        Assert.Equal("G major · I–V–vi–IV · Both hands", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.ChordLevels[15]));
+        Assert.Equal("G major · Treble · Pitch only", SightReadingLabels.LevelExercise(ExerciseLevelCatalog.NoteReadingLevels[12]));
     }
 
     [Fact]
@@ -541,11 +549,21 @@ public sealed class SightReadingLabelsTests
     }
 
     [Theory]
-    [InlineData(NoteReadingMode.PitchHoldAndRhythm, "pitch 7 of 8 first-try · 3 timing mistake(s)")]
-    [InlineData(NoteReadingMode.RhythmOnly, "3 timing mistake(s)")]
-    public void DescribeTimingBreakdown_LeavesOutPitchThatWasNotGraded(NoteReadingMode mode, string expected)
+    [InlineData(NoteReadingMode.PitchHoldAndRhythm, 3, "pitch 7 of 8 first-try · 3 timing mistakes")]
+    [InlineData(NoteReadingMode.RhythmOnly, 3, "3 timing mistakes")]
+    [InlineData(NoteReadingMode.RhythmOnly, 1, "1 timing mistake")]
+    public void DescribeTimingBreakdown_LeavesOutPitchThatWasNotGraded(NoteReadingMode mode, int timingMistakes, string expected)
     {
-        Assert.Equal(expected, SightReadingLabels.DescribeTimingBreakdown(mode, 7, 8, 3));
+        Assert.Equal(expected, SightReadingLabels.DescribeTimingBreakdown(mode, 7, 8, timingMistakes));
+    }
+
+    [Theory]
+    [InlineData(0, "0 mistakes")]
+    [InlineData(1, "1 mistake")]
+    [InlineData(2, "2 mistakes")]
+    public void Count_OneOrMore_UsesTheSingularForOne(int count, string expected)
+    {
+        Assert.Equal(expected, SightReadingLabels.Count(count, "mistake"));
     }
 
     [Theory]

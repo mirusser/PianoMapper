@@ -37,7 +37,7 @@ public static class ChordExerciseComposer
 
     /// <summary>
     /// The chords in order, e.g. "C major → F major". Inversions are chord symbols, "C → C/E → C/G": the note after the
-    /// slash is the lowest one.
+    /// slash is the lowest one, which is the root where the left hand plays it.
     /// </summary>
     public static string DescribeChords(ChordExerciseOptions options)
     {
@@ -46,7 +46,8 @@ public static class ChordExerciseComposer
         return string.Join(" → ", GetSteps(options.Pattern).Select(step =>
         {
             Pitch root = GetRoot(options.Key, step.Degree, octave, keyFifths);
-            if (!IsInversions(options.Pattern))
+            if (!IsInversions(options.Pattern) && options is not
+                { Pattern: ChordExercisePattern.MajorCadenceNearestKeys, IsGrandStaff: false })
             {
                 return $"{FormatPitchClass(root)} {step.Quality.ToString().ToLowerInvariant()}";
             }
@@ -65,6 +66,7 @@ public static class ChordExerciseComposer
     private static string GetChordsTitle(ChordExerciseOptions options) => options.Pattern switch
     {
         ChordExercisePattern.MajorCadence => $"{options.Key.TonicName} major · I–IV–V–I",
+        ChordExercisePattern.MajorCadenceNearestKeys => $"{options.Key.TonicName} major · I–IV–V–I · Nearest keys",
         ChordExercisePattern.MinorCadence => $"{options.Key.TonicName} minor · i–iv–V–i",
         ChordExercisePattern.PopProgression => $"{options.Key.TonicName} major · I–V–vi–IV",
         ChordExercisePattern.MajorInversions => $"{options.Key.TonicName} major · Inversions",
@@ -76,12 +78,20 @@ public static class ChordExerciseComposer
     {
         int keyFifths = GetKeyFifths(options);
         int octave = GetOctave(options);
-        Pitch[][] triads = GetSteps(options.Pattern)
-            .Select(step => SpellTriad(GetRoot(options.Key, step.Degree, octave, keyFifths), step))
-            .ToArray();
-        IReadOnlyDictionary<Pitch, int> bassFingers = GetBassFingers(triads.Select(GetBassNote));
+        ChordStep[] steps = GetSteps(options.Pattern);
+        Pitch[] roots = [.. steps.Select(step => GetRoot(options.Key, step.Degree, octave, keyFifths))];
+        // An inversion of IV or V lies next to the tonic chord when it stands on the root below the tonic.
+        Pitch[][] triads = [.. steps.Zip(roots, (step, root) =>
+            SpellTriad(step.Inversion > 0 && root.DiatonicIndex > roots[0].DiatonicIndex ? ShiftOctaves(root, -1) : root, step))];
+        // The lowest note of all decides the inversion, so the left hand doubles the lowest one of an inverted tonic chord. In a
+        // progression it plays the roots.
+        Pitch[] bassNotes =
+        [
+            .. triads.Zip(roots, (triad, root) => ShiftOctaves(IsInversions(options.Pattern) ? triad[0] : root, -1)),
+        ];
+        IReadOnlyDictionary<Pitch, int> bassFingers = GetBassFingers(bassNotes);
         ScoreMeasure[] measures = triads
-            .Select((triad, index) => CreateMeasure(options, triad, bassFingers, index, keyFifths))
+            .Select((triad, index) => CreateMeasure(options, triad, bassNotes[index], bassFingers[bassNotes[index]], index, keyFifths))
             .ToArray();
         return new Score(GetTitle(options), Meter, new Tempo(tempoQuarterNotesPerMinute), keyFifths, measures)
         {
@@ -92,7 +102,8 @@ public static class ChordExerciseComposer
     private static ScoreMeasure CreateMeasure(
         ChordExerciseOptions options,
         Pitch[] triad,
-        IReadOnlyDictionary<Pitch, int> bassFingers,
+        Pitch bassNote,
+        int bassFinger,
         int measureIndex,
         int keyFifths)
     {
@@ -116,8 +127,7 @@ public static class ChordExerciseComposer
 
         if (options.IsGrandStaff)
         {
-            Pitch bassNote = GetBassNote(triad);
-            notes = notes.Append(CreateNote(bassNote, Staff.Bass, bassFingers[bassNote]));
+            notes = notes.Append(CreateNote(bassNote, Staff.Bass, bassFinger));
         }
 
         return new ScoreMeasure(notes.ToArray(), []);
@@ -133,12 +143,6 @@ public static class ChordExerciseComposer
             BeatOffset = beat,
             IsChordContinuation = false,
         });
-
-    /// <summary>
-    /// The left hand's note with both hands. The lowest note of all decides the inversion, so it doubles the lowest one of
-    /// the triad.
-    /// </summary>
-    private static Pitch GetBassNote(Pitch[] triad) => ShiftOctaves(triad[0], -1);
 
     /// <summary>
     /// The usual fingering of a closed triad, the same in every key: the thumb and the little finger outside, and inside the
@@ -215,19 +219,24 @@ public static class ChordExerciseComposer
 
     private static int GetKeyFifths(ChordExerciseOptions options) => options.Pattern switch
     {
-        ChordExercisePattern.MajorCadence or ChordExercisePattern.MinorCadence or ChordExercisePattern.PopProgression or
+        ChordExercisePattern.MajorCadence or ChordExercisePattern.MajorCadenceNearestKeys or
+            ChordExercisePattern.MinorCadence or ChordExercisePattern.PopProgression or
             ChordExercisePattern.MajorInversions or ChordExercisePattern.MinorInversions => options.Key.KeyFifths,
         _ => 0,
     };
 
     /// <summary>
     /// The octave of the roots. The second inversion reaches a tenth above the root, so the left hand starts most
-    /// inversions an octave lower than its other chords, where they need at most two ledger lines.
+    /// inversions an octave lower than its other chords, where they need at most two ledger lines. The IV by the tonic chord
+    /// reaches a sixth above it, which is too high only over B♭ and B.
     /// </summary>
     private static int GetOctave(ChordExerciseOptions options) => options.TriadStaff switch
     {
         Staff.Treble => 4,
-        Staff.Bass => IsInversions(options.Pattern) && options.Key.TonicLetter is not (NoteLetter.C or NoteLetter.D) ? 2 : 3,
+        Staff.Bass when IsInversions(options.Pattern) => options.Key.TonicLetter is NoteLetter.C or NoteLetter.D ? 3 : 2,
+        Staff.Bass when options.Pattern == ChordExercisePattern.MajorCadenceNearestKeys =>
+            options.Key.TonicLetter == NoteLetter.B ? 2 : 3,
+        Staff.Bass => 3,
         _ => throw new ArgumentOutOfRangeException(nameof(options)),
     };
 
@@ -245,6 +254,8 @@ public static class ChordExerciseComposer
         ChordExercisePattern.AugmentedTriad => [new(1, ChordQuality.Augmented)],
         ChordExercisePattern.MajorCadence =>
             [new(1, ChordQuality.Major), new(4, ChordQuality.Major), new(5, ChordQuality.Major), new(1, ChordQuality.Major)],
+        ChordExercisePattern.MajorCadenceNearestKeys =>
+            [new(1, ChordQuality.Major), new(4, ChordQuality.Major, 2), new(5, ChordQuality.Major, 1), new(1, ChordQuality.Major)],
         ChordExercisePattern.MinorCadence =>
             [new(1, ChordQuality.Minor), new(4, ChordQuality.Minor), new(5, ChordQuality.Major), new(1, ChordQuality.Minor)],
         ChordExercisePattern.PopProgression =>

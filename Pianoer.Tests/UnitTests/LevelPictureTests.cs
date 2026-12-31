@@ -36,8 +36,8 @@ public sealed class LevelPictureTests
     [InlineData(2, "35.5 32.5 29.5 26.5 23.5")]
     [InlineData(3, "28.5 26.5 24.5 22.5 20.5 50.5 48.5 46.5 44.5 42.5")]
     [InlineData(7, "32.5 32.5 32.5 32.5")]
-    [InlineData(25, "56.5 50.5 14.5 8.5")]
-    [InlineData(31, "50.5 44.5 38.5 35.5 29.5 20.5 47.5 38.5 32.5")]
+    [InlineData(27, "56.5 50.5 14.5 8.5")]
+    [InlineData(34, "50.5 44.5 38.5 35.5 29.5 20.5 47.5 38.5 32.5")]
     public async Task Head_SitsOnItsLineOrSpace(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -49,8 +49,8 @@ public sealed class LevelPictureTests
     [InlineData(1, "50.5")]
     [InlineData(4, "50.5")]
     [InlineData(5, "14.5")]
-    [InlineData(25, "50.5 56.5 50.5 14.5 14.5 8.5")]
-    [InlineData(23, "14.5 14.5")]
+    [InlineData(27, "50.5 56.5 50.5 14.5 14.5 8.5")]
+    [InlineData(25, "14.5 14.5")]
     public async Task HeadOffTheStaff_HasItsLedgerLines(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -111,10 +111,10 @@ public sealed class LevelPictureTests
 
     /// <summary>The first sharp is on the top line and the second in the third space; flats start on the middle line.</summary>
     [Theory]
-    [InlineData(12, "20.5")]
-    [InlineData(20, "20.5 29.5")]
-    [InlineData(14, "32.5")]
-    [InlineData(23, "32.5 23.5")]
+    [InlineData(13, "20.5")]
+    [InlineData(22, "20.5 29.5")]
+    [InlineData(15, "32.5")]
+    [InlineData(25, "32.5 23.5")]
     public async Task KeySignature_StandsWhereItIsPrinted(int number, string expected)
     {
         XElement picture = await RenderAsync(number);
@@ -125,7 +125,7 @@ public sealed class LevelPictureTests
     [Theory]
     [InlineData(7, false)]
     [InlineData(10, true)]
-    [InlineData(19, false)]
+    [InlineData(21, false)]
     public async Task Stem_GoesTowardsTheMiddleLine_OnTheRightWhenItGoesUp(int number, bool isUp)
     {
         XElement picture = await RenderAsync(number);
@@ -144,9 +144,9 @@ public sealed class LevelPictureTests
     [Theory]
     [InlineData(8, 1, 0)]
     [InlineData(10, 1, 0)]
-    [InlineData(27, 1, 0)]
-    [InlineData(19, 0, 1)]
-    [InlineData(33, 0, 2)]
+    [InlineData(29, 1, 0)]
+    [InlineData(21, 0, 1)]
+    [InlineData(36, 0, 2)]
     public async Task EighthNotes_AreBeamedByTheBeat_AndOnlyLoneOnesHaveAFlag(int number, int expectedBeams, int expectedFlags)
     {
         XElement picture = await RenderAsync(number);
@@ -159,8 +159,8 @@ public sealed class LevelPictureTests
     [Theory]
     [InlineData(8, 2)]
     [InlineData(10, 2)]
-    [InlineData(27, 3)]
-    [InlineData(28, 3)]
+    [InlineData(29, 3)]
+    [InlineData(30, 3)]
     public async Task Beam_JoinsTheStemsOfItsGroup(int number, int expectedStems)
     {
         XElement picture = await RenderAsync(number);
@@ -181,9 +181,9 @@ public sealed class LevelPictureTests
 
     /// <summary>A dot on a line is barely visible, so it moves up into the space, clear of the head.</summary>
     [Theory]
-    [InlineData(27, 29.5)]
-    [InlineData(28, 41.5)]
-    [InlineData(19, 29.5)]
+    [InlineData(29, 29.5)]
+    [InlineData(30, 41.5)]
+    [InlineData(21, 29.5)]
     public async Task Dot_IsInASpaceClearOfItsHead(int number, double expectedY)
     {
         XElement dot = Assert.Single((await RenderAsync(number)).Descendants("circle"));
@@ -195,16 +195,28 @@ public sealed class LevelPictureTests
     [Fact]
     public async Task HalfNote_IsHollow()
     {
-        XElement[] prompts = Prompts(await RenderAsync(18));
+        XElement[] prompts = Prompts(await RenderAsync(19));
 
         Assert.Equal([1, 0, 0], prompts.Select(prompt => prompt.Elements("path").Count(path => path.Attribute("d")!.Value == StaffGlyph.HalfHead.Outline)));
         Assert.Equal([0, 1, 1], prompts.Select(prompt => prompt.Elements("ellipse").Count()));
     }
 
+    /// <summary>The chords on a steady beat are whole notes, which have no stem.</summary>
+    [Fact]
+    public async Task WholeNotes_AreHollowWithoutAStem()
+    {
+        XElement[] prompts = Prompts(await RenderAsync(ExerciseLevelCatalog.ChordLevels.First(level => level.IsTimed)));
+
+        Assert.Equal(8, prompts.Length);
+        Assert.Equal(16, prompts.Elements("path").Count(path => path.Attribute("d")!.Value == StaffGlyph.WholeHead.Outline));
+        Assert.Empty(prompts.Elements("ellipse"));
+        Assert.Empty(prompts.Elements("rect"));
+    }
+
     /// <summary>Alternating hands have separate positions; simultaneous hands share each position.</summary>
     [Theory]
     [InlineData(3, false)]
-    [InlineData(22, true)]
+    [InlineData(24, true)]
     public async Task GrandStaff_OnlyAlignsTheNotesOfBothStavesWhenHandsTogether(int level, bool together)
     {
         double[] positions = Prompts(await RenderAsync(level)).Select(prompt => Percent(prompt, "x")).ToArray();
@@ -267,7 +279,7 @@ public sealed class LevelPictureTests
     [Fact]
     public async Task Accidental_IsClearOfItsHeadAndLedgerLine()
     {
-        XElement picture = await RenderAsync(29);
+        XElement picture = await RenderAsync(32);
 
         Assert.Equal(
             [CanvasOutline.Sharp.Outline, CanvasOutline.Flat.Outline, CanvasOutline.Sharp.Outline, CanvasOutline.Flat.Outline],
@@ -317,8 +329,8 @@ public sealed class LevelPictureTests
     [InlineData(PracticeExerciseKind.Scales, 1, "50.5 47.5 44.5 41.5 38.5 35.5 32.5 29.5")]
     [InlineData(PracticeExerciseKind.Scales, 3, "28.5 26.5 24.5 22.5 20.5 18.5 16.5 14.5 36.5 38.5 40.5 42.5 44.5 46.5 48.5 50.5")]
     [InlineData(PracticeExerciseKind.Chords, 1, "50.5 44.5 38.5 41.5 35.5 29.5 38.5 32.5 26.5 50.5 44.5 38.5")]
-    [InlineData(PracticeExerciseKind.Chords, 13, "50.5 44.5 38.5 44.5 41.5 35.5 29.5 35.5")]
-    [InlineData(PracticeExerciseKind.Chords, 15, "28.5 24.5 20.5 24.5 22.5 18.5 14.5 18.5 50.5 44.5")]
+    [InlineData(PracticeExerciseKind.Chords, 17, "50.5 44.5 38.5 44.5 41.5 35.5 29.5 35.5")]
+    [InlineData(PracticeExerciseKind.Chords, 19, "28.5 24.5 20.5 24.5 22.5 18.5 14.5 18.5 50.5 44.5")]
     public async Task ScalesAndChords_ShowTheirNotes(PracticeExerciseKind path, int number, string expected)
     {
         XElement picture = await RenderAsync(ExerciseLevelCatalog.GetLevels(path)[number - 1]);
@@ -331,7 +343,7 @@ public sealed class LevelPictureTests
     [Fact]
     public async Task ArpeggiosWithBothHands_AlignTheHeldNotesWithTheFirstNoteOfTheirMeasure()
     {
-        double[] positions = Prompts(await RenderAsync(ExerciseLevelCatalog.ChordLevels[14])).Select(prompt => Percent(prompt, "x")).ToArray();
+        double[] positions = Prompts(await RenderAsync(ExerciseLevelCatalog.ChordLevels[18])).Select(prompt => Percent(prompt, "x")).ToArray();
 
         Assert.Equal([positions[0], positions[4]], positions[8..]);
     }

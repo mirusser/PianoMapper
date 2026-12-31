@@ -29,13 +29,4 @@ internal static class ScorePracticeSelection
                 _ => null,
             }
             : null;
-
-    internal static bool ShouldRepeatTimed(GradingResult? result) =>
-        result is not null &&
-        result.Summary.Counts.GetValueOrDefault(Verdict.Correct) > 0 &&
-        result.Summary.Counts.All(count => count.Key == Verdict.Correct || count.Value == 0);
-
-    internal static bool ShouldRepeatSelfPaced(NoteReadingSession session) =>
-        session.IsComplete && session.PromptCount > 0 &&
-        session.Verdicts.Values.All(verdict => verdict == Verdict.Correct);
 }

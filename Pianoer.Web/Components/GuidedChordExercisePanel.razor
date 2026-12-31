@@ -53,6 +53,7 @@
         new(nameof(ChordExercisePattern.MajorInversions), "Major inversions", "root position, 1st, 2nd"),
         new(nameof(ChordExercisePattern.MinorInversions), "Minor inversions", "root position, 1st, 2nd"),
         new(nameof(ChordExercisePattern.MajorCadence), "Major cadence", "I–IV–V–I"),
+        new(nameof(ChordExercisePattern.MajorCadenceNearestKeys), "Major cadence, nearest keys", "I–IV–V–I"),
         new(nameof(ChordExercisePattern.MinorCadence), "Minor cadence", "i–iv–V–i"),
         new(nameof(ChordExercisePattern.PopProgression), "Pop progression", "I–V–vi–IV"),
     ];
@@ -84,7 +85,8 @@
 
     private string KeyLabel => Selection.Pattern switch
     {
-        ChordExercisePattern.MajorCadence or ChordExercisePattern.PopProgression => "Major key",
+        ChordExercisePattern.MajorCadence or ChordExercisePattern.MajorCadenceNearestKeys or
+            ChordExercisePattern.PopProgression => "Major key",
         ChordExercisePattern.MinorCadence => "Minor key",
         _ => "Chord root",
     };

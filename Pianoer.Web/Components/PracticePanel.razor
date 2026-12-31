@@ -13,9 +13,14 @@
                             Disabled="@IsActive"
                             OnChange="SetIdleNoteReadingModeAsync" />
         </div>
+        <SegmentedPicker Label="Metronome"
+                         Options="MetronomeOptions"
+                         Value="@Metronome.ToString()"
+                         Disabled="@(IsActive || IsMetronomeTurnedOff)"
+                         OnChange="SetMetronomeAsync" />
         <label class="control-checkbox">
             <input type="checkbox" checked="@RepeatPassage" @onchange="SetRepeatPassageAsync" />
-            Repeat passage when correct
+            Repeat passage
         </label>
         @if (SelectedStaff is not null)
         {
@@ -24,7 +29,7 @@
                        checked="@PlayOtherStaff"
                        disabled="@(!CanPlayOtherStaff)"
                        @onchange="SetPlayOtherStaffAsync" />
-                Play other staff in timed practice
+                Hear other staff in Play along
             </label>
             @if (PlayOtherStaff)
             {
@@ -38,6 +43,10 @@
             }
         }
     </div>
+    @if (IsMetronomeTurnedOff)
+    {
+        <MetronomeOffNote />
+    }
 </section>
 
 @code {
@@ -45,6 +54,7 @@
     [
         NoteReadingMode.Off,
         NoteReadingMode.PitchAndOrder,
+        NoteReadingMode.PitchAndRhythm,
         NoteReadingMode.PitchAndHold,
         NoteReadingMode.PitchAndHoldWithCursor,
         NoteReadingMode.PitchHoldAndRhythm,
@@ -62,6 +72,12 @@
         new(string.Empty, "Both staves"),
         new(nameof(Staff.Treble), "Treble"),
         new(nameof(Staff.Bass), "Bass"),
+    ];
+
+    private static readonly DropdownOption[] MetronomeOptions =
+    [
+        .. Enum.GetValues<ExerciseMetronome>().Select(metronome =>
+            new DropdownOption(metronome.ToString(), SightReadingLabels.Metronome(metronome))),
     ];
 
     private static readonly DropdownOption[] VolumeOptions =
@@ -93,6 +109,14 @@
     [Parameter]
     public double OtherStaffVolume { get; set; } = DefaultOtherStaffVolume;
 
+    /// <summary>When the metronome of a timed run is heard.</summary>
+    [Parameter]
+    public ExerciseMetronome Metronome { get; set; }
+
+    /// <summary>Whether <b>Metronome</b> in Staff view is off, so that nothing clicks.</summary>
+    [Parameter]
+    public bool IsMetronomeTurnedOff { get; set; }
+
     [Parameter]
     public bool RepeatPassage { get; set; }
 
@@ -108,6 +132,9 @@
     [Parameter]
     public EventCallback<double> OtherStaffVolumeChanged { get; set; }
 
+    [Parameter]
+    public EventCallback<ExerciseMetronome> MetronomeChanged { get; set; }
+
     // Only one staff can be practised against the other, and not while the staff is locked.
     private bool CanPlayOtherStaff => CanChangeStaff && SelectedStaff is not null;
 
@@ -117,6 +144,11 @@
     private Task SetIdleNoteReadingModeAsync(ChangeEventArgs eventArgs) =>
         Enum.TryParse(eventArgs.Value?.ToString(), out NoteReadingMode mode) && Enum.IsDefined(mode)
             ? IdleNoteReadingModeChanged.InvokeAsync(mode)
+            : Task.CompletedTask;
+
+    private Task SetMetronomeAsync(ChangeEventArgs eventArgs) =>
+        Enum.TryParse(eventArgs.Value?.ToString(), out ExerciseMetronome metronome) && Enum.IsDefined(metronome)
+            ? MetronomeChanged.InvokeAsync(metronome)
             : Task.CompletedTask;
 
     private Task SetStaffAsync(ChangeEventArgs eventArgs) =>

@@ -2647,6 +2647,88 @@ public sealed class SightReadingExerciseComposerTests
         }
     }
 
+    /// <summary>The key note is what makes a melody sound finished, and the sharps or flats are what a key is practised for.</summary>
+    [Theory]
+    [InlineData(SightReadingPresetId.FiveNote, NoteLetter.C, "")]
+    [InlineData(SightReadingPresetId.OneOctave, NoteLetter.C, "")]
+    [InlineData(SightReadingPresetId.LedgerLines, NoteLetter.C, "")]
+    [InlineData(SightReadingPresetId.AMinor, NoteLetter.A, "")]
+    [InlineData(SightReadingPresetId.GMajor, NoteLetter.G, "F#")]
+    [InlineData(SightReadingPresetId.FMajor, NoteLetter.F, "Bb")]
+    [InlineData(SightReadingPresetId.DMajor, NoteLetter.D, "C# F#")]
+    [InlineData(SightReadingPresetId.BFlatMajor, NoteLetter.B, "Bb Eb")]
+    public void Compose_Melodic_EndsOnTheKeyNoteAndHoldsTheSharpsOrFlatsOfTheKey(
+        SightReadingPresetId preset,
+        NoteLetter keyNote,
+        string signature)
+    {
+        SightReadingExerciseOptions[] exercises =
+        [
+            .. from staff in Enum.GetValues<Staff>()
+               from promptCount in new[] { 8, 16, 64 }
+               select MotionOptions(staff, preset, SightReadingMotion.Melodic, promptCount),
+            .. Enum.GetValues<Staff>().Select(staff => MotionOptions(staff, preset, SightReadingMotion.Melodic, 16) with
+            {
+                Mode = NoteReadingMode.PitchAndRhythm,
+                RhythmPreset = SightReadingRhythmPreset.Syncopated,
+            }),
+            .. new[] { false, true }.Select(together =>
+                HandsTogetherOptions(16, preset) with { Motion = SightReadingMotion.Melodic, IsHandsTogether = together }),
+        ];
+
+        Assert.All(exercises, exercise =>
+        {
+            foreach (int seed in Enumerable.Range(0, 40))
+            {
+                Score score = SightReadingExerciseComposer.Compose(exercise, new Random(seed));
+                Assert.All(score.Measures.SelectMany(measure => measure.Notes).GroupBy(note => note.Staff), hand =>
+                {
+                    Assert.Equal(keyNote, hand.MaxBy(note => (note.MeasureIndex, note.BeatOffset))!.Pitch.Letter);
+                    Assert.Equal(
+                        signature,
+                        string.Join(' ', hand.Select(note => note.Pitch.ToString()[..^1]).Where(name => name.Length > 1).Distinct().Order()));
+                });
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(SightReadingPresetId.GMajor, "F#")]
+    [InlineData(SightReadingPresetId.FMajor, "Bb")]
+    [InlineData(SightReadingPresetId.DMajor, "C# F#")]
+    public void Compose_ShortRandomLine_HoldsTheSharpsOrFlatsOfTheKey(SightReadingPresetId preset, string signature) =>
+        Assert.All(Enumerable.Range(0, 300), seed => Assert.Equal(
+            signature,
+            string.Join(' ', PitchesOf(SightReadingExerciseComposer.Compose(
+                    MotionOptions(Staff.Treble, preset, SightReadingMotion.Random, promptCount: 8), new Random(seed)))
+                .Where(pitch => pitch.Alter != 0).Select(pitch => pitch.ToString()[..^1]).Distinct().Order())));
+
+    /// <summary>
+    /// Fourths can go from F♯ to B and E, but never to C♯ in one octave of D major, so a line that cannot have both is played
+    /// with what it reaches.
+    /// </summary>
+    [Theory]
+    [InlineData(SightReadingPresetId.GMajor, 2, true)]
+    [InlineData(SightReadingPresetId.DMajor, 1, true)]
+    [InlineData(SightReadingPresetId.DMajor, 3, false)]
+    public void Compose_Intervallic_HoldsTheSharpsOfTheKeyWhereTheIntervalReachesThem(
+        SightReadingPresetId preset,
+        int intervalSteps,
+        bool reachesAll)
+    {
+        int sharps = SightReadingExerciseComposer.GetRangePitches(Staff.Treble, preset).Count(pitch => pitch.Alter == 1);
+
+        Assert.All(Enumerable.Range(0, 40), seed =>
+        {
+            Pitch[] pitches = PitchesOf(SightReadingExerciseComposer.Compose(
+                MotionOptions(Staff.Treble, preset, SightReadingMotion.Intervallic, 16) with { IntervalSteps = intervalSteps },
+                new Random(seed)));
+
+            Assert.Equal(16, pitches.Length);
+            Assert.Equal(reachesAll, pitches.Where(pitch => pitch.Alter == 1).Distinct().Count() == sharps);
+        });
+    }
+
     [Fact]
     public void Compose_Melodic_RepeatsAboutAQuarterOfTheNotesAndSometimesSkipsAThird()
     {
@@ -3251,13 +3333,13 @@ public sealed class SightReadingExerciseComposerTests
         session.Reset(score, NoteReadingMode.PitchAndRhythm, TimeSpan.FromMilliseconds(60), explicitRhythmAnchor: TimeSpan.Zero);
         ScoreNote[] firstPrompt = score.Measures[0].Notes.Where(note => note.BeatOffset == 0).ToArray();
 
-        // The treble hand lands on time, the bass hand 120 ms late (tolerance 60 ms): the prompt is graded late.
+        // The treble hand lands on time, the bass hand 170 ms later, too late to be played with it: the prompt is graded late.
         session.Check(firstPrompt.Single(note => note.Staff == Staff.Treble).Pitch, TimeSpan.Zero);
-        session.Check(firstPrompt.Single(note => note.Staff == Staff.Bass).Pitch, TimeSpan.FromMilliseconds(120));
+        session.Check(firstPrompt.Single(note => note.Staff == Staff.Bass).Pitch, TimeSpan.FromMilliseconds(170));
 
         NoteReadingPromptResult result = session.PromptResults[0];
         Assert.Equal(Verdict.Late, result.OnsetVerdict);
-        Assert.Equal(TimeSpan.FromMilliseconds(120), result.OnsetDeviation);
+        Assert.Equal(TimeSpan.FromMilliseconds(170), result.OnsetDeviation);
         Assert.True(result.IsPitchFirstTryCorrect);
         Assert.False(result.IsFirstTryCorrect);
     }

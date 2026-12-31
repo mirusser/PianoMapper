@@ -115,7 +115,7 @@ try {
     assert.deepEqual(await heardOrder(), playedOrder);
 
     // A timed run on the played notes, with a key for each of them.
-    await page.getByRole("button", { name: /^Start practice/ }).first().click();
+    await page.getByRole("button", { name: /^Play along/ }).first().click();
     const started = page.waitForFunction(() =>
         document.querySelector(".loaded-score-results > summary > span")?.textContent.trim() === "Live practice results",
     null, { polling: "raf", timeout: 30000 });

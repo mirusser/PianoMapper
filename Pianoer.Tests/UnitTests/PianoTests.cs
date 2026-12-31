@@ -30,30 +30,30 @@ public sealed class PianoTests
     [InlineData(true, (int)SightReadingExercisePhase.Active, (int)NoteReadingMode.PitchAndHold, false)]
     [InlineData(true, (int)SightReadingExercisePhase.Review, (int)NoteReadingMode.PitchAndRhythm, true)]
     [InlineData(false, (int)SightReadingExercisePhase.Inactive, (int)NoteReadingMode.PitchAndRhythm, false)]
-    public void CanToggleMetronome_ExercisePhaseAndMode_ReturnsExpectedPolicy(
+    public void CanChangeMetronomeSound_ExercisePhaseAndMode_ReturnsExpectedPolicy(
         bool isAudioInitialized,
         int phaseValue,
         int modeValue,
         bool expected)
     {
-        bool canToggle = Piano.CanToggleMetronome(
+        bool canChange = Piano.CanChangeMetronomeSound(
             isAudioInitialized,
             (SightReadingExercisePhase)phaseValue,
             (NoteReadingMode)modeValue);
 
-        Assert.Equal(expected, canToggle);
+        Assert.Equal(expected, canChange);
     }
 
     [Fact]
-    public void CanToggleMetronome_ScorePlaybackActive_ReturnsFalse()
+    public void CanChangeMetronomeSound_ScorePlaybackActive_ReturnsFalse()
     {
-        bool canToggle = Piano.CanToggleMetronome(
+        bool canChange = Piano.CanChangeMetronomeSound(
             isAudioInitialized: true,
             phase: SightReadingExercisePhase.Inactive,
             mode: NoteReadingMode.PitchAndRhythm,
             isScorePlaybackActive: true);
 
-        Assert.False(canToggle);
+        Assert.False(canChange);
     }
 
     [Fact]

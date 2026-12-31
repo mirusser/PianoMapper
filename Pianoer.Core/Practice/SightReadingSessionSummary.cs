@@ -62,6 +62,12 @@ public sealed record SightReadingSessionSummary(
     public bool? IsMissedNotesRetry { get; init; }
 
     /// <summary>
+    /// Whether a note reading run repeated notes the learner had just played, which shows memory rather than reading; null for
+    /// scales and chords, whose notes are always the same, and before this was tracked.
+    /// </summary>
+    public bool? IsSameNotesRetry { get; init; }
+
+    /// <summary>
     /// Whether the run was a drill of the learner's weak notes, or repeated one, which is no attempt at the whole exercise;
     /// null before this was tracked.
     /// </summary>

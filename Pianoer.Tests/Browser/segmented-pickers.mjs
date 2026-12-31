@@ -52,7 +52,7 @@ try {
     const waiting = pacing.getByRole("radio", { name: "Wait for me" });
     await waiting.focus();
     await waiting.press("ArrowRight");
-    await page.waitForFunction(input => input.checked, await pacing.getByRole("radio", { name: "Play along" }).elementHandle());
+    await page.waitForFunction(input => input.checked, await pacing.getByRole("radio", { name: "Play along", exact: true }).elementHandle());
 
     const fingering = page.locator(".fingering-tools-card");
     await fingering.getByText("Edit fingering", { exact: true }).click();

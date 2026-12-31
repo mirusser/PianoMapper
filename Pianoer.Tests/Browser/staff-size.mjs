@@ -189,7 +189,7 @@ const checkPlaybackAndPractice = async (screen, isFullScreen) => {
     }
     await page.getByRole("button", { name: "Stop score" }).click();
 
-    await page.getByRole("button", { name: "Start practice" }).first().click();
+    await page.getByRole("button", { name: "Play along", exact: true }).first().click();
     await page.waitForFunction(() => /Count-in/.test(document.querySelector(".run-bar-readout").textContent));
     await page.waitForFunction(() => !/Count-in/.test(document.querySelector(".run-bar-readout").textContent));
     for (const size of [50, 100, 150]) {

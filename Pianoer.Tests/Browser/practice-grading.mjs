@@ -78,7 +78,7 @@ const run = async (mode, keys, metronomePresses = []) => {
     await page.getByRole("combobox", { name: "Note checking" }).click();
     await page.locator(".dropdown-select-option", { has: page.locator(`span:text-is("${mode}")`) }).click();
     await page.waitForTimeout(200);
-    await page.getByRole("button", { name: /^(Start practice|Practice again)/ }).first().click();
+    await page.getByRole("button", { name: /^(Play along|Practice again)/ }).first().click();
     const grades = await page.evaluate(played => window.playRun(played), [keys, metronomePresses]);
     const results = page.locator(".loaded-score-results");
     if (await results.getAttribute("open") === null) {
@@ -118,14 +118,14 @@ try {
     assert.deepEqual(withClick.tally, everything.tally, "The metronome started and stopped in a run changes no grade");
 
     const off = await run("Off", lateTaps);
-    assert.deepEqual(off.tally, everything.tally, "Off grades all of it, as before");
+    assert.deepEqual(off.tally, pitchOnly.tally, "Off grades the keys alone");
 
     // The grace note's key is no mistake, and a right key that is held shows no other grade than the one it ends with.
     const held = await run("Pitch + hold", [[c4, 20, 420], [e4, 440, 40], [d4, 500, 450], [e4, 1000, 200], [c4, 1500, 450]]);
     assert.deepEqual([held.tally.Accuracy, held.tally.Correct, held.tally.Extra], ["100.0%", "4", "0"]);
     assert.deepEqual(held.seen, ["Accuracy", "Correct"]);
     assert.deepEqual(errors, []);
-    console.log("Practice grading: Start practice grades what Note checking is set to, and grace notes are optional.");
+    console.log("Practice grading: Play along grades what Note checking is set to, and grace notes are optional.");
 } finally {
     await browser.close();
 }

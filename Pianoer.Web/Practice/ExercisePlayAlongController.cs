@@ -67,7 +67,7 @@ internal sealed class ExercisePlayAlongController(
         await practice.StartAsync(
             score,
             gradingOptions,
-            startCancellationToken => click.StartAsync(score, cancellationToken: startCancellationToken),
+            startCancellationToken => click.StartAsync(score, startCancellationToken),
             cancellationToken);
     }
 

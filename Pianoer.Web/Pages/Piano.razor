@@ -48,7 +48,7 @@
                      IsScoreView="@(NotationScore is not null)"
                      ExerciseKind="@sightReadingExerciseCoordinator.RunKind"
                      ShowsGradeColors="@CanShowGradeColors"
-                     ShowsReviewRings="@(sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review)"
+                     ShowsReviewRings="@(sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Review || wrongKeyMarks.Count > 0)"
                      IsLightMode="@isLightMode"
                      IsLightModeChanged="value => isLightMode = value"
                      ShowBeatLines="@showBeatLines"
@@ -68,6 +68,9 @@
                      AutoNextSecondsRemaining="@ExercisePresentation.AutoNextSecondsRemaining"
                      AutoNextSeconds="@sightReadingExerciseCoordinator.AutomaticStartSeconds"
                      AutoRestart="@ExercisePresentation.AutoRestart"
+                     OnStayHere="StayAtExerciseAsync"
+                     PracticeMeasuresLabel="@PracticeMeasuresLabel"
+                     OnPracticeMeasures="PracticeWeakMeasuresAsync"
                      RunBar="@RunBarState"
                      OnRunBarCommand="HandleRunBarCommandAsync"
                      TimingGauge="@TimingGauge"
@@ -102,13 +105,14 @@
                                      TogglePlayback="ToggleGrandStaffPlaybackAsync"
                                      CanStopFreePlay="@CanStopFreePlay"
                                      StopPlayback="StopGrandStaffAsync"
+                                     HasExercise="@IsSightReadingExerciseActive"
                                      TempoContent="@StaffTempoControl" />
                 @if (showMetronome)
                 {
                     <StaffMetronome TimeSignature="@displayTimeSignature"
                                     Tempo="@displayTempo"
                                     IsRunning="@Metronome.IsSounding"
-                                    CanToggle="@CanToggleManualMetronome"
+                                    CanToggle="@CanToggleMetronome"
                                     Toggle="ToggleMetronomeAsync" />
                 }
             </TransportContent>
@@ -129,7 +133,7 @@
                 @StaffBeatLinesControl("staff-beat-lines-desktop")
                 <label class="control-checkbox">
                     <input type="checkbox"
-                           checked="@showFingerings"
+                           checked="@ShowsFingerings"
                            disabled="@isFingeringEditing"
                            @onchange="SetShowFingeringsAsync" />
                     Fingering
@@ -137,7 +141,7 @@
                 <label class="control-checkbox staff-view-simple-fingering">
                     <input type="checkbox"
                            checked="@simpleFingerings"
-                           disabled="@(!showFingerings)"
+                           disabled="@(!ShowsFingerings)"
                            @onchange="SetSimpleFingeringsAsync" />
                     Simple fingering
                 </label>
@@ -322,18 +326,21 @@
                                                SelectedStaff="@practiceStaff"
                                                PlayOtherStaff="@playOtherPracticeStaff"
                                                OtherStaffVolume="@otherPracticeStaffVolume"
+                                               Metronome="@practiceMetronome"
+                                               IsMetronomeTurnedOff="@(!showMetronome)"
                                                RepeatPassage="@repeatPracticePassage"
                                                IdleNoteReadingModeChanged="SetIdleNoteReadingModeAsync"
                                                SelectedStaffChanged="SetPracticeStaffAsync"
                                                PlayOtherStaffChanged="SetPlayOtherPracticeStaff"
                                                OtherStaffVolumeChanged="SetOtherPracticeStaffVolume"
+                                               MetronomeChanged="SetPracticeMetronome"
                                                RepeatPassageChanged="SetRepeatPracticePassage" />
                             </section>
                         </div>
                         <PracticeFeedback State="@practiceCoordinator.State"
-                                          Summary="@practiceCoordinator.Summary"
+                                          Summary="@PracticeSummary"
                                           CountInTicksDue="@practiceCoordinator.CountInTicksDue"
-                                          TotalCountInTicks="@loadedScore.TimeSignature.Numerator"
+                                          TotalCountInTicks="@practiceCoordinator.CountInTickCount"
                                           IsNoteCheckingActive="@IsIdleNoteCheckingActive"
                                           IdleNoteReadingMode="@idleNoteReadingMode" />
                         <div class="loaded-score-bottom">
@@ -652,7 +659,7 @@
                             <TempoFeedback Feedback="@(Metronome.IsRunning ? tempoFeedbackTracker : null)" />
                             <MetronomeControls IsRunning="@Metronome.IsSounding"
                                                 IsTurnedOff="@(!showMetronome)"
-                                                CanToggle="@CanToggleManualMetronome"
+                                                CanToggle="@CanToggleMetronome"
                                                 Toggle="ToggleMetronomeAsync" />
                         </section>
                     </div>
@@ -660,7 +667,7 @@
                     {
                         <div class="timing-ownership" role="status">
                             <strong>Exercise controls this clock</strong>
-                            <span>Change its tempo in the exercise panel, or end the exercise to edit it here.</span>
+                            <span>Change its tempo at the grand staff, or end the exercise to edit it here.</span>
                         </div>
                     }
                     else if (ScorePlaybackSession.IsActive)
@@ -755,12 +762,15 @@
         new(nameof(MetronomeTimbre.Triangle), "Bright"),
     ];
     private static readonly Pitch TestPitch = new(NoteLetter.A, 0, 4);
+    private static readonly IReadOnlyDictionary<ScoreNote, ReviewMark> NoReviewMarks = new Dictionary<ScoreNote, ReviewMark>();
     private static readonly TimeSpan BrowserSchedulingLead = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan CanvasRefreshInterval = TimeSpan.FromMilliseconds(16);
 
     // How long a key sounds that was tapped before audio ran: long enough to hear and see it.
     private static readonly TimeSpan EarlyTapLength = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan AutoNextRefreshInterval = TimeSpan.FromMilliseconds(250);
+    // Longer than the pause between two presses of the tempo's plus button.
+    private static readonly TimeSpan ExerciseTempoSettleTime = TimeSpan.FromMilliseconds(600);
     // The idle warm-up of score pages lets a load or a changed setting finish rendering first, then lets the browser handle
     // input and draw a due frame after each page it builds or sends.
     private static readonly TimeSpan ScorePageWarmUpDelay = TimeSpan.FromMilliseconds(100);
@@ -804,6 +814,8 @@
     private readonly ShownWrongKeys shownWrongKeys = new();
     // The grade of the latest key note checking judged (an attack, or a release when holds count), for the run bar.
     private Verdict? lastNoteCheckGrade;
+    // The level the finished exercise completed, until the next exercise starts.
+    private ExerciseLevel? passedLevel;
     private ElementReference playSurface;
     private ElementReference headerAudio;
     private AudioClockAnchor? audioClockAnchor;
@@ -861,7 +873,12 @@
     // itself leaves the page where it is, because whoever scrolled away from the staff by then meant to.
     private bool shouldShowStaff;
     private Staff? playbackStaff;
+    // How the last pass over the loaded score went, until the next one has its first key.
+    private ScorePracticeReview? lastPracticePass;
+    private IReadOnlyDictionary<ScoreNote, ReviewMark> wrongKeyMarks = NoReviewMarks;
+    private IReadOnlyList<NoteReadingPromptResult>? wrongKeyMarksResults;
     private bool repeatPracticePassage;
+    private ExerciseMetronome practiceMetronome = ExerciseMetronome.On;
     private bool playOtherPracticeStaff;
     private double otherPracticeStaffVolume = PracticePanel.DefaultOtherStaffVolume;
     // Set while a key on the connected piano restarts a finished timed run; see IsPracticeRestartPress.
@@ -936,6 +953,7 @@
     private bool simpleNoteLabels;
     private bool showBeatLines;
     private bool showFingerings;
+    private bool showGuidedFingerings = new PageOptions().ShowGuidedFingerings;
     private bool simpleFingerings;
     private bool showLengthBars;
     // Off, no click sounds, whatever starts it.
@@ -967,6 +985,8 @@
     private string? typedMeterNumeratorText;
     private string? typedTempoText;
     private bool isTempoChanging;
+    // Set while the learner is changing the tempo of an exercise: see FollowExerciseTempoAsync.
+    private CancellationTokenSource? exerciseTempoChange;
     private (TimeSignature TimeSignature, Tempo Tempo)? timingBeforeSightReadingExercise;
     private TimeSpan onTimeTolerance = TimeSpan.FromMilliseconds(NormalToleranceMilliseconds);
 
@@ -1045,6 +1065,26 @@
         ElapsedTime = sightReadingExerciseCoordinator.ElapsedTime,
     };
 
+    // One switch with two memories: the fingers are part of a scale or chord exercise, and a hint anywhere else.
+    private bool ShowsFingerings
+    {
+        get => IsGuidedExerciseOnStaff ? showGuidedFingerings : showFingerings;
+        set
+        {
+            if (IsGuidedExerciseOnStaff)
+            {
+                showGuidedFingerings = value;
+            }
+            else
+            {
+                showFingerings = value;
+            }
+        }
+    }
+
+    private bool IsGuidedExerciseOnStaff =>
+        sightReadingExerciseCoordinator.RunKind is PracticeExerciseKind.Scales or PracticeExerciseKind.Chords;
+
     private bool CanChangeTempo => !IsSightReadingExerciseActive && !isTempoChanging;
 
     // On phones Beat lines sits with the timing options, after the notation hints.
@@ -1054,18 +1094,24 @@
             Beat lines
         </label>;
 
-    // One tempo in two places: beside the playback buttons and, on a phone, in Staff view instead.
+    // One tempo in two places: beside the playback buttons and, on a phone, in Staff view instead. In an exercise it is the
+    // exercise's own, counted as in Practice.
     private RenderFragment StaffTempoControl =>
-        @<StaffTempo TempoBpm="@((int)Math.Round(displayTempo.BeatsPerMinute))"
-                     MinimumTempo="@MinimumTempoBeatsPerMinute"
-                     MaximumTempo="@MaximumTempoBeatsPerMinute"
-                     CanChangeTempo="@CanChangeTempo"
+        @<StaffTempo TempoBpm="@StaffTempoBeatsPerMinute"
+                     Unit="@(IsSightReadingExerciseActive && HasCompoundPulse(displayTimeSignature) ? "♩. BPM" : "BPM")"
+                     MinimumTempo="@(IsSightReadingExerciseActive ? SightReadingExerciseOptions.MinimumTempoPulsesPerMinute : MinimumTempoBeatsPerMinute)"
+                     MaximumTempo="@(IsSightReadingExerciseActive ? SightReadingExerciseOptions.MaximumTempoPulsesPerMinute : MaximumTempoBeatsPerMinute)"
+                     CanChangeTempo="@(IsSightReadingExerciseActive || CanChangeTempo)"
                      OnTempoInput="RememberTypedTempo"
-                     OnTempoChanged="SelectTempoAsync"
-                     StepTempo="StepTempoAsync" />;
+                     OnTempoChanged="SelectStaffTempoAsync"
+                     StepTempo="StepStaffTempoAsync" />;
+
+    private int StaffTempoBeatsPerMinute => IsSightReadingExerciseActive
+        ? sightReadingExerciseCoordinator.StaffTempo
+        : (int)Math.Round(displayTempo.BeatsPerMinute);
 
     private bool CanPlayGrandStaffScore => AudioSession.IsInitialized && !isTempoChanging &&
-        (ScorePlaybackSession.IsActive || (loadedSavedScoreId is not null && scorePerformance is not null));
+        (ScorePlaybackSession.IsActive || scorePerformance is not null);
 
     // The clock runs from the first key on, also once that key's note has left the staff.
     private bool CanStopFreePlay => NotationScore is null &&
@@ -1082,8 +1128,7 @@
     {
         string meter = $"{timeSignature.Numerator}/{timeSignature.BeatNoteValue.Denominator}";
         string beatsPerMinute = tempo.BeatsPerMinute.ToString("F0", CultureInfo.InvariantCulture);
-        bool isCompoundEighthMeter = new MetronomeGrid(TimeSpan.Zero, tempo, timeSignature).BeatsPerGroup == 3;
-        if (!isCompoundEighthMeter)
+        if (!HasCompoundPulse(timeSignature))
         {
             return $"{meter} · {beatsPerMinute} BPM";
         }
@@ -1091,6 +1136,9 @@
         string dottedQuarterPulses = (tempo.BeatsPerMinute / 3).ToString("F0", CultureInfo.InvariantCulture);
         return $"{meter} · {beatsPerMinute} eighth-note BPM ({dottedQuarterPulses} dotted-quarter pulses)";
     }
+
+    private static bool HasCompoundPulse(TimeSignature timeSignature) =>
+        new MetronomeGrid(TimeSpan.Zero, new Tempo(MinimumTempoBeatsPerMinute), timeSignature).BeatsPerGroup > 1;
 
     private int OnTimeToleranceMilliseconds => (int)onTimeTolerance.TotalMilliseconds;
 
@@ -1121,19 +1169,15 @@
     private bool IsSightReadingExerciseInProgress =>
         sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active;
 
-    private bool IsExerciseMetronomeLocked =>
-        sightReadingExerciseCoordinator.Phase == SightReadingExercisePhase.Active &&
-        SightReadingLabels.IsTimingGraded(sightReadingExerciseCoordinator.RunMode);
+    private bool CanToggleMetronome => AudioSession.IsInitialized && !ScorePlaybackSession.IsActive;
 
-    private bool CanToggleManualMetronome => CanToggleMetronome(
+    private bool CanConfigureManualMetronome => CanChangeManualMetronomeSound && !Metronome.IsRunning;
+
+    private bool CanChangeManualMetronomeSound => CanChangeMetronomeSound(
         AudioSession.IsInitialized,
         sightReadingExerciseCoordinator.Phase,
         sightReadingExerciseCoordinator.RunMode,
         ScorePlaybackSession.IsActive);
-
-    private bool CanConfigureManualMetronome => CanToggleManualMetronome && !Metronome.IsRunning;
-
-    private bool CanChangeManualMetronomeSound => CanToggleManualMetronome;
 
     private IReadOnlyList<ManualMetronomeGroupingOption> ManualMetronomeGroupingOptions =>
         displayTimeSignature.BeatNoteValue == new NoteValue(8)
@@ -1157,7 +1201,7 @@
         .FirstOrDefault(grouping => grouping.Value == SelectedManualMetronomeGrouping)
         ?.GroupLengths;
 
-    internal static bool CanToggleMetronome(
+    internal static bool CanChangeMetronomeSound(
         bool isAudioInitialized,
         SightReadingExercisePhase phase,
         NoteReadingMode mode,
@@ -1219,7 +1263,7 @@
         !isFingeringEditing &&
         CanResetScoreHighlights(
             NotationScore is not null,
-            IsNoteCheckingEnabled,
+            IsNoteCheckingEnabled || lastPracticePass is not null,
             ScorePlaybackSession.IsActive,
             practiceCoordinator.State != PracticeSessionState.Idle);
 
@@ -1238,7 +1282,23 @@
 
     // The staff grades what is played while it checks notes or a timed run counts in, plays or has finished, never in
     // plain playback.
-    private bool CanShowGradeColors => IsIdleNoteCheckingActive || practiceCoordinator.State != PracticeSessionState.Idle;
+    private bool CanShowGradeColors =>
+        IsIdleNoteCheckingActive || practiceCoordinator.State != PracticeSessionState.Idle || ShownPracticePass is not null;
+
+    /// <summary>The last pass over the loaded score, where its grades take the place of a run's own.</summary>
+    private ScorePracticeReview? ShownPracticePass =>
+        IsSightReadingExerciseActive || ScorePlaybackSession.IsActive ||
+        practiceCoordinator.State is PracticeSessionState.Running or PracticeSessionState.Finished
+            ? null
+            : lastPracticePass;
+
+    private GradingSummary? PracticeSummary => practiceCoordinator.Summary ?? ShownPracticePass?.Summary;
+
+    private string? PracticeMeasuresLabel =>
+        !ScorePlaybackSession.IsActive && practiceCoordinator.State != PracticeSessionState.Running &&
+        lastPracticePass?.WeakMeasures is { } measures
+            ? SightReadingLabels.PracticeMeasures(selectedFirstMeasure + measures.First + 1, selectedFirstMeasure + measures.Last + 1)
+            : null;
 
     private string SelectedScoreNoteAddressValue => selectedScoreNoteAddress is { } address
         ? FormatScoreNoteAddress(address)
@@ -1445,7 +1505,8 @@
             practiceCoordinator,
             sightReadingExerciseCoordinator,
             ExerciseClick);
-        Metronome.IsSilenced = () => !showMetronome || playAlongController.IsClickSilent;
+        Metronome.IsSilenced = () =>
+            !showMetronome || playAlongController.IsClickSilent || exerciseTempoChange is not null;
         ProgressStore.Changed += OnProgressChanged;
         fingeringProfileStore = new BrowserFingeringProfileStore(JS);
         initialFingeringProfile = LoadInitialFingeringProfileAsync();
@@ -1559,6 +1620,7 @@
         SimpleNoteNames = simpleNoteLabels,
         ShowBeatLines = showBeatLines,
         ShowFingerings = showFingerings,
+        ShowGuidedFingerings = showGuidedFingerings,
         SimpleFingerings = simpleFingerings,
         ShowNoteLengths = showLengthBars,
         ShowMetronome = showMetronome,
@@ -1577,6 +1639,7 @@
         PracticeStaff = practiceStaff,
         PlayOtherStaff = playOtherPracticeStaff,
         OtherStaffVolume = otherPracticeStaffVolume,
+        PracticeMetronome = practiceMetronome,
         RepeatPassage = repeatPracticePassage,
         TimeSignature = freePlayTiming.TimeSignature,
         Tempo = freePlayTiming.Tempo,
@@ -1595,6 +1658,7 @@
         simpleNoteLabels = options.SimpleNoteNames;
         showBeatLines = options.ShowBeatLines;
         showFingerings = options.ShowFingerings;
+        showGuidedFingerings = options.ShowGuidedFingerings;
         simpleFingerings = options.SimpleFingerings;
         showLengthBars = options.ShowNoteLengths;
         showMetronome = options.ShowMetronome;
@@ -1613,6 +1677,7 @@
         practiceStaff = options.PracticeStaff;
         playOtherPracticeStaff = options.PlayOtherStaff;
         otherPracticeStaffVolume = options.OtherStaffVolume;
+        practiceMetronome = options.PracticeMetronome;
         repeatPracticePassage = options.RepeatPassage;
         freePlayTiming = (options.TimeSignature, options.Tempo);
         if (timingBeforeSightReadingExercise is not null && importedScore is null)
@@ -1662,7 +1727,7 @@
 
     /// <summary>
     /// Keeps the learner's options for the next visit. Every choice redraws the page, so checking after each render misses
-    /// none, not even those a drill, a guided path or the next scale changes.
+    /// none, not even those a drill or the next scale changes.
     /// </summary>
     private async Task SaveChangedOptionsAsync()
     {
@@ -1701,8 +1766,11 @@
             return;
         }
 
+        MirrorSightReadingExerciseTiming();
+        LevelProgressionReport before = progressViews.Paths[summary.GetKind()];
         await ProgressStore.RecordAsync(summary);
         RefreshProgressViews();
+        passedLevel = progressViews.Paths[summary.GetKind()].FindNewlyPassed(before);
         EnsureAutoNextTicker();
     }
 
@@ -1743,6 +1811,7 @@
 
     private Task StartNextPracticeExerciseAsync() => sightReadingExerciseCoordinator.RunKind switch
     {
+        _ when sightReadingExerciseCoordinator.RecommendedPath is { } path => StartRecommendedSightReadingExerciseAsync(path),
         PracticeExerciseKind.NoteReading => GenerateSightReadingExerciseAsync(),
         PracticeExerciseKind.Scales => StartScaleExerciseAsync(),
         PracticeExerciseKind.Chords => StartChordsExerciseAsync(),
@@ -2075,10 +2144,13 @@
     private GrandStaffRunBarState RunBarState => GrandStaffRunBarState.Create(new GrandStaffRunBarInput
     {
         ExercisePhase = sightReadingExerciseCoordinator.Phase,
+        ExerciseRightCount = sightReadingExerciseCoordinator.FirstTryCorrectCount,
+        ExercisePromptCount = sightReadingExerciseCoordinator.PromptCount,
+        PassedLevelNumber = passedLevel?.Number,
         PracticeState = practiceCoordinator.State,
         CountInTicksDue = practiceCoordinator.CountInTicksDue,
-        CountInTickCount = selectedScore?.TimeSignature.Numerator ?? 0,
-        PracticeAccuracyPercent = practiceCoordinator.Summary?.AccuracyPercent,
+        CountInTickCount = practiceCoordinator.CountInTickCount,
+        PracticeAccuracyPercent = PracticeSummary?.AccuracyPercent,
         IsNoteCheckingActive = IsIdleNoteCheckingActive,
         HasScore = selectedScore is not null,
         IsAudioReady = AudioSession.IsInitialized,
@@ -2541,7 +2613,7 @@
             return;
         }
 
-        var pages = (performance, visibleMeasureCount, showNoteLabels, simpleNoteLabels, showFingerings, simpleFingerings, EffectiveShowLengthBars);
+        var pages = (performance, visibleMeasureCount, showNoteLabels, simpleNoteLabels, ShowsFingerings, simpleFingerings, EffectiveShowLengthBars);
         if (warmedScorePages == pages)
         {
             return;
@@ -2682,6 +2754,12 @@
                 sightReadingExerciseCoordinator.SetMode(selectMode.Value, selectMode.Kind);
                 break;
             case SightReadingExerciseAction.SelectTempo selectTempo:
+                if (sightReadingExerciseCoordinator.IsStaffTempo(selectTempo.Kind))
+                {
+                    await ChangeExerciseTempoAsync(selectTempo.Value);
+                    return;
+                }
+
                 sightReadingExerciseCoordinator.SetTempoPulsesPerMinute(selectTempo.Value, selectTempo.Kind);
                 break;
             case SightReadingExerciseAction.SelectPacing selectPacing:
@@ -2742,6 +2820,12 @@
                 throw new ArgumentOutOfRangeException(nameof(action), action, "Unsupported exercise action.");
         }
 
+        if (IsSightReadingExerciseActive)
+        {
+            // Another rhythm or range can change the tempo of the run that follows.
+            MirrorSightReadingExerciseTiming();
+        }
+
         shouldShowStaff = isStart && IsSightReadingExerciseInProgress;
     }
 
@@ -2750,15 +2834,17 @@
     /// so the manual metronome and the exercise cannot disagree. The values shown before the exercise are kept and
     /// put back when it ends.
     /// </summary>
-    private void MirrorSightReadingExerciseTiming(Score score)
+    private void MirrorSightReadingExerciseTiming()
     {
         timingBeforeSightReadingExercise ??= (displayTimeSignature, displayTempo);
-        displayTimeSignature = score.TimeSignature;
-        displayTempo = score.Tempo;
+        displayTimeSignature = sightReadingExerciseCoordinator.Score!.TimeSignature;
+        displayTempo = sightReadingExerciseCoordinator.StaffMetronomeTempo;
     }
 
     private async Task DiscardSightReadingExerciseAsync()
     {
+        EndExerciseTempoChange();
+        typedTempoText = null;
         await StopExerciseClickAsync();
         sightReadingExerciseCoordinator.End();
         if (timingBeforeSightReadingExercise is { } previousTiming)
@@ -2778,6 +2864,7 @@
     private async Task<TimeSpan> PrepareSightReadingExerciseTransitionAsync()
     {
         sightReadingExerciseCoordinator.CancelAutoNext();
+        EndExerciseTempoChange();
         ExitFingeringEditMode();
         tempoFeedbackTracker.Reset();
         await AbortPracticeAsync(updateStatus: false);
@@ -2797,6 +2884,7 @@
 
         shownWrongKeys.Clear();
         lastNoteCheckGrade = null;
+        passedLevel = null;
         return currentTime;
     }
 
@@ -2815,10 +2903,7 @@
         await FinishSightReadingTransitionAsync(currentTime);
     }
 
-    /// <summary>
-    /// Applies a guided path's recommendation to the exercise settings and starts it. The path only recommends: the
-    /// settings it sets are ordinary ones the learner can change right back.
-    /// </summary>
+    /// <summary>Starts the exercise a guided path recommends. The learner's settings in Practice stay as they are.</summary>
     private async Task StartRecommendedSightReadingExerciseAsync(PracticeExerciseKind path)
     {
         LevelRecommendation recommended = progressViews.Paths[path].Recommended;
@@ -2925,40 +3010,27 @@
     }
 
     /// <summary>
-    /// Completes a Generate/Retry/RetryMissed transition: in Pitch-only or Hold mode the exercise is immediately
-    /// ready. In a beat-graded wait-for-me mode nothing counts or clicks yet: the learner's first correct key is beat
-    /// one and starts the click on that instant (see <see cref="StartExerciseClickOnRhythmAnchorAsync"/>), so the time
-    /// spent reading the first measure is never lateness. A play-along run starts its own count-in instead.
+    /// Completes a Generate/Retry/RetryMissed transition. In wait-for-me nothing counts or clicks yet: in a mode that grades
+    /// timing, the learner's first correct key is beat one and starts the click on that instant (see
+    /// <see cref="StartExerciseClickOnRhythmAnchorAsync"/>), so the time spent reading the first measure is never lateness.
+    /// A play-along run starts its own count-in instead.
     /// </summary>
     private async Task FinishSightReadingTransitionAsync(TimeSpan currentTime)
     {
-        MirrorSightReadingExerciseTiming(sightReadingExerciseCoordinator.Score!);
+        MirrorSightReadingExerciseTiming();
         if (sightReadingExerciseCoordinator.RunPacing == ExercisePacing.PlayAlong)
         {
             await StartSightReadingPlayAlongAsync(currentTime);
             return;
         }
 
-        if (!sightReadingExerciseCoordinator.RunMode.GetGradedAxes().HasFlag(GradedAxes.Onset))
+        RefreshCanvasScene(currentTime);
+        if (!AudioSession.IsInitialized && sightReadingExerciseCoordinator.RunMode.GetGradedAxes().HasFlag(GradedAxes.Onset))
         {
-            if (sightReadingExerciseCoordinator.HasRunningClick && AudioSession.IsInitialized)
-            {
-                await ExerciseClick.StartAsync(sightReadingExerciseCoordinator.Score!);
-            }
-
-            RefreshCanvasScene(currentTime);
-            AudioStatus = string.Empty;
-            return;
-        }
-
-        if (!AudioSession.IsInitialized)
-        {
-            RefreshCanvasScene(currentTime);
             ShowStatusWarning("Rhythm mode needs audio enabled for the click. Enable audio, then generate again.");
             return;
         }
 
-        RefreshCanvasScene(currentTime);
         AudioStatus = string.Empty;
     }
 
@@ -3085,17 +3157,50 @@
     /// <param name="score">The practised staff of the selected measures as played, which is graded.</param>
     private async Task StartTimedPracticePassAsync(Score score)
     {
-        // Only the count-in clicks: a click for beat 1 of the run would already be on the FP-10 when the run stops it.
         await practiceCoordinator.StartAsync(
             score,
             GradingOptions.ForMode(idleNoteReadingMode, onTimeTolerance),
-            cancellationToken => ExerciseClick.StartAsync(score, score.TimeSignature.Numerator, cancellationToken));
-        // After the click, whose first beat is only the scheduling lead away: the other staff starts a measure later.
+            cancellationToken => ExerciseClick.StartScoreRunAsync(score, practiceMetronome, cancellationToken));
+        // After the click, whose first beat is only the scheduling lead away: the other staff starts after the count-in.
         if (ScorePracticeSelection.GetAccompanimentStaff(practiceStaff, playOtherPracticeStaff) is { } accompanimentStaff &&
             scorePerformance is { } performance)
         {
             await practiceCoordinator.PlayAccompanimentAsync(
                 GetSoundingScore(performance), accompanimentStaff, otherPracticeStaffVolume);
+        }
+    }
+
+    private ScorePracticeReview? CreateTimedPracticeReview() =>
+        !IsSightReadingExerciseActive && selectedScore is { } score &&
+        practiceCoordinator.GetVisibleVerdicts() is { Count: > 0 } verdicts
+            ? ScorePracticeReview.CreateTimed(GetSelectedPerformance(score), verdicts, practiceCoordinator.Summary)
+            : null;
+
+    private ScorePerformance GetSelectedPerformance(Score score) =>
+        GetNotationPerformance(score, scorePerformance) ?? ScorePerformance.CreateLinear(score);
+
+    private async Task StayAtExerciseAsync()
+    {
+        await TakeFocusFromStaffPillAsync();
+        sightReadingExerciseCoordinator.CancelAutoNext();
+    }
+
+    // The button goes away once it is pressed. Its focus would go with it, which counts as leaving the page and ends a run.
+    private ValueTask TakeFocusFromStaffPillAsync() => playSurface.FocusAsync(preventScroll: true);
+
+    /// <summary>Selects the measures that went wrong, and starts Play along on them after a pass that was timed.</summary>
+    private async Task PracticeWeakMeasuresAsync()
+    {
+        if (lastPracticePass is not { WeakMeasures: { } measures } pass)
+        {
+            return;
+        }
+
+        await TakeFocusFromStaffPillAsync();
+        await ApplySelectedMeasureRangeAsync(selectedFirstMeasure + measures.First, selectedFirstMeasure + measures.Last);
+        if (pass.Summary is not null)
+        {
+            await StartPracticeAsync();
         }
     }
 
@@ -3401,8 +3506,86 @@
         }
     }
 
-    private Task StepTempoAsync(int step) => SelectTempoAsync(
-        ((int)Math.Round(displayTempo.BeatsPerMinute) + step).ToString(CultureInfo.InvariantCulture));
+    private Task SelectStaffTempoAsync(string? value)
+    {
+        if (!IsSightReadingExerciseActive)
+        {
+            return SelectTempoAsync(value);
+        }
+
+        typedTempoText = null;
+        return ChangeExerciseTempoAsync(ParseExerciseTempo(value));
+    }
+
+    private Task StepStaffTempoAsync(int step) => SelectStaffTempoAsync(
+        (StaffTempoBeatsPerMinute + step).ToString(CultureInfo.InvariantCulture));
+
+    private int ParseExerciseTempo(string? value) => ParseClampedInteger(
+        new ChangeEventArgs { Value = value },
+        sightReadingExerciseCoordinator.StaffTempo,
+        SightReadingExerciseOptions.MinimumTempoPulsesPerMinute,
+        SightReadingExerciseOptions.MaximumTempoPulsesPerMinute);
+
+    private async Task ChangeExerciseTempoAsync(int pulsesPerMinute)
+    {
+        if (pulsesPerMinute == sightReadingExerciseCoordinator.StaffTempo)
+        {
+            return;
+        }
+
+        SetExerciseTempo(pulsesPerMinute);
+        await FollowExerciseTempoAsync();
+    }
+
+    private void SetExerciseTempo(int pulsesPerMinute)
+    {
+        manualTapTempoTracker.Reset();
+        sightReadingExerciseCoordinator.SetStaffTempo(pulsesPerMinute, onTimeTolerance);
+        MirrorSightReadingExerciseTiming();
+    }
+
+    /// <summary>
+    /// Brings what plays to the exercise's new tempo once the learner stops changing it: the metronome, or the run itself, whose
+    /// grades belong to the old beat. Until then nothing clicks. Every press would start another count-in, and a click that
+    /// is on its way to a MIDI piano cannot be taken back.
+    /// </summary>
+    private async Task FollowExerciseTempoAsync()
+    {
+        EndExerciseTempoChange();
+        var change = new CancellationTokenSource();
+        exerciseTempoChange = change;
+        await Metronome.RefreshSoundAsync();
+        try
+        {
+            await Task.Delay(ExerciseTempoSettleTime, TimeProvider, change.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        EndExerciseTempoChange();
+        if (sightReadingExerciseCoordinator.NeedsRestartForTempo)
+        {
+            await RetrySightReadingExerciseAsync();
+            return;
+        }
+
+        if (Metronome.Grid is { } grid && grid.Tempo != displayTempo)
+        {
+            await StopMetronomeAsync();
+            await StartMetronomeAsync();
+        }
+
+        await Metronome.RefreshSoundAsync();
+        RefreshCanvasScene(await GetCurrentAudioTimeAsync());
+    }
+
+    private void EndExerciseTempoChange()
+    {
+        exerciseTempoChange?.Cancel();
+        exerciseTempoChange = null;
+    }
 
     /// <summary>
     /// The timing typed into the Beats per measure and Tempo fields, clamped as they clamp it, or null when it is the timing
@@ -3475,6 +3658,12 @@
             return;
         }
 
+        if (IsSightReadingExerciseActive)
+        {
+            await ChangeExerciseTempoAsync(ParseExerciseTempo(tappedTempo.Value.ToString(CultureInfo.InvariantCulture)));
+            return;
+        }
+
         await ApplyTimingAsync(displayTimeSignature, new Tempo(tappedTempo.Value));
         manualTapTempoTracker.Reset();
     }
@@ -3500,13 +3689,13 @@
             return;
         }
 
-        if (IsExerciseMetronomeLocked)
+        if (sightReadingExerciseCoordinator.HasRunningClick)
         {
-            AudioStatus = "The timing exercise controls the metronome until the run is complete.";
+            await ToggleExerciseClickAsync();
             return;
         }
 
-        if (Metronome.IsRunning)
+        if (Metronome.IsSounding)
         {
             await StopMetronomeAsync();
         }
@@ -3514,6 +3703,26 @@
         {
             await StartMetronomeAsync();
         }
+    }
+
+    /// <summary>
+    /// The metronome in an exercise that grades timing: it turns the exercise's own Metronome in Practice on or off. While no
+    /// key has given the run its beats yet, it starts and stops the click for the learner to hear the tempo. After that the
+    /// click only goes silent, as the run is graded by its beats.
+    /// </summary>
+    private async Task ToggleExerciseClickAsync()
+    {
+        bool isTurnedOn = !Metronome.IsSounding;
+        sightReadingExerciseCoordinator.SetMetronome(isTurnedOn ? ExerciseMetronome.On : ExerciseMetronome.Off);
+        if (!ExerciseClick.IsRunning && sightReadingExerciseCoordinator.RhythmAnchor is null)
+        {
+            await (isTurnedOn ? StartMetronomeAsync() : StopMetronomeAsync());
+            return;
+        }
+
+        // It is gone when the page has lost the focus.
+        await StartExerciseClickOnRhythmAnchorAsync();
+        await Metronome.RefreshSoundAsync();
     }
 
     private async Task StartMetronomeAsync()
@@ -3685,7 +3894,7 @@
 
     private Task SetShowFingeringsAsync(ChangeEventArgs eventArgs)
     {
-        showFingerings = eventArgs.Value is true;
+        ShowsFingerings = eventArgs.Value is true;
         return RefreshNotationVisibilityAsync();
     }
 
@@ -4054,6 +4263,8 @@
         }
     }
 
+    private void SetPracticeMetronome(ExerciseMetronome metronome) => practiceMetronome = metronome;
+
     private void SetRepeatPracticePassage(bool repeat) => repeatPracticePassage = repeat;
 
     private void SetPlayOtherPracticeStaff(bool play) => playOtherPracticeStaff = play;
@@ -4248,6 +4459,8 @@
 
         if (practiceCoordinator.IsActive)
         {
+            // A tempo changed just before would start the run again with nobody there.
+            EndExerciseTempoChange();
             await AbortPracticeAsync(eventTime);
         }
 
@@ -4438,13 +4651,26 @@
             velocity: command.Velocity).AsTask();
         if (IsIdleNoteCheckingActive)
         {
+            // The piano does not take the focus from the tempo field, which commits what is typed only when it loses it.
+            if (typedTempoText is { } typedTempo && sightReadingExerciseCoordinator.IsWaitingForFirstBeat)
+            {
+                typedTempoText = null;
+                SetExerciseTempo(ParseExerciseTempo(typedTempo));
+            }
+
             // What the key is graded against, before it can move the run on.
             HashSet<ScoreNote> promptNotes = new(noteReadingSession.ExpectedNotes, ReferenceEqualityComparer.Instance);
             double? promptBeats = noteReadingSession.CurrentOnsetBeats;
             shownWrongKeys.KeyDown();
+            if (!noteReadingSession.IsComplete)
+            {
+                lastPracticePass = null;
+            }
+
             NoteReadingSession.CheckResult result = noteReadingSession.Check(
                 command.Pitch.Value,
-                command.EventTime);
+                command.EventTime,
+                sightReadingExerciseCoordinator.Score is { } exercise ? ExerciseClick.GetHeardBeats(exercise) : null);
             if (result.IsGraceNote)
             {
                 // Optional, and off the beat by design: it leaves the latest grade and the tempo feedback alone.
@@ -4473,7 +4699,7 @@
             await SaveSightReadingHistoryIfCompletedAsync();
             if (result.IsComplete)
             {
-                await RepeatNoteCheckingIfCompleteAsync();
+                await FinishNoteCheckingPassAsync();
             }
 
             if (result.DidAdvance)
@@ -4529,7 +4755,7 @@
                 AudioStatus = string.Empty;
             }
 
-            await RepeatNoteCheckingIfCompleteAsync();
+            await FinishNoteCheckingPassAsync();
             if (!noteReadingSession.IsComplete)
             {
                 await PulseNextPracticeHintAsync();
@@ -4629,17 +4855,23 @@
         return true;
     }
 
-    private async Task RepeatNoteCheckingIfCompleteAsync()
+    private async Task FinishNoteCheckingPassAsync()
     {
-        if (!repeatPracticePassage || IsSightReadingExerciseActive ||
-            !ScorePracticeSelection.ShouldRepeatSelfPaced(noteReadingSession))
+        if (IsSightReadingExerciseActive || selectedScore is not { } score ||
+            noteReadingSession is not { IsComplete: true, PromptCount: > 0 })
         {
             return;
         }
 
-        await StopExerciseClickAsync();
-        ResetNoteReadingSession();
-        ResetScoreWindowPair();
+        var pass = ScorePracticeReview.CreateSelfPaced(GetSelectedPerformance(score), noteReadingSession);
+        if (repeatPracticePassage)
+        {
+            await StopExerciseClickAsync();
+            ResetNoteReadingSession();
+            ResetScoreWindowPair();
+        }
+
+        lastPracticePass = pass;
     }
 
     private async Task PulseNextPracticeHintAsync()
@@ -4690,10 +4922,16 @@
         PracticeSessionState stateBeforeUpdate = practiceCoordinator.State;
         int countInTicksBeforeUpdate = practiceCoordinator.CountInTicksDue;
         await practiceCoordinator.UpdateAsync(cancellationToken);
-        if (stateBeforeUpdate == PracticeSessionState.CountingIn &&
+        if (practiceMetronome != ExerciseMetronome.On &&
+            stateBeforeUpdate == PracticeSessionState.CountingIn &&
             practiceCoordinator.State == PracticeSessionState.Running)
         {
             await StopExerciseClickAsync();
+        }
+
+        if (practiceCoordinator.State == PracticeSessionState.Running)
+        {
+            lastPracticePass = null;
         }
 
         double? cursorBeats = practiceCoordinator.State is
@@ -4715,7 +4953,8 @@
 
         if (practiceCoordinator.State == PracticeSessionState.Finished)
         {
-            if (repeatPracticePassage && ScorePracticeSelection.ShouldRepeatTimed(practiceCoordinator.Result))
+            lastPracticePass = CreateTimedPracticeReview();
+            if (repeatPracticePassage)
             {
                 Score playedScore = GetNotationPerformance(selectedScore, scorePerformance)?.Played ?? selectedScore;
                 Score score = ScorePracticeSelection.FilterStaff(playedScore, practiceStaff);
@@ -4727,7 +4966,9 @@
                 return true;
             }
 
+            await StopExerciseClickAsync();
             EnsureVisualizationRefresh();
+            await InvokeAsync(StateHasChanged);
             return false;
         }
 
@@ -4744,9 +4985,20 @@
 
         bool wasSightReadingPlayAlong = sightReadingExerciseCoordinator.IsActive &&
             sightReadingExerciseCoordinator.RunPacing == ExercisePacing.PlayAlong;
+        // A run that ends early still shows what was played.
+        ScorePracticeReview? pass = practiceCoordinator.State == PracticeSessionState.Running
+            ? CreateTimedPracticeReview()
+            : lastPracticePass;
         await StopExerciseClickAsync();
         await practiceCoordinator.AbortAsync();
         ResetNoteReadingSession();
+        if (pass is not null)
+        {
+            lastPracticePass = pass;
+            // Its last notes stay in view: note checking waits at the first note again.
+            heldScorePageCursorBeats = FollowedScoreCursorBeats;
+        }
+
         if (AudioSession.IsInitialized)
         {
             TimeSpan releaseTime = eventTime ?? await AudioSession.GetCurrentTimeAsync();
@@ -4763,7 +5015,7 @@
         {
             ShowStatusWarning(wasSightReadingPlayAlong
                 ? "Play-along stopped (focus lost). Retry to try again."
-                : "Practice stopped (focus lost). Start practice again when you are ready.");
+                : "Practice stopped (focus lost). Choose Play along when you are ready.");
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -4871,7 +5123,8 @@
             : null;
         // A finished play-along run keeps showing the practice engine's verdicts in review; a pitch-gated run shows
         // the session's.
-        IReadOnlyDictionary<ScoreNote, Verdict>? effectiveVerdicts = verdicts ??
+        ScorePracticeReview? shownPass = ShownPracticePass;
+        IReadOnlyDictionary<ScoreNote, Verdict>? effectiveVerdicts = shownPass?.Verdicts ?? verdicts ??
             (isIdleNoteCheckingActive
                 ? noteReadingSession.Verdicts
                 : hasTimedPracticeFeedback
@@ -4882,7 +5135,7 @@
             : null;
         if (notationPerformance is not null)
         {
-            if (effectiveVerdicts is not null)
+            if (effectiveVerdicts is not null && shownPass is null)
             {
                 double? verdictBeats = practiceCoordinator.State == PracticeSessionState.Finished ||
                     isIdleNoteCheckingActive && noteReadingSession.IsComplete
@@ -4905,9 +5158,14 @@
                 : null;
         }
 
-        // Review marks are the exercise's own, drawn once it has finished (null while it is active or for an imported
-        // score), and never mixed into the live verdict colors above.
+        // Review marks are drawn once an exercise has finished (null while it is active), and in a loaded score on the notes
+        // that a wrong key was played for. They are never mixed into the live verdict colors above.
         IReadOnlyDictionary<ScoreNote, ReviewMark>? reviewMarks = sightReadingExerciseCoordinator.BuildReviewMarks();
+        if (!IsSightReadingExerciseActive)
+        {
+            RefreshWrongKeyMarks(shownPass, isIdleNoteCheckingActive, notationPerformance);
+            reviewMarks = wrongKeyMarks;
+        }
         // Timed practice of a score draws every key pressed so far as a played bar, in place of the held-note marker.
         IReadOnlyList<PlayedBarSpan>? playedBarSpans = hasTimedPracticeFeedback && !IsSightReadingExerciseActive
             ? practiceCoordinator.GetPlayedBarSpans(notationPerformance ?? ScorePerformance.CreateLinear(notationScore))
@@ -4986,6 +5244,23 @@
         return HasCanvasRenderStateChanged();
     }
 
+    // Kept until the results change, as this is asked for on every tick of a held note's cursor.
+    private void RefreshWrongKeyMarks(ScorePracticeReview? shownPass, bool isNoteCheckingActive, ScorePerformance? performance)
+    {
+        IReadOnlyList<NoteReadingPromptResult>? results =
+            shownPass is null && isNoteCheckingActive && performance is not null ? noteReadingSession.PromptResults : null;
+        if (results is null)
+        {
+            wrongKeyMarks = shownPass?.Marks ?? NoReviewMarks;
+        }
+        else if (!ReferenceEquals(results, wrongKeyMarksResults))
+        {
+            wrongKeyMarks = ScorePracticeReview.FindWrongKeys(performance!, results);
+        }
+
+        wrongKeyMarksResults = results;
+    }
+
     private GrandStaffSceneCache GetScorePageCache(Score score, int firstMeasure, GrandStaffSceneCache rowCache) =>
         ReferenceEquals(score, selectedScore) && playbackScorePageCaches.TryGetValue(firstMeasure, out GrandStaffSceneCache? cache)
             ? cache
@@ -5012,7 +5287,7 @@
             performedNotes,
             performedNoteBeats,
             showNoteLabels,
-            showFingerings,
+            ShowsFingerings,
             expectedNotes,
             visibleMeasureCount,
             drawRests: true,
@@ -5178,6 +5453,7 @@
             onTimeTolerance);
         shownWrongKeys.Clear();
         lastNoteCheckGrade = null;
+        lastPracticePass = null;
         if (isNoteReadingNotice)
         {
             AudioStatus = string.Empty;

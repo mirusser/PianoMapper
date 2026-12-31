@@ -144,6 +144,61 @@ public sealed class ChordExerciseComposerTests
     }
 
     /// <summary>
+    /// The common tone stays and the other notes move by step between I and IV or V, and all three move to the nearest chord
+    /// member between IV and V (Hutchinson, p. 379-380). The left hand plays the roots, so with both hands no chord is an
+    /// inversion; one hand alone plays IV⁶₄ and V⁶.
+    /// </summary>
+    [Theory]
+    [InlineData("C", ChordExerciseHands.Right, "C4 E4 G4|C4 F4 A4|B3 D4 G4|C4 E4 G4", "C → F/C → G/B → C")]
+    [InlineData("C", ChordExerciseHands.Both, "C4 E4 G4 C3|C4 F4 A4 F3|B3 D4 G4 G3|C4 E4 G4 C3", "C major → F major → G major → C major")]
+    [InlineData("G", ChordExerciseHands.Both, "G4 B4 D5 G3|G4 C5 E5 C3|F#4 A4 D5 D3|G4 B4 D5 G3", "G major → C major → D major → G major")]
+    [InlineData("B♭", ChordExerciseHands.Left, "Bb2 D3 F3|Bb2 Eb3 G3|A2 C3 F3|Bb2 D3 F3", "B♭ → E♭/B♭ → F/A → B♭")]
+    public void Compose_CadenceToTheNearestKeys_MovesEachVoiceAsLittleAsPossible(
+        string tonic,
+        ChordExerciseHands hands,
+        string expected,
+        string expectedDescription)
+    {
+        Scale key = ChordExerciseComposer.GetKeys(ChordExercisePattern.MajorCadenceNearestKeys).Single(scale => scale.TonicName == tonic);
+        var options = new ChordExerciseOptions(ChordExercisePattern.MajorCadenceNearestKeys, key, hands);
+
+        Score score = ChordExerciseComposer.Compose(options, 60);
+
+        Assert.Equal(
+            expected.Split('|'),
+            score.Measures.Select(measure => string.Join(' ', measure.Notes.Select(note => note.Pitch))));
+        Assert.Equal(key.KeyFifths, score.KeyFifths);
+        Assert.Equal(expectedDescription, ChordExerciseComposer.DescribeChords(options));
+        Assert.Equal($"{tonic} major · I–IV–V–I · Nearest keys", ChordExerciseComposer.GetTitle(options));
+    }
+
+    /// <summary>In every key no voice moves further than a third, and the notes stay within two ledger lines of the staff.</summary>
+    [Theory]
+    [InlineData(ChordExerciseHands.Right, "E4", "F5")]
+    [InlineData(ChordExerciseHands.Left, "G2", "A3")]
+    public void Compose_CadenceToTheNearestKeysInEveryKey_StaysInPlace(ChordExerciseHands hands, string bottomLine, string topLine)
+    {
+        const int twoLedgerLines = 5;
+        int Position(string name) => new Pitch(Enum.Parse<NoteLetter>(name[..1]), 0, name[1] - '0').DiatonicIndex;
+
+        Assert.All(ChordExerciseComposer.GetKeys(ChordExercisePattern.MajorCadenceNearestKeys), key =>
+        {
+            int[][] chords =
+            [
+                .. ChordExerciseComposer.Compose(new(ChordExercisePattern.MajorCadenceNearestKeys, key, hands), 60).Measures
+                    .Select(measure => measure.Notes.Select(note => note.Pitch.DiatonicIndex).ToArray()),
+            ];
+
+            Assert.All(
+                chords.Zip(chords.Skip(1)).SelectMany(pair => pair.First.Zip(pair.Second)),
+                voice => Assert.InRange(Math.Abs(voice.First - voice.Second), 0, 2));
+            Assert.All(
+                chords.SelectMany(chord => chord),
+                note => Assert.InRange(note, Position(bottomLine) - twoLedgerLines, Position(topLine) + twoLedgerLines));
+        });
+    }
+
+    /// <summary>
     /// The usual fingerings of closed triads. Hutchinson has none, so they are general knowledge, checked against
     /// https://www.pianote.com/blog/how-to-practice-chord-inversions/. The shape is read off the written notes: two thirds in
     /// root position, a third under a fourth in first inversion, a fourth under a third in second.
@@ -184,6 +239,7 @@ public sealed class ChordExerciseComposerTests
     [InlineData(ChordExercisePattern.MajorTriad, "A♭", "5")]
     [InlineData(ChordExercisePattern.MajorCadence, "C", "5215")]
     [InlineData(ChordExercisePattern.MajorCadence, "G", "1541")]
+    [InlineData(ChordExercisePattern.MajorCadenceNearestKeys, "C", "5215")]
     [InlineData(ChordExercisePattern.MinorCadence, "F", "2152")]
     [InlineData(ChordExercisePattern.PopProgression, "C", "5213")]
     [InlineData(ChordExercisePattern.PopProgression, "G", "1435")]

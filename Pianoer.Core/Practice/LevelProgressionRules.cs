@@ -18,5 +18,13 @@ public sealed record LevelProgressionRules(
     double StruggleBelowPercent = 60,
     int StruggleSessionCount = 2)
 {
+    private const double PercentTolerance = 1e-9;
+
     public static LevelProgressionRules Default { get; } = new();
+
+    /// <summary>Whether a run is good enough to count toward a level.</summary>
+    /// <param name="timingCleanPercent">Null when the run was not graded on timing.</param>
+    public bool ArePassedBy(double pitchFirstTryPercent, double? timingCleanPercent) =>
+        pitchFirstTryPercent >= MinimumPitchFirstTryPercent - PercentTolerance &&
+        (timingCleanPercent is not { } timing || timing >= MinimumTimingCleanPercent - PercentTolerance);
 }

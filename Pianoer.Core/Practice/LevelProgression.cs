@@ -8,8 +8,6 @@ namespace Pianoer.Practice;
 /// </summary>
 public static class LevelProgression
 {
-    private const double PercentTolerance = 1e-9;
-
     public static LevelProgressionReport Evaluate(
         SightReadingHistory history,
         PracticeExerciseKind path = PracticeExerciseKind.NoteReading,
@@ -100,7 +98,7 @@ public static class LevelProgression
             FindPassingRow(matching, level, rules).Length > 0,
             window.Length == 0 ? null : window.Average(run => PitchPercent(run.Session)),
             window.Length == 0 || !level.IsTimed ? null : window.Average(run => TimingCleanPercent(run.Session)),
-            level is NoteReadingLevel { IsTimed: true } timed ? RecommendTempo(matching, timed, rules) : null);
+            level.IsTimed ? RecommendTempo(matching, level, rules) : null);
     }
 
     /// <summary>The level the run is an attempt at, or null when it is not one of any.</summary>
@@ -108,8 +106,7 @@ public static class LevelProgression
         ExerciseLevelCatalog.GetLevels(run.GetKind()).FirstOrDefault(level => level.Matches(run));
 
     private static bool Passes(SightReadingSessionSummary entry, ExerciseLevel level, LevelProgressionRules rules) =>
-        PitchPercent(entry) >= rules.MinimumPitchFirstTryPercent - PercentTolerance &&
-        (!level.IsTimed || TimingCleanPercent(entry) >= rules.MinimumTimingCleanPercent - PercentTolerance);
+        rules.ArePassedBy(PitchPercent(entry), level.IsTimed ? TimingCleanPercent(entry) : null);
 
     private static double PitchPercent(SightReadingSessionSummary entry) => entry.PitchFirstTryPercent() ?? 0;
 
@@ -126,7 +123,7 @@ public static class LevelProgression
     /// </summary>
     private static int RecommendTempo(
         SightReadingSessionSummary[] matchingNewestFirst,
-        NoteReadingLevel level,
+        ExerciseLevel level,
         LevelProgressionRules rules)
     {
         int maximum = level.MaximumTempoPulsesPerMinute!.Value;

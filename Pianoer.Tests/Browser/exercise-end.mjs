@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-// Where the timing gauge stands once an exercise has ended, and how long the countdown to the next one or the same one lasts.
+// Where the timing gauge stands once an exercise has ended, how long the countdown to the next one or the same one lasts, and
+// that Stay here stops it and leaves the result in the header.
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const url = process.env.PIANOMAPPER_URL;
@@ -116,6 +117,10 @@ const check = async options => {
             assert.ok(await readCountdown(page) > 50, `${name}: the other number leaves it alone.`);
             await setSeconds(page, restartField, 4);
             await setSeconds(page, nextField, 25);
+            await countdown(page).click();
+            await countdown(page).waitFor({ state: "detached" });
+            assert.match(await page.locator(".run-bar-progress").innerText(), /^\d+\sof\s15\sright$/,
+                `${name}: the header has the result, also after Stay here.`);
             await practice.getByRole("button", { name: "End exercise" }).click();
         }
     }

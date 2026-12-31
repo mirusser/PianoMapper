@@ -542,12 +542,23 @@ public sealed class ExercisePlayAlongControllerTests
 
         internal double? Volume { get; private set; }
 
+        public ValueTask MoveMetronomeDownbeatAsync(int beats, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+
         public ValueTask StartMetronomeAlongAsync(
             TimeSpan lead,
             IReadOnlyList<MetronomeClickSection> sections,
             double volume,
             MetronomeTimbre timbre,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask<TimeSpan> StartMetronomeRunAsync(
+            TimeSpan lead,
+            IReadOnlyList<MetronomeClickSection> sections,
+            double volume,
+            MetronomeTimbre timbre,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("Only a loaded score runs in sections.");
 
         public async ValueTask<TimeSpan> StartMetronomeAheadAsync(
             TimeSpan lead,

@@ -263,7 +263,7 @@ const checkRunGoesOn = async size => {
     await page.locator(".saved-score-row", { hasText: "Ode to Joy" }).click();
     await page.locator(".grand-staff-header .panel-context", { hasText: "Loaded score" }).waitFor();
     assert.equal(await page.locator(".status-chip").count(), 0, "Loading a score is quiet.");
-    await page.getByRole("button", { name: "Start practice" }).click();
+    await page.getByRole("button", { name: "Play along", exact: true }).click();
     await page.locator(".run-bar-progress", { hasText: "Count-in" }).waitFor();
     assert.equal(await page.locator(".status-chip").count(), 0, "The count-in is shown in the run bar only.");
 

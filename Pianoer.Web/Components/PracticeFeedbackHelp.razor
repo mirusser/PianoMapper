@@ -2,24 +2,29 @@
     <dl class="practice-term-grid" aria-label="Note checking modes">
         <div>
             <dt>Pitch only</dt>
-            <dd>Match the right notes.</dd>
+            <dd>Match the right notes, at any time.</dd>
+        </div>
+        <div>
+            <dt>@SightReadingLabels.Mode(NoteReadingMode.PitchAndRhythm)</dt>
+            <dd>Also match note starts to the tempo.</dd>
         </div>
         <div>
             <dt>Pitch + hold</dt>
-            <dd>Also match the written note durations.</dd>
+            <dd>Match the right notes and the written note durations.</dd>
         </div>
         <div>
             <dt>@SightReadingLabels.Mode(NoteReadingMode.PitchAndHoldWithCursor)</dt>
-            <dd>Same checks, with a cursor that waits during note checking.</dd>
+            <dd>Same checks, with a cursor that waits in Wait for me.</dd>
         </div>
         <div>
             <dt>Pitch + hold + rhythm</dt>
-            <dd>Also match note starts to the tempo.</dd>
+            <dd>Match the right notes, their starts and their durations.</dd>
         </div>
     </dl>
-    <p><strong>Note checking.</strong> Play at your own pace. Rhythm checks begin with your first correct note.</p>
-    <p><strong>Timed practice.</strong> After a one-measure count-in, the cursor keeps moving. Grades follow Note checking (Off grades pitch, timing and duration). After finishing, choose Practice again or press any MIDI key.</p>
-    <p><strong>Repeat passage.</strong> Repeats after an error-free timed run or when you play all checked notes correctly.</p>
-    <p><strong>Other staff.</strong> Hear accompaniment during timed practice and receive grades for your chosen staff.</p>
+    <p><strong>Wait for me.</strong> Play at your own pace: the score waits for the right notes. Rhythm checks begin with your first correct note. A red ring stays where you first played a wrong key.</p>
+    <p><strong>Play along.</strong> After a count-in, the cursor keeps moving. With note checking Off, only the pitch is graded. After finishing, choose Practice again or press any MIDI key.</p>
+    <p><strong>Practice measures.</strong> After a run, this button takes you to the measures with the most mistakes.</p>
+    <p><strong>Repeat passage.</strong> Starts again after every run, until you stop.</p>
+    <p><strong>Other staff.</strong> Hear accompaniment in Play along and receive grades for your chosen staff.</p>
     <p><strong>Grace notes.</strong> Optional and excluded from grading.</p>
 </div>

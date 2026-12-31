@@ -2,8 +2,15 @@ using Pianoer.Music;
 
 namespace Pianoer.Practice;
 
-/// <summary>A guided chord progression at the learner's own pace, as whole chords or as arpeggios.</summary>
-public sealed record ChordLevel(int Number, string Name, ChordExerciseOptions Exercise) : ExerciseLevel(Number, Name)
+/// <summary>A guided chord progression at the learner's own pace or on a steady beat, as whole chords or as arpeggios.</summary>
+public sealed record ChordLevel(
+    int Number,
+    string Name,
+    ChordExerciseOptions Exercise,
+    NoteReadingMode Mode = NoteReadingMode.PitchAndOrder,
+    int? StartTempoPulsesPerMinute = null,
+    int? MaximumTempoPulsesPerMinute = null)
+    : ExerciseLevel(Number, Name, Mode, StartTempoPulsesPerMinute, MaximumTempoPulsesPerMinute)
 {
     private const int AnyTempo = SightReadingExerciseOptions.MinimumTempoPulsesPerMinute;
 
@@ -32,6 +39,6 @@ public sealed record ChordLevel(int Number, string Name, ChordExerciseOptions Ex
         run.PresetId == ChordExerciseComposer.GetTitle(Exercise) &&
         run.IsGrandStaff == Exercise.IsGrandStaff &&
         (Exercise.IsGrandStaff || run.Staff == Exercise.TriadStaff) &&
-        run.Mode == NoteReadingMode.PitchAndOrder &&
+        run.Mode == Mode &&
         run.PromptCount == PromptCount;
 }

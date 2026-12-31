@@ -86,6 +86,20 @@ public sealed class SightReadingSessionSerializerTests
     [InlineData(true)]
     [InlineData(false)]
     [InlineData(null)]
+    public void Serialize_ThenTryParse_KeepsWhetherItIsARetryOfTheSameNotes(bool? isSameNotesRetry)
+    {
+        SightReadingSessionSummary run = ParseFixture("sight-reading-history-v3.json")[0] with { IsSameNotesRetry = isSameNotesRetry };
+
+        SightReadingSessionSummary? reparsed = SightReadingSessionSerializer.TryParse(SightReadingSessionSerializer.Serialize(run));
+
+        Assert.NotNull(reparsed);
+        Assert.Equal(isSameNotesRetry, reparsed.IsSameNotesRetry);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
     public void Serialize_ThenTryParse_KeepsWhetherTheHandsPlayedTogether(bool? isHandsTogether)
     {
         SightReadingSessionSummary run = ParseFixture("sight-reading-history-v3.json")[0] with { IsHandsTogether = isHandsTogether };

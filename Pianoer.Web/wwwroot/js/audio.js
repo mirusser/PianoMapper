@@ -13,7 +13,7 @@ import {
     readSoundSourcePreference,
 } from "./audio-preferences.js";
 import { attachAudioClock, detachAudioClock, toAudioTime, toPageTime } from "./audio-clock.js";
-import { startPendulum, stopPendulum } from "./metronome-pendulum.js";
+import { movePendulumDownbeat, startPendulum, stopPendulum } from "./metronome-pendulum.js";
 import {
     clearMidiOutput,
     hasMidiOutput,
@@ -337,11 +337,7 @@ export async function scheduleScoreAhead(packedEvents, leadSeconds, velocity, cl
 function startScoreClick(click, playsFromSeconds) {
     const scoreStartSeconds = playsFromSeconds - click.scorePositionSeconds;
     clickSections(
-        click.sections.map(section => ({
-            ...section,
-            startSeconds: scoreStartSeconds + section.startSeconds,
-            anchorSeconds: scoreStartSeconds + section.anchorSeconds,
-        })),
+        moveSections(click.sections, scoreStartSeconds),
         // Resumed within the start's grace after a beat, it would sound that beat again, just before the score plays on.
         playsFromSeconds,
         click.volume,
@@ -577,6 +573,43 @@ export async function startMetronomeAlong(leadSeconds, sections, volume, timbre)
     await nextTask();
 }
 
+// Starts the metronome of a practice run, whose count-in is the first of `sections` and starts at 0 there, and returns the
+// audio-clock time of that start: `leadSeconds` from now or, while the click of the pass before still goes on, its next
+// pulse, so that a repeated passage never falls out of the beat.
+export async function startMetronomeRun(leadSeconds, sections, volume, timbre) {
+    ensureReady();
+    const startSeconds = findNextPulse(await pickAnchorAhead(leadSeconds));
+    clickSections(moveSections(sections, startSeconds), startSeconds, volume, timbre);
+    await nextTask();
+    return startSeconds;
+}
+
+// The first pulse of the running metronome after a time, in 6/8 a dotted quarter, or the time itself while none is heard. A
+// click for one closer than the FP-10's lead may be on the port already, and it would sound twice.
+function findNextPulse(timeSeconds) {
+    if (metronomeInterval === undefined) {
+        return timeSeconds;
+    }
+
+    const earliestSeconds = timeSeconds + externalMidiLeadSeconds;
+    const section = metronomeSections.findLast(({ startSeconds }) => startSeconds <= earliestSeconds) ?? metronomeSections[0];
+    let beatIndex = findBeatIndex(section, earliestSeconds);
+    while (section.groupStartBeatIndices.length > 1 &&
+        !section.groupStartBeatIndices.includes(beatIndex % section.beatsPerMeasure)) {
+        beatIndex++;
+    }
+
+    return section.anchorSeconds + (beatIndex * section.secondsPerBeat);
+}
+
+function moveSections(sections, seconds) {
+    return sections.map(section => ({
+        ...section,
+        startSeconds: seconds + section.startSeconds,
+        anchorSeconds: seconds + section.anchorSeconds,
+    }));
+}
+
 // Changes the sound of the metronome from its next click on. At volume 0 it goes silent at once, and with a volume again it
 // clicks the beats it would have reached by then.
 export function setMetronomeSound(volume, timbre) {
@@ -594,6 +627,17 @@ export function setMetronomeSound(volume, timbre) {
             timbre,
             metronomeBeatCount);
     }
+}
+
+// Makes the beat that is `beats` after the first one of the running metronome a first beat, for a practice run that counts
+// from it. No click moves, as one on its way to the FP-10 cannot be taken back: only the accents of the next ones do.
+export function moveMetronomeDownbeat(beats) {
+    const [section] = metronomeSections;
+    section.anchorSeconds += beats * section.secondsPerBeat;
+    section.startSeconds = section.anchorSeconds;
+    section.firstBeatIndex -= beats;
+    nextMetronomeBeatIndex -= beats;
+    movePendulumDownbeat(beats);
 }
 
 export function stopMetronome() {

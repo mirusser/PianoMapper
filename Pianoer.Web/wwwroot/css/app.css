@@ -2539,9 +2539,10 @@ button:has(> .action-icon) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* The repeat and accompaniment settings each have a row, whether or not the other staff is playing. */
+/* The metronome, repeat and accompaniment settings each have a row, whether or not the other staff is playing. */
 .loaded-score-passage-fields > .control-checkbox,
 .loaded-score-practice-fields > .control-checkbox,
+.loaded-score-practice-fields > [aria-label="Metronome"],
 .loaded-score-other-volume {
     grid-column: 1 / -1;
 }
@@ -2564,7 +2565,7 @@ button:has(> .action-icon) {
     flex: 1 1 0;
 }
 
-.loaded-score-card .labelled-picker:not([aria-label="Other staff volume"]) .segmented-picker-options > label:first-child {
+.loaded-score-card .labelled-picker:not([aria-label="Other staff volume"], [aria-label="Metronome"]) .segmented-picker-options > label:first-child {
     flex-grow: 1.45;
 }
 
@@ -3411,7 +3412,7 @@ button:has(> .action-icon) {
     min-width: 0;
 }
 
-/* Start practice, End practice and Practice again occupy one width and use the filled violet action style. */
+/* Play along, End practice and Practice again occupy one width and use the filled violet action style. */
 .run-bar-command {
     min-width: 9.75rem;
     border-color: #65547e;
@@ -3663,7 +3664,8 @@ button:has(> .action-icon) {
 }
 
 /* The tempo stands in the header, and on a phone, upright or on its side, in Staff view instead, where its buttons have
-   room for a fingertip. */
+   room for a fingertip. Full screen has no room for both, so there an exercise's tempo takes the place of the playback
+   buttons, which are for scores and free play. */
 .staff-view-tempo {
     display: none;
 }
@@ -3673,12 +3675,22 @@ button:has(> .action-icon) {
         display: none;
     }
 
-    .staff-view-tempo {
+    .staff-view-tempo,
+    .staff-full-screen .exercise-transport > .staff-transport-tempo {
         display: flex;
     }
 
+    .staff-full-screen .exercise-transport > .staff-transport-playback,
+    .staff-full-screen .grand-staff-panel:has(.exercise-transport) .staff-view-tempo {
+        display: none;
+    }
+
+    .staff-full-screen .run-bar-actions .exercise-transport {
+        display: contents;
+    }
+
     /* A field like the staff size's over it, with the tempo between the two buttons. */
-    .staff-view-tempo > .staff-transport-tempo {
+    :is(.staff-view-tempo, .staff-full-screen .exercise-transport) > .staff-transport-tempo {
         gap: 0;
         padding-left: 0;
         border: 1px solid #65547e;
@@ -3686,20 +3698,28 @@ button:has(> .action-icon) {
         background: #251c42;
     }
 
-    .staff-view-tempo .staff-transport-tempo-value {
+    /* As high as the button beside it, and as wide as the buttons it replaces. */
+    .staff-full-screen .exercise-transport > .staff-transport-tempo {
+        grid-area: 1 / 2;
+        min-width: min(11rem, 100%);
+        border: 0;
+        box-shadow: inset 0 0 0 1px #65547e;
+    }
+
+    :is(.staff-view-tempo, .staff-full-screen .exercise-transport) .staff-transport-tempo-value {
         flex: 1;
         justify-content: center;
     }
 
-    .staff-view-tempo .staff-transport-tempo-value input {
+    :is(.staff-view-tempo, .staff-full-screen .exercise-transport) .staff-transport-tempo-value input {
         font-size: 1rem;
     }
 
-    .staff-view-tempo .staff-transport-stepper {
+    :is(.staff-view-tempo, .staff-full-screen .exercise-transport) .staff-transport-stepper {
         display: contents;
     }
 
-    .staff-view-tempo .staff-transport-stepper > button {
+    :is(.staff-view-tempo, .staff-full-screen .exercise-transport) .staff-transport-stepper > button {
         width: 2.75rem;
         min-height: 44px;
         border: 3px solid transparent;
@@ -3707,7 +3727,7 @@ button:has(> .action-icon) {
         background: #43326b padding-box;
     }
 
-    .staff-view-tempo .staff-transport-stepper > button:first-child {
+    :is(.staff-view-tempo, .staff-full-screen .exercise-transport) .staff-transport-stepper > button:first-child {
         order: -1;
     }
 }
@@ -4429,7 +4449,7 @@ button:has(> .action-icon) {
 }
 
 /* In place of the first row's status, and clear of the fingering over the notes. */
-.score-auto-next-countdown {
+.score-sheet-pill {
     position: absolute;
     top: 0.3rem;
     right: 0.5rem;
@@ -4437,13 +4457,26 @@ button:has(> .action-icon) {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.25rem 0.7rem 0.25rem 0.3rem;
+    min-height: 0;
+    padding: 0.25rem 0.7rem;
     border: 1px solid #ff7bd5;
     border-radius: 999px;
     background: #0d0a1c;
-    color: #fff8ff;
+    color: #ded1eb;
     font-size: 0.82rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     box-shadow: 0 0.3rem 0.8rem rgb(0 0 0 / 35%);
+}
+
+.score-auto-next-countdown {
+    padding-left: 0.3rem;
+}
+
+.score-auto-next-countdown > strong {
+    padding-left: 0.5rem;
+    border-left: 1px solid #65547e;
+    color: #fff8ff;
 }
 
 .score-auto-next-timer {
@@ -4480,15 +4513,33 @@ button:has(> .action-icon) {
         position: static;
     }
 
-    .score-auto-next-countdown {
+    .score-sheet-pill {
         top: auto;
         right: calc(var(--card-inset) + 0.5rem + 1px);
         gap: 0.35rem;
         margin-top: -1.25rem;
-        padding: 0.1rem 0.6rem 0.1rem 0.2rem;
+        padding: 0.1rem 0.6rem;
         font-size: 0.75rem;
         line-height: 1.15rem;
         box-shadow: none;
+    }
+
+    .score-auto-next-countdown {
+        padding-left: 0.2rem;
+    }
+
+    /* Room for a fingertip, clear of the buttons over it. */
+    .score-sheet-pill::after {
+        position: absolute;
+        inset: -0.2rem 0 -1.1rem;
+        content: "";
+    }
+
+    /* A low window can start at the sheet's edge: under the line with the timing gauge. */
+    @media (height < 36rem) {
+        .score-sheet-pill {
+            margin-top: 1.65rem;
+        }
     }
 
     /* The words beside it say the seconds. */
@@ -4520,6 +4571,24 @@ button:has(> .action-icon) {
 .score-row-status {
     grid-column: 3;
     justify-self: end;
+}
+
+/* A low window shows the staff without the header, where the result stands otherwise. */
+.score-row-result {
+    display: none;
+    margin-left: 0.6rem;
+    color: var(--sheet-ink);
+    font-weight: 700;
+}
+
+@media (height < 36rem) {
+    .score-sheet .score-row-result {
+        display: inline;
+    }
+
+    .staff-full-screen .score-row-result {
+        display: none;
+    }
 }
 
 .score-row-label-current .score-row-status::before {
@@ -6691,7 +6760,7 @@ button:has(> .action-icon) {
     }
 
     /* No space over the sheet: under the line with the timing gauge. */
-    .staff-full-screen .score-auto-next-countdown {
+    .staff-full-screen .score-sheet-pill {
         margin-top: 1.65rem;
     }
 }
@@ -6708,7 +6777,12 @@ button:has(> .action-icon) {
         width: 2.75rem;
     }
 
-    /* "Resume" fits beside "Start practice", and "Resume score" stands out of the button. */
+    /* Free play leaves Reset highlights its room, or the buttons would move when an exercise starts. */
+    .staff-full-screen .staff-header-tools:not(:has(> .staff-highlight-reset)) {
+        margin-right: calc(44px + 0.125rem);
+    }
+
+    /* "Resume" fits beside "Play along", and "Resume score" stands out of the button. */
     .staff-full-screen .staff-transport-play > span > span {
         position: absolute;
         width: 1px;
@@ -6804,7 +6878,7 @@ button:has(> .action-icon) {
     }
 }
 
-/* Room for "Resume score" beside "Start practice". */
+/* Room for "Resume score" beside "Play along". */
 @media (width < 24rem) {
     .staff-full-screen .grand-staff-header :is(.run-bar-actions, .staff-transport-playback) {
         gap: 0.3rem;
@@ -6815,15 +6889,20 @@ button:has(> .action-icon) {
     }
 }
 
-/* The narrowest phones have no room for the figures, and Play score is a picture. */
+/* The narrowest phones have no room for the figures, and Play score is a picture. Its column is as wide as the tempo of an
+   exercise, so that the run's button keeps its width when one starts. */
 @media (width < 22.5rem) {
     .staff-full-screen .grand-staff-header .run-bar-actions {
-        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-columns: minmax(0, 1fr) 7.35rem auto;
+    }
+
+    .staff-full-screen .run-bar-command {
+        padding-inline: 0.35rem;
+        white-space: nowrap;
     }
 
     .staff-full-screen .staff-transport-play {
         min-width: 0;
-        width: 2.75rem;
         padding: 0;
     }
 
@@ -6833,6 +6912,15 @@ button:has(> .action-icon) {
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
+    }
+
+    /* Its name says the unit too. */
+    .staff-full-screen .exercise-transport .staff-transport-tempo-value > span {
+        display: none;
+    }
+
+    .staff-full-screen .exercise-transport .staff-transport-tempo-value input {
+        text-align: center;
     }
 
     .staff-full-screen .grand-staff-header .run-bar-readout {
